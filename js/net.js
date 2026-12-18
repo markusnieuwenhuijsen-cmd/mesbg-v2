@@ -17,8 +17,10 @@ const S = {
   role: null, code: '', side: null, lobby: null,
   peer: null, conn: null, bc: null,
   ready: false, oppReady: false, oppList: null, myArmy: null, oppArmy: null,
-  error: '', lost: false
+  error: '', lost: false, miss: 0
 };
+// the screen that runs the game checks now and then that the other screen shows the same table
+setInterval(() => { if (S.role === 'host' && S.state === 'playing' && window.WTGAME && WTGAME.running && (S.conn || S.bc)) send({ t: 'ping', sig: WTGAME.sig() }); }, 2500);
 
 /* ---------- transport ---------- */
 let peerLoad = null;
@@ -33,9 +35,25 @@ function loadPeer() {
   return peerLoad;
 }
 const testMode = () => window.WT_TEST_TRANSPORT === 'bc';
+/* WebRTC only promises messages up to about 16 KB, so bigger ones go in pieces */
+const PIECE = 6000; let pieceId = 0; const pieces = {};
 function send(m) {
+  let s; try { s = JSON.stringify(m); } catch (e) { return; }
+  if (s.length <= PIECE) return rawSend(m);
+  const id = S.role + (++pieceId), n = Math.ceil(s.length / PIECE);
+  for (let i = 0; i < n; i++) rawSend({ t: 'piece', id, i, n, d: s.slice(i * PIECE, (i + 1) * PIECE) });
+}
+function takePiece(m) {
+  const p = pieces[m.id] || (pieces[m.id] = { n: m.n, got: 0, d: [], t: Date.now() });
+  if (p.d[m.i] == null) { p.d[m.i] = m.d; p.got++; }
+  for (const k in pieces) if (Date.now() - pieces[k].t > 30000) delete pieces[k];
+  if (p.got < p.n) return null;
+  delete pieces[m.id];
+  try { return JSON.parse(p.d.join('')); } catch (e) { return null; }
+}
+function rawSend(m) {
   try {
-    if (S.bc) S.bc.postMessage({ from: S.role, m: JSON.parse(JSON.stringify(m)) });
+    if (S.bc) { const j = JSON.stringify(m); if (window.WT_TEST_MAXMSG && j.length > window.WT_TEST_MAXMSG) return; S.bc.postMessage({ from: S.role, m: JSON.parse(j) }); }
     else if (S.conn && S.conn.open) S.conn.send(m);
   } catch (e) { console.warn('send failed', e); }
 }
@@ -105,6 +123,8 @@ function fail(msg) { closeAll(); S.state = 'error'; S.error = msg; draw(); }
 function lobbyMsg() { return { t: 'lobby', limit: S.lobby.limit, scenario: S.lobby.scenario, hostSide: S.lobby.hostSide, hostReady: S.ready }; }
 function onData(m) {
   if (!m || typeof m !== 'object') return;
+  if (m.t === 'piece') { const whole = takePiece(m); if (whole) onData(whole); return; }
+  if (m.t === 'ping') { if (S.role === 'guest' && window.WTGAME && S.state === 'playing') { if (m.sig !== WTGAME.sig()) { if (++S.miss >= 2) { S.miss = 0; send({ t: 'resync' }); } } else S.miss = 0; } return; }
   if (S.role === 'host') {
     if (m.t === 'hello') {
       S.lost = false; netBar();

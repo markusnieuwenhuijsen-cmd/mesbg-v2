@@ -2471,6 +2471,7 @@ window.WTGAME = {
   testClick(mid, pt) { const model = mid != null ? G.models[mid] : null; if (isGuest()) { if (blocked()) { sel = mid; NETX.lookSel = mid; return; } NETX.lookSel = null; return NET.send({ t: 'click', mid, pt, shift: false }); } return clickAt(model, pt ? new V(pt.x, 0, pt.z) : null, false); },
   resync() { if (isHost()) { netSnapNow(); clearTimeout(mirrorT); mirrorT = 0; mirrorSoon(); } else if (isGuest()) NET.send({ t: 'resync' }); },
   snap() { return { t: 'snap', g: netJSON(), sel: rsel, group: [...rgroup], focus: focusF ? G.fights.indexOf(focusF) : -1, busy, undo: undoSide() }; },
+  sig() { return G ? [G.ver, G.turn, G.phase, G.active, G.priority, G.cur, G.fights.filter(f => f.done).length].join('|') : ''; },
   get running() { return !!G && !!NET && G.phase !== 'over'; },
   get side() { return NET && NET.side; },
   stop() { NET = null; }
