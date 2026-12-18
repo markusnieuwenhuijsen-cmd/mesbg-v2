@@ -135,6 +135,7 @@ function onLowWall(x, z, r) { for (const w of LOWWALLS) if (x > w[0] - r && x < 
 let G = null;
 let sel = null, hov = null, tool = null, meas = { a: null, b: null }, busy = false, undo = [];
 let NET = null, actor = null, rsel = null, askOwner = 'any', netOverShown = false;
+let logHist = [], rollHist = [];
 const rgroup = new Set();
 const objs = {}, hitMeshes = [];
 const U = m => UNITS[m.uid];
@@ -396,20 +397,27 @@ function compact(groups) {
   return out;
 }
 let trayGroups = [];
-function tray(title, groups, keep) {
+function tray(title, groups, keep, at) {
   if (!groups.length) return;
-  if (isHost()) NET.send({ t: 'tray', title, groups, keep: !!keep });
+  at = at || stamp();
+  if (isHost()) NET.send({ t: 'tray', title, groups, keep: !!keep, at });
+  if (G && !G.training) { rollHist.push({ at, turn: G.turn, ph: G.phase, title, groups: compact(groups) }); if (rollHist.length > 800) rollHist.splice(0, rollHist.length - 800); logViewSoon(); }
   trayGroups = keep ? trayGroups.concat(groups) : groups;
   $('diceTitle').textContent = title; $('diceBody').innerHTML = `<div class="fresh">${compact(trayGroups).map(rollHTML).join('')}</div>`;
   if (!UI.dice && !FAST && !G.training) {
     const last = groups[groups.length - 1], t = $('toast');
     const shown = compact(groups).filter(g => g.dice.length).slice(-3);
     t.innerHTML = `<b>${esc(title)}</b>${shown.map(g => `<span class="tr">${esc(g.label)} ${g.dice.map((v, i) => die(v, g.side, g.oks ? g.oks[i] : g.ok)).join('')}${g.res ? ' <i class="' + ((g.oks ? g.oks.some(Boolean) : g.ok) ? 'y' : 'n') + '">' + esc(g.res) + '</i>' : ''}</span>`).join('') || ' ' + esc(last.label)} <span class="more">show all dice</span>`;
+    const cd = $('card'); t.style.bottom = !cd.hidden && innerWidth <= 760 ? (cd.offsetHeight + 72) + 'px' : '';
     t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 5000); $('viewDot').hidden = false;
   }
 }
 let toastT = 0;
-function log(t, side) { G.log.unshift({ t, s: side || '' }); if (G.log.length > 150) G.log.length = 150; renderLog(); }
+const stamp = () => performance.timeOrigin + performance.now();
+function log(t, side) {
+  const e = { t, s: side || '', n: (G.logN = (G.logN || 0) + 1), at: stamp(), turn: G.turn, ph: G.phase };
+  G.log.unshift(e); if (G.log.length > 150) G.log.length = 150; logHist.push(e); renderLog(); logViewSoon();
+}
 function renderLog() { const ol = $('logList'); ol.textContent = ''; for (const e of G.log.slice(0, 80)) { const li = document.createElement('li'); li.textContent = e.t; if (e.s) li.className = e.s; ol.appendChild(li); } }
 let flashT = 0;
 function flash(t) { if (FAST) return; if (isHost() && G && (actor || whoActs() === peerSide())) { NET.send({ t: 'flash', text: t }); return; } const h = $('hint'); h.textContent = t; h.classList.add('bad'); h.classList.remove('off'); clearTimeout(flashT); flashT = setTimeout(() => { h.classList.remove('bad'); h.classList.toggle('off', !UI.hint); renderHint(); }, 2800); }
@@ -577,7 +585,7 @@ async function newTurn() {
     if (g !== e) { winner = g > e ? 'good' : 'evil'; tray(`Turn ${G.turn} · priority`, [{ label: 'Good', side: 'good', dice: [g] }, { label: 'Evil', side: 'evil', dice: [e] }, { label: 'Chooses priority', side: 'n', dice: [], ok: true, res: SIDE[winner].naam }]); break; }
     if (G.turn > 1) { winner = other(G.chooser); tray(`Turn ${G.turn} · priority`, [{ label: 'Good', side: 'good', dice: [g] }, { label: 'Evil', side: 'evil', dice: [e] }, { label: 'Tie: the other player chooses', side: 'n', dice: [], ok: true, res: SIDE[winner].naam }]); break; }
   }
-  G.chooser = winner;
+  G.chooser = winner; G.prioWho = winner;
   if (isAI(winner)) { G.priority = window.AI ? AI.choosePriority(winner) : winner; }
   else {
     const r = await ask(`<h3>Priority – turn ${G.turn}</h3><p><b>${SIDE[winner].naam}</b> chooses who has Priority this turn.</p>
@@ -614,6 +622,7 @@ function canDeclare(m, h, phase) {
   if (h === 'Heroic Channelling' && !U(m).powers) return false;
   return true;
 }
+const prioLine = () => G.priority ? `<p class="prioline"><b class="${G.priority}">${SIDE[G.priority].naam}</b> has Priority this turn${G.prioWho && G.prioWho !== G.priority ? ` (${SIDE[G.prioWho].naam} won the roll and gave it away)` : G.prioWho ? ` (won the roll)` : ''}${G.phase === 'move' ? ' and moves first' : G.phase === 'shoot' ? ' and shoots first' : ' and chooses the order of the fights'}.</p>` : '';
 async function declareHeroics(phase) {
   const cols = {}, dec = {};
   for (const s of ['good', 'evil']) cols[s] = alive(s).filter(m => HEROIC[phase].some(h => canDeclare(m, h, phase)));
@@ -638,13 +647,13 @@ async function declareHeroics(phase) {
       for (const s of order) {
         const r = await ask(`<h3>Any Heroics?</h3>
           <p class="muted">${SIDE[s].naam} · ${phaseTxt}</p>${said.length ? `<p class="npcsay">${esc(SIDE[other(s)].naam)} declares: ${said.map(esc).join(' · ')}</p>` : order.length > 1 ? `<p class="muted">${esc(SIDE[s].naam)} declares first, as the side without Priority.</p>` : ''}
-          <div class="her one">${colHTML(s, true)}</div><div class="btnrow"><button class="seal" data-v="ok">Confirm</button></div>`, s);
+          ${prioLine()}<div class="her one">${colHTML(s, true)}</div><div class="btnrow"><button class="seal" data-v="ok">Confirm</button></div>`, s);
         for (const m of cols[s]) { const h = r.vals['h' + m.id]; if (h) { dec[m.id] = h; said.push(`${nm(m)}: ${h}`); } }
         if (r.vals.forFrodo) { frodo = true; said.push('For Frodo!'); }
         if (!said.length) said.push('nothing');
       }
     } else {
-    const r = await ask(`<h3>Any Heroics?</h3>
+    const r = await ask(`<h3>Any Heroics?</h3>${prioLine()}
       <p class="muted">${phaseTxt}${humanCols.length === 2 ? ' Agree between you: the player without Priority declares first.' : ''}</p>
       ${aiNotes.length ? `<p class="npcsay">The NPC declares: ${aiNotes.map(esc).join(' · ')}</p>` : isAI(other(humanCols[0])) ? '<p class="npcsay">The NPC declares nothing.</p>' : ''}
       <div class="her ${humanCols.length === 1 ? 'one' : ''}">${humanCols.map(s => colHTML(s, humanCols.length === 1)).join('')}</div><div class="btnrow"><button class="seal" data-v="ok">Confirm</button></div>`);
@@ -1120,10 +1129,13 @@ async function doLightning(pt) {
   busy = true; G.lightning = null; G.sides.evil.voice.lightning = 1;
   const groups = [];
   log('Saruman calls down the lightning.', 'evil'); boltFx(pt);
-  for (const o of alive().filter(o => Math.hypot(o.x - pt.x, o.z - pt.z) - o.r <= 2)) {
+  const struck = alive().filter(o => Math.hypot(o.x - pt.x, o.z - pt.z) - o.r <= 2);
+  log(struck.length ? `The lightning strikes ${struck.length} model${struck.length > 1 ? 's' : ''} (Strength 6 hit each): ${struck.map(nm).join(', ')}.` : 'The lightning strikes nobody.', 'evil');
+  for (const o of struck) {
     await woundRoll({ src: m, str: 6, tgt: o, groups, label: `Lightning → ${nm(o)}`, noMight: 1 });
     if (isCav(o) && o.alive) await woundRoll({ str: 6, tgt: o, part: 'mount', groups, label: `Lightning → ${MOUNTS[o.mount.key].naam}` });
   }
+  if (struck.length) { const dead = struck.filter(o => !o.alive); log(`Lightning: ${dead.length ? dead.length + ' slain (' + dead.map(nm).join(', ') + ')' : 'nobody slain'}${struck.length - dead.length ? ', ' + (struck.length - dead.length) + ' survive' : ''}.`, 'evil'); }
   tray('Conjure Lightning', groups); busy = false; afterCast(m);
 }
 function boltFx(pt) {
@@ -1163,8 +1175,10 @@ function shotInfo(m, e) {
   else if (eng && m.side === 'good' && !flag(m, 'pinpoint')) err = 'Good never shoots into a fight';
   else if (eng && flag(m, 'pinpoint') && (m.st.shots || 0) > 0) err = 'Pinpoint Shot must be his only shot this phase';
   const dx = e.x - m.x, dz = e.z - m.z, L2 = dx * dx + dz * dz;
+  // a model is In The Way when its base cuts into the corridor between the shooter and the target
+  const L = Math.sqrt(L2) || 1;
   const inway = alive().filter(o => o !== m && o !== e).map(o => { const t = ((o.x - m.x) * dx + (o.z - m.z) * dz) / L2; return { o, t, d: Math.hypot(o.x - (m.x + dx * t), o.z - (m.z + dz * t)) }; })
-    .filter(q => q.t > 0 && q.t < 1 && q.d < q.o.r * 1.05)
+    .filter(q => q.t * L > m.r && (1 - q.t) * L > e.r * .5 && q.t < 1 && q.d < q.o.r + (m.r * (1 - q.t) + e.r * q.t))
     .filter(q => !(q.o.side === m.side && touching(q.o, m) && q.o.r <= m.r && !engaged(q.o)))
     .filter(q => !(eng && touching(q.o, e)))
     .sort((a, b) => a.t - b.t).map(q => q.o);
@@ -1198,12 +1212,14 @@ async function doShoot(m, e) {
   if (pin) { m.st.shots = shotsAllowed(m); groups.push({ label: 'Pinpoint Shot: no In The Way rolls, uses all his shots', side: m.side, dice: [] }); }
   if (tgt && !pin) for (const p of info.l.pieces) {
     let r = d6(); if (r < 4 && accurate) r = d6(); if (r < 4) r = await askMight(m, r, 4, 'In The Way Test');
-    const ok = r >= 4; groups.push({ label: `In the way: ${p.label}`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'blocked' });
-    if (!ok) { tgt = null; log(`${nm(m)}'s shot strikes the ${p.label}.`, m.side); break; }
+    const ok = r >= 4; groups.push({ label: `In The Way: ${p.label}`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'blocked' });
+    if (!ok) { tgt = null; log(`In The Way: ${nm(m)}'s shot strikes the ${p.label} (rolled ${r}).`, m.side); break; }
+    log(`In The Way: the shot passes the ${p.label} (rolled ${r}).`, m.side);
   }
   if (tgt && !pin && !pointBlank) for (const o of info.inway) {
     let r = d6(); if (r < 4 && accurate) r = d6(); if (r < 4) r = await askMight(m, r, 4, 'In The Way Test');
-    const ok = r >= 4; groups.push({ label: `In the way: ${nm(o)}`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'hit' });
+    const ok = r >= 4; groups.push({ label: `In The Way: ${nm(o)}`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'hit' });
+    log(`In The Way: the shot ${ok ? 'passes' : 'hits'} ${nm(o)} (rolled ${r}).`, m.side);
     if (!ok) { tgt = o; break; }
   }
   if (tgt && tgt === e && info.eng && !pin) {
@@ -1214,11 +1230,12 @@ async function doShoot(m, e) {
     let part = 'rider';
     if (isCav(tgt)) {
       if (flag(m, 'sharpshooter') || m.fx.haccuracy) part = easier(W.s, tgt);
-      else { const r = d6(); groups.push({ label: 'Rider or Mount?', side: m.side, dice: [r], ok: r >= 4, res: r >= 4 ? 'rider' : 'mount' }); part = r >= 4 ? 'rider' : 'mount'; }
+      else { const r = d6(); groups.push({ label: 'Rider or Mount? (4+ rider)', side: m.side, dice: [r], ok: r >= 4, res: r >= 4 ? 'rider' : 'mount' }); part = r >= 4 ? 'rider' : 'mount'; }
     }
+    const partTxt = isCav(tgt) ? (part === 'mount' ? ` – the shot hits his ${MOUNTS[tgt.mount.key].naam}` : ' – the shot hits the rider') : '';
     let mod = 0;
     if (flag(m, 'countLegolas') && alive('good').some(o => o.uid === 'gimli') && m.kills < (G.models.find(o => o.uid === 'gimli') || { kills: 0 }).kills) mod++;
-    log(`${nm(m)} hits ${nm(tgt)}${tgt !== e ? ' (in the way)' : ''}.`, m.side);
+    log(`${nm(m)} hits ${nm(tgt)}${tgt !== e ? ' (in the way)' : ''}${partTxt}.`, m.side);
     await woundRoll({ src: m, str: W.s, tgt, part, mod, groups, label: `Wound S${W.s} → ${part === 'mount' ? MOUNTS[tgt.mount.key].naam : nm(tgt)}` });
   } else if (!hit) log(`${nm(m)} misses.`, m.side);
   tray('Shooting', groups);
@@ -1815,14 +1832,14 @@ function renderHint() {
   else if (G.compel) t = `Compel: click where ${nm(G.models[G.compel.target])} must go.`;
   else if (G.pick) t = `${POWERS[G.pick.key].naam}: click the target within ${G.pick.rng}″.`;
   else if (G.hcMove) t = G.hcMove.what === 'Barge' ? `Barge: ${nm(G.models[G.hcMove.ids[0]])} may move ${G.hcMove.mv}″ – click a spot, or an enemy to charge.` : 'Heroic Combat: click where the Hero goes, or an enemy to charge.';
-  else if (G.phase === 'move') t = G.mv && G.mv.sub === 'heroic' ? `${nm(G.models[G.mv.hero])} acts first (Heroic Move), then his With Me group.` : (group.size > 1 ? `Group of ${groupList().length}: click the board to move them together (Esc clears).` : `${side} activates. Pick a model, click the board to move or an enemy to charge. ${matchMedia('(pointer: coarse)').matches ? 'Select formation on the card moves a group.' : 'Shift+drag selects a group.'}`);
+  else if (G.phase === 'move') t = G.mv && G.mv.sub === 'heroic' ? `${nm(G.models[G.mv.hero])} acts first (Heroic Move), then his With Me group.` : (group.size > 1 ? `Group of ${groupList().length}: click the board to move them together (Esc clears).` : `${G.active === G.priority ? side + ' has Priority and activates first.' : side + ' activates.'} Pick a model, click the board to move or an enemy to charge. ${matchMedia('(pointer: coarse)').matches ? 'Select formation on the card moves a group.' : 'Shift+drag selects a group.'}`);
   else if (G.phase === 'shoot') t = alive(G.active).some(m => !canShoot(m)) ? `${side} shoots. Pick a shooter and point at an enemy to see the line of sight.` : `${side} has nobody who can shoot.`;
   else if (G.phase === 'fight') { const n = G.fights.filter(f => !f.done).length; t = n ? `${SIDE[G.priority].naam} chooses the order: click a fight (${n} left).` : 'All fights are resolved.'; }
   h.textContent = t;
 }
 function renderTop() {
   const order = ['deploy', 'priority', 'move', 'shoot', 'fight', 'end'], i = order.indexOf(G.phase === 'over' ? 'end' : G.phase);
-  document.querySelectorAll('#phases li').forEach(li => { const j = order.indexOf(li.dataset.p); li.className = j === i ? 'now' : j < i ? 'done' : ''; });
+  document.querySelectorAll('#phases li').forEach(li => { const j = order.indexOf(li.dataset.p); li.className = j === i ? 'now' : j < i ? 'done' : ''; if (li.dataset.p === 'priority') li.innerHTML = G.priority && ['move', 'shoot', 'fight', 'end'].includes(G.phase) ? `Priority <span class="pw ${G.priority}" title="${SIDE[G.priority].naam} has Priority">⚑ ${SIDE[G.priority].naam}</span>` : 'Priority'; });
   const br = ['good', 'evil'].filter(s => G.sides[s].broken).map(s => SIDE[s].naam);
   $('turn').innerHTML = G.phase === 'deploy' ? 'Before the battle' : G.phase === 'over' ? 'Battle over' : `Turn ${G.turn} · <span class="chip ${G.active}">${SIDE[G.active].naam}${isAI(G.active) ? ' · NPC' : NET ? (G.active === NET.side ? ' · you' : ' · opponent') : ''}</span>${br.length ? ' · Broken: ' + br.join(', ') : ''}`;
   const n = $('next'); let lab = 'Done', dis = busy || blocked();
@@ -2173,7 +2190,8 @@ function hover(e) {
     const i = shotInfo(s, model);
     for (const r of i.l.rays) prevG.add(line3([r.from, r.to], r.ok ? 0x9fe08a : 0xd8432f, .85));
     const n = i.l.pieces.length + i.inway.length;
-    tipShow(e, i.err ? i.err : `${fmt(i.r)} · visible ${i.l.vis}/${i.l.total} · ${n ? n + ' in the way' : 'clear shot'}`, !!i.err);
+    for (const o of i.inway) prevG.add(loop3(o.x, o.z, o.r + .1, 0xffa040, .95));
+    tipShow(e, i.err ? i.err : `${fmt(i.r)} · visible ${i.l.vis}/${i.l.total} · ${n ? `${n} In The Way test${n > 1 ? 's' : ''}: ${i.l.pieces.map(p => p.label).concat(i.inway.map(nm)).join(', ')}` : 'clear shot'}${isCav(model) ? ' · then 4+ rider, 1-3 mount' : ''}`, !!i.err);
   }
 }
 function drawMeasure(pt) {
@@ -2239,7 +2257,7 @@ function doUndo() {
   if (busy || blocked() || !canUndo()) return;
   const u = undo.pop(); if (!u) return;
   const m = G.models[u.id]; m.x = u.x; m.z = u.z;
-  if (!u.deploy) { m.rot = u.rot; m.st = JSON.parse(u.prev); if (u.t) { const e = G.models[u.t.id]; e.rot = u.t.rot; snapRot(e); } G.cur = m.id; m.st.act = 1; G.log.shift(); renderLog(); }
+  if (!u.deploy) { m.rot = u.rot; m.st = JSON.parse(u.prev); if (u.t) { const e = G.models[u.t.id]; e.rot = u.t.rot; snapRot(e); } G.cur = m.id; m.st.act = 1; { const e = G.log.shift(), i = logHist.indexOf(e); if (i >= 0) logHist.splice(i, 1); } renderLog(); logViewSoon(); }
   G.ver++; snap(m); sel = m.id; afterAction();
 }
 $('tView').onclick = e => { e.stopPropagation(); const m = $('viewMenu'); m.hidden = !m.hidden; $('tView').setAttribute('aria-expanded', String(!m.hidden)); };
@@ -2310,7 +2328,7 @@ frame();
 
 /* ================= Start and resume ================= */
 window.startGame = (roster, opts = {}) => {
-  FAST = !!opts.fast; NET = opts.net || null; actor = null; rsel = null; rgroup.clear(); netOverShown = false;
+  FAST = !!opts.fast; NET = opts.net || null; logHist = []; rollHist = []; actor = null; rsel = null; rgroup.clear(); netOverShown = false;
   buildArmies(roster); sel = null; undo = []; G.training = !!opts.training; G.onOver = opts.onOver || null;
   buildFigures(); $('hud').hidden = false;
   log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name}, ${roster.limit} points.`);
@@ -2328,9 +2346,42 @@ window.startGame = (roster, opts = {}) => {
 window.stopGame = () => { if (G) { G.onOver = null; G.phase = 'over'; } FAST = false; };
 window.resumeGame = () => { if (!G) return; $('hud').hidden = false; refresh(); if (G.phase === 'over') showOver(); };
 window.claude?.hot?.snapshot?.(() => (G && !busy && !G.duel && !G.training && !NET ? { G } : { G: null }));
-const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { G = d.G; G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; buildFigures(); setTimeout(() => window.setResume && window.setResume(true), 0); } };
+const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { G = d.G; G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; logHist = G.log.slice().reverse(); buildFigures(); setTimeout(() => window.setResume && window.setResume(true), 0); } };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 
+
+/* ================= The full log: every line and every roll, by turn ================= */
+const PH_NAME = { deploy: 'Deployment', priority: 'Priority', move: 'Move phase', shoot: 'Shoot phase', fight: 'Fight phase', end: 'End phase', over: 'After the battle' };
+let lvT = 0;
+function logViewSoon() { if ($('logView').hidden || lvT) return; lvT = setTimeout(() => { lvT = 0; renderLogView(); }, 120); }
+function renderLogView() {
+  if (!G) return;
+  const dice = $('lvDice').checked;
+  const items = logHist.map(e => ({ at: e.at || 0, turn: e.turn, ph: e.ph, e })).concat(dice ? rollHist.map(r => ({ at: r.at, turn: r.turn, ph: r.ph, r })) : []);
+  items.sort((a, b) => a.at - b.at);
+  const turns = new Map();
+  for (const it of items) { const k = it.turn == null ? 0 : it.turn; if (!turns.has(k)) turns.set(k, []); turns.get(k).push(it); }
+  const keys = [...turns.keys()].sort((a, b) => b - a);
+  const dieTxt = (v, ok) => `<b class="ld ${ok === true ? 'y' : ok === false ? 'n' : ''}">${v}</b>`;
+  const rollLine = g => `<li class="lr ${g.side || ''}"><span>${esc(g.label)}</span> ${g.dice.map((v, i) => dieTxt(v, g.oks ? g.oks[i] : g.ok)).join('')}${g.res ? ` <i>${esc(g.res)}</i>` : ''}</li>`;
+  $('lvBody').innerHTML = keys.length ? keys.map(k => {
+    let ph = null;
+    const rows = turns.get(k).map(it => {
+      let h = '';
+      if (it.ph && it.ph !== ph) { ph = it.ph; h += `<li class="lph">${esc(PH_NAME[ph] || ph)}</li>`; }
+      if (it.e) return h + `<li class="le ${it.e.s || ''}">${esc(it.e.t)}</li>`;
+      return h + `<li class="lroll"><span class="lt">${esc(it.r.title)}</span><ul>${it.r.groups.map(rollLine).join('')}</ul></li>`;
+    }).join('');
+    return `<section class="lturn"><h5>${k ? 'Turn ' + k : 'Before the battle'}</h5><ul>${rows}</ul></section>`;
+  }).join('') : '<p class="muted">Nothing has happened yet.</p>';
+}
+function openLogView(on) {
+  const v = $('logView'); v.hidden = !on; $('tLog').classList.toggle('on', on); $('tLog').setAttribute('aria-expanded', String(on));
+  if (on) { renderLogView(); $('lvBody').scrollTop = 0; }
+}
+$('tLog').onclick = () => openLogView($('logView').hidden);
+$('lvClose').onclick = () => openLogView(false);
+$('lvDice').onchange = () => renderLogView();
 
 /* ================= Online play: one screen runs the game, the other is a window onto it ================= */
 const NETX = { undo: null, lookSel: null };
@@ -2435,6 +2486,9 @@ function netApply(m) {
   busy = !!m.busy; NETX.undo = m.undo;
   const ff = m.focus >= 0 ? G.fights[m.focus] : null;
   if (ff && (!focusF || focusF.k !== ff.k)) focusFight(ff); else if (!ff && focusF) unfocusFight(); else if (ff) focusF = ff;
+  const lastN = logHist.length ? logHist[logHist.length - 1].n || 0 : 0;
+  for (const e of G.log.slice().reverse()) if ((e.n || 0) > lastN) logHist.push(e);
+  logViewSoon();
   renderLog(); clearPrev(); refresh();
   if (G.phase === 'over' && G.over && !netOverShown) { netOverShown = true; showOver(); }
 }
@@ -2453,13 +2507,13 @@ function netGuestMsg(m) {
   if (m.t === 'snap') return netApply(m);
   if (!G) return;
   if (m.t === 'modal') return netModal(m);
-  if (m.t === 'tray') return tray(m.title, m.groups, m.keep);
+  if (m.t === 'tray') return tray(m.title, m.groups, m.keep, m.at);
   if (m.t === 'flash') return flash(m.text);
 }
 window.WTGAME = {
   hostStart(roster, net) { startGame(roster, { net }); return { t: 'snap', g: netJSON(), sel: null, group: [], focus: -1, busy: false, undo: null }; },
   guestStart(net, snap) {
-    NET = net; G = null; FAST = false; actor = null; sel = null; group.clear(); undo = []; netOverShown = false; askOwner = 'any'; NETX.lookSel = null;
+    NET = net; G = null; FAST = false; actor = null; sel = null; group.clear(); undo = []; netOverShown = false; logHist = []; rollHist = []; askOwner = 'any'; NETX.lookSel = null;
     for (const k in objs) { scene.remove(objs[k]); delete objs[k]; } hitMeshes.length = 0;
     $('modal').hidden = true; $('hud').hidden = false;
     netApply(snap);

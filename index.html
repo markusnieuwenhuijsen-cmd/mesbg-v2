@@ -20,6 +20,16 @@
   <div class="sheet">
     <div class="paper" aria-hidden="true"></div>
     <div class="rules" aria-hidden="true"></div>
+    <i class="tack tl" aria-hidden="true"></i><i class="tack tr" aria-hidden="true"></i><i class="tack bl" aria-hidden="true"></i><i class="tack br" aria-hidden="true"></i>
+    <svg class="waxseal" viewBox="0 0 100 100" aria-hidden="true">
+      <defs><radialGradient id="wx" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#b83a26"/><stop offset=".55" stop-color="#8a2216"/><stop offset="1" stop-color="#55120a"/></radialGradient></defs>
+      <path d="M38 70l-10 28 10-5 6 8 6-27zM60 70l10 28-10-5-6 8-6-27z" fill="#7a1c11" stroke="#4a0f08" stroke-width=".8"/>
+      <g filter="url(#rough)"><circle cx="50" cy="46" r="31" fill="url(#wx)"/></g>
+      <circle cx="50" cy="46" r="22" fill="none" stroke="#5f150d" stroke-width="1.6" opacity=".7"/>
+      <circle cx="50" cy="46" r="21" fill="none" stroke="#c4553c" stroke-width=".6" opacity=".5" transform="translate(-.6 -.6)"/>
+      <g transform="translate(37 30) scale(.4)" fill="none" stroke="#4f1008" stroke-linecap="round"><path d="M32 66V26" stroke-width="3.4"/><path d="M32 30c-3-4-8-6-13-6M32 30c3-4 8-6 13-6M32 38c-5-4-12-5-18-3M32 38c5-4 12-5 18-3M32 46c-4-3-9-3-13-1M32 46c4-3 9-3 13-1" stroke-width="2.4"/></g>
+      <g transform="translate(36.6 29.4) scale(.4)" fill="none" stroke="#c75a40" stroke-linecap="round" opacity=".55"><path d="M32 66V26" stroke-width="1.6"/><path d="M32 30c-3-4-8-6-13-6M32 30c3-4 8-6 13-6M32 38c-5-4-12-5-18-3M32 38c5-4 12-5 18-3" stroke-width="1.2"/></g>
+    </svg>
     <svg class="tree" viewBox="0 0 64 72" aria-hidden="true">
       <g fill="currentColor"><path d="M32 6l1.4 3 3.2.4-2.4 2.1.7 3.2L32 13.2l-2.9 1.5.7-3.2-2.4-2.1 3.2-.4z"/><path d="M16 12l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z"/><path d="M48 12l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z"/></g>
       <g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M32 66V26" stroke-width="2.6"/><path d="M32 30c-3-4-8-6-13-6M32 30c3-4 8-6 13-6M32 38c-5-4-12-5-18-3M32 38c5-4 12-5 18-3M32 46c-4-3-9-3-13-1M32 46c4-3 9-3 13-1" stroke-width="1.6"/><path d="M19 24c-2-2-3-5-2-8M45 24c2-2 3-5 2-8M14 35c-3-1-5-3-5-6M50 35c3-1 5-3 5-6" stroke-width="1.1"/><path d="M22 68c4-2 7-2 10-2s6 0 10 2" stroke-width="1.4"/></g>
@@ -358,8 +368,10 @@
     <button id="tEye">Eye level</button>
     <button id="tUndo">Undo</button>
     <button id="tCam">Camera</button>
+    <button id="tLog" aria-expanded="false" aria-controls="logView">Log</button>
     <button id="tView" aria-haspopup="true" aria-expanded="false">View <span id="viewDot" class="dot" hidden></span></button>
   </div>
+  <section id="logView" hidden aria-label="Log of the battle"><div class="phead"><h4>Log</h4><label class="lvd"><input type="checkbox" id="lvDice" checked> Dice rolls</label><button class="x" id="lvClose" aria-label="Close the log">×</button></div><div id="lvBody"></div></section>
   <section id="log"><div class="phead"><h4>Chronicle</h4><button class="x" data-close="log" aria-label="Hide the chronicle">×</button></div><ol id="logList"></ol></section>
   <section id="dice"><div class="phead"><h4 id="diceTitle">Dice</h4><button class="x" data-close="dice" aria-label="Hide the dice">×</button></div><div id="diceBody"><p class="muted">Rolls appear here.</p></div></section>
   <div id="viewMenu" hidden>
