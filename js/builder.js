@@ -1,0 +1,274 @@
+/* War Table – menus, army builder, NPC journal and training */
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-label="locked"><rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+
+/* Sample armies of about 500 points */
+const PRESETS = {
+  MOTW: [
+    { hero: 'aragorn', opts: [], f: [['w_mt', 'shsp', 3], ['w_mt', 'banner', 1]] },
+    { hero: 'cap_mt', opts: [], f: [['w_mt', 'sh', 4], ['w_mt', 'shsp', 2], ['w_mt', 'bow', 2]] },
+    { hero: 'cap_rohan', opts: [], f: [['w_rohan', 'shts', 2], ['w_rohan', 'bow', 1]] }
+  ],
+  WH: [
+    { hero: 'saruman', opts: [], f: [['uruk_scout', 'sh', 4]] },
+    { hero: 'grima', opts: [], f: [] },
+    { hero: 'scout_cap', opts: [], f: [['uruk_scout', 'sh', 3], ['uruk_scout', 'bow', 2], ['uruk_scout', 'banner', 1]] },
+    { hero: 'chieftain', opts: [], f: [['wildman', 'lsfb', 2], ['wildman', 'sp', 2], ['wildman', '2h', 2], ['warg_rider', 'shts', 1]] },
+    { hero: 'orc_cap', opts: [], f: [] }
+  ]
+};
+let R;
+const preset = k => JSON.parse(JSON.stringify(PRESETS[k])).map(w => ({ hero: w.hero, opts: w.opts, f: w.f.map(([uid, opt, n]) => ({ uid, opt, n })) }));
+const fresh = () => ({ legacy: true, limit: 500, scenario: 'to_the_death', mode: 'npc', you: 'good', lists: { good: 'MOTW', evil: 'WH' }, sides: { good: preset('MOTW'), evil: preset('WH') } });
+try { R = JSON.parse(localStorage.getItem('wartable-roster')); } catch (e) { }
+if (!R || !R.sides) R = fresh();
+R.mode = R.mode || 'npc'; R.you = R.you || 'good'; if (R.legacy == null) R.legacy = true;
+// drop options that are no longer in the lists (e.g. after a rules correction)
+for (const side of ['good', 'evil']) R.sides[side] = (R.sides[side] || []).filter(w => UNITS[w.hero]).map(w => {
+  w.opts = (w.opts || []).filter(id => UNITS[w.hero].opts.some(o => o.id === id));
+  w.f = (w.f || []).filter(f => UNITS[f.uid]).map(f => { const u = UNITS[f.uid]; if (f.opt && !u.opts.some(o => o.id === f.opt)) f.opt = u.must ? u.opts[0].id : ''; if (!f.opt && u.must) f.opt = u.opts[0].id; return f; });
+  return w;
+});
+const save = () => { try { localStorage.setItem('wartable-roster', JSON.stringify(R)); } catch (e) { } };
+
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.hidden = s.id !== id);
+  if (id === 'scrArmies') drawLists(); if (id === 'scrBuild') drawBuild(); if (id === 'scrRules') drawRules(); if (id === 'scrNpc') drawNpc(); if (id === 'scrMenu') drawMenu();
+}
+window.showScreen = show;
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => show(b.dataset.go));
+$('mNpc').onclick = () => { R.mode = 'npc'; save(); show('scrArmies'); };
+$('mHot').onclick = () => { R.mode = 'hotseat'; save(); show('scrArmies'); };
+$('mTrain').onclick = () => show('scrNpc');
+$('mJournal').onclick = () => show('scrNpc');
+$('mRules').onclick = () => show('scrRules');
+$('mResume').onclick = () => { show(null); resumeGame(); };
+function drawMenu() {
+  const b = window.AI && AI.brain;
+  $('menuNpc').textContent = b ? `The NPC: generation ${b.gen} · ${b.vsHuman.w}–${b.vsHuman.l}–${b.vsHuman.d} against you · ${b.selfGames} training battles` : '';
+}
+window.addEventListener('npc-brain', () => { if (!$('scrMenu').hidden) drawMenu(); if (!$('scrNpc').hidden) drawNpc(); });
+
+/* ------- army lists ------- */
+function drawLists() {
+  $('ptsLimit').value = String(R.limit);
+  $('scenario').innerHTML = SCENARIOS.map(s => `<option value="${esc(s.id)}" ${s.open ? '' : 'disabled'}>${esc(s.name)}${s.open ? '' : ' – coming'}</option>`).join('');
+  $('scenario').value = R.scenario;
+  $('npcRow').hidden = R.mode !== 'npc';
+  $('youSide').value = R.you; $('npcLevel').value = (window.AI && AI.brain.level) || 'veteran';
+  $('armiesTitle').textContent = R.mode === 'npc' ? 'Choose the armies – against the NPC' : 'Choose the armies – two players';
+  for (const side of ['good', 'evil']) {
+    const box = $(side === 'good' ? 'listsGood' : 'listsEvil');
+    box.innerHTML = Object.entries(BOOKS).map(([bk, bn]) => {
+      const ls = LISTS.filter(l => l.side === side && l.book === bk);
+      return `<p class="book">${esc(bn)}</p><div class="tiles">${ls.map(l => {
+        const k = OPEN_LISTS[l.id], pk = k && R.lists[side] === k;
+        return `<button class="tile ${k ? 'open' : 'locked'} ${pk ? 'pick' : ''}" ${k ? `data-list="${k}" data-side="${side}"` : 'aria-disabled="true"'} title="${k ? 'Playable' : 'Not yet worked out'}"><span>${esc(l.name)}${l.book === 'legacy' ? ' <em class="lg">Legacy</em>' : ''}</span>${k ? '' : LOCK}</button>`;
+      }).join('')}</div>`;
+    }).join('');
+  }
+  document.querySelectorAll('.tile.open').forEach(b => b.onclick = () => { R.lists[b.dataset.side] = b.dataset.list; save(); drawLists(); });
+  $('armyPick').textContent = `${ARMY[R.lists.good].naam} against ${ARMY[R.lists.evil].naam} · ${R.limit} points${R.mode === 'npc' ? ` · you play ${R.you === 'good' ? 'Good' : 'Evil'}` : ''}`;
+}
+$('ptsLimit').onchange = e => { R.limit = +e.target.value; save(); drawLists(); };
+$('scenario').onchange = e => { R.scenario = e.target.value; save(); };
+$('youSide').onchange = e => { R.you = e.target.value; save(); drawLists(); };
+$('npcLevel').onchange = e => { window.AI && AI.setLevel(e.target.value); };
+$('toBuild').onclick = () => show('scrBuild');
+
+/* ------- points and checks ------- */
+const optOf = (uid, id) => UNITS[uid].opts.find(o => o.id === id);
+const heroPts = w => UNITS[w.hero].pts + w.opts.reduce((s, id) => s + (optOf(w.hero, id) || { pts: 0 }).pts, 0);
+const folPts = f => (UNITS[f.uid].pts + (f.opt ? optOf(f.uid, f.opt).pts : 0)) * f.n;
+function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
+  const key = lists[side], A = ARMY[key], wbs = sides[side];
+  const err = [], warn = [];
+  let pts = 0, models = 0, warriors = 0, bows = 0, throws = 0, cav = 0, eagles = 0;
+  const seen = {};
+  wbs.forEach(w => {
+    const u = UNITS[w.hero], tier = A.heroes[w.hero];
+    pts += heroPts(w); models++;
+    if (u.unique) { if (seen[w.hero]) err.push(`${u.name} may only be taken once.`); seen[w.hero] = 1; }
+    if (w.opts.some(id => optOf(w.hero, id).mount)) cav++;
+    if (u.flags.eagle) eagles++;
+    if (w.opts.includes('pippin')) { models++; if (!w.opts.includes('sfax')) err.push('Pippin can only come along if Gandalf rides Shadowfax.'); }
+    if (u.companion) { models++; seen[u.companion] = 1; }
+    if (u.legacy && !R.legacy) err.push(`${u.name} is a Legacy model; switch on Legacy models or remove him.`);
+    const n = w.f.reduce((s, f) => s + f.n, 0), max = TIERS[tier].max;
+    if (n > max) err.push(`${u.name} (${TIERS[tier].naam}) may lead at most ${max} followers, now ${n}.`);
+    for (const f of w.f) {
+      const fu = UNITS[f.uid], o = f.opt ? optOf(f.uid, f.opt) : null;
+      if (fu.unique) { if (seen[f.uid] || f.n > 1) err.push(`${fu.name} may only be taken once.`); seen[f.uid] = 1; }
+      if (fu.legacy && !R.legacy) err.push(`${fu.name} is a Legacy model; switch on Legacy models or remove them.`);
+      pts += folPts(f); models += f.n; warriors += f.n;
+      if (fu.must && !o) err.push(`${fu.name} must choose an equipment option.`);
+      if (o && o.missile && MISSILES[o.missile].bow) bows += f.n;
+      if (o && o.missile && MISSILES[o.missile].thrown) throws += f.n;
+      if (fu.cavalry) cav += f.n;
+      if (fu.flags.eagle) eagles += f.n;
+      if (key === 'MOTW' && f.uid === 'great_eagle' && w.hero !== 'gwaihir') err.push('Great Eagles may only join Gwaihir’s warband.');
+      if (key === 'MOTW' && w.hero === 'gwaihir' && f.uid !== 'great_eagle') err.push('Gwaihir may only take Great Eagles.');
+    }
+  });
+  const bowLimit = Math.ceil(warriors / 3), thrLimit = Math.ceil(warriors / 3);
+  if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (a third of the warriors).`);
+  if (throws > thrLimit) err.push(`Too many throwing weapons: ${throws}, at most ${thrLimit}.`);
+  if (pts > limit) err.push(`${pts} points is more than the limit of ${limit}.`);
+  if (!wbs.length) err.push('Add at least one warband.');
+  if (key === 'MOTW') { if (!wbs.some(w => w.hero === 'aragorn')) err.push('Men of the West must include Aragorn, King Elessar.'); if (cav && eagles) err.push('Cavalry and Eagles cannot be combined in this army.'); }
+  if (key === 'WH' && wbs.some(w => w.hero === 'grima') && !wbs.some(w => w.hero === 'saruman')) warn.push('Without Saruman, Gríma would join the enemy army (not yet in the engine).');
+  let gen = null;
+  if (key === 'MOTW') gen = wbs.find(w => w.hero === 'aragorn');
+  if (!gen) { let b = -1; for (const w of wbs) { const r = TIERS[A.heroes[w.hero]].rank; if (r > b && w.hero !== 'grima') { b = r; gen = w; } } }
+  return { pts, models, warriors, bows, bowLimit, throws, thrLimit, err, warn, gen: gen ? UNITS[gen.hero].name : '–', bp: models / 2 };
+}
+
+/* ------- builder ------- */
+function drawBuild() {
+  $('legacyTog').checked = !!R.legacy;
+  for (const side of ['good', 'evil']) drawSide(side);
+  const ok = ['good', 'evil'].every(s => !check(s).err.length);
+  $('toBattle').disabled = !ok;
+  $('buildState').textContent = ok ? (R.mode === 'npc' ? `Ready. You lead ${R.you === 'good' ? 'Good' : 'Evil'}; the NPC leads the other army.` : 'Both armies are ready for battle.') : 'First solve the red points.';
+}
+function drawSide(side) {
+  const key = R.lists[side], A = ARMY[key], wbs = R.sides[side], c = check(side);
+  const box = $(side === 'good' ? 'buildGood' : 'buildEvil');
+  const taken = new Set(wbs.flatMap(w => [w.hero, UNITS[w.hero].companion, ...w.f.map(f => f.uid)]));
+  const heroOpts = Object.entries(A.heroes).filter(([h]) => !UNITS[h].companionOnly && !(UNITS[h].unique && taken.has(h)) && (R.legacy || !UNITS[h].legacy))
+    .map(([h, t]) => `<option value="${h}">${esc(UNITS[h].name)}${UNITS[h].companion ? ' & ' + esc(UNITS[UNITS[h].companion].name) : ''} – ${UNITS[h].pts} pts (${TIERS[t].naam})${UNITS[h].legacy ? ' · Legacy' : ''}</option>`).join('');
+  const who = R.mode === 'npc' ? (R.you === side ? 'You' : 'The NPC') : side === 'good' ? 'Player 1' : 'Player 2';
+  box.innerHTML = `
+    <h3 class="${side}">${esc(A.naam)} <small>· ${who}</small></h3>
+    <div class="sumrow"><span><b class="${c.pts > R.limit ? 'over' : ''}">${c.pts}</b> / ${R.limit} pts</span><span><b>${c.models}</b> models</span>
+      <span>Break Point <b>${c.bp}</b></span><span>bows <b>${c.bows}</b>/${c.bowLimit}</span><span>throwing <b>${c.throws}</b>/${c.thrLimit}</span><span>General: ${esc(c.gen)}</span></div>
+    <ul class="issues">${c.err.map(e => `<li>${esc(e)}</li>`).join('')}${c.warn.map(e => `<li>${esc(e)}</li>`).join('')}${!c.err.length ? '<li class="ok">This army follows the rules.</li>' : ''}</ul>
+    ${wbs.map((w, i) => wbHTML(side, w, i)).join('')}
+    <div class="addrow"><select id="addHero_${side}"><option value="">New warband: choose a Hero…</option>${heroOpts}</select>
+      <button data-act="addwb" data-side="${side}">Add</button>
+      <button data-act="preset" data-side="${side}">Sample army</button><button data-act="clear" data-side="${side}">Clear</button></div>
+    <div class="armyrules">${A.regels.map(([n, t]) => `<p><b>${esc(n)}</b> – ${esc(t)}</p>`).join('')}</div>`;
+}
+const gearChoices = uid => { const fu = UNITS[uid]; return (fu.must ? [] : [{ id: '', naam: fu.opts.length ? 'No extra gear' : 'Standard', pts: 0 }]).concat(fu.opts); };
+const gearSelect = (uid, cur, attrs) => `<select ${attrs} aria-label="Gear">${gearChoices(uid).map(o => `<option value="${o.id}" ${o.id === cur ? 'selected' : ''}>${esc(o.naam)}${o.pts ? ` (+${o.pts} pts)` : ''}</option>`).join('')}</select>`;
+const unitLegal = (key, hero, uid) => !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+function wbHTML(side, w, i) {
+  const key = R.lists[side], A = ARMY[key], u = UNITS[w.hero], tier = A.heroes[w.hero];
+  const n = w.f.reduce((s, f) => s + f.n, 0), max = TIERS[tier].max;
+  const options = u.opts.map(o => `<label><input type="checkbox" data-act="hopt" data-side="${side}" data-i="${i}" data-o="${o.id}" ${w.opts.includes(o.id) ? 'checked' : ''}> ${esc(o.naam)} (${o.pts})</label>`).join('');
+  const units = A.warriors.filter(uid => unitLegal(key, w.hero, uid) && (R.legacy || !UNITS[uid].legacy));
+  const pick = (w.pick && units.includes(w.pick)) ? w.pick : units[0];
+  const rows = w.f.map((f, j) => { const fu = UNITS[f.uid];
+    return `<li><span class="un">${esc(fu.name)}${fu.legacy ? ' <em class="lg">Legacy</em>' : ''} <small>${fu.pts} pts each</small></span>
+      ${gearChoices(f.uid).length > 1 ? gearSelect(f.uid, f.opt, `data-act="rowgear" data-side="${side}" data-i="${i}" data-j="${j}"`) : '<span class="muted">no options</span>'}
+      <span class="step"><button data-act="dec" data-side="${side}" data-i="${i}" data-j="${j}" aria-label="One fewer">−</button><span>${f.n}</span><button data-act="inc" data-side="${side}" data-i="${i}" data-j="${j}" aria-label="One more">+</button></span>
+      <span class="rp">${folPts(f)} pts</span></li>`; }).join('');
+  return `<div class="wb"><div class="wbhead"><h4>${esc(u.name)}${u.companion ? ' & ' + esc(UNITS[u.companion].name) : ''}${u.legacy ? ' <em class="lg">Legacy</em>' : ''}</h4><span class="tier">${TIERS[tier].naam} · ${heroPts(w)} pts · ${max ? `${n}/${max} followers` : 'leads no followers'}</span>
+      <button class="small" data-act="delwb" data-side="${side}" data-i="${i}">Remove</button></div>
+    ${options ? `<div class="opts">${options}</div>` : ''}
+    ${rows ? `<ul class="fl">${rows}</ul>` : max ? '<p class="muted empty">No followers yet – a warband with only its Hero is allowed.</p>' : ''}
+    ${max ? `<div class="addunit"><label>Unit <select data-act="pickunit" data-side="${side}" data-i="${i}">${units.map(uid => `<option value="${uid}" ${uid === pick ? 'selected' : ''}>${esc(UNITS[uid].name)} (${UNITS[uid].pts} pts)${UNITS[uid].legacy ? ' · Legacy' : ''}</option>`).join('')}</select></label>
+      <label>Gear ${gearSelect(pick, UNITS[pick].must ? UNITS[pick].opts[0].id : '', `id="addG_${side}_${i}"`)}</label>
+      <label>How many <input type="number" id="addN_${side}_${i}" min="1" max="${Math.max(1, max - n)}" value="1"></label>
+      <button data-act="addf" data-side="${side}" data-i="${i}" ${n >= max ? 'disabled title="This warband is full"' : ''}>Add to warband</button></div>` : ''}
+  </div>`;
+}
+$('scrBuild').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT') return;
+  const side = b.dataset.side, wbs = side && R.sides[side], i = +b.dataset.i, j = +b.dataset.j;
+  switch (b.dataset.act) {
+    case 'addwb': { const h = $('addHero_' + side).value; if (!h) return; wbs.push({ hero: h, opts: [], f: [] }); break; }
+    case 'delwb': wbs.splice(i, 1); break;
+    case 'preset': R.sides[side] = preset(R.lists[side]); break;
+    case 'clear': R.sides[side] = []; break;
+    case 'addf': {
+      const box = b.closest('.addunit'), uid = box.querySelector('[data-act=pickunit]').value, opt = $(`addG_${side}_${i}`).value;
+      const k = Math.max(1, Math.min(99, parseInt($(`addN_${side}_${i}`).value, 10) || 1));
+      const ex = wbs[i].f.find(f => f.uid === uid && f.opt === opt); if (ex) ex.n += k; else wbs[i].f.push({ uid, opt, n: k });
+      wbs[i].pick = uid; break;
+    }
+    case 'inc': wbs[i].f[j].n++; break;
+    case 'dec': wbs[i].f[j].n--; if (wbs[i].f[j].n <= 0) wbs[i].f.splice(j, 1); break;
+    default: return;
+  }
+  save(); drawBuild();
+});
+$('scrBuild').addEventListener('change', e => {
+  const b = e.target;
+  if (b.dataset.act === 'pickunit') { R.sides[b.dataset.side][+b.dataset.i].pick = b.value; save(); return drawBuild(); }
+  if (b.dataset.act === 'rowgear') {
+    const fl = R.sides[b.dataset.side][+b.dataset.i].f, row = fl[+b.dataset.j]; row.opt = b.value;
+    const twin = fl.find(f => f !== row && f.uid === row.uid && f.opt === row.opt); if (twin) { twin.n += row.n; fl.splice(fl.indexOf(row), 1); }
+    save(); return drawBuild();
+  }
+  if (b.dataset.act !== 'hopt') return;
+  const w = R.sides[b.dataset.side][+b.dataset.i], o = optOf(w.hero, b.dataset.o);
+  if (b.checked) { if (o.group) w.opts = w.opts.filter(id => optOf(w.hero, id).group !== o.group); w.opts.push(o.id); }
+  else w.opts = w.opts.filter(id => id !== o.id && optOf(w.hero, id).needs !== o.id);
+  save(); drawBuild();
+});
+$('legacyTog').onchange = e => { R.legacy = e.target.checked; save(); drawBuild(); };
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)); document.querySelector('.build').dataset.tab = b.dataset.tab; });
+document.querySelector('.build').dataset.tab = 'good';
+function rosterFrom(sides, lists, extra = {}) {
+  const roster = Object.assign({ limit: R.limit, scenario: R.scenario, sides: {} }, extra);
+  for (const side of ['good', 'evil']) roster.sides[side] = { key: lists[side], warbands: sides[side], gen: check(side, sides, lists, 99999).gen };
+  return roster;
+}
+$('toBattle').onclick = () => {
+  const ctrl = R.mode === 'npc' ? { good: R.you === 'good' ? 'human' : 'ai', evil: R.you === 'evil' ? 'human' : 'ai' } : { good: 'human', evil: 'human' };
+  show(null); startGame(rosterFrom(R.sides, R.lists, { ctrl }));
+};
+
+/* ------- NPC journal and training ------- */
+let stopTraining = false, trainingNow = false;
+function drawNpc() {
+  const b = window.AI ? AI.brain : null; if (!b) return;
+  const genes = Object.entries(AI.GENES).filter(([k]) => !['chargeMin', 'priority', 'shield'].includes(k));
+  const recent = b.history.slice(-40);
+  const W = 520, H = 90, bars = recent.map((h, i) => { const x = i * (W / 40), v = Math.max(-1.5, Math.min(1.5, h.r)), y = H / 2, hh = Math.abs(v) / 1.5 * (H / 2 - 4);
+    return `<rect x="${x + 2}" y="${v >= 0 ? y - hh : y}" width="${W / 40 - 4}" height="${Math.max(1, hh)}" class="${h.vs === 'you' ? 'you' : 'self'} ${v >= 0 ? 'up' : 'dn'}"/>`; }).join('');
+  $('npcBody').innerHTML = `
+    <div class="npcstats">
+      <div><small>Generation</small><b>${b.gen}</b></div><div><small>Rating</small><b>${b.rating}</b></div>
+      <div><small>Against you</small><b>${b.vsHuman.w}–${b.vsHuman.l}–${b.vsHuman.d}</b><small>won · lost · drawn</small></div><div><small>Training battles</small><b>${b.selfGames}</b></div>
+    </div>
+    <h3>Temperament</h3><p class="muted">What the NPC has learned to value. These weights shift after every battle.</p>
+    <div class="genes">${genes.map(([k, g]) => { const p = (b.w[k] - g.min) / (g.max - g.min) * 100; return `<div class="gene"><span>${esc(g.label)}</span><div class="bar"><i style="width:${p.toFixed(0)}%"></i></div></div>`; }).join('')}</div>
+    <h3>Recent battles</h3><p class="muted">Each bar is one lesson: above the line it went well, below it went badly. Dark bars were against you, light bars were training.</p>
+    <svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Results of recent battles"><line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}"/>${bars}</svg>
+    <h3>Train the NPC</h3><p>The NPC fights itself with two slightly different temperaments on both sides of the table and keeps what wins. Each round is two quick battles with the armies from the builder.</p>
+    <div class="settings"><label>Rounds <select id="trainN"><option>1</option><option selected>3</option><option>5</option><option>10</option><option>25</option></select></label>
+      <label>Difficulty against you <select id="npcLevel2"><option value="squire">Squire – makes mistakes</option><option value="veteran">Veteran – plays its best, still explores</option><option value="warlord">Warlord – no mercy</option></select></label></div>
+    <div class="btnrow"><button class="seal" id="trainGo">Start training</button><button id="npcReset">Forget everything</button></div>`;
+  $('npcLevel2').value = b.level || 'veteran';
+  $('npcLevel2').onchange = e => AI.setLevel(e.target.value);
+  $('trainGo').onclick = startTraining;
+  let armed = 0; $('npcReset').onclick = e => { if (!armed) { armed = 1; e.target.textContent = 'Sure? Click again'; setTimeout(() => { armed = 0; e.target.textContent = 'Forget everything'; }, 3000); return; } AI.reset(); drawNpc(); };
+}
+async function startTraining() {
+  if (trainingNow) return;
+  const n = +$('trainN').value; trainingNow = true; stopTraining = false;
+  const ok = ['good', 'evil'].every(s => !check(s).err.length);
+  const sides = ok ? R.sides : { good: preset('MOTW'), evil: preset('WH') }, lists = ok ? R.lists : { good: 'MOTW', evil: 'WH' };
+  show(null); $('trainBar').hidden = false;
+  let game = 0;
+  const upd = () => { $('trainText').textContent = `Training: battle ${Math.min(game + 1, n * 2)} of ${n * 2} · generation ${AI.brain.gen}`; $('trainProg').style.width = (game / (n * 2) * 100) + '%'; };
+  upd();
+  await AI.train(n, rosterFrom(sides, lists), () => { game++; upd(); }, () => stopTraining);
+  trainingNow = false; $('trainBar').hidden = true; window.stopGame(); $('hud').hidden = true; show('scrNpc');
+}
+$('trainStop').onclick = () => { stopTraining = true; $('trainText').textContent = 'Stopping after this battle…'; };
+
+/* ------- rule status ------- */
+function drawRules() {
+  $('rulesBody').innerHTML = `<p>The table follows the 2024 Rules Manual, the army lists Men of the West and Army of the White Hand, and the designers' commentary of July 2026 (among others Gwaihir at 200 points, Crebain D2 and W3, banner and war horn for Wild Men of Dunland, the new wording of Deadly Shot). Profiles, points and options are checked against Tabletop Admiral (game data 2026.12.10), Legacy models included.</p>
+    <h3>Already working</h3><ul>${STATUS.klaar.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+    <h3>Still to come</h3><ul>${STATUS.later.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+    <p>All other army lists are already listed, with a lock.</p>`;
+}
+window.setResume = on => { $('mResume').hidden = !on; };
+show('scrMenu');
+}

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>War Table</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="view"></div>
+
+<!-- Main menu -->
+<section id="scrMenu" class="screen">
+  <div class="scroll menu">
+    <svg class="knot" viewBox="0 0 220 24" aria-hidden="true"><path d="M2 12h80M138 12h80"/><path d="M90 12c0-6 8-10 20-10s20 4 20 10-8 10-20 10-20-4-20-10z"/><path d="M110 2v20M96 12h28"/><circle cx="82" cy="12" r="2.4"/><circle cx="138" cy="12" r="2.4"/></svg>
+    <p class="over">A table for the wars of Middle-earth</p>
+    <h1>War Table</h1>
+    <p class="sub">Muster your army, set it on the table and let the dice speak.</p>
+    <div class="menubtns">
+      <button class="seal" id="mNpc">Battle the NPC</button>
+      <button id="mHot">Two players, one table</button>
+      <button id="mResume" hidden>Return to the battle</button>
+      <div class="pair"><button id="mJournal">The NPC's journal</button><button id="mRules">What the table knows</button></div>
+    </div>
+    <p class="npcline" id="menuNpc"></p>
+    <p class="fine">For personal use · rules after the 2024 edition and the designers' commentary of July 2026</p>
+    <span id="mTrain" hidden></span>
+  </div>
+</section>
+
+<!-- Choose army lists -->
+<section id="scrArmies" class="screen" hidden>
+  <div class="page">
+    <header class="pagehead"><button class="back" data-go="scrMenu">Back</button><h2 id="armiesTitle">Choose the armies</h2><span></span></header>
+    <div class="settings">
+      <label>Points per army <select id="ptsLimit"><option>300</option><option>400</option><option selected>500</option><option>600</option><option>700</option><option>800</option><option>1000</option></select></label>
+      <label>Scenario <select id="scenario"></select></label>
+      <span id="npcRow" class="npcrow">
+        <label>You lead <select id="youSide"><option value="good">Good</option><option value="evil">Evil</option></select></label>
+        <label>NPC <select id="npcLevel"><option value="squire">Squire</option><option value="veteran">Veteran</option><option value="warlord">Warlord</option></select></label>
+      </span>
+    </div>
+    <div class="lists">
+      <div class="listcol"><h3 class="good">The Free Peoples</h3><div id="listsGood"></div></div>
+      <div class="listcol"><h3 class="evil">The Shadow</h3><div id="listsEvil"></div></div>
+    </div>
+    <footer class="pagefoot"><span id="armyPick"></span><button class="seal" id="toBuild">Muster the armies</button></footer>
+  </div>
+</section>
+
+<!-- Army builder -->
+<section id="scrBuild" class="screen" hidden>
+  <div class="page wide">
+    <header class="pagehead"><button class="back" data-go="scrArmies">Back</button><h2>Muster</h2>
+      <span class="tabs"><button data-tab="good" class="on">Good</button><button data-tab="evil">Evil</button></span></header>
+    <div class="settings buildset"><label><input type="checkbox" id="legacyTog"> Include Legacy models</label><span class="muted">Profiles, points and options checked against Tabletop Admiral (game data 2026.12.10).</span></div>
+    <div class="build">
+      <div class="buildcol" id="buildGood"></div>
+      <div class="buildcol" id="buildEvil"></div>
+    </div>
+    <footer class="pagefoot"><span id="buildState"></span><button class="seal" id="toBattle">To the battlefield</button></footer>
+  </div>
+</section>
+
+<!-- NPC journal -->
+<section id="scrNpc" class="screen" hidden>
+  <div class="page">
+    <header class="pagehead"><button class="back" data-go="scrMenu">Back</button><h2>The NPC's journal</h2><span></span></header>
+    <div id="npcBody" class="prose npc"></div>
+  </div>
+</section>
+
+<!-- Rule status -->
+<section id="scrRules" class="screen" hidden>
+  <div class="page">
+    <header class="pagehead"><button class="back" data-go="scrMenu">Back</button><h2>What the table knows</h2><span></span></header>
+    <div id="rulesBody" class="prose"></div>
+  </div>
+</section>
+
+<!-- Game HUD -->
+<div id="hud" hidden>
+  <header id="top">
+    <button id="hMenu" class="small">Menu</button>
+    <ol id="phases"><li data-p="deploy">Deploy</li><li data-p="priority">Priority</li><li data-p="move">Move</li><li data-p="shoot">Shoot</li><li data-p="fight">Fight</li><li data-p="end">End</li></ol>
+    <div id="turn"></div>
+    <button id="next" class="seal">Done</button>
+  </header>
+  <p id="hint"></p>
+  <aside id="card" hidden></aside>
+  <div id="tools">
+    <button id="tMeasure">Measure</button>
+    <button id="tEye">Eye level</button>
+    <button id="tUndo">Undo</button>
+    <button id="tCam">Camera</button>
+    <button id="tView" aria-haspopup="true" aria-expanded="false">View <span id="viewDot" class="dot" hidden></span></button>
+  </div>
+  <section id="log"><div class="phead"><h4>Chronicle</h4><button class="x" data-close="log" aria-label="Hide the chronicle">×</button></div><ol id="logList"></ol></section>
+  <section id="dice"><div class="phead"><h4 id="diceTitle">Dice</h4><button class="x" data-close="dice" aria-label="Hide the dice">×</button></div><div id="diceBody"><p class="muted">Rolls appear here.</p></div></section>
+  <div id="viewMenu" hidden>
+    <label><input type="checkbox" data-view="profile"> Full profile when selecting</label>
+    <label><input type="checkbox" data-view="gear"> Gear icons above models</label>
+    <label><input type="checkbox" data-view="dice"> Dice results</label>
+    <label><input type="checkbox" data-view="log"> Chronicle</label>
+    <label><input type="checkbox" data-view="hint"> Hints</label>
+  </div>
+  <button id="toast" hidden></button>
+  <div id="tip" hidden></div>
+  <div id="badges" aria-hidden="true"></div>
+  <div id="markers"></div>
+</div>
+
+<div id="trainBar" hidden><span id="trainText"></span><div class="track"><i id="trainProg"></i></div><button id="trainStop" class="small">Stop</button></div>
+<div id="modal" hidden><div class="box" id="box" role="dialog" aria-modal="true"></div></div>
+<div id="loading">The table is being laid…</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="js/data.js"></script>
+<script src="js/models.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/builder.js"></script>
+</body>
+</html>

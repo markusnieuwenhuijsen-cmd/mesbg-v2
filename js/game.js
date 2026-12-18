@@ -1,0 +1,2132 @@
+/* War Table – 3D table and rules engine (Middle-earth SBG, 2024 rules) */
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const V = THREE.Vector3;
+const HALF = 24, BOARD = 48;
+const SIDE = { good: { naam: 'Good', kleur: '#24467d', hex: 0x3c6bc0 }, evil: { naam: 'Evil', kleur: '#8a1f16', hex: 0xb4342a } };
+const other = s => s === 'good' ? 'evil' : 'good';
+const fmt = n => n.toFixed(1) + '″';
+const d6 = () => 1 + Math.floor(Math.random() * 6);
+const d3 = () => Math.ceil(d6() / 2);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let FAST = false;
+const sleep = ms => new Promise(r => setTimeout(r, reduce || FAST ? 0 : ms));
+const isAI = s => !!(G && G.ctrl && G.ctrl[s] === 'ai');
+const humanSide = () => G && G.ctrl ? ['good', 'evil'].find(s => !isAI(s)) : null;
+
+/* ================= Terrain ================= */
+const HILLS = [{ x: -13, z: 4, r: 6.5, h: 2.2 }, { x: 14, z: -5, r: 6, h: 1.6 }];
+const WALLS = [[-4, -3.2, -.8, -2.8, 2.6], [1.2, -3.2, 4, -2.8, 1.8], [-4, 2.8, -1.5, 3.2, 1.4], [.5, 2.8, 4, 3.2, 2.4],
+  [-4.2, -3.2, -3.8, .5, 2.2], [-4.2, 2.5, -3.8, 3.2, 1.2], [3.8, -3.2, 4.2, 3.2, 2]];
+const LOWWALLS = [[6, 5.6, 15, 6, .55], [-16, -3.2, -9, -2.8, .55]];
+const LOWH = .55;
+const WOOD = { x: -15.5, z: -12.5, r: 5.2 };
+const TREES = [[-17, -13, 0], [-15.3, -10.4, 1], [-13.4, -13.6, 0], [-18.4, -9.8, 1], [-14.8, -16, 0], [-11.8, -11, 1], [-16.8, -15.8, 1], [-12.8, -9, 0]];
+const ROCKS = [[11, 13.5, 1.1], [-9, -6.5, 1.3], [8, -14.5, .9], [19, 2, 1]];
+function heightAt(x, z) { let h = 0; for (const k of HILLS) h += k.h * Math.exp(-2.2 * ((x - k.x) ** 2 + (z - k.z) ** 2) / (k.r * k.r)); return h; }
+const inWood = (x, z) => Math.hypot(x - WOOD.x, z - WOOD.z) < WOOD.r;
+let seed = 7; const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+/* ================= Three.js ================= */
+THREE.ColorManagement.legacyMode = false;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
+$('view').appendChild(renderer.domElement); $('loading').hidden = true;
+const cv = renderer.domElement;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x140d08); scene.fog = new THREE.Fog(0x140d08, 90, 180);
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, .05, 400); camera.position.set(0, 38, 37);
+const controls = new THREE.OrbitControls(camera, cv); controls.enableDamping = true; controls.maxPolarAngle = 1.45; controls.minDistance = 3; controls.maxDistance = 95; controls.target.set(0, 0, 2);
+scene.add(new THREE.HemisphereLight(0xeae4d2, 0x3a2c20, .55));
+const sun = new THREE.DirectionalLight(0xffe2b5, 1.8); sun.position.set(-22, 38, 18); sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 120 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; scene.add(sun);
+const fill = new THREE.DirectionalLight(0x9fb4e0, .35); fill.position.set(25, 18, -20); scene.add(fill);
+const rim = new THREE.DirectionalLight(0xffc48a, .45); rim.position.set(10, 12, -40); scene.add(rim);
+
+function canvasTex(size, draw, rep) { const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); } return t; }
+const groundTex = canvasTex(1024, (x, S) => {
+  x.fillStyle = '#56693a'; x.fillRect(0, 0, S, S);
+  const px = v => (v + HALF) / BOARD * S;
+  for (let i = 0; i < 60; i++) { const g = x.createRadialGradient(0, 0, 0, 0, 0, 1); const cx = Math.random() * S, cy = Math.random() * S, r = 40 + Math.random() * 120;
+    x.fillStyle = `rgba(${70 + Math.random() * 40 | 0},${90 + Math.random() * 40 | 0},${40 + Math.random() * 20 | 0},.25)`; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); }
+  // pad
+  x.strokeStyle = 'rgba(120,96,62,.55)'; x.lineWidth = 34; x.lineCap = 'round'; x.beginPath(); x.moveTo(px(2), px(24)); x.bezierCurveTo(px(9), px(12), px(-2), px(6), px(-.5), px(3)); x.stroke();
+  x.beginPath(); x.moveTo(px(-.5), px(-3)); x.bezierCurveTo(px(-3), px(-9), px(6), px(-14), px(3), px(-24)); x.stroke();
+  // ruïnevloer
+  const rg = x.createRadialGradient(px(0), px(0), 10, px(0), px(0), 170); rg.addColorStop(0, 'rgba(138,118,84,.85)'); rg.addColorStop(1, 'rgba(138,118,84,0)'); x.fillStyle = rg; x.fillRect(0, 0, S, S);
+  // bosgrond
+  const wg = x.createRadialGradient(px(WOOD.x), px(WOOD.z), 10, px(WOOD.x), px(WOOD.z), WOOD.r / BOARD * S * 1.1); wg.addColorStop(0, 'rgba(52,44,26,.8)'); wg.addColorStop(1, 'rgba(52,44,26,0)'); x.fillStyle = wg; x.fillRect(0, 0, S, S);
+  for (let i = 0; i < 26000; i++) { const g = 80 + Math.random() * 70; x.fillStyle = `rgba(${g * .62 | 0},${g | 0},${g * .38 | 0},.55)`; const X = Math.random() * S, Y = Math.random() * S; x.fillRect(X, Y, 1.2, 2 + Math.random() * 3); }
+  for (let i = 0; i < 900; i++) { x.fillStyle = ['#e8dd8c', '#f1efe6', '#c9a0d6', '#e3b45a'][i % 4]; x.fillRect(Math.random() * S, Math.random() * S, 2, 2); }
+});
+const stoneTex = canvasTex(256, (x, S) => {
+  x.fillStyle = '#8e887b'; x.fillRect(0, 0, S, S);
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 4; c++) { const off = r % 2 ? 32 : 0, v = 120 + Math.random() * 40;
+    x.fillStyle = `rgb(${v | 0},${v * .96 | 0},${v * .88 | 0})`; x.fillRect(c * 64 + off + 2, r * 32 + 2, 60, 28); }
+  for (let i = 0; i < 1500; i++) { x.fillStyle = `rgba(40,36,30,${Math.random() * .25})`; x.fillRect(Math.random() * S, Math.random() * S, 2, 2); }
+  for (let i = 0; i < 40; i++) { x.fillStyle = 'rgba(70,95,50,.35)'; x.beginPath(); x.arc(Math.random() * S, Math.random() * 40, 4 + Math.random() * 8, 0, 7); x.fill(); }
+});
+const woodTex = canvasTex(512, (x, S) => {
+  x.fillStyle = '#3b2616'; x.fillRect(0, 0, S, S);
+  for (let i = 0; i < 260; i++) { const y = Math.random() * S; x.strokeStyle = `rgba(${20 + Math.random() * 40 | 0},${12 + Math.random() * 20 | 0},6,.5)`; x.lineWidth = 1 + Math.random() * 2; x.beginPath(); x.moveTo(0, y); for (let k = 0; k <= 8; k++) x.lineTo(k * S / 8, y + Math.sin(k + y) * 4); x.stroke(); }
+}, 3);
+
+const gGeo = new THREE.PlaneGeometry(BOARD, BOARD, 120, 120); gGeo.rotateX(-Math.PI / 2);
+{
+  const p = gGeo.attributes.position, cols = [];
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), h = heightAt(x, z); p.setY(i, h); const k = .92 + h * .06; cols.push(k, k, k * .97); }
+  gGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gGeo.computeVertexNormals();
+}
+const ground = new THREE.Mesh(gGeo, new THREE.MeshStandardMaterial({ map: groundTex, vertexColors: true, roughness: 1 })); ground.receiveShadow = true; scene.add(ground);
+scene.add(part(new THREE.BoxGeometry(BOARD + 1.6, 1, BOARD + 1.6), new THREE.MeshStandardMaterial({ map: woodTex, roughness: .6 }), 0, -.52, 0));
+{ const t = part(new THREE.BoxGeometry(140, 2, 110), new THREE.MeshStandardMaterial({ map: woodTex, color: 0x9a8a7a, roughness: .7 }), 0, -2.05, 0); t.castShadow = false; scene.add(t); }
+
+const losMeshes = [];
+const addLos = (o, label, pid) => { o.userData.label = label; o.userData.pid = pid; losMeshes.push(o); };
+const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: .9 });
+function wallMeshes(list, kind, pre) {
+  list.forEach(([x0, z0, x1, z1, h], i) => {
+    const pid = pre + i, long = (x1 - x0) > (z1 - z0), len = long ? x1 - x0 : z1 - z0, th = long ? z1 - z0 : x1 - x0, n = Math.max(1, Math.round(len / .45)), seg = len / n;
+    for (let j = 0; j < n; j++) {
+      const hh = kind === 'ruin' ? h * (.72 + .28 * Math.sin(j * .9 + i * 2)) * (.82 + .18 * rnd()) : h * (.85 + .3 * rnd());
+      const cx = long ? x0 + seg * (j + .5) : (x0 + x1) / 2, cz = long ? (z0 + z1) / 2 : z0 + seg * (j + .5);
+      const m = part(new THREE.BoxGeometry(long ? seg * .97 : th * 1.1, hh, long ? th * 1.1 : seg * .97), stoneMat, cx, heightAt(cx, cz) + hh / 2 - .05, cz);
+      m.rotation.y = (rnd() - .5) * .06; scene.add(m); addLos(m, kind, pid);
+      if (kind === 'ruin' && rnd() < .35) scene.add(part(new THREE.BoxGeometry(seg * .9, .06, th * 1.2), M(0x55703c, { roughness: 1 }), cx, heightAt(cx, cz) + hh - .02, cz));
+    }
+  });
+}
+wallMeshes(WALLS, 'ruin', 'w'); wallMeshes(LOWWALLS, 'low wall', 'l');
+for (let i = 0; i < 30; i++) { const a = rnd() * 6.28, x = Math.cos(a) * (3 + rnd() * 2.4), z = Math.sin(a) * (2.4 + rnd() * 2), s = .12 + rnd() * .22;
+  const r = part(new THREE.DodecahedronGeometry(s), stoneMat, x, heightAt(x, z) + s * .4, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); scene.add(r); }
+TREES.forEach(([x, z, kind], i) => {
+  const pid = 't' + i, y = heightAt(x, z);
+  const tr = part(new THREE.CylinderGeometry(.16, .3, 2.1, 8), M(0x4b3424, { roughness: 1 }), x, y + 1.05, z); scene.add(tr); addLos(tr, 'tree', pid);
+  if (kind === 0) [[1.5, 1.5, 1.6], [1.15, 1.35, 2.4], [.78, 1.15, 3.1], [.42, .8, 3.7]].forEach(([r, h, yy], k) => { const c = part(new THREE.ConeGeometry(r, h * 1.3, 9), M([0x2c4a2a, 0x33532f, 0x2a4226][(i + k) % 3], { flatShading: true, roughness: .9 }), x, y + yy + .3, z); c.rotation.y = rnd() * 3; scene.add(c); addLos(c, 'tree', pid); });
+  else for (let k = 0; k < 5; k++) { const r = .7 + rnd() * .5, a = k * 1.3; const b = part(new THREE.IcosahedronGeometry(r, 1), M([0x3c5a2a, 0x4a6a32, 0x35502a][k % 3], { flatShading: true, roughness: .9 }), x + Math.cos(a) * .6, y + 2.3 + rnd() * .9, z + Math.sin(a) * .6); scene.add(b); addLos(b, 'tree', pid); }
+});
+ROCKS.forEach(([x, z, r], i) => { const k = part(new THREE.DodecahedronGeometry(r, 1), stoneMat, x, heightAt(x, z) + r * .4, z); k.scale.set(1, .72, 1); k.rotation.y = rnd() * 3; scene.add(k); addLos(k, 'rock', 'r' + i); });
+{
+  const N = 1600, gm = new THREE.InstancedMesh(new THREE.ConeGeometry(.05, .26, 3), M(0x4d6a2e, { flatShading: true }), N), dd = new THREE.Object3D(); let n = 0;
+  for (let i = 0; i < N * 3 && n < N; i++) { const x = (rnd() - .5) * (BOARD - 1), z = (rnd() - .5) * (BOARD - 1); if (Math.hypot(x / 7, z / 6) < 1 || terrainBlock(x, z, .2, 1)) continue;
+    dd.position.set(x, heightAt(x, z) + .1, z); dd.rotation.set((rnd() - .5) * .5, rnd() * 3, (rnd() - .5) * .5); const s = .6 + rnd() * .9; dd.scale.set(s, s, s); dd.updateMatrix(); gm.setMatrixAt(n++, dd.matrix); }
+  gm.count = n; scene.add(gm);
+  const B = 70, bm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.32, 0), M(0x3f5a2c, { flatShading: true }), B); n = 0;
+  for (let i = 0; i < B * 5 && n < B; i++) { const a = rnd() * 6.28, d = WOOD.r * (.6 + rnd() * .5), x = WOOD.x + Math.cos(a) * d, z = WOOD.z + Math.sin(a) * d; if (terrainBlock(x, z, .3, 1) || Math.abs(x) > 23 || Math.abs(z) > 23) continue;
+    dd.position.set(x, heightAt(x, z) + .15, z); const s = .6 + rnd() * .8; dd.scale.set(s, s * .7, s); dd.rotation.set(0, rnd() * 3, 0); dd.updateMatrix(); bm.setMatrixAt(n++, dd.matrix); }
+  bm.count = n; bm.castShadow = true; scene.add(bm);
+}
+function terrainBlock(x, z, r, lowToo) {
+  for (const w of WALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 'wall';
+  if (lowToo) for (const w of LOWWALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 'low wall';
+  for (const [tx, tz] of TREES) if (Math.hypot(x - tx, z - tz) < .35 + r) return 'tree';
+  for (const [rx, rz, rr] of ROCKS) if (Math.hypot(x - rx, z - rz) < rr + r * .9) return 'rock';
+  return '';
+}
+function onLowWall(x, z, r) { for (const w of LOWWALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 1; return 0; }
+
+/* ================= State ================= */
+let G = null;
+let sel = null, hov = null, tool = null, meas = { a: null, b: null }, busy = false, undo = [];
+const objs = {}, hitMeshes = [];
+const U = m => UNITS[m.uid];
+const alive = s => G.models.filter(m => m.alive && (!s || m.side === s));
+const cdist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const edge = (a, b) => cdist(a, b) - a.r - b.r;
+const touching = (a, b) => edge(a, b) <= .06;
+const engaged = m => m.alive && G.models.some(o => o.alive && o.side !== m.side && touching(m, o));
+const hasCZ = m => m.alive && !m.prone && !engaged(m);
+const selM = () => sel == null ? null : G.models[sel];
+const nm = m => U(m).name;
+const isHero = m => !!U(m).hero;
+const isCav = m => !!(m.mount && m.mount.alive);
+const isMonster = m => !!U(m).flags.monster;
+const flag = (m, f) => U(m).flags[f];
+const kwHas = (m, k) => U(m).kw.includes(k);
+
+function S(m) {
+  const u = U(m); let [mv, f, sh, s, d, a, w, c, i] = u.stats;
+  if (m.gear.shield && !u.shieldBase) d += 1;
+  if (u.shieldBase && m.noShield) d -= 1;
+  if (m.gear.armour) d += 1;
+  if (u.flags.pride && G.models.some(o => o.alive && o.uid === 'imrahil' && o.side === m.side && edge(o, m) <= 3)) f += 1;
+  if (u.flags.twin && G.models.some(o => o.uid === u.flags.twin && o.side === m.side && !o.alive)) s += 1;
+  if (m.fx.enrage) { f += 2; s += 2; a += 2; }
+  if (isCav(m)) { const mk = MOUNTS[m.mount.key]; mv = mk.mv; f = Math.max(f, mk.f); s = Math.max(s, mk.s); a = Math.max(a, mk.a); }
+  if (m.fx.forFrodo) f += 1;
+  if (m.fx.hstrike) f = Math.min(10, f + m.fx.hstrike);
+  if (G.fx.gale === m.side) mv = Math.ceil(mv / 2);
+  return { mv, f, sh, s, d, a, w, c, i };
+}
+const might = m => (m.M || 0) + (m.freeM || 0);
+const mightTxt = m => `${m.M || 0} Might${m.freeM ? ` + ${m.freeM} free this turn` : ''}`;
+const will = m => (m.W || 0) + (m.freeW || 0);
+function spendMight(m, n) { while (n-- > 0) { if (m.freeM > 0) m.freeM--; else m.M--; } }
+function spendWill(m, n) { while (n-- > 0) { if (m.freeW > 0) m.freeW--; else m.W--; } checkExhaust(m); }
+
+/* ================= Setup ================= */
+function makeModel(side, uid, wb, gearOpts, extra = {}) {
+  const u = UNITS[uid], id = G.models.length, gear = {};
+  let mount = null;
+  for (const o of gearOpts) {
+    if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
+    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'armour', 'pippin', 'drum']) if (o[k]) gear[k] = 1;
+    if (o.noShield) extra.noShield = 1;
+    if (o.missile) gear.missile = o.missile;
+  }
+  if (u.missile && !gear.missile) gear.missile = u.missile;
+  if (u.spear) gear.spear = 1;
+  if (u.pike) { gear.spear = 1; gear.pike = 1; }
+  if (u.cavalry) mount = { key: u.cavalry, w: 1, alive: 1, F: 0 };
+  const w = u.stats[6];
+  const m = Object.assign({
+    id, side, uid, wb, x: 0, z: 0, rot: side === 'good' ? Math.PI : 0, alive: 1, prone: 0,
+    w, wMax: w, M: u.mwf ? u.mwf[0] : 0, W: u.mwf ? u.mwf[1] : 0, F: u.mwf ? u.mwf[2] : 0,
+    freeM: 0, freeW: 0, gear, mount, staff: u.flags.staffOfPower ? 1 : 0, kills: 0, lost: 0, st: {}, fx: {}
+  }, extra);
+  if (gear.pippin) { m.M += 1; m.W += 1; m.F += 2; m.fx.pippin = 1; }
+  sizeModel(m); G.models.push(m); return m;
+}
+function sizeModel(m) {
+  const u = U(m);
+  if (isCav(m)) { const mk = MOUNTS[m.mount.key]; m.r = mk.base / 50; m.height = mk.look === 'warg' ? 1.95 : 2.35; }
+  else { m.r = u.base / 50; m.height = u.look.height; }
+}
+function buildArmies(roster) {
+  G = { v: 3, turn: 0, phase: 'deploy', priority: null, chooser: null, active: 'good', roster, scen: roster.scenario, ctrl: roster.ctrl || { good: 'human', evil: 'human' },
+    maxTurns: roster.maxTurns || 0, models: [], sides: {}, fights: [], mv: null, cur: null, standFast: [], powers: [], fx: {}, log: [], over: null, passed: {}, dec: {}, ver: 1 };
+  for (const side of ['good', 'evil']) {
+    const r = roster.sides[side], A = ARMY[r.key];
+    const sd = G.sides[side] = { key: r.key, naam: A.naam, start: 0, broken: 0, general: null, lastStand: 0, palantir: 0, forFrodo: 0, voice: { lightning: 0, gale: 0, thunder: 0 }, deceit: null };
+    r.warbands.forEach((w, i) => {
+      const u = UNITS[w.hero], opts = w.opts.map(id => u.opts.find(o => o.id === id));
+      const cap = makeModel(side, w.hero, i, opts, { captain: 1, tier: A.heroes[w.hero] });
+      if (u.companion) makeModel(side, u.companion, i, [], { tier: A.heroes[w.hero] });
+      for (const f of w.f) for (let k = 0; k < f.n; k++) makeModel(side, f.uid, i, f.opt ? [UNITS[f.uid].opts.find(o => o.id === f.opt)] : []);
+      if (u.name === r.gen) { cap.general = 1; sd.general = cap.id; }
+    });
+    sd.start = G.models.filter(m => m.side === side).length + G.models.filter(m => m.side === side && m.fx.pippin).length;
+  }
+  deployAuto();
+}
+function deployAuto() {
+  for (const side of ['good', 'evil']) {
+    const sg = side === 'good' ? 1 : -1, wbs = [...new Set(G.models.filter(m => m.side === side).map(m => m.wb))];
+    wbs.forEach((wb, i) => {
+      const ms = G.models.filter(m => m.side === side && m.wb === wb);
+      const cx = Math.max(-19, Math.min(19, -24 + (i + .5) * 48 / wbs.length)), cz = sg * 17;
+      const cap = ms.find(m => m.captain); place(cap, cx, cz);
+      let k = 0;
+      for (const m of ms) if (m !== cap) for (let t = 0; t < 200; t++, k++) {
+        const ring = Math.floor(Math.sqrt(k / 2)) + 1, ang = k * 2.39996, rr = Math.min(5.2, .9 + ring * 1.05);
+        const x = cx + Math.cos(ang) * rr, z = cz + Math.sin(ang) * rr * .8;
+        if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); k++; break; }
+      }
+    });
+  }
+}
+function place(m, x, z) { m.x = x; m.z = z; }
+function inZone(side, x, z, r) { const sg = side === 'good' ? 1 : -1; return sg * z - r >= 12 && Math.abs(z) + r <= HALF && Math.abs(x) + r <= HALF; }
+function buildFigures() { for (const k in objs) { scene.remove(objs[k]); delete objs[k]; } hitMeshes.length = 0; for (const m of G.models) refigure(m); }
+function refigure(m) {
+  if (objs[m.id]) { scene.remove(objs[m.id]); const i = hitMeshes.indexOf(objs[m.id].userData.hit); if (i >= 0) hitMeshes.splice(i, 1); }
+  const g = buildFigure(m); g.position.set(m.x, heightAt(m.x, m.z), m.z); g.rotation.y = m.rot; g.visible = !!m.alive;
+  objs[m.id] = g; scene.add(g); hitMeshes.push(g.userData.hit); setProne(m);
+}
+function setProne(m) { const g = objs[m.id]; if (!g) return; const b = g.userData.body; b.rotation.x = m.prone ? -1.45 : 0; b.position.y = m.prone ? .25 : .13; b.position.z = m.prone ? -.35 * m.height / 1.3 : 0; }
+
+/* ================= Blocking, line of sight ================= */
+function blockedAt(x, z, m, lowBlocks, ignore) {
+  if (Math.abs(x) > HALF - m.r || Math.abs(z) > HALF - m.r) return 'board edge';
+  const t = terrainBlock(x, z, m.r, lowBlocks); if (t) return t;
+  for (const o of G.models) if (o.alive && o !== m && o !== ignore && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return 'another model';
+  return '';
+}
+const losRay = new THREE.Raycaster();
+function eyeOf(m) { return new V(m.x, heightAt(m.x, m.z) + (m.prone ? .3 : m.height * .88), m.z); }
+function los(a, b) {
+  const eye = eyeOf(a), hb = heightAt(b.x, b.z), L = Math.hypot(b.x - a.x, b.z - a.z) || 1, px = -(b.z - a.z) / L, pz = (b.x - a.x) / L;
+  const H = b.prone ? b.height * .4 : b.height, W = Math.min(b.r * .8, .45);
+  const pts = [[0, .92], [0, .65], [0, .38], [W, .7], [-W, .7], [W * .5, .22], [-W * .5, .22]];
+  const rays = [], pieces = new Map(); let vis = 0;
+  const ignoreNear = [];
+  for (const mesh of losMeshes) { if (mesh.userData.label !== 'low wall' && mesh.userData.label !== 'rock') continue; const p = mesh.position; if (Math.hypot(p.x - a.x, p.z - a.z) < a.r + .55) ignoreNear.push(mesh.userData.pid); }
+  for (const [o, y] of pts) {
+    const tp = new V(b.x + px * o, hb + .13 + y * H, b.z + pz * o), dir = tp.clone().sub(eye), dist = dir.length(); dir.normalize();
+    let block = null;
+    for (let s = 1; s < 30; s++) { const q = eye.clone().addScaledVector(dir, dist * s / 30); if (q.y < heightAt(q.x, q.z) - .02) { block = { pid: 'hill', label: 'hill' }; break; } }
+    if (!block) { losRay.set(eye, dir); losRay.near = 0; losRay.far = dist - .05;
+      for (const h of losRay.intersectObjects(losMeshes, false)) { if (ignoreNear.includes(h.object.userData.pid)) continue; block = { pid: h.object.userData.pid, label: h.object.userData.label }; break; } }
+    if (block) pieces.set(block.pid, block.label); else vis++;
+    rays.push({ from: eye, to: tp, ok: !block });
+  }
+  return { vis, total: pts.length, pieces: [...pieces.entries()].map(([pid, label]) => ({ pid, label })), rays };
+}
+const canSee = (a, b) => los(a, b).vis > 0;
+
+/* ================= Path finding ================= */
+const GS = .5, GN = BOARD / GS;
+let gridCache = null;
+function needJump(m) { return !isCav(m) && !flag(m, 'fly') && m.height / 2 < LOWH; }
+function costMul(m, x, z) { if (!inWood(x, z) || flag(m, 'woodland') || flag(m, 'fly')) return 1; if (isCav(m)) return MOUNTS[m.mount.key].mearas ? 2 : 4; return 2; }
+function buildGrid(m, mode) {
+  const key = m.id + mode + G.ver;
+  if (gridCache && gridCache.key === key) return gridCache;
+  const blk = new Uint8Array(GN * GN), en = alive(other(m.side)).filter(e => e !== m);
+  const startIn = en.filter(e => hasCZ(e) && edge(m, e) < 1);
+  for (let gx = 0; gx < GN; gx++) for (let gz = 0; gz < GN; gz++) {
+    const x = -HALF + (gx + .5) * GS, z = -HALF + (gz + .5) * GS;
+    let b = blockedAt(x, z, m, 0) ? 1 : 0;
+    if (!b && mode === 'move') for (const e of en) {
+      if (!hasCZ(e)) continue;
+      const ed = Math.hypot(x - e.x, z - e.z) - e.r - m.r;
+      if (ed < 1) { if (startIn.includes(e)) { if (ed < edge(m, e) - .05) { b = 1; break; } } else { b = 1; break; } }
+    }
+    blk[gx * GN + gz] = b;
+  }
+  return (gridCache = { key, blk });
+}
+function segClear(m, x0, z0, x1, z1, mode, target) {
+  const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1)), en = alive(other(m.side));
+  const startIn = en.filter(e => hasCZ(e) && edge(m, e) < 1);
+  for (let i = 1; i <= n; i++) {
+    const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
+    const r = blockedAt(x, z, m, 0, target); if (r) return r;
+    if (mode === 'move') for (const e of en) {
+      if (!hasCZ(e)) continue;
+      const ed = Math.hypot(x - e.x, z - e.z) - e.r - m.r;
+      if (ed < 1 - 1e-3) { if (!startIn.includes(e)) return 'Control Zone of ' + nm(e); if (ed < edge(m, e) - .05) return 'closer to ' + nm(e); }
+    }
+  }
+  return '';
+}
+function pathCost(m, pts) {
+  let c = 0;
+  for (let i = 1; i < pts.length; i++) { const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1));
+    for (let k = 0; k < n; k++) { const t = (k + .5) / n; c += d / n * costMul(m, x0 + (x1 - x0) * t, z0 + (z1 - z0) * t); } }
+  return c;
+}
+function crossesLow(pts) {
+  for (let i = 1; i < pts.length; i++) { const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1));
+    for (let k = 0; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; if (onLowWall(x, z, 0)) return { i, k, n }; } }
+  return null;
+}
+function findPath(m, tx, tz, mode, target) {
+  if (flag(m, 'fly') && !m.prone) {
+    const r = blockedAt(tx, tz, m, 0, target); if (r) return { err: r };
+    if (inWood(tx, tz)) return { err: 'cannot land in the woods' };
+    if (mode === 'move' && alive(other(m.side)).some(e => hasCZ(e) && Math.hypot(tx - e.x, tz - e.z) - e.r - m.r < 1)) return { err: 'lands in a Control Zone: charge instead' };
+    return { pts: [[m.x, m.z], [tx, tz]], cost: Math.hypot(tx - m.x, tz - m.z) };
+  }
+  if (!segClear(m, m.x, m.z, tx, tz, mode, target)) { const pts = [[m.x, m.z], [tx, tz]]; return { pts, cost: pathCost(m, pts) }; }
+  const end = blockedAt(tx, tz, m, 0, target); if (end) return { err: end };
+  const grid = buildGrid(m, mode).blk;
+  const ci = (x, z) => [Math.max(0, Math.min(GN - 1, Math.floor((x + HALF) / GS))), Math.max(0, Math.min(GN - 1, Math.floor((z + HALF) / GS)))];
+  const [sx, sz] = ci(m.x, m.z), [ex, ez] = ci(tx, tz);
+  const gscore = new Float32Array(GN * GN).fill(Infinity), from = new Int32Array(GN * GN).fill(-1), closed = new Uint8Array(GN * GN);
+  const hf = [], hi = [];
+  const push = (f, i) => { let k = hf.length; hf.push(f); hi.push(i); while (k) { const pa = (k - 1) >> 1; if (hf[pa] <= hf[k]) break; [hf[pa], hf[k]] = [hf[k], hf[pa]]; [hi[pa], hi[k]] = [hi[k], hi[pa]]; k = pa; } };
+  const pop = () => { const r = hi[0], lf = hf.pop(), li = hi.pop(); if (hf.length) { hf[0] = lf; hi[0] = li; let k = 0; for (;;) { const a = 2 * k + 1, b = a + 1; let m2 = k; if (a < hf.length && hf[a] < hf[m2]) m2 = a; if (b < hf.length && hf[b] < hf[m2]) m2 = b; if (m2 === k) break; [hf[m2], hf[k]] = [hf[k], hf[m2]]; [hi[m2], hi[k]] = [hi[k], hi[m2]]; k = m2; } } return r; };
+  push(0, sx * GN + sz); gscore[sx * GN + sz] = 0;
+  const h = i => Math.hypot(Math.floor(i / GN) - ex, i % GN - ez) * GS;
+  const lim = S(m).mv * 2.5 + 6;
+  let found = -1;
+  while (hf.length) {
+    const cur = pop();
+    if (closed[cur]) continue; closed[cur] = 1;
+    if (cur === ex * GN + ez) { found = cur; break; }
+    const cx = Math.floor(cur / GN), cz = cur % GN;
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      if (!dx && !dz) continue;
+      const nx = cx + dx, nz = cz + dz; if (nx < 0 || nz < 0 || nx >= GN || nz >= GN) continue;
+      const ni = nx * GN + nz; if (closed[ni] || (grid[ni] && ni !== ex * GN + ez)) continue;
+      const g2 = gscore[cur] + Math.hypot(dx, dz) * GS * costMul(m, -HALF + (nx + .5) * GS, -HALF + (nz + .5) * GS);
+      if (g2 > lim) continue;
+      if (g2 < gscore[ni]) { gscore[ni] = g2; from[ni] = cur; push(g2 + h(ni), ni); }
+    }
+  }
+  if (found < 0) return { err: 'no route' };
+  const cells = []; for (let c = found; c >= 0; c = from[c]) cells.push(c); cells.reverse();
+  const pts = [[m.x, m.z], ...cells.slice(1, -1).map(c => [-HALF + (Math.floor(c / GN) + .5) * GS, -HALF + (c % GN + .5) * GS]), [tx, tz]];
+  const out = [pts[0]]; let i = 0;
+  while (i < pts.length - 1) { let j = pts.length - 1; for (; j > i + 1; j--) if (!segClear(m, pts[i][0], pts[i][1], pts[j][0], pts[j][1], mode, target)) break; out.push(pts[j]); i = j; }
+  for (let k = 1; k < out.length; k++) if (segClear(m, out[k - 1][0], out[k - 1][1], out[k][0], out[k][1], mode, target)) return { err: 'no clear route' };
+  return { pts: out, cost: pathCost(m, out) };
+}
+
+/* ================= Dice, chronicle, messages ================= */
+const PIPS = { 1: [[2, 2]], 2: [[1, 1], [3, 3]], 3: [[1, 1], [2, 2], [3, 3]], 4: [[1, 1], [3, 1], [1, 3], [3, 3]], 5: [[1, 1], [3, 1], [2, 2], [1, 3], [3, 3]], 6: [[1, 1], [3, 1], [1, 2], [3, 2], [1, 3], [3, 3]] };
+/* 3D dice that tumble onto the table. Each army has its own dice; the 6 carries its emblem. */
+const DICE_EMB = {
+  MOTW: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.3 3.2v11.6h-2.6V4.7z" fill="currentColor"/><path d="M6.5 16.3h11v1.6h-11z" fill="currentColor"/><path d="M11 17.9h2v3.4h-2z" fill="currentColor"/><circle cx="12" cy="22.4" r="1.3" fill="currentColor"/><path d="M12 6v8.6" stroke="rgba(0,0,0,.35)" stroke-width=".5"/></svg>',
+  WH: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7.2 21.5c-2-1.6-3.3-4.2-3.4-6.8l-.4-5c-.1-.9 1.2-1.1 1.4-.2l.8 4.1.4-.1-.6-8.6c-.1-1 1.5-1.1 1.6-.1l.7 7.9h.4l.2-9.7c0-1 1.6-1 1.6 0l.1 9.7h.4l.8-8.6c.1-1 1.6-.9 1.6.1l-.4 8.9h.4l1.3-6.2c.2-1 1.7-.7 1.5.3l-1.4 8.5c-.3 2.7-1.4 5.3-3.4 7z"/></svg>'
+};
+const FACE_ROT = { 1: 'rotateX(0deg)', 2: 'rotateX(-90deg)', 3: 'rotateY(-90deg)', 4: 'rotateY(90deg)', 5: 'rotateX(90deg)', 6: 'rotateY(180deg)' };
+const FACE_POS = { 1: 'translateZ(var(--h))', 2: 'rotateX(90deg) translateZ(var(--h))', 3: 'rotateY(90deg) translateZ(var(--h))', 4: 'rotateY(-90deg) translateZ(var(--h))', 5: 'rotateX(-90deg) translateZ(var(--h))', 6: 'rotateY(180deg) translateZ(var(--h))' };
+const diceKey = side => side === 'good' || side === 'evil' ? (G && G.sides[side] ? G.sides[side].key : side) : 'n';
+let animDice = true;
+function die(v, side, ok) {
+  v = Math.max(1, Math.min(6, v || 1));
+  const key = diceKey(side), emb = DICE_EMB[key];
+  const faces = [1, 2, 3, 4, 5, 6].map(n => `<i class="f" style="transform:${FACE_POS[n]}">${n === 6 && emb ? emb : PIPS[n].map(([x, y]) => `<b style="left:${(x * 25 - 6.5).toFixed(1)}%;top:${(y * 25 - 6.5).toFixed(1)}%"></b>`).join('')}</i>`).join('');
+  const tilt = `rotateX(${(-16 + Math.random() * 8 - 4).toFixed(1)}deg) rotateY(${(18 + Math.random() * 10 - 5).toFixed(1)}deg) rotateZ(${(Math.random() * 10 - 5).toFixed(1)}deg)`;
+  const spin = `--sx:${(540 + Math.floor(Math.random() * 3) * 180 + Math.random() * 90).toFixed(0)}deg;--sy:${(360 + Math.floor(Math.random() * 3) * 180 + Math.random() * 90).toFixed(0)}deg;--tx:${(-14 - Math.random() * 16).toFixed(0)}px;--dl:${(Math.random() * .15).toFixed(2)}s`;
+  return `<span class="dw ${ok === true ? 'ok' : ok === false ? 'no' : ''}" role="img" aria-label="${v}"><span class="cube dk-${key} ${side || ''} ${animDice && !reduce && !FAST ? 'tumbling' : ''}" style="--final:${tilt} ${FACE_ROT[v]};${spin}">${faces}</span></span>`;
+}
+const rollHTML = g => `<div class="roll"><span class="rl">${esc(g.label)}</span><span class="rd">${g.dice.map((v, i) => die(v, g.side, g.oks ? g.oks[i] : g.ok)).join('')}</span>${g.res ? `<em class="${g.oks ? (g.oks.some(Boolean) ? 'y' : 'n') : g.ok ? 'y' : 'n'}">${esc(g.res)}</em>` : ''}</div>`;
+/* rolls of the same kind in a row (e.g. 8 Strikes at the same model) become one line */
+function compact(groups) {
+  const out = [];
+  for (const g of groups) {
+    const p = out[out.length - 1];
+    if (p && g.dice.length === 1 && p.label === g.label && p.side === g.side && (p.oks || p.dice.length === 1)) {
+      if (!p.oks) { p.oks = [p.ok]; p.tally = {}; if (p.res) p.tally[p.res] = 1; }
+      p.dice.push(g.dice[0]); p.oks.push(g.ok); if (g.res) p.tally[g.res] = (p.tally[g.res] || 0) + 1;
+      p.res = Object.entries(p.tally).map(([k, n]) => `${n}× ${k}`).join(' · ');
+    } else out.push(Object.assign({}, g, { dice: g.dice.slice() }));
+  }
+  return out;
+}
+let trayGroups = [];
+function tray(title, groups, keep) {
+  if (!groups.length) return;
+  trayGroups = keep ? trayGroups.concat(groups) : groups;
+  $('diceTitle').textContent = title; $('diceBody').innerHTML = `<div class="fresh">${compact(trayGroups).map(rollHTML).join('')}</div>`;
+  if (!UI.dice && !FAST && !G.training) {
+    const last = groups[groups.length - 1], t = $('toast');
+    const shown = compact(groups).filter(g => g.dice.length).slice(-3);
+    t.innerHTML = `<b>${esc(title)}</b>${shown.map(g => `<span class="tr">${esc(g.label)} ${g.dice.map((v, i) => die(v, g.side, g.oks ? g.oks[i] : g.ok)).join('')}${g.res ? ' <i class="' + ((g.oks ? g.oks.some(Boolean) : g.ok) ? 'y' : 'n') + '">' + esc(g.res) + '</i>' : ''}</span>`).join('') || ' ' + esc(last.label)} <span class="more">show all dice</span>`;
+    t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 5000); $('viewDot').hidden = false;
+  }
+}
+let toastT = 0;
+function log(t, side) { G.log.unshift({ t, s: side || '' }); if (G.log.length > 150) G.log.length = 150; renderLog(); }
+function renderLog() { const ol = $('logList'); ol.textContent = ''; for (const e of G.log.slice(0, 80)) { const li = document.createElement('li'); li.textContent = e.t; if (e.s) li.className = e.s; ol.appendChild(li); } }
+let flashT = 0;
+function flash(t) { if (FAST) return; const h = $('hint'); h.textContent = t; h.classList.add('bad'); h.classList.remove('off'); clearTimeout(flashT); flashT = setTimeout(() => { h.classList.remove('bad'); h.classList.toggle('off', !UI.hint); renderHint(); }, 2800); }
+
+/* ================= Dialogs ================= */
+let pending = null;
+function ask(html) { return new Promise(res => { $('box').innerHTML = html; $('modal').hidden = false; pending = res; const f = $('box').querySelector('button'); f && f.focus(); }); }
+$('box').addEventListener('click', e => {
+  const b = e.target.closest('[data-v]'); if (!b || !pending) return;
+  const vals = {}; $('box').querySelectorAll('input,select').forEach(i => { vals[i.name || i.id] = i.type === 'checkbox' ? i.checked : i.value; });
+  const p = pending; pending = null; $('modal').hidden = true; p({ v: b.dataset.v, vals });
+});
+async function askMight(m, roll, need, label) {
+  if (!isHero(m) || roll >= need || need > 6) return roll;
+  const gap = need - roll; if (gap > might(m)) return roll;
+  if (isAI(m.side)) { if (window.AI && AI.might(m, roll, need, label)) { spendMight(m, gap); log(`${nm(m)} spends ${gap} Might.`, m.side); return roll + gap; } return roll; }
+  const r = await ask(`<h3>Spend Might?</h3><p>${esc(nm(m))} – ${esc(label)}: rolled <b>${roll}</b>, needs <b>${need}</b>.</p>
+    <p>Spend ${gap} Might to succeed? (${mightTxt(m)})</p><div class="btnrow"><button class="seal" data-v="y">Yes, ${gap} Might</button><button data-v="n">No</button></div>`);
+  if (r.v === 'y') { spendMight(m, gap); log(`${nm(m)} spends ${gap} Might.`, m.side); return roll + gap; }
+  return roll;
+}
+
+/* ================= Courage ================= */
+function sarumanSees(m) { const s = alive('evil').find(o => o.uid === 'saruman'); return s && s !== m && canSee(m, s); }
+function courageAuto(m, why) {
+  const side = m.side;
+  if (flag(m, 'fearless') || m.fx.enrage) return 'Fearless';
+  const fury = G.powers.find(p => POWERS[p.key].kw && G.models[p.caster].alive && G.models[p.caster].side === side && kwHas(m, POWERS[p.key].kw) && edge(G.models[p.caster], m) <= 6);
+  if (fury) return POWERS[fury.key].naam;
+  if (side === 'good' && G.sides.good.key === 'MOTW' && alive('good').some(o => o.uid === 'aragorn')) return 'This day we fight!';
+  if (kwHas(m, 'Dunland') && alive(side).some(o => o.uid === 'oathmaker' && edge(o, m) <= 6)) return 'Bloodoath';
+  if (G.passed[m.id + why]) return 'already passed this turn';
+  return '';
+}
+function courageBonus(m) {
+  const side = m.side; let bonus = 0;
+  if (alive(side).some(o => o.gear.horn && edge(o, m) <= 24)) bonus++;
+  if (side === 'evil' && G.sides.evil.key === 'WH' && sarumanSees(m)) bonus++;
+  if (G.powers.some(p => p.key === 'dismay' && G.models[p.caster].side !== side && G.models[p.caster].alive && edge(G.models[p.caster], m) <= 6)) bonus--;
+  return bonus;
+}
+async function courage(m, why, groups, opt = {}) {
+  const side = m.side;
+  const autoWhy = opt.resolve ? 'Heroic Resolve' : courageAuto(m, why);
+  if (autoWhy) { groups.push({ label: `Courage ${nm(m)}: ${autoWhy}`, side, dice: [], ok: true, res: 'passed' }); return true; }
+  const bonus = courageBonus(m);
+  const r = [d6(), d6()]; let tot = r[0] + r[1] + bonus; const need = S(m).c; let used = '';
+  if (tot < need && isHero(m)) {
+    const gap = need - tot;
+    if (gap <= will(m) + might(m)) { const wv = Math.min(gap, will(m)); spendWill(m, wv); spendMight(m, gap - wv); tot += gap; used = ` (+${[wv ? wv + ' Will' : '', gap - wv ? (gap - wv) + ' Might' : ''].filter(Boolean).join(', ')})`; }
+  }
+  const ok = tot >= need;
+  groups.push({ label: `Courage ${nm(m)} ${need}+${bonus ? (bonus > 0 ? ' +' + bonus : ' ' + bonus) : ''}${used}`, side, dice: r, ok, res: ok ? 'passed' : 'failed' });
+  if (ok) G.passed[m.id + why] = 1;
+  return ok;
+}
+
+/* ================= Wounds ================= */
+function woundNeed(s, d) { const k = d - s; if (k <= -2) return [3]; if (k <= 0) return [4]; if (k <= 2) return [5]; if (k <= 4) return [6]; if (k === 5) return [6, 4]; if (k === 6) return [6, 5]; if (k === 7) return [6, 6]; return null; }
+function partD(t, part) { if (part === 'mount') return MOUNTS[t.mount.key].d; let d = S(t).d; if (t.fx.shieldwall) d += 1; return d; }
+async function woundRoll(o) {
+  const { tgt } = o; const part = o.part || 'rider';
+  const D = o.useStr ? (part === 'mount' ? MOUNTS[tgt.mount.key].s : S(tgt).s) : partD(tgt, part);
+  let need = woundNeed(o.str, D);
+  if (need && o.anduril) need = need.length > 1 || need[0] > 4 ? [4] : need;
+  if (!need) { o.groups.push({ label: `${o.label}: S${o.str} vs D${D}`, side: 'n', dice: [], ok: false, res: 'cannot wound' }); return false; }
+  const hd = part === 'rider' && tgt.fx.hdefence && G.phase === 'fight';
+  const rollOne = async n => {
+    let v = d6(); if (o.natReroll && v === 1) v = d6();
+    if (o.failReroll && Math.min(6, v + (o.mod || 0)) < n) v = d6();
+    const nat = v; v = Math.min(6, v + (o.mod || 0));
+    if (o.src && isHero(o.src) && !o.noMight && !hd && v < n) v = await askMight(o.src, v, n, 'To Wound roll');
+    return { v, nat };
+  };
+  const a = await rollOne(need[0]); const dice = [a.v]; let ok = hd ? a.nat === 6 : a.v >= need[0];
+  if (ok && need[1]) { const b = await rollOne(need[1]); dice.push(b.v); ok = hd ? b.nat === 6 : b.v >= need[1]; }
+  o.groups.push({ label: `${o.label} (${hd ? 'natural 6 only' : need.join('/') + '+'})`, side: o.src ? o.src.side : 'n', dice, ok, res: ok ? 'wound' : 'no wound' });
+  if (ok) await wound(tgt, part, o.src, o.groups);
+  if (ok && o.strike && o.src && flag(o.src, 'mightyBlow') && tgt.alive) { o.groups.push({ label: 'Mighty Blow: a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups); }
+  if (o.guthwine && a.nat === 6 && !o.extra) await woundRoll(Object.assign({}, o, { extra: 1, label: o.label + ' (Gúthwinë)' }));
+  return ok;
+}
+async function wound(t, part, src, groups) {
+  if (!t.alive) return;
+  if (part === 'mount' && isCav(t)) {
+    if (flag(t, 'horseLord')) { const r = d6(); groups.push({ label: 'Horse Lord', side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'ignored' : '' }); if (r === 6) return; }
+    const mk = MOUNTS[t.mount.key];
+    for (;;) {
+      const pool = t.mount.F > 0 ? 'mount' : flag(t, 'horseLord') && t.F > 0 ? 'rider' : null; if (!pool) break;
+      if (pool === 'mount') t.mount.F--; else t.F--;
+      let f = d6(); if (flag(t, 'narya') && f < 4) f = d6();
+      const ok = f >= 4; groups.push({ label: `Fate for ${mk.naam}`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' }); if (ok) return;
+    }
+    t.mount.w--;
+    if (t.mount.w <= 0) { t.mount.alive = 0; log(`${nm(t)}'s ${mk.naam} is slain.`, t.side); await thrown(t, groups); }
+    return;
+  }
+  while (t.F > 0) {
+    t.F--; let f = d6(); if (flag(t, 'narya') && f < 4) f = d6();
+    if (f < 4) f = await askMight(t, f, 4, 'Fate roll');
+    const ok = f >= 4; groups.push({ label: `Fate ${nm(t)}`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' });
+    if (ok) { log(`${nm(t)} escapes a Wound thanks to Fate.`, t.side); return; }
+  }
+  if (flag(t, 'oblivious')) { const r = d6(); groups.push({ label: `Oblivious to Pain ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'ignored' : 'wounded' }); if (r === 6) return; }
+  t.w--; t.lost++;
+  if (t.w <= 0) { if (src) src.kills++; kill(t); } else log(`${nm(t)} is wounded (${t.w} left).`, t.side);
+}
+async function thrown(t, groups) {
+  const r = d6(); t.mount = null; sizeModel(t); refigure(t);
+  if (r === 1) { groups.push({ label: `Thrown Rider ${nm(t)}`, side: t.side, dice: [r], ok: false, res: 'Knocked Flying' }); t.prone = 1; t.st.knocked = 1; setProne(t); await woundRoll({ str: 3, tgt: t, groups, label: 'Fall S3' }); }
+  else if (r < 6) { groups.push({ label: `Thrown Rider ${nm(t)}`, side: t.side, dice: [r], ok: false, res: 'cannot act this turn' }); t.st.knocked = 1; }
+  else groups.push({ label: `Thrown Rider ${nm(t)}`, side: t.side, dice: [r], ok: true, res: 'leaps into action' });
+  G.ver++;
+}
+function kill(m, how) {
+  if (!m.alive) return;
+  m.alive = 0; G.ver++;
+  if (sel === m.id) sel = null;
+  log(`${nm(m)} ${how || 'is slain'}.`, m.side);
+  if (m.fx.pippin) log('Pippin falls together with Gandalf.', m.side);
+  const g = objs[m.id];
+  if (g) tween(700, k => { g.rotation.z = 1.4 * ease(k); g.position.y = heightAt(m.x, m.z) - k * .3; }, () => { g.visible = false; g.rotation.z = 0; });
+  G.powers = G.powers.filter(p => p.caster !== m.id);
+}
+function checkExhaust(m) { if (m.W <= 0) { const n = G.powers.length; G.powers = G.powers.filter(p => !(p.caster === m.id && p.dur === 'e')); if (G.powers.length < n) log(`The lasting powers of ${nm(m)} fade.`, m.side); } }
+
+/* ================= Animation ================= */
+const tweens = [];
+const tween = (dur, fn, done) => tweens.push({ t0: performance.now(), dur: reduce || FAST ? 1 : dur, fn, done });
+const ease = k => k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+function animPath(m, pts) {
+  const g = objs[m.id]; if (!g) return;
+  const segs = []; let L = 0; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); segs.push(d); L += d; }
+  g.rotation.y = m.rot;
+  tween(Math.min(1300, 250 + L * 90), k => {
+    let t = ease(k) * L, i = 0; while (i < segs.length - 1 && t > segs[i]) { t -= segs[i]; i++; }
+    const f = segs[i] ? t / segs[i] : 1, x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, z = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f;
+    g.position.set(x, heightAt(x, z) + (flag(m, 'fly') ? Math.sin(k * Math.PI) * 2.5 : Math.abs(Math.sin(k * Math.PI * Math.max(1, Math.round(L / 1.6)))) * .1), z);
+  }, () => snap(m));
+}
+function snap(m) { const g = objs[m.id]; if (g) { g.position.set(m.x, heightAt(m.x, m.z), m.z); g.rotation.y = m.rot; } }
+function snapRot(m) { const g = objs[m.id]; if (g) g.rotation.y = m.rot; }
+
+/* ================= Turn sequence ================= */
+async function newTurn() {
+  G.turn++; G.fights = []; G.passed = {}; G.standFast = []; G.fx = {}; G.dec = {}; undo = []; G.cur = null; G.hcMove = null;
+  for (const m of G.models) { m.st = {}; m.fx = { pippin: m.fx.pippin }; m.freeM = 0; m.freeW = 0; }
+  for (const m of alive()) { if (flag(m, 'mightyHero')) m.freeM = 1; if (m.staff) m.freeW = 1; }
+  G.powers = G.powers.filter(p => p.dur === 'e');
+  for (const s of ['good', 'evil']) { const sd = G.sides[s]; if (!sd.broken && casualties(s) > sd.start / 2) { sd.broken = 1; log(`${sd.naam} is Broken: models must pass a Courage Test when they Activate.`, s); } }
+  G.phase = 'priority'; refresh();
+  let auto = null;
+  const sar = alive('evil').find(m => flag(m, 'palantir'));
+  if (sar && !G.sides.evil.palantir && G.turn > 1) {
+    let use;
+    if (isAI('evil')) use = window.AI ? AI.palantir() : false;
+    else use = (await ask(`<h3>The Palantír</h3><p>Once per game Saruman may look into the Palantír and automatically win the roll for Priority.</p><div class="btnrow"><button class="seal" data-v="y">Use it</button><button data-v="n">Keep it</button></div>`)).v === 'y';
+    if (use) { G.sides.evil.palantir = 1; auto = 'evil'; log('Saruman gazes into the Palantír.', 'evil'); }
+  }
+  let winner;
+  for (;;) {
+    const g = d6(), e = d6();
+    if (auto) { winner = auto; tray(`Turn ${G.turn} · priority`, [{ label: 'Palantír', side: 'evil', dice: [], ok: true, res: 'Evil chooses' }]); break; }
+    if (g !== e) { winner = g > e ? 'good' : 'evil'; tray(`Turn ${G.turn} · priority`, [{ label: 'Good', side: 'good', dice: [g] }, { label: 'Evil', side: 'evil', dice: [e] }, { label: 'Chooses priority', side: 'n', dice: [], ok: true, res: SIDE[winner].naam }]); break; }
+    if (G.turn > 1) { winner = other(G.chooser); tray(`Turn ${G.turn} · priority`, [{ label: 'Good', side: 'good', dice: [g] }, { label: 'Evil', side: 'evil', dice: [e] }, { label: 'Tie: the other player chooses', side: 'n', dice: [], ok: true, res: SIDE[winner].naam }]); break; }
+  }
+  G.chooser = winner;
+  if (isAI(winner)) { G.priority = window.AI ? AI.choosePriority(winner) : winner; }
+  else {
+    const r = await ask(`<h3>Priority – turn ${G.turn}</h3><p><b>${SIDE[winner].naam}</b> chooses who has Priority this turn.</p>
+      <div class="btnrow"><button class="seal" data-v="${winner}">${SIDE[winner].naam} takes Priority</button><button data-v="${other(winner)}">Give it to ${SIDE[other(winner)].naam}</button></div>`);
+    G.priority = r.v;
+  }
+  log(`Turn ${G.turn}: ${SIDE[G.priority].naam} has Priority.`, G.priority);
+  await startMovePhase();
+}
+function casualties(s) { return G.models.filter(m => m.side === s && !m.alive).length + G.models.filter(m => m.side === s && m.fx.pippin && (!m.alive || !isCav(m))).length; }
+
+/* ---------- heroic actions ---------- */
+const HEROIC = { move: ['Heroic Move', 'Heroic March', 'Heroic Resolve', 'Heroic Channelling'], shoot: ['Heroic Accuracy'], fight: ['Heroic Combat', 'Heroic Strike', 'Heroic Strength', 'Heroic Defence'] };
+const UNIVERSAL = ['Heroic Move', 'Heroic Combat'];
+function heroicCost(m) { return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
+function canDeclare(m, h, phase) {
+  if (!m.alive || !isHero(m) || m.fx.transfix || m.st.knocked) return false;
+  if (!(UNIVERSAL.includes(h) || U(m).heroics.includes(h))) return false;
+  if (might(m) < heroicCost(m)) return false;
+  if (phase === 'move' && ['Heroic Move', 'Heroic March'].includes(h) && engaged(m)) return false;
+  if (phase === 'shoot' && engaged(m)) return false;
+  if (phase === 'fight' && !engaged(m) && !G.fights.some(f => f.sup.good.includes(m.id) || f.sup.evil.includes(m.id))) return false;
+  if (h === 'Heroic Channelling' && !U(m).powers) return false;
+  return true;
+}
+async function declareHeroics(phase) {
+  const cols = {}, dec = {};
+  for (const s of ['good', 'evil']) cols[s] = alive(s).filter(m => HEROIC[phase].some(h => canDeclare(m, h, phase)));
+  const frodoOK = phase === 'fight' && G.sides.good.key === 'MOTW' && !G.sides.good.forFrodo && alive('good').some(m => m.uid === 'aragorn');
+  let frodo = false;
+  // the NPC declares first, so the player can respond
+  const aiNotes = [];
+  for (const s of ['good', 'evil']) if (isAI(s) && window.AI) {
+    const d = AI.heroics(phase, s, cols[s].map(m => ({ m, opts: HEROIC[phase].filter(h => canDeclare(m, h, phase)) })));
+    for (const [id, h] of Object.entries(d)) { dec[id] = h; aiNotes.push(`${nm(G.models[id])}: ${h}`); }
+    if (s === 'good' && frodoOK && AI.forFrodo()) frodo = true;
+  }
+  const humanCols = ['good', 'evil'].filter(s => !isAI(s) && (cols[s].length || (s === 'good' && frodoOK)));
+  if (humanCols.length) {
+    const colHTML = s => `<div><h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>${cols[s].length ? cols[s].map(m => `<label class="ch">${esc(nm(m))} <small>(${mightTxt(m)}${heroicCost(m) > 1 ? ', costs 2: Wormtongue' : ''})</small>
+        <select name="h${m.id}"><option value="">none</option>${HEROIC[phase].filter(h => canDeclare(m, h, phase)).map(h => `<option>${h}</option>`).join('')}</select></label>`).join('') : '<p class="muted">No Heroes able to act now.</p>'}
+        ${s === 'good' && frodoOK ? `<label class="ch"><input type="checkbox" name="forFrodo"> “For Frodo!” – Aragorn rallies his men (once per game)</label>` : ''}</div>`;
+    const r = await ask(`<h3>Heroic Actions – ${phase} phase</h3>
+      <p>Choose a Heroic Action per Hero; each costs 1 Might.${humanCols.length === 2 ? ' Agree between you: the player without Priority declares first.' : ''}</p>
+      ${aiNotes.length ? `<p class="npcsay">The NPC declares: ${aiNotes.map(esc).join(' · ')}</p>` : isAI(other(humanCols[0])) ? '<p class="npcsay">The NPC declares nothing.</p>' : ''}
+      <div class="her choice">${humanCols.map(colHTML).join('')}</div><div class="btnrow"><button class="seal" data-v="ok">Confirm</button></div>`);
+    for (const s of humanCols) for (const m of cols[s]) { const h = r.vals['h' + m.id]; if (h) dec[m.id] = h; }
+    if (r.vals.forFrodo) frodo = true;
+  }
+  for (const [id, h] of Object.entries(dec)) { const m = G.models[id]; spendMight(m, heroicCost(m)); log(`${nm(m)} declares ${h}.`, m.side); }
+  if (frodo) {
+    G.sides.good.forFrodo = 1; const ar = alive('good').find(m => m.uid === 'aragorn');
+    for (const m of alive('good')) if (!flag(m, 'eagle') && edge(ar, m) <= 6) m.fx.forFrodo = 1;
+    ar.fx.forFrodo = 1; log('“For Frodo!” – the men around Aragorn fight with new heart.', 'good');
+  }
+  return dec;
+}
+
+/* ---------- move phase ---------- */
+async function startMovePhase() {
+  G.phase = 'move'; G.mv = { sub: 'normal', queue: [], hero: null }; G.active = G.priority; refresh();
+  const dec = await declareHeroics('move'); G.dec = dec;
+  for (const [id, h] of Object.entries(dec)) { const m = G.models[id];
+    if (h === 'Heroic Resolve') m.fx.hresolve = 1; if (h === 'Heroic Channelling') m.fx.hchannel = 1; if (h === 'Heroic March') m.fx.hmarch = 1; }
+  const movers = Object.entries(dec).filter(([, h]) => h === 'Heroic Move').map(([id]) => +id);
+  const queue = [];
+  if (movers.length) {
+    const gs = movers.filter(i => G.models[i].side === 'good'), es = movers.filter(i => G.models[i].side === 'evil');
+    let first = gs.length ? 'good' : 'evil';
+    if (gs.length && es.length) { const r = d6(); first = r >= 4 ? 'good' : 'evil'; tray('Heroic Move – who goes first?', [{ label: `${SIDE[G.priority].naam} rolls`, side: G.priority, dice: [r], ok: true, res: SIDE[first].naam + ' first' }]); }
+    const lists = { good: gs, evil: es }; let s = first;
+    while (lists.good.length || lists.evil.length) { if (lists[s].length) queue.push(lists[s].shift()); s = other(s); }
+  }
+  G.mv = { sub: queue.length ? 'heroic' : 'normal', queue, hero: null };
+  if (queue.length) nextHeroicMover(); else { G.active = G.priority; G.cur = null; }
+  refresh();
+}
+function nextHeroicMover() {
+  const id = G.mv.queue.shift(), h = G.models[id];
+  if (!h || !h.alive || engaged(h) || h.fx.transfix) { log(`The Heroic Move of ${h ? nm(h) : 'a Hero'} is lost.`); if (G.mv.queue.length) return nextHeroicMover(); G.mv.sub = 'normal'; G.active = G.priority; G.cur = null; return; }
+  G.mv.hero = id; G.active = h.side; sel = isAI(h.side) ? sel : id;
+  log(`${nm(h)} acts first thanks to a Heroic Move.`, h.side);
+}
+async function beginActivation(m, charging) {
+  if (G.cur === m.id) return true;
+  if (G.cur != null) finishActivation(G.models[G.cur]);
+  if (m.st.act === 2) { flash(`${nm(m)} has already activated.`); return false; }
+  const groups = [];
+  if (G.sides[m.side].broken && !engaged(m)) {
+    let pass = false; const sd = G.sides[m.side];
+    if (m.fx.hresolve) pass = await courage(m, 'broken', groups, { resolve: 1 });
+    else if (m.general && m.tier === 'legend' && !sd.lastStand) { sd.lastStand = 1; groups.push({ label: `Last Stand ${nm(m)}`, side: m.side, dice: [], ok: true, res: 'stands firm' }); pass = true; }
+    else {
+      const sf = G.standFast.find(s => { const h = G.models[s.id]; return h.alive && h !== m && edge(h, m) <= s.r && (!isHero(m) || s.heroes) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); });
+      if (sf) { groups.push({ label: `Stand Fast from ${nm(G.models[sf.id])}`, side: m.side, dice: [], ok: true, res: 'stays' }); pass = true; }
+      else pass = await courage(m, 'broken', groups);
+    }
+    tray('Broken army', groups, true);
+    if (!pass) { m.st.act = 2; kill(m, 'flees the battle'); refresh(); return false; }
+    if (isHero(m)) { G.standFast.push({ id: m.id, r: flag(m, 'curunir') ? 12 : flag(m, 'standFast') || 6, heroes: !!flag(m, 'curunir'), windlord: !!flag(m, 'windlord') }); log(`${nm(m)} calls: Stand Fast!`, m.side); }
+  }
+  m.st.act = 1; G.cur = m.id;
+  if (G.mv.sub === 'heroic' && G.mv.hero === m.id) {
+    for (const o of alive(m.side)) if (o !== m && edge(o, m) <= 6 && !engaged(o) && !o.st.act && (!flag(m, 'windlord') || flag(o, 'eagle') || flag(o, 'wizard'))) o.st.withMe = m.id;
+    log(`${nm(m)} calls: With Me!`, m.side);
+  }
+  if ((m.fx.hmarch || (m.gear.drum && !charging && G.mv.sub !== 'heroic')) && !m.st.marched) {
+    const drum = !m.fx.hmarch && m.gear.drum, rng = drum ? 12 : 6;
+    m.st.marched = 1; m.st.atDouble = m.id;
+    for (const o of alive(m.side)) if (o !== m && edge(o, m) <= rng && !engaged(o) && !o.st.act && (!drum || kwHas(o, 'Isengard'))) o.st.atDouble = m.id;
+    log(drum ? `${nm(m)} beats the war drum: At the Double!` : `${nm(m)} calls: At the Double!`, m.side);
+  }
+  return true;
+}
+function finishActivation(m) { if (!m) return; if (m.st.act === 1) m.st.act = 2; if (G.cur === m.id) G.cur = null; }
+function canActivate(m, forAI) {
+  if (G.phase !== 'move' || !m.alive || m.side !== G.active || (busy && !forAI)) return 'not their turn';
+  if (m.st.act === 2) return 'already activated';
+  if (m.fx.transfix) return 'is Transfixed';
+  if (m.st.knocked) return 'cannot act this turn';
+  if (engaged(m)) return 'is locked in combat';
+  if (m.st.compelled) return 'was moved by Compel';
+  if (G.mv && G.mv.sub === 'heroic') { const h = G.mv.hero; if (m.id !== h && m.st.withMe !== h) return 'only the Hero and his With Me group'; if (m.id !== h && G.models[h].st.act !== 2 && G.cur !== h && !G.models[h].st.moved) return 'the Hero goes first'; }
+  return '';
+}
+const drumBonus = m => !!(m.gear.drum && !m.st.marched && !m.fx.hmarch && m.st.atDouble == null && G.mv && G.mv.sub !== 'heroic');
+function moveBudget(m) {
+  let mv = S(m).mv;
+  if (m.st.atDouble != null || m.fx.hmarch || drumBonus(m)) mv += isCav(m) || flag(m, 'fly') ? 5 : 3;
+  if (m.st.stood) mv -= Math.ceil(S(m).mv / 2);
+  return mv;
+}
+function endTether(m, x, z) {
+  const hid = m.st.withMe != null && G.mv.sub === 'heroic' ? m.st.withMe : m.st.atDouble != null && m.st.atDouble !== m.id ? m.st.atDouble : null;
+  if (hid == null) return '';
+  const h = G.models[hid]; if (!h.alive) return '';
+  const rr = h.gear.drum && !h.fx.hmarch ? 12 : 6;
+  return Math.hypot(x - h.x, z - h.z) - h.r - m.r > rr ? `must end within ${rr}″ of ${nm(h)}` : '';
+}
+async function doMove(m, x, z, forAI, quiet) {
+  const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
+  if (m.st.moved) return flash(`${nm(m)} has already moved.`);
+  if (m.prone) return flash(`${nm(m)} is Prone: choose Stand up first.`);
+  const p = findPath(m, x, z, 'move');
+  if (p.err) return flash('Cannot go there: ' + p.err);
+  if (p.cost > moveBudget(m) + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(moveBudget(m))}.`);
+  const t = endTether(m, x, z); if (t) return flash(t);
+  if (!await beginActivation(m)) return;
+  let pts = p.pts, stop = 0;
+  if (needJump(m)) {
+    const c = crossesLow(pts);
+    if (c) {
+      let r = d6(); const groups = [];
+      if (r === 1 && isHero(m)) r = await askMight(m, r, 2, 'Jump Test');
+      groups.push({ label: `Jumping the low wall – ${nm(m)}`, side: m.side, dice: [r], ok: r > 1, res: r === 1 ? 'stumbles' : r < 6 ? 'over, stops' : 'bounds across' });
+      tray('Jump', groups);
+      const seg = pts[c.i], prev = pts[c.i - 1], fx = k => [prev[0] + (seg[0] - prev[0]) * k / c.n, prev[1] + (seg[1] - prev[1]) * k / c.n];
+      if (r === 1) { let k = c.k, q = fx(k); while (k > 0 && onLowWall(q[0], q[1], m.r)) { k--; q = fx(k); } pts = pts.slice(0, c.i).concat([q]); stop = 1; }
+      else if (r < 6) { let k = c.k, q = fx(k); while (k < c.n && (onLowWall(q[0], q[1], m.r) || blockedAt(q[0], q[1], m))) { k++; q = fx(k); } pts = pts.slice(0, c.i).concat([q]); stop = 1; }
+      m.st.jumped = 1;
+    }
+  }
+  const last = pts[pts.length - 1];
+  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: !stop && !m.st.jumped });
+  m.rot = Math.atan2(last[0] - pts[pts.length - 2][0], last[1] - pts[pts.length - 2][1]);
+  m.x = last[0]; m.z = last[1]; m.st.moved = pathCost(m, pts) || .001; G.ver++;
+  animPath(m, pts);
+  log(`${nm(m)} moves ${fmt(m.st.moved)}${stop ? ' and stops at the wall' : ''}.`, m.side);
+  if (!U(m).powers || m.st.cast) finishActivation(m);
+  if (!quiet) afterAction();
+  return true;
+}
+async function doCharge(m, e, forAI, pref) {
+  const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
+  if (m.st.moved) return flash(`${nm(m)} has already moved.`);
+  if (m.prone) return flash(`${nm(m)} is Prone and cannot charge.`);
+  if (m.st.atDouble != null) return flash('No charging while At the Double.');
+  if (!canSee(m, e)) return flash(`${nm(m)} cannot see ${nm(e)} at the start of its move.`);
+  const spot = chargeSpot(m, e, pref); if (!spot) return flash(`${nm(e)} is out of reach.`);
+  if (!await beginActivation(m, true)) return;
+  const groups = [];
+  if (G.fx.thunder === m.side) {
+    const ok = await courage(m, 'fearful', groups); tray('Call Thunder', groups);
+    if (!ok) { m.st.noMove = 1; m.st.act = 2; G.cur = null; log(`${nm(m)} dares not charge.`, m.side); return afterAction(); }
+  }
+  if (terrorOf(e, m)) {
+    const ok = await courage(m, 'terror', groups); tray('Terror', groups);
+    if (!ok) { m.st.noMove = 1; m.st.act = 2; G.cur = null; log(`${nm(m)} freezes in terror before ${nm(e)}.`, m.side); return afterAction(); }
+  }
+  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), t: { id: e.id, rot: e.rot }, clean: !groups.length });
+  m.x = spot.x; m.z = spot.z; m.st.moved = spot.cost || .001; m.st.charged = 1; m.st.chargeTerrain = inWood(m.x, m.z);
+  m.rot = Math.atan2(e.x - m.x, e.z - m.z); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); G.ver++;
+  animPath(m, spot.pts);
+  log(`${nm(m)} charges ${nm(e)}${spot.also && spot.also.length ? ' and ' + spot.also.map(nm).join(' and ') : ''} (${fmt(spot.cost)}).`, m.side);
+  if (!U(m).powers || m.st.cast) finishActivation(m);
+  afterAction();
+  return true;
+}
+function terrorOf(e, m) { return !!(flag(e, 'terror') || G.powers.some(p => p.key === 'terrifying' && p.caster === e.id) || (e.gear.brand && (isCav(m) || flag(m, 'beast')))); }
+const RING = Array.from({ length: 36 }, (_, i) => i / 36 * Math.PI * 2);
+const spotCache = new Map();
+/* Spots in base contact with e. With pref: the reachable spot nearest that point; otherwise the cheapest. */
+function contactSpots(m, e, gap, pref, mode, ok) {
+  const budget = moveBudget(m) - (mode === 'charge' && drumBonus(m) ? 3 : 0), key = [m.id, e.id, gap, mode, G.ver, budget, pref ? Math.round(pref.x * 4) + ',' + Math.round(pref.z * 4) : ''].join('|');
+  if (spotCache.has(key)) return spotCache.get(key);
+  const ring = RING.map(a => ({ x: e.x + Math.sin(a) * (e.r + m.r + gap), z: e.z + Math.cos(a) * (e.r + m.r + gap) }));
+  if (mode === 'charge') {
+    // spots in base contact with the target and a second enemy next to it, so one charge can reach both
+    const R1 = e.r + m.r + gap;
+    for (const o of alive(e.side)) {
+      if (o === e) continue;
+      const R2 = o.r + m.r + gap, d = Math.hypot(o.x - e.x, o.z - e.z);
+      if (d >= R1 + R2 || d <= Math.abs(R1 - R2)) continue;
+      const a = (R1 * R1 - R2 * R2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, R1 * R1 - a * a)), ux = (o.x - e.x) / d, uz = (o.z - e.z) / d;
+      for (const sg of [-1, 1]) ring.push({ x: e.x + ux * a - uz * h * sg, z: e.z + uz * a + ux * h * sg, both: o });
+    }
+  }
+  const cands = ring
+    .map(c => Object.assign(c, { d: Math.hypot(c.x - m.x, c.z - m.z), p: pref ? Math.hypot(c.x - pref.x, c.z - pref.z) : 0 }))
+    .filter(c => c.d <= budget + 1e-6 || (c.d < .02))
+    .filter(c => !blockedAt(c.x, c.z, m, 0, mode === 'charge' ? e : null) && (!ok || ok(c)));
+  cands.sort((a, b) => pref ? a.p - b.p : a.d - b.d);
+  let best = null;
+  for (const c of cands) {
+    if (!pref && best && c.d >= best.cost) break;
+    const p = c.d < .02 ? { pts: [[m.x, m.z], [c.x, c.z]], cost: 0 } : findPath(m, c.x, c.z, mode, mode === 'charge' ? e : null);
+    if (p.err || p.cost > budget + 1e-6) continue;
+    if (endTether(m, c.x, c.z)) continue;
+    if (!best || (!pref && p.cost < best.cost)) best = { x: c.x, z: c.z, cost: p.cost, pts: p.pts, also: mode === 'charge' ? alive(e.side).filter(o => o !== e && Math.hypot(c.x - o.x, c.z - o.z) - o.r - m.r < .03) : [] };
+    if (pref) break;
+  }
+  if (spotCache.size > 300) spotCache.clear();
+  spotCache.set(key, best);
+  return best;
+}
+function chargeSpot(m, e, pref) { return contactSpots(m, e, .005, pref, 'charge'); }
+const canSpear = m => !!(m.gear.spear || (flag(m, 'spearMastery') && m.gear.missile === 'tspear'));
+/* a friend this spear can support: in combat (or just charged), and the spot behind must not touch an enemy */
+function supportSpot(m, f, pref) {
+  if (!canSpear(m) || f === m || f.side !== m.side || !f.alive || !(engaged(f) || (m.gear.pike && f.gear.pike && supportingNow(f)))) return null;
+  const en = alive(other(m.side));
+  return contactSpots(m, f, .005, pref, 'move', c => en.every(o => Math.hypot(c.x - o.x, c.z - o.z) - o.r - m.r > .05));
+}
+const supportingNow = m => canSpear(m) && m.alive && !engaged(m) && !m.prone && alive(m.side).some(o => o !== m && touching(o, m) && (engaged(o) || (m.gear.pike && o.gear.pike && !engaged(o) && o !== m && alive(m.side).some(q => q !== o && q !== m && engaged(q) && touching(q, o)))));
+function supportReach(m) {
+  if (!canSpear(m) || m.st.moved || engaged(m) || m.prone) return [];
+  const b = moveBudget(m);
+  return alive(m.side).filter(o => o !== m && engaged(o) && edge(m, o) <= b + .05);
+}
+async function doSupport(m, f, forAI, pref) {
+  const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
+  if (m.st.moved) return flash(`${nm(m)} has already moved.`);
+  if (m.prone) return flash(`${nm(m)} is Prone: choose Stand up first.`);
+  const spot = supportSpot(m, f, pref); if (!spot) return flash(`${nm(m)} cannot reach a spot behind ${nm(f)}.`);
+  if (!await beginActivation(m)) return;
+  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: 1 });
+  const foe = alive(other(m.side)).filter(o => touching(o, f)).sort((a, b) => cdist(a, f) - cdist(b, f))[0];
+  m.x = spot.x; m.z = spot.z; m.st.moved = spot.cost || .001; m.st.supports = f.id;
+  m.rot = foe ? Math.atan2(foe.x - m.x, foe.z - m.z) : Math.atan2(f.x - m.x, f.z - m.z); G.ver++;
+  animPath(m, spot.pts);
+  log(`${nm(m)} moves ${fmt(spot.cost)} to support ${nm(f)} with its spear.`, m.side);
+  if (!U(m).powers || m.st.cast) finishActivation(m);
+  afterAction();
+  return true;
+}
+/* clicking the ground close to an enemy or to a friend in combat snaps into base contact */
+/* ---------- group movement ---------- */
+const group = new Set();
+const groupable = m => G && G.phase === 'move' && m && m.alive && m.side === G.active && !isAI(m.side) && !m.st.moved && !m.prone && !engaged(m) && (!canActivate(m) || G.cur === m.id);
+const groupList = () => [...group].map(i => G.models[i]).filter(groupable);
+function clearGroup() { group.clear(); }
+function toggleGroup(m) {
+  if (!groupable(m)) return flash(`${nm(m)} cannot join a group move now.`);
+  const s = selM(); if (s && groupable(s) && s.side === m.side) group.add(s.id);
+  if (group.has(m.id) && group.size > 1) { group.delete(m.id); if (sel === m.id) sel = [...group][0]; }
+  else { group.add(m.id); sel = m.id; }
+  clearPrev(); refresh();
+}
+function selectFormation(m) {
+  // every free model of this side linked to m by gaps of at most 1″
+  const pool = alive(m.side).filter(groupable), set = new Set([m.id]), queue = [m];
+  while (queue.length) { const a = queue.pop(); for (const b of pool) if (!set.has(b.id) && edge(a, b) <= 1.01) { set.add(b.id); queue.push(b); } }
+  group.clear(); for (const id of set) group.add(id); sel = m.id;
+  flash(`${set.size} models selected. Click the board to move them together; Shift+click adds or removes a model.`);
+  refresh();
+}
+/* where each member would end, keeping the formation; members that cannot go all the way go as far as they can */
+function groupPlan(dx, dz, exact) {
+  const L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+  const mem = groupList().sort((a, b) => (b.x * ux + b.z * uz) - (a.x * ux + a.z * uz));
+  const taken = [], plan = [];
+  const free = (m, x, z) => !blockedAt(x, z, m, 0) || mem.includes(G.models.find(o => o.alive && o !== m && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02));
+  for (const m of mem) {
+    let got = null;
+    for (const k of [1, .85, .7, .55, .4, .25]) {
+      const x = m.x + dx * k, z = m.z + dz * k;
+      if (Math.abs(x) > HALF - m.r || Math.abs(z) > HALF - m.r) continue;
+      if (taken.some(t => Math.hypot(t.x - x, t.z - z) < t.r + m.r - .02)) continue;
+      const bl = blockedAt(x, z, m, 0); if (bl && !(bl === 'another model' && free(m, x, z))) continue;
+      if (endTether(m, x, z)) continue;
+      if (exact) { const p = findPath(m, x, z, 'move'); if (p.err || p.cost > moveBudget(m) + 1e-6) continue; }
+      else { if (Math.hypot(x - m.x, z - m.z) > moveBudget(m) + 1e-6) continue; if (alive(other(m.side)).some(e => hasCZ(e) && Math.hypot(x - e.x, z - e.z) - e.r - m.r < 1)) continue; }
+      got = { m, x, z, k }; break;
+    }
+    if (got) taken.push({ x: got.x, z: got.z, r: m.r });
+    plan.push(got || { m, x: m.x, z: m.z, k: 0 });
+  }
+  return plan;
+}
+async function groupMove(px, pz) {
+  const s = selM(); if (!s || !group.has(s.id)) return;
+  const dx = px - s.x, dz = pz - s.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+  const mem = groupList().sort((a, b) => (b.x * ux + b.z * uz) - (a.x * ux + a.z * uz));
+  let full = 0, part = 0, none = 0;
+  for (const m of mem) {
+    if (!groupable(m)) { none++; continue; }
+    let done = false;
+    for (const k of [1, .85, .7, .55, .4, .25]) {
+      const x = m.x + dx * k, z = m.z + dz * k;
+      if (Math.abs(x) > HALF - m.r || Math.abs(z) > HALF - m.r || blockedAt(x, z, m, 0) || endTether(m, x, z)) continue;
+      const p = findPath(m, x, z, 'move'); if (p.err || p.cost > moveBudget(m) + 1e-6) continue;
+      if (await doMove(m, x, z, false, true)) { k === 1 ? full++ : part++; done = true; }
+      break;
+    }
+    if (!done) none++;
+  }
+  clearGroup();
+  flash(`Group move: ${full} moved${part ? `, ${part} went as far as they could` : ''}${none ? `, ${none} could not move` : ''}.`);
+  afterAction();
+}
+function snapTarget(s, pt) {
+  if (!pt) return null;
+  const gapTo = o => Math.hypot(pt.x - o.x, pt.z - o.z) - o.r - s.r;
+  const e = s.st.atDouble == null && !s.prone ? alive(other(s.side)).filter(o => gapTo(o) < .9).sort((a, b) => gapTo(a) - gapTo(b))[0] : null;
+  const f = canSpear(s) ? alive(s.side).filter(o => o !== s && engaged(o) && gapTo(o) < .7).sort((a, b) => gapTo(a) - gapTo(b))[0] : null;
+  if (f && (!e || gapTo(f) <= gapTo(e))) return { kind: 'support', o: f };
+  if (e) return { kind: 'charge', o: e };
+  return null;
+}
+async function standUp(m, forAI) {
+  if (canActivate(m, forAI) && G.cur !== m.id) return flash(canActivate(m, forAI));
+  if (!m.prone) return;
+  if (!await beginActivation(m)) return;
+  m.prone = 0; m.st.stood = 1; setProne(m); G.ver++; log(`${nm(m)} stands up.`, m.side); afterAction();
+}
+async function endSideActivation() {
+  if (G.cur != null) finishActivation(G.models[G.cur]);
+  const s = G.active;
+  if (G.sides[s].broken) for (const m of alive(s)) {
+    if (m.st.act || engaged(m) || m.fx.transfix || m.st.knocked) continue;
+    if (G.mv.sub === 'heroic' && m.st.withMe !== G.mv.hero) continue;
+    await beginActivation(m); finishActivation(m);
+  }
+  for (const m of alive(s)) if (!m.st.act && !(G.mv.sub === 'heroic' && m.st.withMe !== G.mv.hero)) m.st.act = 2;
+}
+async function nextMove() {
+  await endSideActivation();
+  if (G.mv.sub === 'heroic') {
+    const h = G.models[G.mv.hero];
+    for (const o of alive(h.side)) if (o.st.withMe === h.id) o.st.act = 2;
+    if (G.mv.queue.length) { nextHeroicMover(); return refresh(); }
+    G.mv.sub = 'normal'; G.active = G.priority; G.cur = null; return refresh();
+  }
+  if (G.active === G.priority) { G.active = other(G.priority); G.cur = null; return refresh(); }
+  await startShootPhase();
+}
+
+/* ---------- magic ---------- */
+const voiceLeft = () => G.sides.evil.key === 'WH' && ['lightning', 'gale', 'thunder'].some(k => !G.sides.evil.voice[k]);
+function castable(m, forAI) {
+  if (!U(m).powers || G.phase !== 'move' || m.side !== G.active) return '';
+  if (m.st.cast) return 'has already used a power';
+  if (m.prone) return 'is Prone';
+  if (canActivate(m, forAI) && G.cur !== m.id) return canActivate(m, forAI);
+  if (will(m) < 1 && !(m.uid === 'saruman' && voiceLeft())) return 'no Will left';
+  return 'ok';
+}
+async function castMenu(m) {
+  if (castable(m) !== 'ok') return flash(castable(m));
+  const items = U(m).powers.filter(([k]) => k !== 'staffbroken' || alive(other(m.side)).some(o => o.staff));
+  const voice = m.uid === 'saruman' && G.sides.evil.key === 'WH' ? [['lightning', 'Conjure Lightning'], ['gale', 'Summon Gale'], ['thunder', 'Call Thunder']].filter(([k]) => !G.sides.evil.voice[k]) : [];
+  const r = await ask(`<h3>Cast – ${esc(nm(m))}</h3><p>Will: ${m.W}${m.freeW ? ` + ${m.freeW} free` : ''}${m.fx.hchannel ? ' · Heroic Channelling: the roll counts as a 6' : ''}</p>
+    <div class="choice">${items.map(([k, rng, cv]) => `<label><input type="radio" name="pw" value="${k}"> <span><b>${POWERS[k].naam}</b> · ${rng ? rng + '″' : 'self'} · ${cv}+<br><small>${esc(POWERS[k].tekst)}</small></span></label>`).join('')}
+    ${voice.map(([k, n]) => `<label><input type="radio" name="pw" value="voice_${k}"> <span><b>${n}</b> · Voice of Saruman (once per game, no Will)</span></label>`).join('')}</div>
+    <label class="ch">Will dice <select name="nd">${Array.from({ length: Math.max(1, will(m)) }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></label>
+    <div class="btnrow"><button class="seal" data-v="ok">Continue</button><button data-v="x">Cancel</button></div>`);
+  if (r.v !== 'ok') return;
+  const chosen = document.querySelector('#box input[name=pw]:checked'), key = chosen ? chosen.value : null;
+  if (!key) return flash('Choose a power.');
+  if (!key.startsWith('voice_') && will(m) < 1) return flash('No Will left to cast.');
+  if (!await beginActivation(m)) return;
+  if (key.startsWith('voice_')) return voiceStart(m, key.slice(6));
+  const [, rng, cv] = items.find(([k]) => k === key), P = POWERS[key], nd = Math.min(+r.vals.nd || 1, will(m));
+  if (P.self) return castResolve(m, key, cv, nd, m);
+  G.pick = { caster: m.id, key, rng, cv, nd, friend: !!P.friend };
+  refresh();
+}
+function canTarget(c, key, t) {
+  const P = POWERS[key], pw = U(c).powers.find(p => p[0] === key); if (!pw) return 'unknown power';
+  if (P.self) return t === c ? '' : 'self only';
+  if (P.friend ? t.side !== c.side : t.side === c.side) return P.friend ? 'choose a friend' : 'choose an enemy';
+  if (P.staff && !t.staff) return 'no Staff of Power';
+  if (P.spirit) return 'no Spirit models to banish';
+  if (P.beast && !kwHas(t, 'Beast')) return 'not a Beast';
+  if (edge(c, t) > pw[1]) return `out of range (${pw[1]}″)`;
+  if (t !== c && !canSee(c, t) && !(c.uid === 'saruman' && alive('evil').some(k => k.uid === 'crebain' && canSee(k, t)))) return 'no line of sight';
+  return '';
+}
+async function castResolve(m, key, cv, nd, tgt) {
+  busy = true; G.pick = null;
+  const groups = [], P = POWERS[key];
+  let dice, ok;
+  spendWill(m, nd);
+  if (m.fx.hchannel) { m.fx.hchannel = 0; dice = [6]; ok = true; groups.push({ label: `${P.naam} – Heroic Channelling`, side: m.side, dice, ok: true, res: 'counts as 6' }); }
+  else {
+    dice = Array.from({ length: nd }, d6);
+    if (Math.max(...dice) < cv && flag(m, 'whiteWizard')) { const i = dice.indexOf(Math.min(...dice)); dice[i] = d6(); groups.push({ label: 'The White Wizard: one dice re-rolled', side: m.side, dice: [dice[i]] }); }
+    let best = Math.max(...dice);
+    if (best < cv) { const nb = await askMight(m, best, cv, 'Casting Test'); if (nb !== best) { dice[dice.indexOf(best)] = nb; best = nb; } }
+    ok = best >= cv;
+    groups.push({ label: `${P.naam} (${cv}+)`, side: m.side, dice, ok, res: ok ? 'cast' : 'failed' });
+  }
+  m.st.cast = 1;
+  if (!ok) { log(`${nm(m)} tries ${P.naam}, but fails.`, m.side); tray('Magic', groups); busy = false; return afterCast(m); }
+  if (P.enemy && tgt !== m) {
+    const res = await resist(m, tgt, Math.max(...dice), groups, key);
+    if (res) { log(`${nm(tgt)} resists ${P.naam}.`, tgt.side); tray('Magic', groups); busy = false; return afterCast(m); }
+  }
+  await applyPower(m, key, tgt, groups);
+  tray('Magic', groups); busy = false;
+  if (G.compel && isAI(m.side) && window.AI) { const d = AI.compelTarget(G.models[G.compel.target]); if (d) await doCompel(d.x, d.z); else G.compel = null; }
+  afterCast(m);
+}
+function afterCast(m) { if (m.st.moved) finishActivation(m); afterAction(); }
+async function resist(caster, t, best, groups, key) {
+  let free = 0;
+  if (flag(t, 'resistMagic') || t.fx.pippin) free++;
+  if (G.powers.some(p => p.key === 'fortify' && p.target === t.id)) free++;
+  if (alive(t.side).some(o => o.fx.hresolve && edge(o, t) <= 6)) free++;
+  let paid = 0;
+  if (isHero(t) && will(t) > 0) {
+    if (isAI(t.side)) paid = window.AI ? Math.min(will(t), AI.resist(t, caster, key, best, free)) : 0;
+    else {
+      const r = await ask(`<h3>Resist?</h3><p>${esc(nm(caster))} casts <b>${esc(POWERS[key].naam)}</b> on ${esc(nm(t))}, highest dice <b>${best}</b>. To resist, a dice must score ${best} or more.</p>
+        <p>${free ? `${free} free dice. ` : ''}How much Will (${will(t)} left) does ${esc(SIDE[t.side].naam)} spend?</p>
+        <div class="btnrow">${Array.from({ length: will(t) + 1 }, (_, i) => `<button ${i ? '' : 'class="seal"'} data-v="${i}">${i} Will</button>`).join('')}</div>`);
+      paid = +r.v;
+    }
+  }
+  if (!paid && !free) return flag(t, 'barahir') ? barahir(t, groups) : false;
+  spendWill(t, paid);
+  const dec = caster.uid === 'saruman' && G.sides.evil.deceit === t.id ? 1 : 0;
+  const dice = Array.from({ length: paid + free }, d6);
+  const mod = dice.map(v => v === 6 ? 6 : Math.max(1, v - dec));
+  let top = Math.max(...mod);
+  dice.forEach((v, i) => { if (i < paid && v === 6) t.W++; });
+  if (top < best) top = await askMight(t, top, best, 'Resist Test');
+  const ok = top >= best;
+  groups.push({ label: `Resist ${nm(t)}${dec ? ' (Saruman’s Deceit -1)' : ''}`, side: t.side, dice: mod, ok, res: ok ? 'resisted' : 'failed' });
+  if (!ok && flag(t, 'barahir')) return barahir(t, groups);
+  return ok;
+}
+function barahir(t, groups) { const r = d6(); groups.push({ label: 'Ring of Barahir', side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'unaffected' : '' }); return r === 6; }
+async function applyPower(m, key, t, groups) {
+  const P = POWERS[key];
+  log(`${nm(m)} casts ${P.naam}${t !== m ? ' on ' + nm(t) : ''}.`, m.side);
+  switch (key) {
+    case 'blinding': G.powers.push({ caster: m.id, key, dur: 't' }); break;
+    case 'terrifying': case 'dismay': G.powers.push({ caster: m.id, key, dur: 'e' }); break;
+    case 'fortify': G.powers.push({ caster: m.id, key, dur: 'e', target: t.id }); break;
+    case 'transfix': t.fx.transfix = 1; if (G.cur === t.id) G.cur = null; break;
+    case 'strengthen': t.W++; break;
+    case 'curse': if (t.F > 0) t.F--; break;
+    case 'foil': { const n = G.powers.length; G.powers = G.powers.filter(p => !(p.caster === t.id && p.dur === 'e')); log(G.powers.length < n ? 'The lasting power is broken.' : 'There was no lasting power to break.', m.side); break; }
+    case 'staffbroken': t.staff = 0; t.freeW = 0; log(`The staff of ${nm(t)} shatters.`, m.side); break;
+    case 'flameburst': { const cav = isCav(t); await woundRoll({ src: m, str: 6, tgt: t, groups, label: 'Flameburst S6' }); if (cav && t.alive && isCav(t)) await woundRoll({ src: m, str: 6, tgt: t, part: 'mount', groups, label: 'Flameburst S6 → mount' }); break; }
+    case 'blast': {
+      await woundRoll({ src: m, str: 5, tgt: t, groups, label: 'Sorcerous Blast S5' });
+      if (t.alive) knockDown(t);
+      if (engaged(t)) for (const o of G.models.filter(o => o.alive && o !== t && touching(o, t))) if (S(o).s <= 5) knockDown(o);
+      break;
+    }
+    case 'fury_orc': case 'fury_uruk': G.powers.push({ caster: m.id, key, dur: 'e' }); break;
+    case 'bladewrath': t.fx.bladewrath = 1; break;
+    case 'enrage': t.fx.enrage = 1; break;
+    case 'compel': G.compel = { caster: m.id, target: t.id }; if (!isAI(m.side)) flash(`Click where ${nm(t)} must go (max ${fmt(Math.ceil(S(t).mv / 2))}).`); break;
+  }
+  G.ver++;
+}
+function knockDown(o) {
+  if (isCav(o)) { log(`${nm(o)} is knocked out of the saddle.`, o.side); o.mount.alive = 0; o.mount = null; sizeModel(o); refigure(o); o.prone = 1; o.st.knocked = 1; setProne(o); return; }
+  o.prone = 1; setProne(o); G.ver++;
+}
+async function doCompel(x, z) {
+  const c = G.compel, t = G.models[c.target], p = findPath(t, x, z, 'charge'), half = Math.ceil(S(t).mv / 2);
+  if (p.err) return flash('Cannot go there: ' + p.err);
+  if (p.cost > half + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(half)}.`);
+  if (engaged(t)) { G.compel = null; return flash('A model in combat cannot be led away.'); }
+  t.x = x; t.z = z; t.st.compelled = 1; G.ver++;
+  animPath(t, p.pts); log(`${nm(t)} is moved by Compel.`, G.models[c.caster].side);
+  G.compel = null; afterAction();
+}
+async function voiceStart(m, k) {
+  const sd = G.sides.evil; m.st.cast = 1;
+  if (k === 'gale') { sd.voice.gale = 1; G.fx.gale = 'good'; log('Saruman summons a gale: the enemy halves its Move this turn.', 'evil'); G.ver++; return afterCast(m); }
+  if (k === 'thunder') { sd.voice.thunder = 1; G.fx.thunder = 'good'; log('Thunder rolls over the field: the enemy is Fearful this turn.', 'evil'); return afterCast(m); }
+  G.lightning = { caster: m.id };
+  if (isAI('evil') && window.AI) { const p = AI.lightningPoint(); if (p) return doLightning(p); G.lightning = null; sd.voice.lightning = 0; return afterCast(m); }
+  flash('Choose a point at least 12″ from every friendly model.'); refresh();
+}
+async function doLightning(pt) {
+  const m = G.models[G.lightning.caster];
+  const near = alive('evil').find(o => Math.hypot(o.x - pt.x, o.z - pt.z) - o.r < 12);
+  if (near) return flash(`Too close to ${nm(near)}.`);
+  busy = true; G.lightning = null; G.sides.evil.voice.lightning = 1;
+  const groups = [];
+  log('Saruman calls down the lightning.', 'evil'); boltFx(pt);
+  for (const o of alive().filter(o => Math.hypot(o.x - pt.x, o.z - pt.z) - o.r <= 2)) {
+    await woundRoll({ src: m, str: 6, tgt: o, groups, label: `Lightning → ${nm(o)}`, noMight: 1 });
+    if (isCav(o) && o.alive) await woundRoll({ str: 6, tgt: o, part: 'mount', groups, label: `Lightning → ${MOUNTS[o.mount.key].naam}` });
+  }
+  tray('Conjure Lightning', groups); busy = false; afterCast(m);
+}
+function boltFx(pt) {
+  const geo = new THREE.CylinderGeometry(.08, .3, 30, 6), mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xdfeaff, transparent: true, opacity: .95 }));
+  mesh.position.set(pt.x, 15, pt.z); scene.add(mesh); tween(600, k => { mesh.material.opacity = 1 - k; }, () => { scene.remove(mesh); geo.dispose(); });
+}
+
+/* ---------- shoot phase ---------- */
+async function startShootPhase() {
+  G.phase = 'shoot'; G.cur = null; refresh();
+  const dec = await declareHeroics('shoot');
+  for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Accuracy') G.models[id].fx.haccuracy = 1;
+  G.active = G.priority; refresh();
+}
+const shotsAllowed = m => flag(m, 'deadlyShot') ? 3 : flag(m, 'expertShot') ? 2 : 1;
+function combatOf(m) { return G.models.filter(o => o.alive && o.side !== m.side && touching(o, m)).map(o => o.id).sort().join(','); }
+function canShoot(m) {
+  if (G.phase !== 'shoot' || m.side !== G.active || !m.alive) return 'not their turn';
+  const g = m.gear.missile; if (!g) return 'no missile weapon';
+  const W = MISSILES[g];
+  if ((m.st.shots || 0) >= shotsAllowed(m)) return 'has already shot';
+  if (m.prone) return 'is Prone';
+  if (m.fx.transfix || m.st.knocked) return 'cannot shoot';
+  if (engaged(m) && !(flag(m, 'deadlyShot') && !alive(m.side).some(o => o !== m && alive(other(m.side)).some(e => touching(e, m) && touching(e, o))))) return 'is in combat';
+  if (m.st.jumped) return 'jumped a wall';
+  if (W.stones && m.st.moved) return 'stones only after standing still';
+  if (W.still && m.st.moved) return 'a crossbow cannot shoot after moving';
+  if (W.bow && m.st.moved > S(m).mv / 2 + 1e-6) return 'moved more than half';
+  return '';
+}
+function shotInfo(m, e) {
+  const W = MISSILES[m.gear.missile], l = los(m, e), r = edge(m, e);
+  let err = '';
+  const eng = engaged(e) && !touching(m, e);
+  if (r > W.r) err = `out of range (${W.r}″)`;
+  else if (!l.vis) err = 'no line of sight';
+  else if (eng && m.side === 'good' && !flag(m, 'pinpoint')) err = 'Good never shoots into a fight';
+  else if (eng && flag(m, 'pinpoint') && (m.st.shots || 0) > 0) err = 'Pinpoint Shot must be his only shot this phase';
+  const dx = e.x - m.x, dz = e.z - m.z, L2 = dx * dx + dz * dz;
+  const inway = alive().filter(o => o !== m && o !== e).map(o => { const t = ((o.x - m.x) * dx + (o.z - m.z) * dz) / L2; return { o, t, d: Math.hypot(o.x - (m.x + dx * t), o.z - (m.z + dz * t)) }; })
+    .filter(q => q.t > 0 && q.t < 1 && q.d < q.o.r * 1.05)
+    .filter(q => !(q.o.side === m.side && touching(q.o, m) && q.o.r <= m.r && !engaged(q.o)))
+    .filter(q => !(eng && touching(q.o, e)))
+    .sort((a, b) => a.t - b.t).map(q => q.o);
+  if (!err && m.side === 'good' && inway.some(o => o.side === 'good' || G.models.some(f => f.alive && f.side === 'good' && touching(f, o)))) err = 'a friend is in the way';
+  return { err, r, l, inway, eng };
+}
+function shootNeed(m, e) {
+  let need = S(m).sh;
+  const movePen = m.st.moved > 0 && !(flag(m, 'deadlyShot') && !isCav(m));
+  if (movePen) need++;
+  if (e.gear.cloak && !isCav(e)) need++;
+  const only6 = flag(e, 'cloudOfBirds') || G.powers.some(p => p.key === 'blinding' && G.models[p.caster].side !== m.side && G.models[p.caster].alive && edge(G.models[p.caster], e) <= 6);
+  return { need, only6, movePen };
+}
+async function doShoot(m, e) {
+  const why = canShoot(m); if (why) return flash(`${nm(m)}: ${why}.`);
+  const info = shotInfo(m, e); if (info.err) return flash('Cannot shoot: ' + info.err);
+  busy = true;
+  const W = MISSILES[m.gear.missile], groups = [];
+  m.st.shots = (m.st.shots || 0) + 1; m.st.shot = 1;
+  m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m);
+  const { need, only6, movePen } = shootNeed(m, e);
+  arrowFx(m, e);
+  let h = d6(); const nat = h;
+  if (!only6 && h < need && h < 6) h = await askMight(m, h, Math.min(6, need), 'To Hit roll');
+  const hit = nat === 6 || (!only6 && h >= need);
+  groups.push({ label: `${nm(m)} shoots (${only6 ? '6 only' : need + '+'})${movePen ? ' after moving' : ''}`, side: m.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
+  let tgt = hit ? e : null;
+  const accurate = m.fx.haccuracy || alive(m.side).some(o => o.fx.haccuracy && edge(o, m) <= 6);
+  const pin = info.eng && flag(m, 'pinpoint'), mine = touching(m, e) && flag(m, 'deadlyShot');
+  if (pin) { m.st.shots = shotsAllowed(m); groups.push({ label: 'Pinpoint Shot: no In The Way rolls, uses all his shots', side: m.side, dice: [] }); }
+  if (tgt && !pin) for (const p of info.l.pieces) {
+    let r = d6(); if (r < 4 && accurate) r = d6(); if (r < 4) r = await askMight(m, r, 4, 'In The Way Test');
+    const ok = r >= 4; groups.push({ label: `In the way: ${p.label}`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'blocked' });
+    if (!ok) { tgt = null; log(`${nm(m)}'s shot strikes the ${p.label}.`, m.side); break; }
+  }
+  if (tgt && !pin && !mine) for (const o of info.inway) {
+    let r = d6(); if (r < 4 && accurate) r = d6(); if (r < 4) r = await askMight(m, r, 4, 'In The Way Test');
+    const ok = r >= 4; groups.push({ label: `In the way: ${nm(o)}`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'hit' });
+    if (!ok) { tgt = o; break; }
+  }
+  if (tgt && tgt === e && info.eng && !pin) {
+    const r = d6(), ok = r >= 4; groups.push({ label: 'Shot into a fight', side: m.side, dice: [r], ok, res: ok ? 'the target' : 'a friend' });
+    if (!ok) { const fr = G.models.filter(o => o.alive && o.side === m.side && touching(o, e)).sort((a, b) => cdist(a, m) - cdist(b, m))[0]; if (fr) tgt = fr; }
+  }
+  if (tgt) {
+    let part = 'rider';
+    if (isCav(tgt)) {
+      if (flag(m, 'sharpshooter') || m.fx.haccuracy) part = easier(W.s, tgt);
+      else { const r = d6(); groups.push({ label: 'Rider or Mount?', side: m.side, dice: [r], ok: r >= 4, res: r >= 4 ? 'rider' : 'mount' }); part = r >= 4 ? 'rider' : 'mount'; }
+    }
+    let mod = 0;
+    if (flag(m, 'countLegolas') && alive('good').some(o => o.uid === 'gimli') && m.kills < (G.models.find(o => o.uid === 'gimli') || { kills: 0 }).kills) mod++;
+    log(`${nm(m)} hits ${nm(tgt)}${tgt !== e ? ' (in the way)' : ''}.`, m.side);
+    await woundRoll({ src: m, str: W.s, tgt, part, mod, groups, label: `Wound S${W.s} → ${part === 'mount' ? MOUNTS[tgt.mount.key].naam : nm(tgt)}` });
+  } else if (!hit) log(`${nm(m)} misses.`, m.side);
+  tray('Shooting', groups);
+  busy = false; afterAction();
+  return true;
+}
+function easier(str, t) { const a = woundNeed(str, partD(t, 'rider')), b = woundNeed(str, MOUNTS[t.mount.key].d); const sc = n => n ? n[0] * 10 + (n[1] || 0) : 99; return sc(b) < sc(a) ? 'mount' : 'rider'; }
+function arrowFx(a, b) {
+  if (FAST) return;
+  const p0 = eyeOf(a), p1 = new V(b.x, heightAt(b.x, b.z) + b.height * .6, b.z);
+  const g = new THREE.Mesh(new THREE.CylinderGeometry(.015, .015, .6, 4), new THREE.MeshBasicMaterial({ color: 0x3b2a1a }));
+  g.quaternion.setFromUnitVectors(new V(0, 1, 0), p1.clone().sub(p0).normalize()); scene.add(g);
+  tween(380, k => { g.position.lerpVectors(p0, p1, k); g.position.y += Math.sin(k * Math.PI) * .8; }, () => { scene.remove(g); g.geometry.dispose(); });
+}
+async function nextShoot() { if (G.active === G.priority) { G.active = other(G.priority); return refresh(); } await startFightPhase(); }
+
+/* ---------- fight phase ---------- */
+async function startFightPhase() {
+  G.phase = 'fight'; G.cur = null; G.active = G.priority; refresh();
+  pairCombats();
+  const dec = await declareHeroics('fight');
+  for (const [id, h] of Object.entries(dec)) {
+    const m = G.models[id];
+    if (h === 'Heroic Strike') { const r = d3(); m.fx.hstrike = r; log(`${nm(m)}: Heroic Strike +${r} Fight.`, m.side); }
+    if (h === 'Heroic Strength') m.fx.hstrength = 1;
+    if (h === 'Heroic Defence') m.fx.hdefence = 1;
+    if (h === 'Heroic Combat') { const f = G.fights.find(f => !f.done && (f.good.includes(m.id) || f.evil.includes(m.id))); if (f) f.hc = (f.hc || []).concat(m.id); }
+  }
+  for (const m of alive()) if (flag(m, 'ironskin') && !m.fx.hdefence && G.fights.some(f => f[m.side].includes(m.id) && f[other(m.side)].some(i => isHero(G.models[i])))) { m.fx.hdefence = 1; log(`${nm(m)}: Ironskin – a free Heroic Defence.`, m.side); }
+  if (!G.fights.length) log('No fights this turn.');
+  refresh();
+}
+function pairCombats() {
+  const ms = alive().filter(m => engaged(m)), adj = new Map(ms.map(m => [m.id, []]));
+  for (const a of ms) for (const b of ms) if (a.id < b.id && a.side !== b.side && touching(a, b)) { adj.get(a.id).push(b.id); adj.get(b.id).push(a.id); }
+  const seen = new Set(), comps = [];
+  for (const m of ms) { if (seen.has(m.id)) continue; const ids = [], st = [m.id]; seen.add(m.id);
+    while (st.length) { const c = st.pop(); ids.push(c); for (const n of adj.get(c)) if (!seen.has(n)) { seen.add(n); st.push(n); } } comps.push(ids); }
+  G.fights = [];
+  const add = (good, evil) => G.fights.push({ k: G.fights.length, good, evil, done: 0, sup: { good: [], evil: [] } });
+  for (const ids of comps) {
+    const g = ids.filter(i => G.models[i].side === 'good'), e = ids.filter(i => G.models[i].side === 'evil');
+    if (g.length === 1 || e.length === 1) { add(g, e); continue; }
+    const tryRole = (X, Y) => {
+      const asg = new Map(X.map(x => [x, []]));
+      const match = (x, vis) => { for (const y of adj.get(x)) { if (vis.has(y)) continue; vis.add(y); const owner = [...asg.entries()].find(([, ys]) => ys.includes(y));
+        if (!owner) { asg.get(x).push(y); return true; }
+        if (owner[1].length > 1) { owner[1].splice(owner[1].indexOf(y), 1); asg.get(x).push(y); return true; }
+        if (match(owner[0], vis)) { asg.get(owner[0]).splice(asg.get(owner[0]).indexOf(y), 1); asg.get(x).push(y); return true; } } return false; };
+      for (const x of X) if (!match(x, new Set())) return null;
+      for (const y of Y) if (![...asg.values()].some(ys => ys.includes(y))) { const xs = adj.get(y).filter(x => asg.has(x)).sort((a, b) => asg.get(a).length - asg.get(b).length); asg.get(xs[0]).push(y); }
+      return asg;
+    };
+    const smaller = g.length <= e.length ? [g, e, 'good'] : [e, g, 'evil'];
+    let asg = tryRole(smaller[0], smaller[1]), role = smaller[2];
+    if (!asg) { asg = tryRole(smaller[1], smaller[0]); role = other(role); }
+    if (!asg) { add(g, e); continue; }
+    for (const [x, ys] of asg) role === 'good' ? add([x], ys) : add(ys, [x]);
+  }
+  const supported = new Set();
+  for (const m of alive()) {
+    const sp = m.gear.spear || (flag(m, 'spearMastery') && m.gear.missile === 'tspear' && !m.st.shot);
+    if (!sp || engaged(m) || m.prone || m.fx.transfix || m.st.shot || m.st.knocked) continue;
+    const friend = alive(m.side).find(o => o !== m && engaged(o) && touching(o, m) && !supported.has(o.id)); if (!friend) continue;
+    const f = G.fights.find(f => f[m.side].includes(friend.id)); if (!f) continue;
+    f.sup[m.side].push(m.id); supported.add(friend.id);
+  }
+  // a pike may support a friend who is supporting with a pike (second rank)
+  const pikeUsed = new Set();
+  for (const m of alive()) {
+    if (!m.gear.pike || engaged(m) || m.prone || m.fx.transfix || m.st.knocked || G.fights.some(f => f.sup[m.side].includes(m.id))) continue;
+    const front = alive(m.side).find(o => o !== m && o.gear.pike && !engaged(o) && touching(o, m) && !pikeUsed.has(o.id) && G.fights.some(f => f.sup[m.side].includes(o.id)));
+    if (!front) continue;
+    G.fights.find(f => f.sup[m.side].includes(front.id)).sup[m.side].push(m.id); pikeUsed.add(front.id);
+  }
+  for (const m of alive()) m.fx.shieldwall = flag(m, 'shieldwall') && hasShield(m) && !m.prone && !isCav(m) &&
+    alive(m.side).filter(o => o !== m && flag(o, 'shieldwall') && hasShield(o) && !o.prone && !isCav(o) && touching(o, m)).length >= 2 ? 1 : 0;
+  G.ver++;
+}
+const hasShield = m => !!(m.gear.shield || (U(m).shieldBase && !m.noShield));
+function bannerFor(f, side) {
+  const ids = f[side].concat(f.sup[side]);
+  const imr = alive(side).find(b => flag(b, 'dolAmrothBanner') && !b.prone);
+  if (imr && ids.some(i => { const o = G.models[i]; return o !== imr && kwHas(o, 'Dol Amroth') && edge(imr, o) <= 6 && canSee(o, imr); })) return true;
+  return alive(side).some(b => !b.prone && (b.gear.banner || flag(b, 'bannerRange')) && ids.some(i => { const o = G.models[i], rng = flag(b, 'bannerRange') || 3; return edge(b, o) <= rng && (b === o || canSee(o, b)); }));
+}
+const readied = foes => foes.some(o => flag(o, 'readied') || alive(o.side).some(r => flag(r, 'readied') && !engaged(r) && touching(r, o)));
+const cavCharging = (m, foes) => isCav(m) && m.st.charged && !m.st.chargeTerrain && !m.fx.transfix && foes.every(o => !isCav(o) && kwHas(o, 'Infantry')) && !readied(foes);
+/* opens a fight and returns a promise that resolves when it is closed */
+/* ---------- showing a fight on the board ---------- */
+const fightG = new THREE.Group(); scene.add(fightG);
+let focusF = null;
+function fightMembers(f) {
+  const al = ids => ids.map(i => G.models[i]).filter(m => m && m.alive);
+  return { good: al(f.good), evil: al(f.evil), sg: al(f.sup.good), se: al(f.sup.evil) };
+}
+function drawFight(f, strong) {
+  clearG(fightG); if (!f || !G) return;
+  const F = fightMembers(f);
+  const ring = (m, col, w) => { for (let k = 0; k < w; k++) fightG.add(loop3(m.x, m.z, m.r + .1 + k * .06, col, .95 - k * .2)); };
+  for (const m of F.good) ring(m, 0x4f8ae0, strong ? 3 : 2);
+  for (const m of F.evil) ring(m, 0xe0533c, strong ? 3 : 2);
+  for (const m of F.sg.concat(F.se)) ring(m, 0x9fe08a, 2);
+  for (const a of F.good) for (const b of F.evil) if (touching(a, b)) {
+    const y = Math.max(heightAt(a.x, a.z), heightAt(b.x, b.z)) + .9;
+    fightG.add(line3([new V(a.x, y, a.z), new V(b.x, y, b.z)], 0xffe2a0, .95));
+    fightG.add(line3([new V(a.x, y + .03, a.z), new V(b.x, y + .03, b.z)], 0xffe2a0, .6));
+  }
+  for (const s of F.sg.concat(F.se)) { const fr = (s.side === 'good' ? F.good : F.evil).find(o => touching(o, s)); if (fr) fightG.add(line3([new V(s.x, heightAt(s.x, s.z) + .7, s.z), new V(fr.x, heightAt(fr.x, fr.z) + .7, fr.z)], 0x9fe08a, .8)); }
+}
+function focusFight(f) {
+  if (FAST || !f) return;
+  focusF = f; drawFight(f, true);
+  const all = Object.values(fightMembers(f)).flat(); if (!all.length) return;
+  const cx = all.reduce((a, m) => a + m.x, 0) / all.length, cz = all.reduce((a, m) => a + m.z, 0) / all.length;
+  const spread = Math.max(2, ...all.map(m => Math.hypot(m.x - cx, m.z - cz) + m.r));
+  // keep the viewing direction, come closer; shift the target so the fight sits left of the docked panel
+  const dir = camera.position.clone().sub(controls.target); dir.y = 0; if (dir.length() < .1) dir.set(0, 0, 1); dir.normalize();
+  const dist = Math.max(9, spread * 3.2), side = new V(dir.z, 0, -dir.x), wide = innerWidth > 900 ? spread * .9 + 1.5 : 0;
+  const tgt = new V(cx, heightAt(cx, cz) + .5, cz).addScaledVector(side, wide);
+  const pos = tgt.clone().addScaledVector(dir, dist); pos.y = tgt.y + dist * .85;
+  const p0 = camera.position.clone(), t0 = controls.target.clone();
+  tween(650, k => { const q = ease(k); camera.position.lerpVectors(p0, pos, q); controls.target.lerpVectors(t0, tgt, q); });
+  $('modal').classList.add('dock');
+  renderMarkers(); renderBadges(); renderHint();
+}
+function unfocusFight() { focusF = null; clearG(fightG); $('modal').classList.remove('dock'); renderBadges(); }
+function openCombat(f) {
+  return new Promise(async done => {
+    if (busy || f.done) return done();
+    const hcLeft = G.fights.filter(x => !x.done && x.hc && x.hc.length);
+    if (hcLeft.length && !(f.hc && f.hc.length)) { flash('First the fights with a Heroic Combat.'); return done(); }
+    if (!f.good.some(i => G.models[i].alive) || !f.evil.some(i => G.models[i].alive)) { f.done = 1; log('This fight falls away: one side is gone.'); afterAction(); return done(); }
+    busy = true;
+    if (['good', 'evil'].some(s => !isAI(s))) focusFight(f);
+    const ms = side => f[side].map(i => G.models[i]).filter(m => m.alive);
+    const optsFor = side => {
+      let h = '';
+      for (const m of ms(side)) {
+        const t = U(m).melee.type;
+        if (t === 'hah') h += `<label><input type="checkbox" name="two${m.id}"> ${esc(nm(m))}: use two-handed (-1 Duel, +1 To Wound)</label>`;
+        if (t === 'gimli') h += `<label><select name="gim${m.id}"><option value="axes">Two axes: 3 Attacks</option><option value="2h">Two-handed axe: +1 To Wound</option></select></label>`;
+        if (t === 'twin') h += `<label>${esc(nm(m))} <select name="twin${m.id}"><option value="three">Twin blades: 3 Attacks</option><option value="hah">Hand-and-a-half: -1 Duel, +1 To Wound</option><option value="parry">Parry (counts as Shielding)</option></select></label>`;
+      }
+      if (ms(side).length && !ms(side).every(m => U(m).melee.type === 'twin') && ms(side).every(m => (hasShield(m) || m.gear.lightShield || U(m).melee.type === 'twin') && !isCav(m))) h += `<label><input type="checkbox" name="shield_${side}"> Shielding: double Attacks, but no Strikes</label>`;
+      return h;
+    };
+    const sumSide = side => ms(side).map(m => `<span class="who" data-mid="${m.id}">${esc(nm(m))}</span> <small>F${S(m).f} · A${S(m).a}${isCav(m) ? ' · mounted' : ''}${m.prone ? ' · Prone' : ''}</small>`).join('<br>') +
+      (f.sup[side].length ? `<br><small>Support: ${f.sup[side].map(i => esc(nm(G.models[i]))).join(', ')}</small>` : '');
+    const vals = {};
+    for (const side of ['good', 'evil']) if (isAI(side) && window.AI) Object.assign(vals, AI.combatOptions(side, ms(side), ms(other(side)), f));
+    const showFor = ['good', 'evil'].filter(s => !isAI(s) && optsFor(s));
+    if (showFor.length) {
+      const r = await ask(`<h3>Fight</h3><div class="cols"><div class="col good"><h4>Good</h4><p>${sumSide('good')}</p>${showFor.includes('good') ? optsFor('good') : ''}</div><div class="vs">versus</div><div class="col evil"><h4>Evil</h4><p>${sumSide('evil')}</p>${showFor.includes('evil') ? optsFor('evil') : ''}</div></div><div class="btnrow"><button class="seal" data-v="go">Roll the Duel</button></div>`);
+      Object.assign(vals, r.vals);
+    }
+    const use2h = id => { const m = G.models[id], t = U(m).melee.type; return t === '2h' || m.gear.twoH || (t === 'hah' && vals['two' + id]) || (t === 'gimli' && vals['gim' + id] === '2h') || (t === 'twin' && vals['twin' + id] === 'hah'); };
+    const twinOf = id => vals['twin' + id] || 'three';
+    const shielding = { good: !!vals.shield_good, evil: !!vals.shield_evil };
+    for (const side of ['good', 'evil']) { const tw = ms(side).filter(m => U(m).melee.type === 'twin'); if (tw.length && tw.length === ms(side).length && tw.every(m => twinOf(m.id) === 'parry')) shielding[side] = true; }
+    const D = { f, dice: { good: [], evil: [] }, use2h: {}, shielding, notes: [], done, twin: {} };
+    for (const side of ['good', 'evil']) for (const m of ms(side)) if (U(m).melee.type === 'twin') D.twin[m.id] = twinOf(m.id);
+    for (const side of ['good', 'evil']) {
+      for (const m of ms(side)) {
+        let a = S(m).a;
+        if (U(m).melee.type === 'gimli' && vals['gim' + m.id] !== '2h') a = 3;
+        if (U(m).melee.type === 'twin' && twinOf(m.id) === 'three') a = 3;
+        if (cavCharging(m, ms(other(side)))) a++;
+        if (flag(m, 'monstrousCharge') && m.st.charged && !isCav(m)) a++;
+        if (shielding[side]) a *= 2;
+        const twoH = use2h(m.id); D.use2h[m.id] = twoH;
+        const pen = twoH && !U(m).melee.masterForged && U(m).melee.type !== 'gimli' ? 1 : 0, bpen = m.gear.banner ? 1 : 0;
+        for (let i = 0; i < a; i++) { const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: pen + bpen, v: nat === 6 && pen ? 6 : Math.max(1, nat - pen - bpen) }); }
+      }
+      for (const id of f.sup[side]) { const m = G.models[id]; if (!m.alive) continue; const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: m.gear.banner ? 1 : 0, v: Math.max(1, nat - (m.gear.banner ? 1 : 0)), sup: 1 }); }
+    }
+    const used = { good: 0, evil: 0 };
+    for (let k = 0; k < 2; k++) {
+      const ld = leader(D), lose = ld === 'good' ? 'evil' : ld === 'evil' ? 'good' : null;
+      if (!lose || used[lose] || !bannerFor(f, lose) || !D.dice[lose].length) break;
+      const low = D.dice[lose].reduce((a, b) => a.v <= b.v ? a : b), old = low.v, nat = d6();
+      low.nat = nat; low.v = nat === 6 && D.use2h[low.mid] ? 6 : Math.max(1, nat - low.pen); used[lose] = 1;
+      D.notes.push(`${SIDE[lose].naam} re-rolls with a banner: ${old} → ${low.v}.`);
+    }
+    G.duel = D;
+    aiDuelMight();
+    if (['good', 'evil'].some(s => !isAI(s))) renderDuel();
+    else await resolveDuel();
+  });
+}
+function aiDuelMight() {
+  const D = G.duel; if (!window.AI) return;
+  for (let k = 0; k < 8; k++) {
+    const ld = leader(D), lose = ld ? other(ld) : null;
+    if (!lose || !isAI(lose)) break;
+    if (!AI.duelMight(lose, D)) break;
+    D.notes.push(`The NPC answers with Might for ${SIDE[lose].naam}.`);
+  }
+}
+function best(D, side) { return D.dice[side].length ? Math.max(...D.dice[side].map(d => d.v)) : 0; }
+function topF(D, side) { const ids = D.f[side].concat(D.f.sup[side]); return Math.max(0, ...ids.map(i => G.models[i]).filter(m => m.alive).map(m => S(m).f)); }
+function leader(D) { const g = best(D, 'good'), e = best(D, 'evil'); if (g !== e) return g > e ? 'good' : 'evil'; const fg = topF(D, 'good'), fe = topF(D, 'evil'); if (fg !== fe) return fg > fe ? 'good' : 'evil'; return null; }
+function renderDuel(result) {
+  const D = G.duel, f = D.f;
+  animDice = !D.shown; D.shown = 1;
+  const col = side => {
+    const list = f[side].map(i => G.models[i]).concat(f.sup[side].map(i => G.models[i])), mx = best(D, side);
+    const heroes = !isAI(side) ? list.filter(m => m.alive && isHero(m) && might(m) > 0) : [];
+    return `<div class="col ${side}"><h4>${SIDE[side].naam}${isAI(side) ? ' · NPC' : ''}${D.shielding[side] ? ' · Shielding' : ''}</h4>
+      <p>${list.map(m => `<span class="who" data-mid="${m.id}">${esc(nm(m))}</span> <small>F${S(m).f}${f.sup[side].includes(m.id) ? ' · support' : ''}${m.alive ? '' : ' · slain'}</small>`).join('<br>')}</p>
+      <div class="fresh">${D.dice[side].map(d => die(d.v, side, d.v === mx)).join('')}</div>
+      ${result ? '' : heroes.map(m => { const own = D.dice[side].filter(d => d.mid === m.id), top = own.length ? Math.max(...own.map(d => d.v)) : 6;
+        return `<button data-might="${m.id}" ${top >= 6 ? 'disabled' : ''}>+1 with Might · ${esc(nm(m))} (${mightTxt(m)})</button>`; }).join('')}</div>`;
+  };
+  const lead = leader(D);
+  $('box').innerHTML = `<h3>Duel</h3>${D.notes.map(n => `<p class="muted">${esc(n)}</p>`).join('')}
+    <div class="cols">${col('good')}<div class="vs">versus</div>${col('evil')}</div>
+    ${result ? `<div class="res">${result}</div><button id="duelClose" class="seal">Continue</button>`
+      : `<p>${lead ? `<b style="color:${SIDE[lead].kleur}">${SIDE[lead].naam}</b> is winning.` : 'It is a tie; a roll will decide.'} The losing side may add Might first.</p><button id="duelGo" class="seal">Resolve the Duel</button>`}`;
+  const wasAnim = animDice; animDice = true;
+  $('modal').hidden = false; ($('duelClose') || $('duelGo')).focus();
+  if ((wasAnim || result) && !reduce && !FAST) { const go = $('duelGo') || $('duelClose'); go.disabled = true; setTimeout(() => { go.disabled = false; go.focus(); }, 1100); }
+}
+$('box').addEventListener('mouseover', e => { const w = e.target.closest('.who'); const id = w ? +w.dataset.mid : null; if (id !== hov) { hov = id; updateRings(); } });
+$('box').addEventListener('mouseleave', () => { if (hov != null) { hov = null; updateRings(); } });
+$('box').addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t || !G || !G.duel) return;
+  if (t.dataset.might != null) {
+    const m = G.models[+t.dataset.might], own = G.duel.dice[m.side].filter(d => d.mid === m.id);
+    if (!own.length || might(m) < 1) return;
+    const top = own.reduce((a, b) => a.v >= b.v ? a : b); if (top.v >= 6) return;
+    top.v++; spendMight(m, 1); log(`${nm(m)} spends Might in the Duel.`, m.side); renderDuel();
+  } else if (t.id === 'duelGo') {
+    const before = G.duel.notes.length; aiDuelMight();
+    if (G.duel.notes.length > before) return renderDuel();
+    await resolveDuel();
+  } else if (t.id === 'duelClose') closeDuel();
+});
+function closeDuel() {
+  unfocusFight();
+  $('modal').hidden = true; const D = G.duel, hc = D.hcWin; G.duel = null; busy = false;
+  if (hc) startHcMove(hc);
+  afterAction(); D.done && D.done();
+}
+async function resolveDuel() {
+  const D = G.duel, f = D.f, groups = [];
+  const ms = side => f[side].map(i => G.models[i]).filter(m => m.alive);
+  let win = leader(D), why = '';
+  const g = best(D, 'good'), e = best(D, 'evil');
+  if (g !== e) why = `highest dice ${Math.max(g, e)}`;
+  else if (win) why = `tie, higher Fight (${Math.max(topF(D, 'good'), topF(D, 'evil'))})`;
+  else {
+    const elf = s => ms(s).some(m => U(m).melee.elven && !D.shielding[s]);
+    const eg = elf('good'), ee = elf('evil'), r = d6();
+    if (eg && !ee) { win = r >= 3 ? 'good' : 'evil'; why = `tie, Elven weapon: rolled ${r}`; }
+    else if (ee && !eg) { win = r <= 4 ? 'evil' : 'good'; why = `tie, Elven weapon: rolled ${r}`; }
+    else { win = r >= 4 ? 'good' : 'evil'; why = `tie, roll-off ${r}`; }
+  }
+  const lose = other(win), winners = ms(win), losers = ms(lose);
+  const contacts = new Map(winners.map(w => [w.id, losers.filter(l => touching(w, l))]));
+  const trapped = new Set(), notes = [];
+  const cx = winners.reduce((a, m) => a + m.x, 0) / winners.length, cz = winners.reduce((a, m) => a + m.z, 0) / winners.length;
+  for (const l of losers) {
+    if (l.prone) { trapped.add(l.id); notes.push(`${nm(l)} is Prone and counts as Trapped.`); continue; }
+    let dx = l.x - cx, dz = l.z - cz, L = Math.hypot(dx, dz); if (L < .01) { dx = 0; dz = 1; L = 1; }
+    const base = Math.atan2(dx / L, dz / L); let ok = null;
+    for (const da of [0, .45, -.45, .9, -.9, 1.3, -1.3]) {
+      const x = l.x + Math.sin(base + da), z = l.z + Math.cos(base + da);
+      if (!blockedAt(x, z, l, 1) && !winners.some(w => Math.hypot(x - w.x, z - w.z) < w.r + l.r + .02) && !segClear(l, l.x, l.z, x, z, 'back')) { ok = { x, z }; break; }
+    }
+    if (ok) { const x0 = l.x, z0 = l.z; l.x = ok.x; l.z = ok.z; animPath(l, [[x0, z0], [l.x, l.z]]); }
+    else { trapped.add(l.id); notes.push(`${nm(l)} cannot Back Away and is Trapped: double Strikes.`); }
+  }
+  G.ver++;
+  const cav = winners.find(m => cavCharging(m, losers));
+  if (cav) for (const l of losers) if (!isMonster(l) && S(l).s < 6 && !l.prone && kwHas(l, 'Infantry')) { knockDown(l); trapped.add(l.id); notes.push(`${nm(l)} is knocked Prone by ${nm(cav)}'s charge (Knock to the Ground, Rules Manual p.73): Strikes against it are doubled.`); }
+  const mc = winners.find(m => flag(m, 'monstrousCharge') && m.st.charged);
+  if (mc) for (const l of losers) if (S(l).s < S(mc).s && !l.prone) { knockDown(l); trapped.add(l.id); notes.push(`${nm(l)} is knocked to the ground by ${nm(mc)} (Monstrous Charge).`); }
+  for (const w of winners) {
+    if (w.prone) { w.prone = 0; setProne(w); notes.push(`${nm(w)} stands up instead of striking.`); continue; }
+    if (!w.alive || w.fx.transfix || D.shielding[win] || w.st.knocked) continue;
+    let rend = false;
+    if (isMonster(w)) {
+      if (isAI(w.side)) rend = window.AI ? AI.rend(w, losers) : false;
+      else { const r = await ask(`<h3>${esc(nm(w))} wins</h3><p>Normal Strikes, or a Brutal Power Attack: <b>Rend</b> (${S(w).a} To Wound rolls against one enemy, using its Strength instead of its Defence)?</p><div class="btnrow"><button class="seal" data-v="s">Strikes</button><button data-v="r">Rend</button></div>`);
+        rend = r.v === 'r'; renderDuel(); }
+    }
+    const tg = (contacts.get(w.id) || []).length ? contacts.get(w.id) : losers;
+    let str = S(w).s; const ud = U(w).melee;
+    if (ud.glamdring) str++;
+    if (w.fx.hstrength) str = Math.min(10, str * 2);
+    if (w.fx.bladewrath) str = 6;
+    const mod = D.use2h[w.id] ? 1 : 0;
+    const natReroll = !!w.fx.forFrodo || (!!w.fx.pippin && isCav(w)) || ((kwHas(w, 'Dunland') || w.uid === 'oathmaker') && alive('evil').some(o => o.uid === 'saruman') && G.sides.evil.key === 'WH')
+      || (flag(w, 'twin') && alive(w.side).some(o => o.uid === flag(w, 'twin') && edge(o, w) <= 3));
+    const friendRe = flag(w, 'friendOf') && alive(w.side).some(o => o.uid === flag(w, 'friendOf') && edge(o, w) <= 3);
+    const horseRe = kwHas(w, 'Dunland') && alive(w.side).some(o => flag(o, 'goForHorse') && edge(o, w) <= 3);
+    let attacks = S(w).a;
+    if (ud.type === 'gimli' && !D.use2h[w.id]) attacks = 3;
+    if (ud.type === 'twin' && D.twin && D.twin[w.id] === 'three') attacks = 3;
+    if (cavCharging(w, losers)) attacks++;
+    if (flag(w, 'monstrousCharge') && w.st.charged) attacks++;
+    if (rend) {
+      const t = tg.filter(x => x.alive).sort((a, b) => S(a).s - S(b).s)[0];
+      if (t) for (let i = 0; i < attacks && t.alive; i++) await woundRoll({ src: w, str: S(w).s, tgt: t, useStr: 1, groups, label: `${nm(w)} Rend → ${nm(t)}` });
+      continue;
+    }
+    const pick = () => tg.filter(x => x.alive).sort((a, b) => (trapped.has(b.id) - trapped.has(a.id)) || (a.w - b.w))[0];
+    const first = pick();
+    if (first && trapped.size) notes.push(`${nm(w)}: ${attacks} Attack${attacks > 1 ? 's' : ''} – each one against a Prone or Trapped model counts as two Strikes.`);
+    for (let i = 0; i < attacks; i++) {
+      let t = pick(); if (!t) break;
+      const n = trapped.has(t.id) ? 2 : 1;
+      for (let k = 0; k < n; k++) {
+        if (!t.alive) { t = pick(); if (!t) break; }   // a Strike left over goes to the next model
+        const part = isCav(t) ? easier(str, t) : 'rider';
+        let m2 = mod;
+        if (U(w).flags.hatred && kwHas(t, U(w).flags.hatred)) m2++;
+        if (flag(w, 'countGimli') && alive('good').some(o => o.uid === 'legolas') && w.kills < (G.models.find(o => o.uid === 'legolas') || { kills: 0 }).kills) m2++;
+        const vsMount = part === 'mount';
+        await woundRoll({ src: w, str, tgt: t, part, mod: m2, natReroll: natReroll || (vsMount && flag(w, 'slayHorses') && isCav(w)), failReroll: friendRe || (vsMount && horseRe), strike: 1, anduril: ud.anduril, guthwine: ud.guthwine, groups, label: `${nm(w)} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}` });
+      }
+    }
+  }
+  for (const id of f.sup[win]) {
+    const s = G.models[id]; if (!s.alive || D.shielding[win]) continue;
+    const t = losers.filter(x => x.alive).sort((a, b) => a.w - b.w)[0]; if (!t) break;
+    await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: U(s).flags.hatred && kwHas(t, U(s).flags.hatred) ? 1 : 0, strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
+  }
+  f.done = 1;
+  let hcWin = null;
+  if (f.hc && f.hc.length && losers.every(l => !l.alive) && G.models[f.hc[0]].side === win) { hcWin = winners.filter(w => w.alive).map(w => w.id); notes.push('Heroic Combat succeeds: the winners may move or charge again.'); }
+  D.hcWin = hcWin;
+  log(`${SIDE[win].naam} wins the Duel (${why}).`, win);
+  tray('Duel', groups);
+  const html = `<p><b style="color:${SIDE[win].kleur}">${SIDE[win].naam} wins</b> · ${esc(why)}.</p>${notes.map(n => `<p>${esc(n)}</p>`).join('')}<div class="fresh">${compact(groups).map(rollHTML).join('')}</div>`;
+  if (['good', 'evil'].some(s => !isAI(s)) && !FAST) renderDuel(html);
+  else { await sleep(350); closeDuel(); }
+}
+function startHcMove(ids) { G.hcMove = { ids: ids.slice() }; if (!isAI(G.models[ids[0]].side)) { sel = ids[0]; log('Choose where the Heroic Combat winners go, or press Done.'); } refresh(); }
+async function hcMoveTo(m, x, z, e) {
+  const p = e ? chargeSpot(m, e) : findPath(m, x, z, 'move');
+  if (!p || p.err) return flash('Cannot go there' + (p && p.err ? ': ' + p.err : '.'));
+  if (p.cost > S(m).mv + 1e-6) return flash('Too far.');
+  if (e && !canSee(m, e)) return flash('No line of sight to that enemy.');
+  m.x = e ? p.x : x; m.z = e ? p.z : z; G.ver++;
+  animPath(m, p.pts); log(`${nm(m)} ${e ? 'charges ' + nm(e) : 'moves'} after the Heroic Combat.`, m.side);
+  G.hcMove.ids = G.hcMove.ids.filter(i => i !== m.id);
+  if (!G.hcMove.ids.length) endHcMove(); else sel = G.hcMove.ids[0];
+  afterAction();
+}
+function endHcMove() {
+  G.hcMove = null;
+  const doneIds = new Set(G.fights.filter(f => f.done).flatMap(f => f.good.concat(f.evil))), prevDone = G.fights.filter(f => f.done);
+  pairCombats();
+  for (const f of G.fights) if (f.good.concat(f.evil).every(i => doneIds.has(i))) f.done = 1;
+  G.fights = prevDone.concat(G.fights.filter(f => !f.done)).map((f, i) => Object.assign(f, { k: i }));
+  refresh();
+}
+async function nextFight() {
+  if (G.hcMove) return endHcMove();
+  if (G.fights.some(f => !f.done)) return flash('Resolve all fights first.');
+  await endPhase();
+}
+async function endPhase() {
+  G.phase = 'end'; refresh();
+  const low = ['good', 'evil'].filter(s => alive(s).length <= G.sides[s].start * .25 || !alive(s).length);
+  for (const m of alive().filter(m => m.fx.enrage)) { const groups = []; log(`The rage leaves ${nm(m)}.`, m.side); await wound(m, 'rider', null, groups); tray('Enrage Beast', groups); }
+  for (const m of alive()) Object.assign(m.fx, { transfix: 0, hstrike: 0, hstrength: 0, hdefence: 0, hresolve: 0, forFrodo: 0, haccuracy: 0, hmarch: 0, hchannel: 0, bladewrath: 0, enrage: 0 });
+  if (low.length || (G.maxTurns && G.turn >= G.maxTurns)) return finishGame();
+  await newTurn();
+}
+function scoreVP() {
+  const vp = { good: 0, evil: 0 }, rows = { good: [], evil: [] };
+  const broken = s => G.sides[s].broken || casualties(s) > G.sides[s].start / 2;
+  const bn = x => alive(x).filter(m => m.gear.banner).length;
+  for (const s of ['good', 'evil']) {
+    const e = other(s), gen = G.models[G.sides[e].general];
+    const add = (n, t) => { if (n) { vp[s] += n; rows[s].push([t, n]); } };
+    if (gen) { if (!gen.alive) add(5, 'enemy General slain'); else if (gen.lost && gen.w === 1) add(3, 'enemy General badly wounded'); else if (gen.lost) add(1, 'enemy General wounded'); }
+    if (broken(e)) add(broken(s) ? 3 : 5, broken(s) ? 'enemy Broken' : 'enemy Broken, we are not');
+    if (!bn(e)) add(2, 'enemy has no banner left');
+    if (bn(s) > bn(e)) add(2, 'more banners than the enemy'); else if (bn(s)) add(1, 'own banner still flying');
+    if (alive(e).length <= G.sides[e].start * .25) add(3, 'enemy reduced to 25%');
+    add(Math.min(3, G.models.filter(m => m.side === e && isHero(m) && !m.alive).length), 'enemy Heroes slain');
+  }
+  return { vp, rows };
+}
+function finishGame() {
+  const { vp, rows } = scoreVP();
+  let win = vp.good === vp.evil ? null : vp.good > vp.evil ? 'good' : 'evil';
+  if (!alive('good').length) win = 'evil'; if (!alive('evil').length) win = 'good';
+  G.over = { win, vp, rows }; G.phase = 'over';
+  log(win ? `${SIDE[win].naam} wins the battle, ${vp[win]} to ${vp[other(win)]} Victory Points.` : `A draw: ${vp.good} to ${vp.evil}.`, win || '');
+  if (window.AI && (isAI('good') || isAI('evil'))) AI.endGame(G.over, G.ctrl, G.turn);
+  refresh();
+  if (G.onOver) { const f = G.onOver; G.onOver = null; f(G.over); }
+  else showOver();
+}
+function showOver() {
+  const o = G.over, hs = humanSide();
+  const title = !o.win ? 'A draw' : hs && isAI(other(hs)) ? (o.win === hs ? 'Victory!' : 'The NPC wins') : SIDE[o.win].naam + ' wins the battle';
+  ask(`<h3>${esc(title)}</h3><p>To the Death! ended after turn ${G.turn}.${hs && isAI(other(hs)) ? ' The NPC has learned from this battle.' : ''}</p>
+    <div class="cols">${['good', 'evil'].map(s => `<div class="col ${s}"><h4>${SIDE[s].naam}: ${o.vp[s]} points</h4><p>${o.rows[s].map(([t, n]) => `${esc(t)}: ${n}`).join('<br>') || 'no points'}</p></div>`).join('<div class="vs">·</div>')}</div>
+    <div class="btnrow"><button class="seal" data-v="menu">To the menu</button><button data-v="stay">Look at the board</button></div>`).then(r => { if (r.v === 'menu') toMenu(); });
+}
+
+/* ================= Flow: one step forward, for player and NPC ================= */
+async function advance() {
+  if (!G) return;
+  if (G.phase === 'deploy') { const bad = deployProblems(); if (bad) return flash(bad); undo = []; G.phase = 'priority'; return newTurn(); }
+  if (G.phase === 'move') { G.compel = null; G.pick = null; G.lightning = null; return nextMove(); }
+  if (G.phase === 'shoot') return nextShoot();
+  if (G.phase === 'fight') return nextFight();
+}
+let aiBusy = false, aiTimer = 0;
+function aiPump() {
+  clearTimeout(aiTimer);
+  aiTimer = setTimeout(aiStep, FAST ? 0 : 250);
+}
+async function aiStep() {
+  if (!G || aiBusy || busy || !window.AI || G.phase === 'over' || !$('modal').hidden && !FAST) { if (G && !aiBusy && G.phase !== 'over' && (isAI('good') || isAI('evil'))) aiTimer = setTimeout(aiStep, 400); return; }
+  const want = whoActs(); if (!want || !isAI(want)) return;
+  aiBusy = true; refresh();
+  try {
+    if (G.phase === 'deploy') await advance();
+    else if (G.phase === 'move') { await AI.movePhase(G.active); await advance(); }
+    else if (G.phase === 'shoot') { await AI.shootPhase(G.active); await advance(); }
+    else if (G.phase === 'fight') {
+      if (G.hcMove) { await AI.hcMove(G.hcMove.ids.slice()); if (G.hcMove) endHcMove(); }
+      else {
+        const next = G.fights.filter(f => !f.done).sort((a, b) => (b.hc ? 1 : 0) - (a.hc ? 1 : 0))[0];
+        if (next) await openCombat(next); else await advance();
+      }
+    }
+  } catch (err) { console.error(err); }
+  aiBusy = false; refresh();
+}
+function whoActs() {
+  if (!G) return null;
+  if (G.phase === 'deploy') return isAI('good') && isAI('evil') ? 'good' : null;
+  if (G.phase === 'move' || G.phase === 'shoot') return G.active;
+  if (G.phase === 'fight') { if (G.hcMove) return G.models[G.hcMove.ids[0]].side; return G.fights.some(f => !f.done) ? G.priority : G.priority; }
+  return null;
+}
+const aiTurn = () => G && isAI(whoActs()) && G.phase !== 'over';
+
+/* ================= Display ================= */
+function renderHint() {
+  const h = $('hint'); if (h.classList.contains('bad') || !G) return;
+  const side = SIDE[G.active] && SIDE[G.active].naam; let t = '';
+  if (tool === 'measure') t = 'Measuring tape: click a start point and an end point. Esc stops.';
+  else if (tool === 'eye') t = 'Model’s eye view: drag to look around. Esc or the button returns.';
+  else if (focusF) { const F = fightMembers(focusF); t = `Fight: ${F.good.map(nm).join(', ')} against ${F.evil.map(nm).join(', ')}${F.sg.length + F.se.length ? ' (with spear support)' : ''}. Hover a name in the panel to find the model.`; }
+  else if (G.phase === 'over') t = 'The battle is over.';
+  else if (aiTurn()) t = `The NPC (${SIDE[whoActs()].naam}) is thinking…`;
+  else if (G.phase === 'deploy') t = 'Deployment: move your models within 12″ of your edge and within 6″ of their Captain. Click a model, then a spot.';
+  else if (G.lightning) t = 'Conjure Lightning: click a point at least 12″ from your own models.';
+  else if (G.compel) t = `Compel: click where ${nm(G.models[G.compel.target])} must go.`;
+  else if (G.pick) t = `${POWERS[G.pick.key].naam}: click the target within ${G.pick.rng}″.`;
+  else if (G.hcMove) t = 'Heroic Combat: click where the Hero goes, or an enemy to charge.';
+  else if (G.phase === 'move') t = G.mv && G.mv.sub === 'heroic' ? `${nm(G.models[G.mv.hero])} acts first (Heroic Move), then his With Me group.` : (group.size > 1 ? `Group of ${groupList().length}: click the board to move them together (Esc clears).` : `${side} activates. Pick a model, click the board to move or an enemy to charge. ${matchMedia('(pointer: coarse)').matches ? 'Select formation on the card moves a group.' : 'Shift+drag selects a group.'}`);
+  else if (G.phase === 'shoot') t = alive(G.active).some(m => !canShoot(m)) ? `${side} shoots. Pick a shooter and point at an enemy to see the line of sight.` : `${side} has nobody who can shoot.`;
+  else if (G.phase === 'fight') { const n = G.fights.filter(f => !f.done).length; t = n ? `${SIDE[G.priority].naam} chooses the order: click a fight (${n} left).` : 'All fights are resolved.'; }
+  h.textContent = t;
+}
+function renderTop() {
+  const order = ['deploy', 'priority', 'move', 'shoot', 'fight', 'end'], i = order.indexOf(G.phase === 'over' ? 'end' : G.phase);
+  document.querySelectorAll('#phases li').forEach(li => { const j = order.indexOf(li.dataset.p); li.className = j === i ? 'now' : j < i ? 'done' : ''; });
+  const br = ['good', 'evil'].filter(s => G.sides[s].broken).map(s => SIDE[s].naam);
+  $('turn').innerHTML = G.phase === 'deploy' ? 'Before the battle' : G.phase === 'over' ? 'Battle over' : `Turn ${G.turn} · <span class="chip ${G.active}">${SIDE[G.active].naam}${isAI(G.active) ? ' · NPC' : ''}</span>${br.length ? ' · Broken: ' + br.join(', ') : ''}`;
+  const n = $('next'); let lab = 'Done', dis = busy || aiTurn();
+  if (G.phase === 'over') { lab = 'To the menu'; dis = false; }
+  else if (aiTurn()) lab = 'NPC is playing…';
+  else if (G.phase === 'deploy') lab = 'Deployment done';
+  else if (G.hcMove) lab = 'Done with Heroic Combat';
+  else if (G.phase === 'move') lab = G.mv && G.mv.sub === 'heroic' ? 'Heroic Move done' : `${SIDE[G.active].naam}: end activations`;
+  else if (G.phase === 'shoot') lab = `${SIDE[G.active].naam}: end shooting`;
+  else if (G.phase === 'fight') { const o = G.fights.filter(f => !f.done).length; lab = o ? `${o} fight${o > 1 ? 's' : ''} left` : 'End turn'; dis = dis || o > 0; }
+  else if (G.phase === 'priority' || G.phase === 'end') { lab = 'One moment'; dis = true; }
+  n.textContent = lab; n.disabled = dis;
+  $('tUndo').disabled = !((G.phase === 'move' && undo.length && undo[undo.length - 1].clean) || (G.phase === 'deploy' && undo.length)) || aiTurn();
+  $('tMeasure').classList.toggle('on', tool === 'measure'); $('tEye').classList.toggle('on', tool === 'eye');
+}
+function statusText(m) {
+  if (!m.alive) return 'Slain';
+  const bits = [];
+  if (m.prone) bits.push('Prone – choose Stand up when it activates');
+  if (engaged(m)) bits.push(m.st.charged ? 'charged into combat' : 'in combat');
+  if (supportingNow(m)) { const f = alive(m.side).find(o => o !== m && engaged(o) && touching(o, m)); bits.push(`supports ${nm(f)} with its spear`); }
+  else if (G.phase === 'move' && supportReach(m).length && m.side === G.active) bits.push('can reach a friend in combat to support');
+  const Wb = m.gear.missile && MISSILES[m.gear.missile];
+  if (Wb && Wb.bow && G.phase === 'move' && m.side === G.active) bits.push(m.st.moved > S(m).mv / 2 + 1e-6 ? 'moved too far to shoot' : `may move up to ${fmt(S(m).mv / 2)} and still shoot`);
+  if (m.fx.transfix) bits.push('Transfixed');
+  if (m.st.knocked) bits.push('cannot act this turn');
+  if (G.phase === 'move') bits.push(m.st.moved ? `moved ${fmt(m.st.moved)}` : m.st.act === 2 ? 'done' : m.side === G.active ? 'can activate' : 'waiting');
+  if (G.phase === 'shoot' && m.gear.missile) { const r = canShoot(m); bits.push(r && r !== 'not their turn' ? r : r ? '' : 'can shoot'); }
+  const fx = [];
+  if (m.fx.hstrike) fx.push(`Heroic Strike +${m.fx.hstrike}`); if (m.fx.hstrength) fx.push('Heroic Strength'); if (m.fx.hdefence) fx.push('Heroic Defence');
+  if (m.fx.hresolve) fx.push('Heroic Resolve'); if (m.fx.hchannel) fx.push('Channelling'); if (m.fx.hmarch) fx.push('Heroic March'); if (m.fx.haccuracy) fx.push('Heroic Accuracy');
+  if (m.fx.forFrodo) fx.push('For Frodo!'); if (m.fx.shieldwall && G.phase === 'fight') fx.push('Shieldwall +1 D');
+  for (const p of G.powers) if (p.caster === m.id || p.target === m.id) fx.push(POWERS[p.key].naam);
+  return bits.filter(Boolean).join(' · ') + (fx.length ? ` — ${fx.join(', ')}` : '');
+}
+const EMBLEM = {
+  Gondor: '<path d="M12 3v18M12 6l-4 3M12 6l4 3M12 10l-5 3M12 10l5 3M12 14l-4 3M12 14l4 3" stroke="currentColor" stroke-width="1.6" fill="none"/>',
+  Rohan: '<path d="M5 18c2-6 5-9 9-10l3-3 1 4-2 2c1 3 0 6-2 7" stroke="currentColor" stroke-width="1.6" fill="none"/>',
+  Fellowship: '<circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.6" fill="none"/><circle cx="12" cy="12" r="3" fill="currentColor"/>',
+  Isengard: '<path d="M8 20V10M11 20V6M14 20V7M17 20V10M8 13c-2-1-3 0-3 2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>',
+  Dunland: '<path d="M4 18l8-13 8 13zM9 18l3-5 3 5" stroke="currentColor" stroke-width="1.6" fill="none"/>',
+  Eagle: '<path d="M3 10c4 0 6 2 9 5 3-3 5-5 9-5-3 3-5 6-9 9-4-3-6-6-9-9z" stroke="currentColor" stroke-width="1.6" fill="none"/>'
+};
+function emblemFor(m) { const k = U(m).kw; const key = ['Gondor', 'Rohan', 'Fellowship', 'Isengard', 'Dunland', 'Eagle'].find(x => k.includes(x)) || (k.includes('Bird') ? 'Dunland' : m.side === 'good' ? 'Gondor' : 'Isengard'); return `<svg class="emb" viewBox="0 0 24 24" aria-hidden="true">${EMBLEM[key]}</svg>`; }
+function renderCard() {
+  const m = selM(), c = $('card'); if (!m || !G) { c.hidden = true; return; } c.hidden = false;
+  const u = U(m), s = S(m), tier = m.tier ? TIERS[m.tier].naam : u.hero ? 'Hero' : 'Warrior';
+  const W = m.gear.missile ? MISSILES[m.gear.missile] : null;
+  const gearBits = [u.gear, m.gear.shield ? 'shield' : '', m.gear.lightShield ? 'light shield' : '', m.gear.spear ? 'spear' : '', m.gear.twoH ? 'two-handed weapon' : '', m.gear.banner ? 'banner' : '', m.gear.horn ? 'war horn' : '', m.gear.brand ? 'Flaming Brand' : '', m.gear.cloak ? 'Elven cloak' : '', m.gear.armour ? 'extra armour' : '', W ? `${W.naam} (${W.r}″, S${W.s})` : '', isCav(m) ? MOUNTS[m.mount.key].naam : ''].filter(Boolean).join(', ');
+  const acts = [];
+  if (G.phase === 'move' && m.side === G.active && m.alive && !isAI(m.side)) {
+    if (castable(m) === 'ok') acts.push(`<button data-act="cast">Cast a power</button>`);
+    if (m.prone && !canActivate(m)) acts.push(`<button data-act="stand" class="seal">Stand up</button>`);
+    if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
+    if (groupable(m)) {
+      const n = groupList().length;
+      if (n > 1 && group.has(m.id)) acts.push(`<button data-act="ungroup">Group of ${n} · clear</button>`);
+      else acts.push(`<button data-act="formation" title="Selects every free model linked to this one by gaps of 1″ or less. Shift+click or Shift+drag also selects.">Select formation</button>`);
+    }
+  }
+  c.classList.toggle('mini', !UI.profile);
+  const head = `<div class="cardhead" style="color:${SIDE[m.side].kleur}">${emblemFor(m)}<div class="ct"><h3>${esc(u.name)}</h3><p class="sub">${esc(G.sides[m.side].naam)} · ${tier}${m.general ? ' · General' : ''}${isAI(m.side) ? ' · NPC' : ''}</p></div>
+    <div class="cbtn"><button data-ui="profile" aria-expanded="${UI.profile}">${UI.profile ? 'Hide profile' : 'Show profile'}</button><button class="x" data-ui="close" aria-label="Close and deselect">×</button></div></div>`;
+  if (!UI.profile) {
+    c.innerHTML = `${head}<p class="status">${isHero(m) ? `M${m.M}${m.freeM ? '+' + m.freeM : ''} W${m.W}${m.freeW ? '+' + m.freeW : ''} F${m.F} · ` : ''}W ${m.w}/${m.wMax} · ${esc(statusText(m))}</p>${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}`;
+    return;
+  }
+  c.innerHTML = `${head}
+    <table class="prof"><tr>${['Mv', 'Fv', 'Sv', 'S', 'D', 'A', 'W', 'C', 'I'].map(k => `<th>${k}</th>`).join('')}</tr>
+    <tr><td>${s.mv}″</td><td>${s.f}</td><td>${s.sh}+</td><td>${s.s}</td><td>${s.d}${m.fx.shieldwall && G.phase === 'fight' ? '+1' : ''}</td><td>${s.a}</td><td>${m.w}/${m.wMax}</td><td>${s.c}+</td><td>${s.i}+</td></tr></table>
+    ${isCav(m) ? `<p class="sub">Mount: ${esc(MOUNTS[m.mount.key].naam)} · D${MOUNTS[m.mount.key].d}</p>` : ''}
+    ${isHero(m) ? `<div class="mwf">${[['Might', m.M, m.freeM], ['Will', m.W, m.freeW], ['Fate', m.F, 0]].map(([k, v, f]) => `<span>${k} <i>${'◆'.repeat(Math.max(0, v))}${f ? '<b title="free this turn">+' + f + ' free</b>' : ''}</i></span>`).join('')}</div>${m.freeM ? '<p class="sub">Mighty Hero: one free Might point every turn, on top of his own store.</p>' : ''}` : ''}
+    <p class="status">${esc(statusText(m))}</p>${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}
+    <p class="sub">${esc(gearBits)}</p>
+    <ul class="rules">${u.rules.map(r => { const t = RULE_TEXT[r]; return `<li class="${t && !t[1] ? 'no' : ''}"><em>${esc(r)}</em> ${t ? '– ' + esc(t[0]) : ''}</li>`; }).join('')}</ul>`;
+}
+$('card').addEventListener('click', async e => {
+  const ub = e.target.closest('[data-ui]');
+  if (ub) { if (ub.dataset.ui === 'profile') { UI.profile = !UI.profile; saveUI(); applyView(); } else { clearGroup(); select(null); } return; }
+  const b = e.target.closest('[data-act]'); if (!b || busy || aiTurn()) return; const m = selM(); if (!m) return;
+  if (b.dataset.act === 'cast') await castMenu(m);
+  if (b.dataset.act === 'stand') await standUp(m);
+  if (b.dataset.act === 'done') { finishActivation(m); afterAction(); }
+  if (b.dataset.act === 'formation') selectFormation(m);
+  if (b.dataset.act === 'ungroup') { clearGroup(); refresh(); }
+});
+const SWORDS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l11 11M20 4L9 15M13 17l4 4M7 21l4-4M17 13l4 4M3 17l4-4"/></svg>';
+let markHover = null;
+function drawFightsOverview(list) {
+  clearG(fightG);
+  for (const f of list) { const F = fightMembers(f); for (const a of F.good) for (const b of F.evil) if (touching(a, b)) { const y = Math.max(heightAt(a.x, a.z), heightAt(b.x, b.z)) + .9; fightG.add(line3([new V(a.x, y, a.z), new V(b.x, y, b.z)], 0xffe2a0, .7)); } }
+}
+$('markers').addEventListener('mouseover', e => { const b = e.target.closest('.mk'); if (!b || focusF) return; const f = G.fights[+b.dataset.f]; if (f && f !== markHover) { markHover = f; drawFight(f, false); } });
+$('markers').addEventListener('mouseout', e => { if (focusF || (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.mk'))) return; markHover = null; renderMarkers(); });
+function renderMarkers() {
+  const open = G.phase === 'fight' && !G.hcMove && !isAI(G.priority) && !G.duel && !focusF ? G.fights.filter(f => !f.done) : [];
+  $('markers').innerHTML = open.map((f, i) => { const F = fightMembers(f); return `<button class="mk ${f.hc && f.hc.length ? 'hc' : ''}" data-f="${f.k}" aria-label="Resolve fight ${i + 1}" title="${esc(F.good.map(nm).join(', '))} against ${esc(F.evil.map(nm).join(', '))}">${SWORDS}<b>${i + 1}</b> ${F.good.length} v ${F.evil.length}${f.hc && f.hc.length ? ' · Heroic Combat' : ''}</button>`; }).join('');
+  if (!focusF) { if (open.length && !markHover) drawFightsOverview(open); else if (!open.length) clearG(fightG); }
+}
+function refresh() { if (!G) return; renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); }
+/* floating labels above the models: state (charged, support, no shooting) and key gear */
+const GEARSVG = {
+  bow: '<path d="M6 3c7 3 7 15 0 18M6 3v18" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 12h13M15 9l4 3-4 3" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  thrown: '<path d="M3 21L19 5M14 4h6v6" fill="none" stroke="currentColor" stroke-width="2.2"/>',
+  banner: '<path d="M6 2v20" stroke="currentColor" stroke-width="2.2"/><path d="M7 4h12l-3 4 3 4H7z" fill="currentColor"/>',
+  spear: '<path d="M5 21L17 7" stroke="currentColor" stroke-width="2.2"/><path d="M15 3l6 0-1 6-5 2z" fill="currentColor"/>',
+  horn: '<path d="M3 8c6 0 11 3 16 9l2-3c-4-6-10-10-18-10z" fill="currentColor"/>',
+  twoH: '<path d="M12 2v15M8 17h8M12 17v5" stroke="currentColor" stroke-width="2.4" fill="none"/><path d="M12 2l2 3v10h-4V5z" fill="currentColor"/>'
+};
+const GEARNAME = { bow: 'bow', thrown: 'throwing weapons', banner: 'banner', spear: 'spear', horn: 'war horn', twoH: 'two-handed weapon' };
+const narrow = () => innerWidth < 760;
+const UI = { profile: !narrow(), gear: true, dice: !narrow(), log: !narrow(), hint: true };
+try { Object.assign(UI, JSON.parse(localStorage.getItem('wartable-view') || '{}')); } catch (e) { }
+const saveUI = () => { try { localStorage.setItem('wartable-view', JSON.stringify(UI)); } catch (e) { } };
+let showGear = UI.gear;
+function applyView() {
+  showGear = UI.gear;
+  $('dice').hidden = !UI.dice; $('log').hidden = !UI.log;
+  $('hint').classList.toggle('off', !UI.hint);
+  document.querySelectorAll('[data-view]').forEach(i => { i.checked = !!UI[i.dataset.view]; });
+  if (UI.dice) $('viewDot').hidden = true;
+  renderBadges(); renderCard();
+}
+function gearKeys(m) {
+  const k = [], W = m.gear.missile && MISSILES[m.gear.missile];
+  if (m.gear.banner) k.push('banner');
+  if (W && W.bow) k.push('bow'); else if (W && W.thrown) k.push('thrown');
+  if (m.gear.spear) k.push('spear');
+  if (m.gear.horn) k.push('horn');
+  if (m.gear.twoH) k.push('twoH');
+  return k;
+}
+function badgesOf(m) {
+  const b = [];
+  if (!m.alive || G.phase === 'deploy' || G.phase === 'over') return b;
+  if (focusF) { const F = fightMembers(focusF); if (F.good.includes(m) || F.evil.includes(m)) b.push(['fname ' + m.side, nm(m)]); else if (F.sg.includes(m) || F.se.includes(m)) b.push(['fname sup', nm(m) + ' · support']); }
+  const fightish = ['move', 'shoot', 'fight'].includes(G.phase);
+  if (m.prone) b.push(['prone', 'Prone']);
+  if (fightish && m.st.charged && engaged(m)) b.push(['chg', 'Charged']);
+  if (fightish && supportingNow(m)) b.push(['sup', 'Support']);
+  else if (G.phase === 'move' && m.side === G.active && !isAI(m.side) && !m.st.act && supportReach(m).length) b.push(['reach', 'Can support']);
+  const W = m.gear.missile && MISSILES[m.gear.missile];
+  if (W && (G.phase === 'move' || G.phase === 'shoot') && m.side === G.active) {
+    if (W.bow && m.st.moved > S(m).mv / 2 + 1e-6) b.push(['noshot', 'No shooting']);
+    else if (m.st.jumped) b.push(['noshot', 'No shooting']);
+  }
+  if (m.fx.transfix) b.push(['tfx', 'Transfixed']);
+  return b;
+}
+function renderBadges() {
+  const box = $('badges'); if (!box || !G) return;
+  if (FAST) { box.innerHTML = ''; return; }
+  const html = [];
+  for (const m of G.models) {
+    if (!m.alive) continue;
+    const st = badgesOf(m), gk = showGear && G.phase !== 'over' ? gearKeys(m) : [];
+    if (!st.length && !gk.length) continue;
+    html.push(`<div class="bdg" data-id="${m.id}">${st.map(([c, t]) => `<span class="st ${c}">${t}</span>`).join('')}${gk.length ? `<span class="gk ${m.side}" title="${gk.map(k => GEARNAME[k]).join(', ')}">${gk.map(k => `<svg viewBox="0 0 24 24" aria-label="${GEARNAME[k]}">${GEARSVG[k]}</svg>`).join('')}</span>` : ''}</div>`);
+  }
+  box.innerHTML = html.join('');
+}
+function placeBadges() {
+  const box = $('badges'); if (!box || !G) return;
+  for (const el of box.children) {
+    const m = G.models[+el.dataset.id]; if (!m) continue;
+    tmp.set(m.x, heightAt(m.x, m.z) + (m.prone ? .7 : m.height + .55), m.z); tmp.project(camera);
+    const vis = tmp.z < 1 && Math.abs(tmp.x) < 1.05 && Math.abs(tmp.y) < 1.05;
+    el.style.display = vis ? '' : 'none';
+    if (vis) el.style.transform = `translate(${((tmp.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - tmp.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
+  }
+}
+function afterAction() { clearPrev(); refresh(); }
+
+const selG = new THREE.Group(), prevG = new THREE.Group(), measG = new THREE.Group(); scene.add(selG, prevG, measG);
+const clearG = g => { while (g.children.length) { const c = g.children.pop(); c.traverse && c.traverse(o => { o.geometry && o.geometry.dispose(); }); } };
+function loop3(cx, cz, r, color, op) { const pts = []; for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r; pts.push(new V(x, heightAt(x, z) + .07, z)); } return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op })); }
+function line3(pts, color, op = 1) { return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op })); }
+function groundLine(pts2) { const out = []; for (let i = 1; i < pts2.length; i++) { const [x0, z0] = pts2[i - 1], [x1, z1] = pts2[i]; const n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .4)); for (let k = 0; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; out.push(new V(x, heightAt(x, z) + .1, z)); } } return out; }
+function ghost(m, x, z, ok) { const g = new THREE.Mesh(new THREE.CylinderGeometry(m.r, m.r, .1, 28), new THREE.MeshBasicMaterial({ color: ok ? 0xf3e3b5 : 0xd8432f, transparent: true, opacity: .45, depthWrite: false })); g.position.set(x, heightAt(x, z) + .06, z); return g; }
+function updateRings() {
+  if (!G) return;
+  const ai = aiTurn();
+  for (const m of G.models) {
+    const g = objs[m.id]; if (!g) continue; const mt = g.userData.ring.material;
+    let act = false;
+    if (m.alive && !busy && !ai && !isAI(m.side)) {
+      if (G.phase === 'move') act = !canActivate(m) || G.cur === m.id;
+      if (G.phase === 'shoot') act = !canShoot(m);
+      if (G.phase === 'deploy') act = true;
+      if (G.hcMove) act = G.hcMove.ids.includes(m.id);
+    }
+    if (m.id === sel) { mt.color.set(0xf6e6b0); mt.opacity = .95; }
+    else if (group.has(m.id) && m.alive) { mt.color.set(0xf6e6b0); mt.opacity = .7; }
+    else if (m.id === hov) { mt.color.set(0xffffff); mt.opacity = .5; }
+    else if (act) { mt.color.set(SIDE[m.side].hex); mt.opacity = .8; }
+    else if (m.prone && m.alive) { mt.color.set(0xe0a030); mt.opacity = .7; }
+    else mt.opacity = 0;
+  }
+}
+function updateSelVis() {
+  clearG(selG); if (!G) return;
+  if (G.phase === 'deploy') for (const s of ['good', 'evil']) { const z = s === 'good' ? 12 : -12; selG.add(line3([[-24, z], [24, z]].map(([x, zz]) => new V(x, heightAt(x, zz) + .08, zz)), SIDE[s].hex, .8)); }
+  for (const p of G.powers) if (['dismay', 'blinding'].includes(p.key) && G.models[p.caster].alive) { const c = G.models[p.caster]; selG.add(loop3(c.x, c.z, 6 + c.r, p.key === 'blinding' ? 0xfff6c8 : 0x8a5bd0, .6)); }
+  const m = selM(); if (!m || !m.alive || tool === 'eye' || isAI(m.side)) return;
+  if (G.phase === 'move' && (!canActivate(m) || G.cur === m.id) && !m.st.moved) {
+    selG.add(loop3(m.x, m.z, moveBudget(m) + m.r, 0xf3e3b5, .9));
+    const Wm = m.gear.missile && MISSILES[m.gear.missile];
+    if (Wm && Wm.bow) selG.add(loop3(m.x, m.z, S(m).mv / 2 + m.r, 0x9fe08a, .95), loop3(m.x, m.z, S(m).mv / 2 + m.r + .06, 0x9fe08a, .6));
+    for (const f of supportReach(m)) selG.add(loop3(f.x, f.z, f.r + .12, 0x9fe08a, .9));
+    for (const e of alive(other(m.side))) if (hasCZ(e)) selG.add(loop3(e.x, e.z, e.r + 1, 0xd8432f, .5));
+  }
+  if (G.phase === 'shoot' && !canShoot(m)) selG.add(loop3(m.x, m.z, MISSILES[m.gear.missile].r + m.r, SIDE[m.side].hex, .85));
+  if (G.pick && G.pick.caster === m.id && G.pick.rng) selG.add(loop3(m.x, m.z, G.pick.rng + m.r, 0x9fb8ff, .9));
+}
+function clearPrev() { clearG(prevG); $('tip').hidden = true; }
+let touchTip = false;
+function tipShow(e, t, bad) {
+  const p = $('tip'); p.textContent = t; p.classList.toggle('bad', !!bad); p.hidden = false;
+  const up = touchTip || e.pointerType === 'touch';   // above the finger on a touch screen
+  p.style.left = Math.max(8, Math.min(e.clientX + (up ? -p.offsetWidth / 2 : 16), innerWidth - p.offsetWidth - 8)) + 'px';
+  p.style.top = (up ? Math.max(8, e.clientY - p.offsetHeight - 56) : Math.min(e.clientY + 16, innerHeight - p.offsetHeight - 8)) + 'px';
+}
+
+/* ================= Input ================= */
+const pickRay = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function pick(e) {
+  const r = cv.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); pickRay.setFromCamera(ndc, camera);
+  const hm = pickRay.intersectObjects(hitMeshes.filter(h => G.models[h.userData.mid] && G.models[h.userData.mid].alive), false)[0], g = pickRay.intersectObject(ground, false)[0];
+  return { model: hm ? G.models[hm.object.userData.mid] : null, pt: g ? g.point : null };
+}
+function select(id) { sel = id; clearPrev(); refresh(); }
+async function click(e) {
+  if (!G || busy) return;
+  const { model, pt } = pick(e);
+  if (tool === 'measure') { if (!pt) return; if (!meas.a || meas.b) meas = { a: pt.clone(), b: null }; else meas.b = pt.clone(); drawMeasure(pt); return; }
+  if (G.phase === 'over' || aiTurn()) { if (model) select(model.id); return; }
+  if (G.lightning && pt) return doLightning(pt);
+  if (G.compel && pt) return doCompel(pt.x, pt.z);
+  if (G.pick) {
+    if (!model) return flash('Click a model as the target.');
+    const c = G.models[G.pick.caster], why = canTarget(c, G.pick.key, model);
+    if (why) return flash(why[0].toUpperCase() + why.slice(1) + '.');
+    const pk = G.pick; return castResolve(c, pk.key, pk.cv, pk.nd, model);
+  }
+  const s = selM();
+  if (G.phase === 'deploy') { if (model && !isAI(model.side)) return select(model.id); if (s && pt && !isAI(s.side)) return deployMove(s, pt.x, pt.z); return select(model ? model.id : null); }
+  if (G.hcMove) {
+    if (model && G.hcMove.ids.includes(model.id)) return select(model.id);
+    if (s && G.hcMove.ids.includes(s.id)) { if (model && model.side !== s.side) return hcMoveTo(s, 0, 0, model); if (pt) return hcMoveTo(s, pt.x, pt.z); }
+    return;
+  }
+  if (model && e.shiftKey && G.phase === 'move' && model.side === G.active && !isAI(model.side)) return toggleGroup(model);
+  if (model) {
+    if (group.size && !group.has(model.id)) clearGroup();
+    if (s && s.alive && model.side !== s.side && s.side === G.active && !isAI(s.side)) {
+      if (G.phase === 'move' && (!canActivate(s) || G.cur === s.id) && !s.st.moved && !s.prone) {
+        if (canSee(s, model) && chargeSpot(s, model, pt)) return doCharge(s, model, false, pt);
+        flash(canSee(s, model) ? `${nm(model)} is out of reach.` : `${nm(s)} cannot see ${nm(model)}.`); return select(model.id);
+      }
+      if (G.phase === 'shoot' && !canShoot(s)) { const i = shotInfo(s, model); if (!i.err) return doShoot(s, model); flash('Cannot shoot: ' + i.err); return select(model.id); }
+    }
+    if (s && s.alive && model.side === s.side && model !== s && s.side === G.active && !isAI(s.side) && G.phase === 'move' && (!canActivate(s) || G.cur === s.id) && !s.st.moved && canSpear(s) && (engaged(model) || (s.gear.pike && model.gear.pike && supportingNow(model)))) {
+      if (supportSpot(s, model, pt)) return doSupport(s, model, false, pt);
+      flash(`${nm(s)} cannot reach a free spot behind ${nm(model)}.`); return;
+    }
+    if (G.phase === 'fight' && !isAI(G.priority)) { const f = G.fights.find(f => !f.done && (f.good.includes(model.id) || f.evil.includes(model.id))); if (f) return openCombat(f); }
+    return select(model.id);
+  }
+  if (pt && s && s.alive && G.phase === 'move' && s.side === G.active && !isAI(s.side) && group.size > 1 && group.has(s.id) && groupList().length > 1) return groupMove(pt.x, pt.z);
+  if (pt && s && s.alive && G.phase === 'move' && s.side === G.active && !isAI(s.side)) {
+    const sn = !s.st.moved && (!canActivate(s) || G.cur === s.id) ? snapTarget(s, pt) : null;
+    if (sn && sn.kind === 'charge' && canSee(s, sn.o) && chargeSpot(s, sn.o, pt)) return doCharge(s, sn.o, false, pt);
+    if (sn && sn.kind === 'support' && supportSpot(s, sn.o, pt)) return doSupport(s, sn.o, false, pt);
+    return doMove(s, pt.x, pt.z);
+  }
+  clearGroup(); select(null);
+}
+function deployMove(m, x, z) {
+  if (!inZone(m.side, x, z, m.r)) return flash('Outside your deployment zone (12″ from your edge).');
+  if (blockedAt(x, z, m)) return flash('There is no room there.');
+  const cap = G.models.find(o => o.side === m.side && o.wb === m.wb && o.captain);
+  if (cap !== m && Math.hypot(x - cap.x, z - cap.z) - cap.r - m.r > 6) return flash(`Must stand within 6″ of ${nm(cap)}.`);
+  if (cap === m) { const far = G.models.find(o => o.side === m.side && o.wb === m.wb && o !== m && Math.hypot(o.x - x, o.z - z) - o.r - m.r > 6); if (far) flash(`Careful: ${nm(far)} would then be more than 6″ from the Captain.`); }
+  undo.push({ deploy: 1, id: m.id, x: m.x, z: m.z, clean: 1 });
+  m.x = x; m.z = z; G.ver++; snap(m); afterAction();
+}
+let lastHover = 0;
+function hover(e) {
+  if (!G) return;
+  const now = performance.now(); if (now - lastHover < 40) return; lastHover = now;
+  const { model, pt } = pick(e); clearG(prevG); $('tip').hidden = true;
+  const nh = model ? model.id : null; if (nh !== hov) { hov = nh; updateRings(); }
+  if (tool === 'measure') { if (meas.a && !meas.b && pt) { drawMeasure(pt); tipShow(e, fmt(Math.hypot(pt.x - meas.a.x, pt.z - meas.a.z))); } return; }
+  if (busy || aiTurn()) return;
+  if (G.lightning && pt) { const near = alive('evil').find(o => Math.hypot(o.x - pt.x, o.z - pt.z) - o.r < 12); prevG.add(loop3(pt.x, pt.z, 2, near ? 0xd8432f : 0xdfeaff, .9)); return tipShow(e, near ? `too close to ${nm(near)}` : 'lightning here', !!near); }
+  if (G.compel && pt) { const t = G.models[G.compel.target], p = findPath(t, pt.x, pt.z, 'charge'), half = Math.ceil(S(t).mv / 2), bad = p.err || p.cost > half; if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0x9fb8ff)); prevG.add(ghost(t, pt.x, pt.z, !bad)); return tipShow(e, p.err ? p.err : fmt(p.cost) + ' / ' + fmt(half), !!bad); }
+  if (G.pick && model) { const c = G.models[G.pick.caster], why = canTarget(c, G.pick.key, model); return tipShow(e, `${nm(model)} · ${fmt(edge(c, model))}${why ? ' · ' + why : ''}`, !!why); }
+  const s = selM(); if (!s || !s.alive || isAI(s.side)) return;
+  if (G.phase === 'deploy' && pt && !model) { const ok = inZone(s.side, pt.x, pt.z, s.r) && !blockedAt(pt.x, pt.z, s); prevG.add(ghost(s, pt.x, pt.z, ok)); return; }
+  if (G.hcMove && G.hcMove.ids.includes(s.id)) { if (pt && !model) { const p = findPath(s, pt.x, pt.z, 'move'); if (p.pts) prevG.add(line3(groundLine(p.pts), p.cost > S(s).mv ? 0xd8432f : 0xf3e3b5)); tipShow(e, p.err || fmt(p.cost)); } return; }
+  if (s.side !== G.active) return;
+  if (G.phase === 'move' && group.size > 1 && group.has(s.id) && groupList().length > 1 && pt && !model) {
+    const plan = groupPlan(pt.x - s.x, pt.z - s.z, false);
+    let n = 0, short = 0;
+    for (const p of plan) { prevG.add(ghost(p.m, p.x, p.z, p.k > 0)); if (p.k) { n++; if (p.k < 1) short++; prevG.add(line3(groundLine([[p.m.x, p.m.z], [p.x, p.z]]), p.k === 1 ? 0xf3e3b5 : 0xffc760, .7)); } }
+    return tipShow(e, `Group move · ${n} of ${plan.length} models · ${fmt(Math.hypot(pt.x - s.x, pt.z - s.z))}${short ? ` · ${short} fall short` : ''}${n < plan.length ? ` · ${plan.length - n} stay` : ''}`, n === 0);
+  }
+  if (G.phase === 'move' && (!canActivate(s) || G.cur === s.id) && !s.st.moved) {
+    const sn = !model ? snapTarget(s, pt) : null;
+    const chargeT = model && model.side !== s.side ? model : sn && sn.kind === 'charge' ? sn.o : null;
+    const supT = model && model.side === s.side && model !== s && canSpear(s) && (engaged(model) || (s.gear.pike && model.gear.pike && supportingNow(model))) ? model : sn && sn.kind === 'support' ? sn.o : null;
+    if (chargeT) {
+      const sees = canSee(s, chargeT), c = sees ? chargeSpot(s, chargeT, pt) : null;
+      if (c) { prevG.add(line3(groundLine(c.pts), 0xffc760), ghost(s, c.x, c.z, true), loop3(chargeT.x, chargeT.z, chargeT.r + .08, 0xffc760, .9)); for (const o of c.also) prevG.add(loop3(o.x, o.z, o.r + .08, 0xffc760, .9)); tipShow(e, `Charge ${nm(chargeT)}${c.also.length ? ' and ' + c.also.map(nm).join(' and ') : ''} · ${fmt(c.cost)}${terrorOf(chargeT, s) ? ' · Terror test' : ''}`); }
+      else tipShow(e, sees ? `${nm(chargeT)} is out of reach for a charge` : 'No line of sight: cannot charge', true);
+    } else if (supT) {
+      const c = supportSpot(s, supT, pt);
+      if (c) { prevG.add(line3(groundLine(c.pts), 0x9fe08a), ghost(s, c.x, c.z, true), loop3(supT.x, supT.z, supT.r + .08, 0x9fe08a, .9)); tipShow(e, `Support ${nm(supT)} with the spear · ${fmt(c.cost)}`); }
+      else tipShow(e, `No free spot behind ${nm(supT)} within reach`, true);
+    } else if (pt && !model) {
+      const p = findPath(s, pt.x, pt.z, 'move'), b = moveBudget(s), t = !p.err ? endTether(s, pt.x, pt.z) : '', bad = p.err || p.cost > b + 1e-6 || t;
+      if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0xf3e3b5));
+      prevG.add(ghost(s, pt.x, pt.z, !bad));
+      const jump = p.pts && needJump(s) && crossesLow(p.pts);
+      const Wb = s.gear.missile && MISSILES[s.gear.missile], noShot = Wb && Wb.bow && !p.err && p.cost > S(s).mv / 2 + 1e-6;
+      tipShow(e, p.err ? p.err : `${fmt(p.cost)} / ${fmt(b)}${noShot ? ' · cannot shoot after this' : Wb && Wb.bow ? ' · can still shoot' : ''}${t ? ' · ' + t : ''}${jump ? ' · Jump Test' : ''}${p.pts && p.pts.some(q => inWood(q[0], q[1])) && costMul(s, s.x, s.z) !== 1 ? ' · woods count double' : ''}`, !!bad);
+    }
+  }
+  if (G.phase === 'shoot' && !canShoot(s) && model && model.side !== s.side) {
+    const i = shotInfo(s, model);
+    for (const r of i.l.rays) prevG.add(line3([r.from, r.to], r.ok ? 0x9fe08a : 0xd8432f, .85));
+    const n = i.l.pieces.length + i.inway.length;
+    tipShow(e, i.err ? i.err : `${fmt(i.r)} · visible ${i.l.vis}/${i.l.total} · ${n ? n + ' in the way' : 'clear shot'}`, !!i.err);
+  }
+}
+function drawMeasure(pt) {
+  clearG(measG); if (!meas.a) return; const b = meas.b || pt;
+  measG.add(line3(groundLine([[meas.a.x, meas.a.z], [b.x, b.z]]), 0xfff3c4));
+  for (const q of [meas.a, b]) { const s = new THREE.Mesh(new THREE.SphereGeometry(.12, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3c4 })); s.position.set(q.x, q.y + .12, q.z); measG.add(s); }
+  if (meas.b) flash('Measured: ' + fmt(Math.hypot(b.x - meas.a.x, b.z - meas.a.z)));
+}
+let down = null; const look = { yaw: 0, pitch: 0, drag: null, save: null, id: null };
+let box = null;
+addEventListener('pointerdown', e => {
+  if (e.target !== cv || !e.shiftKey || !G || G.phase !== 'move' || busy || aiTurn() || isAI(G.active) || tool) return;
+  controls.enabled = false; box = { x: e.clientX, y: e.clientY, el: null };
+}, true);
+addEventListener('pointermove', e => {
+  if (!box) return;
+  if (!box.el && Math.hypot(e.clientX - box.x, e.clientY - box.y) > 7) { box.el = document.createElement('div'); box.el.id = 'selbox'; document.body.appendChild(box.el); }
+  if (box.el) Object.assign(box.el.style, { left: Math.min(box.x, e.clientX) + 'px', top: Math.min(box.y, e.clientY) + 'px', width: Math.abs(e.clientX - box.x) + 'px', height: Math.abs(e.clientY - box.y) + 'px' });
+});
+addEventListener('pointerup', e => {
+  if (!box) return;
+  const b = box; box = null; controls.enabled = tool !== 'eye';
+  if (!b.el) return;
+  b.el.remove();
+  const x0 = Math.min(b.x, e.clientX), x1 = Math.max(b.x, e.clientX), y0 = Math.min(b.y, e.clientY), y1 = Math.max(b.y, e.clientY);
+  const hit = alive(G.active).filter(m => { tmp.set(m.x, heightAt(m.x, m.z) + m.height * .5, m.z).project(camera); const sx = (tmp.x + 1) / 2 * innerWidth, sy = (1 - tmp.y) / 2 * innerHeight; return tmp.z < 1 && sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1; }).filter(groupable);
+  if (!hit.length) return flash('No model in the box can move now.');
+  const s = selM(); if (!(s && group.has(s.id) && s.side === G.active)) { group.clear(); if (s && groupable(s)) group.add(s.id); }
+  for (const m of hit) group.add(m.id);
+  if (!selM() || !group.has(sel)) sel = hit[0].id;
+  b.dragged = 1; down = null;
+  flash(`${groupList().length} models selected. Click the board to move them together.`);
+  clearPrev(); refresh();
+});
+cv.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && tool !== 'eye') { lastHover = 0; touchTip = true; hover(e); } down = { x: e.clientX, y: e.clientY }; if (tool === 'eye') look.drag = { x: e.clientX, y: e.clientY }; });
+cv.addEventListener('pointermove', e => { if (tool === 'eye') { if (look.drag) { look.yaw -= (e.clientX - look.drag.x) * .005; look.pitch = Math.max(-1.2, Math.min(1.2, look.pitch - (e.clientY - look.drag.y) * .005)); look.drag = { x: e.clientX, y: e.clientY }; applyEye(); } return; } if (e.buttons === 0) hover(e); });
+cv.addEventListener('pointerup', e => { if (tool === 'eye') { look.drag = null; return; } const tap = down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12; down = null; if (tap) click(e); else if (e.pointerType !== 'mouse') clearPrev(); touchTip = false; });
+cv.addEventListener('pointerleave', () => { clearPrev(); if (hov != null) { hov = null; updateRings(); } });
+function applyEye() { const m = G.models[look.id], y = heightAt(m.x, m.z) + m.height * .9 + .05; camera.position.set(m.x, y, m.z); camera.lookAt(m.x + Math.sin(look.yaw) * Math.cos(look.pitch), y + Math.sin(look.pitch), m.z + Math.cos(look.yaw) * Math.cos(look.pitch)); }
+function setTool(t) {
+  if (tool === 'eye' && t !== 'eye') { camera.position.copy(look.save.p); controls.target.copy(look.save.t); controls.enabled = true; const g = objs[look.id]; if (g && G.models[look.id].alive) g.visible = true; camera.lookAt(controls.target); }
+  if (tool === 'measure' && t !== 'measure') { meas = { a: null, b: null }; clearG(measG); }
+  tool = t;
+  if (t === 'eye') {
+    const m = selM(); if (!m || !m.alive) { tool = null; flash('First pick a model to look through its eyes.'); renderTop(); return; }
+    look.save = { p: camera.position.clone(), t: controls.target.clone() }; look.id = m.id; controls.enabled = false; objs[m.id].visible = false;
+    const foe = alive(other(m.side)).sort((a, b) => cdist(a, m) - cdist(b, m))[0]; look.yaw = foe ? Math.atan2(foe.x - m.x, foe.z - m.z) : m.rot; look.pitch = -.06; applyEye();
+  }
+  clearPrev(); updateSelVis(); renderTop(); renderHint();
+}
+$('tMeasure').onclick = () => setTool(tool === 'measure' ? null : 'measure');
+$('tEye').onclick = () => setTool(tool === 'eye' ? null : 'eye');
+$('tUndo').onclick = () => {
+  const u = undo.pop(); if (!u || busy || aiTurn()) return;
+  const m = G.models[u.id]; m.x = u.x; m.z = u.z;
+  if (!u.deploy) { m.rot = u.rot; m.st = JSON.parse(u.prev); if (u.t) { const e = G.models[u.t.id]; e.rot = u.t.rot; snapRot(e); } G.cur = m.id; m.st.act = 1; G.log.shift(); renderLog(); }
+  G.ver++; snap(m); sel = m.id; afterAction();
+};
+$('tView').onclick = e => { e.stopPropagation(); const m = $('viewMenu'); m.hidden = !m.hidden; $('tView').setAttribute('aria-expanded', String(!m.hidden)); };
+$('viewMenu').addEventListener('change', e => { const k = e.target.dataset.view; if (!k) return; UI[k] = e.target.checked; saveUI(); applyView(); });
+addEventListener('pointerdown', e => { if (!$('viewMenu').hidden && !e.target.closest('#viewMenu,#tView')) { $('viewMenu').hidden = true; $('tView').setAttribute('aria-expanded', 'false'); } }, true);
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { UI[b.dataset.close] = false; saveUI(); applyView(); });
+$('toast').onclick = () => { $('toast').hidden = true; UI.dice = true; saveUI(); applyView(); };
+applyView();
+$('tCam').onclick = () => { setTool(null); const hs = humanSide() || 'good', z = hs === 'evil' ? -37 : 37; camera.position.set(0, 38, z); controls.target.set(0, 0, z > 0 ? 2 : -2); };
+$('next').onclick = async () => {
+  if (!G || busy || aiBusy) return;
+  if (G.phase === 'over') return toMenu();
+  if (aiTurn()) return;
+  $('next').disabled = true;
+  try { await advance(); } finally { refresh(); }
+};
+function deployProblems() {
+  for (const m of G.models) {
+    const cap = G.models.find(o => o.side === m.side && o.wb === m.wb && o.captain);
+    if (!inZone(m.side, m.x, m.z, m.r)) return `${nm(m)} stands outside the deployment zone.`;
+    if (cap !== m && Math.hypot(m.x - cap.x, m.z - cap.z) - cap.r - m.r > 6) return `${nm(m)} stands more than 6″ from ${nm(cap)}.`;
+  }
+  return '';
+}
+$('hMenu').onclick = () => toMenu();
+function toMenu() { setTool(null); $('hud').hidden = true; $('modal').hidden = true; window.setResume(!!G && G.phase !== 'over' && !G.training); window.showScreen('scrMenu'); }
+$('markers').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) openCombat(G.fights[+b.dataset.f]); });
+addEventListener('keydown', e => {
+  if (!G || $('hud').hidden) return;
+  if (e.key === 'Escape') { if (G.pick || G.compel || G.lightning) { G.pick = null; G.compel = null; G.lightning = null; refresh(); } if (group.size) { clearGroup(); refresh(); } setTool(null); }
+  else if (!$('modal').hidden) return;
+  else if (e.key === 'm') setTool(tool === 'measure' ? null : 'measure'); else if (e.key === 'e') setTool(tool === 'eye' ? null : 'eye');
+});
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+/* ================= Render loop ================= */
+const tmp = new V(); let lastRender = 0;
+function frame() {
+  requestAnimationFrame(frame); const now = performance.now();
+  for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i], k = Math.min(1, (now - tw.t0) / tw.dur); tw.fn(k); if (k >= 1) { tweens.splice(i, 1); tw.done && tw.done(); } }
+  if (FAST && now - lastRender < 400) return; lastRender = now;
+  if (tool !== 'eye') controls.update();
+  const placed = [];
+  if (G) document.querySelectorAll('.mk').forEach(b => {
+    const f = G.fights[+b.dataset.f]; if (!f) return; const ms = f.good.concat(f.evil).map(i => G.models[i]).filter(m => m.alive); if (!ms.length) { b.hidden = true; return; }
+    tmp.set(ms.reduce((a, m) => a + m.x, 0) / ms.length, 0, ms.reduce((a, m) => a + m.z, 0) / ms.length); tmp.y = heightAt(tmp.x, tmp.z) + 2.6; tmp.project(camera);
+    b.hidden = tmp.z > 1; let px = (tmp.x + 1) / 2 * innerWidth, py = (1 - tmp.y) / 2 * innerHeight;
+    for (let k = 0; k < 8 && placed.some(([qx, qy]) => Math.abs(qx - px) < 120 && Math.abs(qy - py) < 44); k++) py -= 46;
+    placed.push([px, py]); b.style.left = px + 'px'; b.style.top = py + 'px';
+  });
+  placeBadges();
+  renderer.render(scene, camera);
+}
+frame();
+
+/* ================= Start and resume ================= */
+window.startGame = (roster, opts = {}) => {
+  FAST = !!opts.fast;
+  buildArmies(roster); sel = null; undo = []; G.training = !!opts.training; G.onOver = opts.onOver || null;
+  buildFigures(); $('hud').hidden = false;
+  log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name}, ${roster.limit} points.`);
+  tray('Deployment', [{ label: G.training ? 'The NPC trains against itself' : 'Adjust your deployment, then press Deployment done', side: 'n', dice: [] }]);
+  const hs = humanSide() || 'good'; camera.position.set(0, 38, hs === 'evil' ? -37 : 37); controls.target.set(0, 0, hs === 'evil' ? -2 : 2);
+  if (window.AI) AI.beginGame(G.ctrl, !!opts.training);
+  refresh();
+  const sar = alive('evil').find(m => flag(m, 'deceit')), foes = alive('good').filter(isHero);
+  if (sar && foes.length) {
+    const setD = id => { G.sides.evil.deceit = id; log(`Saruman whispers lies about ${nm(G.models[id])}.`, 'evil'); refresh(); };
+    if (isAI('evil')) setD(window.AI ? AI.deceit(foes) : foes[0].id);
+    else ask(`<h3>Saruman’s Deceit</h3><p>Choose one enemy Hero. He suffers -1 on Resist dice against Saruman’s powers.</p><div class="choice">${foes.map(f => `<button data-v="${f.id}">${esc(nm(f))}</button>`).join('')}</div>`).then(r => setD(+r.v));
+  }
+};
+window.stopGame = () => { if (G) { G.onOver = null; G.phase = 'over'; } FAST = false; };
+window.resumeGame = () => { if (!G) return; $('hud').hidden = false; refresh(); if (G.phase === 'over') showOver(); };
+window.claude?.hot?.snapshot?.(() => (G && !busy && !G.duel && !G.training ? { G } : { G: null }));
+const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { G = d.G; G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; buildFigures(); setTimeout(() => window.setResume && window.setResume(true), 0); } };
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+
+/* Engine interface for the NPC */
+window.ENGINE = {
+  get G() { return G; }, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
+  canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart,
+  woundNeed, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
+  cavCharging, best, leader, topF, spendMight, hcMoveTo, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView, get cam() { return { camera, controls }; }
+};
+}
