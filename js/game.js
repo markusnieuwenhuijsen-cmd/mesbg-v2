@@ -465,7 +465,7 @@ function woundNeed(s, d) { const k = d - s; if (k <= -2) return [3]; if (k <= 0)
 function partD(t, part) { if (part === 'mount') return MOUNTS[t.mount.key].d; let d = S(t).d; if (t.fx.shieldwall) d += 1; return d; }
 async function woundRoll(o) {
   const { tgt } = o; const part = o.part || 'rider';
-  const D = o.useStr ? (part === 'mount' ? MOUNTS[tgt.mount.key].s : S(tgt).s) : partD(tgt, part);
+  const D = o.useStr ? (part === 'mount' ? MOUNTS[tgt.mount.key].s : isCav(tgt) ? U(tgt).stats[3] + (tgt.fx.enrage ? 2 : 0) : S(tgt).s) : partD(tgt, part);
   let need = woundNeed(o.str, D);
   if (need && o.anduril) need = need.length > 1 || need[0] > 4 ? [4] : need;
   if (!need) { o.groups.push({ label: `${o.label}: S${o.str} vs D${D}`, side: 'n', dice: [], ok: false, res: 'cannot wound' }); return false; }
@@ -548,7 +548,7 @@ function snapRot(m) { const g = objs[m.id]; if (g) g.rotation.y = m.rot; }
 
 /* ================= Turn sequence ================= */
 async function newTurn() {
-  G.turn++; G.fights = []; G.passed = {}; G.standFast = []; G.fx = {}; G.dec = {}; undo = []; G.cur = null; G.hcMove = null;
+  G.turn++; G.fights = []; G.passed = {}; G.standFast = []; G.fx = {}; G.dec = {}; undo = []; G.cur = null; G.hcMove = null; G.hurlT = [];
   for (const m of G.models) { m.st = {}; m.fx = { pippin: m.fx.pippin }; m.freeM = 0; m.freeW = 0; }
   for (const m of alive()) { if (flag(m, 'mightyHero')) m.freeM = 1; if (m.staff) m.freeW = 1; }
   G.powers = G.powers.filter(p => p.dur === 'e');
@@ -1428,6 +1428,7 @@ function closeDuel() {
   unfocusFight();
   $('modal').hidden = true; const D = G.duel, hc = D.hcWin; G.duel = null; busy = false;
   if (hc) startHcMove(hc);
+  else if (D.barge && G.models[D.barge.id].alive) startHcMove([D.barge.id], D.barge.mv, 'Barge');
   afterAction(); D.done && D.done();
 }
 async function resolveDuel() {
@@ -1447,8 +1448,22 @@ async function resolveDuel() {
   const lose = other(win), winners = ms(win), losers = ms(lose);
   const contacts = new Map(winners.map(w => [w.id, losers.filter(l => touching(w, l))]));
   const trapped = new Set(), notes = [];
+  // Brutal Power Attacks are chosen before anyone Backs Away (Rules Manual p.91)
+  const bpa = {}; let ender = null;
+  for (const w of winners) {
+    if (ender || !isMonster(w) || w.prone || w.fx.transfix || D.shielding[win] || w.st.knocked || w.st.bpa) continue;
+    const inHc = !!(f.hc && f.hc.includes(w.id)), hurlable = losers.filter(l => S(l).s < S(w).s);
+    const opts = ['rend'].concat(inHc ? [] : ['barge']).concat(!inHc && hurlable.length ? ['hurl'] : []);
+    const tg0 = losers.filter(l => touching(w, l)), rendable = tg0.length ? tg0 : losers;
+    const ch = isAI(w.side) ? (window.AI && AI.bpa ? AI.bpa(w, rendable, opts, hurlable, f.sup[lose].map(i => G.models[i]).filter(m => m.alive)) : null) : await askBpa(w, rendable, opts, hurlable);
+    if (!ch) continue;
+    w.st.bpa = 1; bpa[w.id] = ch;
+    if (ch.k !== 'rend') ender = w;
+  }
+  const hurled = ender && bpa[ender.id].k === 'hurl' ? bpa[ender.id].t : null;
+  if (ender && bpa[ender.id].k === 'barge') await doBarge(ender, losers.concat(f.sup[lose].map(i => G.models[i]).filter(m => m.alive)), notes);
   const cx = winners.reduce((a, m) => a + m.x, 0) / winners.length, cz = winners.reduce((a, m) => a + m.z, 0) / winners.length;
-  for (const l of losers) {
+  for (const l of (ender && !hurled ? [] : losers.filter(l => l !== hurled))) {
     if (l.prone) { trapped.add(l.id); notes.push(`${nm(l)} is Prone and counts as Trapped.`); continue; }
     let dx = l.x - cx, dz = l.z - cz, L = Math.hypot(dx, dz); if (L < .01) { dx = 0; dz = 1; L = 1; }
     const base = Math.atan2(dx / L, dz / L); let ok = null;
@@ -1460,6 +1475,15 @@ async function resolveDuel() {
     else { trapped.add(l.id); notes.push(`${nm(l)} cannot Back Away and is Trapped: double Strikes.`); }
   }
   G.ver++;
+  if (ender) {
+    for (const w of winners) if (bpa[w.id] && bpa[w.id].k === 'rend') await doRend(w, bpa[w.id].t, groups);
+    if (hurled) await doHurl(ender, hurled, lose, notes, groups);
+    else { const n = d3() + 3; D.hcWin = null; D.barge = { id: ender.id, mv: n }; notes.push(`${nm(ender)} Barges: the enemy is thrown back 3″, and ${nm(ender)} may now move ${n}″ (D3+3) and even charge again.`); }
+    f.done = 1;
+    log(`${SIDE[win].naam} wins the Duel (${why}).`, win);
+    tray('Duel', groups);
+    return finishDuel(win, why, notes, groups);
+  }
   const cav = winners.find(m => cavCharging(m, losers));
   if (cav) for (const l of losers) if (!isMonster(l) && S(l).s < 6 && !l.prone && kwHas(l, 'Infantry')) { knockDown(l); trapped.add(l.id); notes.push(`${nm(l)} is knocked Prone by ${nm(cav)}'s charge (Knock to the Ground, Rules Manual p.73): Strikes against it are doubled.`); }
   const mc = winners.find(m => flag(m, 'monstrousCharge') && m.st.charged);
@@ -1467,12 +1491,7 @@ async function resolveDuel() {
   for (const w of winners) {
     if (w.prone) { w.prone = 0; setProne(w); notes.push(`${nm(w)} stands up instead of striking.`); continue; }
     if (!w.alive || w.fx.transfix || D.shielding[win] || w.st.knocked) continue;
-    let rend = false;
-    if (isMonster(w)) {
-      if (isAI(w.side)) rend = window.AI ? AI.rend(w, losers) : false;
-      else { const r = await ask(`<h3>${esc(nm(w))} wins</h3><p>Normal Strikes, or a Brutal Power Attack: <b>Rend</b> (${S(w).a} To Wound rolls against one enemy, using its Strength instead of its Defence)?</p><div class="btnrow"><button class="seal" data-v="s">Strikes</button><button data-v="r">Rend</button></div>`);
-        rend = r.v === 'r'; renderDuel(); }
-    }
+    if (bpa[w.id]) { await doRend(w, bpa[w.id].t, groups); continue; }
     const tg = (contacts.get(w.id) || []).length ? contacts.get(w.id) : losers;
     let str = S(w).s; const ud = U(w).melee;
     if (ud.glamdring) str++;
@@ -1488,11 +1507,6 @@ async function resolveDuel() {
     if (ud.type === 'twin' && D.twin && D.twin[w.id] === 'three') attacks = 3;
     if (cavCharging(w, losers)) attacks++;
     if (flag(w, 'monstrousCharge') && w.st.charged) attacks++;
-    if (rend) {
-      const t = tg.filter(x => x.alive).sort((a, b) => S(a).s - S(b).s)[0];
-      if (t) for (let i = 0; i < attacks && t.alive; i++) await woundRoll({ src: w, str: S(w).s, tgt: t, useStr: 1, groups, label: `${nm(w)} Rend → ${nm(t)}` });
-      continue;
-    }
     const pick = () => tg.filter(x => x.alive).sort((a, b) => (trapped.has(b.id) - trapped.has(a.id)) || (a.w - b.w))[0];
     const first = pick();
     if (first && trapped.size) notes.push(`${nm(w)}: ${attacks} Attack${attacks > 1 ? 's' : ''} – each one against a Prone or Trapped model counts as two Strikes.`);
@@ -1521,25 +1535,136 @@ async function resolveDuel() {
   D.hcWin = hcWin;
   log(`${SIDE[win].naam} wins the Duel (${why}).`, win);
   tray('Duel', groups);
+  return finishDuel(win, why, notes, groups);
+}
+async function finishDuel(win, why, notes, groups) {
   const html = `<p><b style="color:${SIDE[win].kleur}">${SIDE[win].naam} wins</b> · ${esc(why)}.</p>${notes.map(n => `<p>${esc(n)}</p>`).join('')}<div class="fresh">${compact(groups).map(rollHTML).join('')}</div>`;
   if (['good', 'evil'].some(s => !isAI(s)) && !FAST) renderDuel(html);
   else { await sleep(350); closeDuel(); }
 }
-function startHcMove(ids) { G.hcMove = { ids: ids.slice() }; if (!isAI(G.models[ids[0]].side)) { sel = ids[0]; log('Choose where the Heroic Combat winners go, or press Done.'); } refresh(); }
+
+/* ---------- Brutal Power Attacks (Rules Manual p.91-92) ---------- */
+const BPA_TXT = {
+  rend: m => `<b>Rend</b> – ${S(m).a} To Wound rolls against one enemy, using its Strength instead of its Defence.`,
+  barge: () => `<b>Barge</b> – every enemy in the fight, supporters too, is pushed back 3″; whoever cannot go the full 3″ is knocked Prone. Then a free move of D3+3″, and it may charge again. The fight ends.`,
+  hurl: m => `<b>Hurl</b> – throw one weaker enemy D3″ + the Strength difference at another enemy (Intelligence ${S(m).i}+ to choose the target). Two S6 hits on the thrown model, one on the one it lands on. The fight ends.`
+};
+function whoBtns(list, extra) { return list.map(m => `<button class="who" data-mid="${m.id}" data-v="${m.id}">${esc(nm(m))}${extra ? ' · ' + esc(extra(m)) : ''}</button>`).join(''); }
+async function askBpa(w, rendable, opts, hurlable) {
+  const r = await ask(`<h3>${esc(nm(w))} wins</h3><p>Strike as normal, or use a Brutal Power Attack (one per turn)?</p>${opts.map(k => `<p class="muted">${BPA_TXT[k](w)}</p>`).join('')}
+    ${f_hcNote(w, opts)}<div class="btnrow"><button class="seal" data-v="s">Strikes</button>${opts.map(k => `<button data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`);
+  if (r.v === 's') return null;
+  if (r.v === 'barge') return { k: 'barge' };
+  const pool = (r.v === 'rend' ? rendable : hurlable).filter(m => m.alive);
+  if (pool.length === 1) return { k: r.v, t: pool[0] };
+  const q = await ask(`<h3>${r.v === 'rend' ? 'Rend' : 'Hurl'}: which enemy?</h3><p class="muted">${r.v === 'rend' ? 'The To Wound rolls use its Strength.' : 'Only models with a lower Strength than ' + esc(nm(w)) + ' can be thrown.'}</p><div class="btnrow col">${whoBtns(pool, m => (r.v === 'rend' ? 'S' : 'S') + S(m).s + ' · ' + m.w + 'W')}</div>`);
+  return { k: r.v, t: G.models[+q.v] };
+}
+function f_hcNote(w, opts) { return opts.includes('barge') ? '' : `<p class="muted">${esc(nm(w))} fought a Heroic Combat this turn, so it cannot Barge or Hurl.</p>`; }
+async function doRend(w, t, groups) {
+  if (!t || !t.alive) return;
+  let attacks = S(w).a; if (flag(w, 'monstrousCharge') && w.st.charged) attacks++;
+  const part = isCav(t) ? (U(t).stats[3] <= MOUNTS[t.mount.key].s ? 'rider' : 'mount') : 'rider';
+  log(`${nm(w)} Rends ${nm(t)}.`, w.side);
+  for (let i = 0; i < attacks && t.alive && (part === 'rider' || isCav(t)); i++) await woundRoll({ src: w, str: S(w).s, tgt: t, part, useStr: 1, groups, label: `${nm(w)} Rend → ${part === 'mount' ? MOUNTS[t.mount.key].naam : nm(t)}` });
+}
+function pushOut(m, fromX, fromZ, dist) {
+  let dx = m.x - fromX, dz = m.z - fromZ, L = Math.hypot(dx, dz); if (L < .01) { dx = 0; dz = 1; L = 1; }
+  const base = Math.atan2(dx / L, dz / L); let best = { d: 0, x: m.x, z: m.z };
+  for (const da of [0, .3, -.3, .6, -.6, .9, -.9, 1.25, -1.25, 1.57, -1.57, 1.9, -1.9]) {
+    const sx = Math.sin(base + da), sz = Math.cos(base + da); let ok = 0;
+    for (let s = .1; s <= dist + 1e-6; s += .1) { if (blockedAt(m.x + sx * s, m.z + sz * s, m, 1)) break; ok = s; }
+    if (ok > best.d + 1e-6) best = { d: ok, x: m.x + sx * ok, z: m.z + sz * ok };
+    if (ok >= dist - .05) break;
+  }
+  return best;
+}
+async function doBarge(w, movers, notes) {
+  log(`${nm(w)} Barges into the enemy!`, w.side);
+  movers = movers.slice().sort((a, b) => Math.hypot(b.x - w.x, b.z - w.z) - Math.hypot(a.x - w.x, a.z - w.z));
+  for (const l of movers) {
+    if (!l.alive) continue;
+    const p = pushOut(l, w.x, w.z, 3), x0 = l.x, z0 = l.z;
+    l.x = p.x; l.z = p.z; animPath(l, [[x0, z0], [l.x, l.z]]);
+    if (p.d < 2.95) { if (!l.prone) knockDown(l); notes.push(`${nm(l)} cannot go back the full 3″ (only ${fmt(p.d)}) and is knocked Prone.`); }
+  }
+  G.ver++;
+}
+async function doHurl(w, h, lose, notes, groups) {
+  const r = d3(), dist = r + S(w).s - S(h).s;
+  groups.push({ label: `Hurl distance: D3 + ${S(w).s - S(h).s} (Strength difference)`, side: w.side, dice: [r], ok: true, res: fmt(dist) });
+  const t2 = [d6(), d6()], need = S(w).i, pass = t2[0] + t2[1] >= need;
+  groups.push({ label: `Intelligence ${nm(w)} ${need}+`, side: w.side, dice: t2, ok: pass, res: pass ? 'passed: it picks the target' : 'failed: the enemy picks the target' });
+  G.hurlT = G.hurlT || [];
+  const cands = alive(lose).filter(e => e !== h && !G.hurlT.includes(e.id) && edge(w, e) <= dist + 1e-6 && canSee(w, e)).sort((a, b) => edge(w, a) - edge(w, b));
+  const chooser = pass ? w.side : lose;
+  let t = null;
+  if (cands.length) {
+    if (isAI(chooser)) t = window.AI && AI.hurlTarget ? AI.hurlTarget(w, h, cands, pass) : cands[0];
+    else if (cands.length === 1) t = cands[0];
+    else {
+      tray('Hurl', groups);
+      const q = await ask(`<h3>${esc(nm(w))} hurls ${esc(nm(h))}</h3><p>${pass ? `${esc(nm(w))} passed its Intelligence test: choose whom it throws ${esc(nm(h))} at.` : `${esc(nm(w))} failed its Intelligence test: you choose which of your models it lands on.`} (within ${fmt(dist)}, in sight)</p><div class="btnrow col">${whoBtns(cands, e => fmt(edge(w, e)) + (S(e).s <= 5 ? '' : ' · stays standing'))}</div>`);
+      t = G.models[+q.v];
+    }
+  }
+  const x0 = h.x, z0 = h.z;
+  const hit2 = async (m, n, label) => {
+    for (let i = 0; i < n && m.alive; i++) await woundRoll({ src: w, str: 6, tgt: m, noMight: 1, groups, label: `${label} → ${nm(m)}` });
+    if (m.alive && m.mount && isCav(m)) for (let i = 0; i < n && isCav(m); i++) await woundRoll({ src: w, str: 6, tgt: m, part: 'mount', noMight: 1, groups, label: `${label} → ${MOUNTS[m.mount.key].naam}` });
+  };
+  const flying = async m => { if (!m.alive || !m.mount) return; groups.push({ label: `${nm(m)} is Knocked Flying`, side: m.side, dice: [], ok: false }); m.mount = null; sizeModel(m); refigure(m); m.prone = 1; m.st.knocked = 1; setProne(m); await woundRoll({ str: 3, tgt: m, groups, label: 'Fall S3' }); };
+  log(`${nm(w)} hurls ${nm(h)}${t ? ' at ' + nm(t) : ''}!`, w.side);
+  if (t) {
+    G.hurlT.push(t.id);
+    const wasCav = isCav(h);
+    await hit2(h, 2, 'Hurled S6');
+    if (h.alive && wasCav) await flying(h);
+    if (h.alive) {
+      const a0 = Math.atan2(w.x - t.x, w.z - t.z); let spot = null;
+      for (const R of [0, .15, .4]) { for (const da of [0, .35, -.35, .7, -.7, 1.05, -1.05, 1.4, -1.4, 1.75, -1.75, 2.1, -2.1, 2.45, -2.45, Math.PI]) {
+        const rr = t.r + h.r + .02 + R, x = t.x + Math.sin(a0 + da) * rr, z = t.z + Math.cos(a0 + da) * rr;
+        if (!blockedAt(x, z, h, 0)) { spot = { x, z }; break; } } if (spot) break; }
+      if (!spot) spot = { x: t.x + Math.sin(a0) * (t.r + h.r + .02), z: t.z + Math.cos(a0) * (t.r + h.r + .02) };
+      h.x = spot.x; h.z = spot.z; animPath(h, [[x0, z0], [h.x, h.z]]);
+      if (!h.prone) { h.prone = 1; setProne(h); }
+      notes.push(`${nm(h)} lands next to ${nm(t)} and is Prone.`);
+    } else notes.push(`${nm(h)} does not survive the throw.`);
+    const tCav = isCav(t);
+    if (S(t).s <= 5 && !tCav && !t.prone) { t.prone = 1; setProne(t); notes.push(`${nm(t)} is knocked Prone.`); }
+    await hit2(t, 1, 'Struck S6');
+    if (t.alive && tCav) await flying(t);
+  } else {
+    let dx = h.x - w.x, dz = h.z - w.z, L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+    let best = null;
+    for (let s = .2; s <= dist + 1e-6; s += .2) { const x = h.x + dx * s, z = h.z + dz * s; if (Math.hypot(x - w.x, z - w.z) - w.r - h.r > dist) break; if (!blockedAt(x, z, h, 1)) best = { x, z }; }
+    if (best) { h.x = best.x; h.z = best.z; animPath(h, [[x0, z0], [h.x, h.z]]); }
+    notes.push(`No enemy within ${fmt(dist)} to aim at: ${nm(h)} is thrown across the field.`);
+    const wasCav = isCav(h);
+    if (!wasCav && !h.prone) { h.prone = 1; setProne(h); }
+    await hit2(h, 2, 'Hurled S6');
+    if (h.alive && wasCav) await flying(h);
+  }
+  G.ver++;
+}
+function startHcMove(ids, mv, what) { G.hcMove = { ids: ids.slice(), all: ids.slice(), mv: mv || 0, what: what || 'Heroic Combat' }; if (!isAI(G.models[ids[0]].side)) { sel = ids[0]; log(mv ? `${nm(G.models[ids[0]])} may move ${mv}″ or charge again – or press Done.` : 'Choose where the Heroic Combat winners go, or press Done.'); } refresh(); }
+const hcMv = m => (G.hcMove && G.hcMove.mv) || S(m).mv;
 async function hcMoveTo(m, x, z, e) {
   const p = e ? chargeSpot(m, e) : findPath(m, x, z, 'move');
   if (!p || p.err) return flash('Cannot go there' + (p && p.err ? ': ' + p.err : '.'));
-  if (p.cost > S(m).mv + 1e-6) return flash('Too far.');
+  if (p.cost > hcMv(m) + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(hcMv(m))}.`);
   if (e && !canSee(m, e)) return flash('No line of sight to that enemy.');
   m.x = e ? p.x : x; m.z = e ? p.z : z; G.ver++;
-  animPath(m, p.pts); log(`${nm(m)} ${e ? 'charges ' + nm(e) : 'moves'} after the Heroic Combat.`, m.side);
+  if (e && G.hcMove.what === 'Barge') m.st.charged = 1;
+  animPath(m, p.pts); log(`${nm(m)} ${e ? 'charges ' + nm(e) : 'moves'} after the ${G.hcMove.what === 'Barge' ? 'Barge' : 'Heroic Combat'}.`, m.side);
   G.hcMove.ids = G.hcMove.ids.filter(i => i !== m.id);
   if (!G.hcMove.ids.length) endHcMove(); else sel = G.hcMove.ids[0];
   afterAction();
 }
 function endHcMove() {
+  const again = G.hcMove && G.hcMove.what === 'Barge' ? G.hcMove.all : [];
   G.hcMove = null;
-  const doneIds = new Set(G.fights.filter(f => f.done).flatMap(f => f.good.concat(f.evil))), prevDone = G.fights.filter(f => f.done);
+  const doneIds = new Set(G.fights.filter(f => f.done).flatMap(f => f.good.concat(f.evil)).filter(i => !again.includes(i))), prevDone = G.fights.filter(f => f.done);
   pairCombats();
   for (const f of G.fights) if (f.good.concat(f.evil).every(i => doneIds.has(i))) f.done = 1;
   G.fights = prevDone.concat(G.fights.filter(f => !f.done)).map((f, i) => Object.assign(f, { k: i }));
@@ -1646,7 +1771,7 @@ function renderHint() {
   else if (G.lightning) t = 'Conjure Lightning: click a point at least 12″ from your own models.';
   else if (G.compel) t = `Compel: click where ${nm(G.models[G.compel.target])} must go.`;
   else if (G.pick) t = `${POWERS[G.pick.key].naam}: click the target within ${G.pick.rng}″.`;
-  else if (G.hcMove) t = 'Heroic Combat: click where the Hero goes, or an enemy to charge.';
+  else if (G.hcMove) t = G.hcMove.what === 'Barge' ? `Barge: ${nm(G.models[G.hcMove.ids[0]])} may move ${G.hcMove.mv}″ – click a spot, or an enemy to charge.` : 'Heroic Combat: click where the Hero goes, or an enemy to charge.';
   else if (G.phase === 'move') t = G.mv && G.mv.sub === 'heroic' ? `${nm(G.models[G.mv.hero])} acts first (Heroic Move), then his With Me group.` : (group.size > 1 ? `Group of ${groupList().length}: click the board to move them together (Esc clears).` : `${side} activates. Pick a model, click the board to move or an enemy to charge. ${matchMedia('(pointer: coarse)').matches ? 'Select formation on the card moves a group.' : 'Shift+drag selects a group.'}`);
   else if (G.phase === 'shoot') t = alive(G.active).some(m => !canShoot(m)) ? `${side} shoots. Pick a shooter and point at an enemy to see the line of sight.` : `${side} has nobody who can shoot.`;
   else if (G.phase === 'fight') { const n = G.fights.filter(f => !f.done).length; t = n ? `${SIDE[G.priority].naam} chooses the order: click a fight (${n} left).` : 'All fights are resolved.'; }
@@ -1661,7 +1786,7 @@ function renderTop() {
   if (G.phase === 'over') { lab = 'To the menu'; dis = false; }
   else if (aiTurn()) lab = 'NPC is playing…';
   else if (G.phase === 'deploy') lab = 'Deployment done';
-  else if (G.hcMove) lab = 'Done with Heroic Combat';
+  else if (G.hcMove) lab = G.hcMove.what === 'Barge' ? 'Done with the Barge' : 'Done with Heroic Combat';
   else if (G.phase === 'move') lab = G.mv && G.mv.sub === 'heroic' ? 'Heroic Move done' : `${SIDE[G.active].naam}: end activations`;
   else if (G.phase === 'shoot') lab = `${SIDE[G.active].naam}: end shooting`;
   else if (G.phase === 'fight') { const o = G.fights.filter(f => !f.done).length; lab = o ? `${o} fight${o > 1 ? 's' : ''} left` : 'End turn'; dis = dis || o > 0; }
@@ -1954,7 +2079,7 @@ function hover(e) {
   if (G.pick && model) { const c = G.models[G.pick.caster], why = canTarget(c, G.pick.key, model); return tipShow(e, `${nm(model)} · ${fmt(edge(c, model))}${why ? ' · ' + why : ''}`, !!why); }
   const s = selM(); if (!s || !s.alive || isAI(s.side)) return;
   if (G.phase === 'deploy' && pt && !model) { const ok = inZone(s.side, pt.x, pt.z, s.r) && !blockedAt(pt.x, pt.z, s); prevG.add(ghost(s, pt.x, pt.z, ok)); return; }
-  if (G.hcMove && G.hcMove.ids.includes(s.id)) { if (pt && !model) { const p = findPath(s, pt.x, pt.z, 'move'); if (p.pts) prevG.add(line3(groundLine(p.pts), p.cost > S(s).mv ? 0xd8432f : 0xf3e3b5)); tipShow(e, p.err || fmt(p.cost)); } return; }
+  if (G.hcMove && G.hcMove.ids.includes(s.id)) { if (pt && !model) { const p = findPath(s, pt.x, pt.z, 'move'); if (p.pts) prevG.add(line3(groundLine(p.pts), p.cost > hcMv(s) ? 0xd8432f : 0xf3e3b5)); tipShow(e, p.err || fmt(p.cost) + ' / ' + fmt(hcMv(s)), p.cost > hcMv(s)); } return; }
   if (s.side !== G.active) return;
   if (G.phase === 'move' && group.size > 1 && group.has(s.id) && groupList().length > 1 && pt && !model) {
     const plan = groupPlan(pt.x - s.x, pt.z - s.z, false);
@@ -2127,6 +2252,6 @@ window.ENGINE = {
   get G() { return G; }, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart,
   woundNeed, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
-  cavCharging, best, leader, topF, spendMight, hcMoveTo, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView, get cam() { return { camera, controls }; }
+  cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView, get cam() { return { camera, controls }; }
 };
 }

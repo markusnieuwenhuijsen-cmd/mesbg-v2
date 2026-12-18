@@ -440,9 +440,29 @@ const AI = {
     for (const id of ids) {
       const m = x.G.models[id]; if (!m.alive || !x.G.hcMove) continue;
       let best = null;
-      for (const e of x.alive(x.other(m.side))) { if (x.edge(m, e) > x.S(m).mv) continue; if (!x.canSee(m, e)) continue; const s = x.chargeSpot(m, e); if (!s) continue; const v = chargeValue(m, e, m.side); if (!best || v > best.v) best = { e, v }; }
+      for (const e of x.alive(x.other(m.side))) { if (x.edge(m, e) > x.hcMv(m)) continue; if (!x.canSee(m, e)) continue; const s = x.chargeSpot(m, e); if (!s) continue; const v = chargeValue(m, e, m.side); if (!best || v > best.v) best = { e, v }; }
       if (best && best.v > 0) await x.hcMoveTo(m, 0, 0, best.e);
     }
+  },
+  bpa(w, rendable, opts, hurlable, sups) {
+    const x = E(), sw = x.S(w).s, a = x.S(w).a + (x.flag(w, 'monstrousCharge') && w.st.charged ? 1 : 0);
+    const live = rendable.filter(l => l.alive); if (!live.length) return null;
+    const soft = live.slice().sort((p, q) => x.partD(p, 'rider') - x.partD(q, 'rider'))[0];
+    const strikes = a * pW(sw, x.partD(soft, 'rider')) * (soft.prone || (x.flag(w, 'monstrousCharge') && w.st.charged && x.S(soft).s < sw) ? 2 : 1);
+    const rt = live.slice().sort((p, q) => (value(q, w.side) * pW(sw, x.S(q).s)) - (value(p, w.side) * pW(sw, x.S(p).s)))[0];
+    const rend = a * pW(sw, x.S(rt).s) * (x.isHero(rt) ? 1.25 : 1);
+    let best = { k: null, v: strikes };
+    if (rend > best.v * 1.15) best = { k: 'rend', t: rt, v: rend };
+    if (opts.includes('hurl')) {
+      const ht = hurlable.filter(l => l.alive).sort((p, q) => value(q, w.side) * pW(6, x.partD(q, 'rider')) - value(p, w.side) * pW(6, x.partD(p, 'rider')))[0];
+      if (ht) { const v = 2 * pW(6, x.partD(ht, 'rider')) + .85 + (x.isCav(ht) ? .4 : 0) + (x.isHero(ht) ? .3 : 0); if (v > best.v * 1.1) best = { k: 'hurl', t: ht, v }; }
+    }
+    if (opts.includes('barge')) { const n = live.length + sups.length; const v = .12 * n + (strikes < .3 ? .35 : 0); if (v > best.v * 1.2) best = { k: 'barge', v }; }
+    return best.k ? best : null;
+  },
+  hurlTarget(w, h, cands, mine) {
+    const x = E(), score = e => (x.S(e).s <= 5 ? .5 : 0) + pW(6, x.partD(e, 'rider')) * (x.isHero(e) ? 2 : 1) * (e.w <= 1 ? 1.5 : 1) + (x.isCav(e) ? .6 : 0);
+    return cands.slice().sort((p, q) => mine ? score(q) - score(p) : score(p) - score(q))[0];
   },
   rend(w, losers) { const x = E(); const t = losers.filter(l => l.alive).sort((a, b) => x.S(a).s - x.S(b).s)[0]; if (!t) return false; return pW(x.S(w).s, x.S(t).s) > pW(x.S(w).s, x.partD(t, 'rider')) * 1.6; },
   might(m, roll, need, label) {

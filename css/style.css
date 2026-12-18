@@ -325,3 +325,43 @@ button.x:hover{border-color:var(--ink2)}
 .roll em{justify-self:end;font-size:14px;text-align:right}
 .box .roll .rl{font-size:15px}
 #tip{white-space:normal;max-width:min(340px,90vw)}
+
+/* ---------- the title sheet ---------- */
+#scrMenu{display:grid;place-items:center;padding:28px 14px;
+  background:radial-gradient(ellipse at 50% 40%,rgba(70,48,30,.35),rgba(16,11,8,.96) 75%),
+    repeating-linear-gradient(92deg,rgba(255,255,255,.012) 0 2px,rgba(0,0,0,.03) 2px 7px),var(--leather)}
+.sheet{position:relative;width:min(560px,100%);padding:46px 44px 30px;text-align:center;color:var(--ink);isolation:isolate}
+.sheet .paper{position:absolute;inset:0;z-index:-1;filter:url(#rough);
+  background:
+    radial-gradient(ellipse 60% 40% at 82% 12%,rgba(150,105,55,.18),transparent 70%),
+    radial-gradient(ellipse 30% 22% at 12% 78%,rgba(140,95,50,.16),transparent 70%),
+    radial-gradient(circle at 70% 64%,rgba(120,80,40,.10) 0 18px,transparent 19px),
+    radial-gradient(ellipse at 50% 45%,#f1e4c3 0%,#e8d6ad 60%,#d8c08e 100%);
+  box-shadow:inset 0 0 60px rgba(110,72,30,.35),0 18px 40px rgba(0,0,0,.55)}
+.sheet .paper::after{content:"";position:absolute;inset:0;background:var(--grain);opacity:.9;mix-blend-mode:multiply}
+.sheet .rules{position:absolute;inset:16px;border:1px solid rgba(110,30,20,.55);outline:1px solid rgba(110,30,20,.3);outline-offset:4px;pointer-events:none}
+.sheet .tree{width:46px;height:52px;color:var(--red);margin:2px auto 8px;display:block}
+.sheet .over{font-style:italic;color:var(--ink2);font-size:17px;margin:0 0 2px;letter-spacing:.01em}
+.sheet h1{font-size:clamp(50px,12vw,84px);color:#8a2216;letter-spacing:.03em;line-height:.95;margin:0;
+  text-shadow:0 .5px 0 rgba(90,20,10,.6),0 0 1px rgba(90,20,10,.4)}
+.sheet .swash{width:min(300px,70%);height:18px;color:#8a2216;display:block;margin:2px auto 10px;opacity:.85}
+.sheet .sub{font-size:18px;font-style:italic;margin:0 auto 8px;line-height:1.35}
+.sheet .vista{display:block;width:calc(100% + 40px);margin:4px -20px 10px;color:#3a2a1c;height:auto}
+.menulist{display:grid;gap:4px;width:min(380px,100%);margin:0 auto}
+.menulist button{font-family:'IM Fell English SC',Georgia,serif;letter-spacing:.06em;cursor:pointer}
+.stamp{position:relative;isolation:isolate;min-height:54px;margin:0 0 10px;font-size:22px;color:#f6ead2;border:0;border-radius:0;background:none;transform:rotate(-.4deg)}
+.stamp::before{content:"";position:absolute;inset:0;z-index:-1;background:#8a2216;filter:url(#rough);box-shadow:inset 0 0 0 2px rgba(246,234,210,.16),inset 0 0 18px rgba(0,0,0,.28)}
+.stamp i{font-style:normal;font-size:14px;opacity:.75;margin-right:10px}
+.stamp:hover{background:none}.stamp:hover::before{background:#9b2a1b}
+.stamp:focus-visible{outline:2px solid #2b1d12;outline-offset:4px}
+.entry{display:grid;grid-template-columns:2.4em auto minmax(1em,1fr);align-items:baseline;gap:8px;min-height:44px;padding:6px 4px;
+  border:0;border-radius:0;background:none;font-size:20px;color:var(--ink);text-align:left}
+.entry i{font-style:normal;color:#8a2216;font-size:15px;text-align:right}
+.entry b{border-bottom:1.5px dotted rgba(60,40,25,.45);transform:translateY(-5px)}
+.entry:hover span,.entry:focus-visible span{color:#8a2216;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.entry:hover{background:none}
+.sheet .npcline{margin:16px 0 0;font-size:16px}
+.sheet .fine{margin:12px 0 0;font-size:13px;font-variant:small-caps;letter-spacing:.04em;color:var(--faded)}
+@media (max-width:480px){.sheet{padding:40px 24px 26px}.entry{font-size:18px}.stamp{font-size:20px}.sheet .vista{width:calc(100% + 24px);margin:2px -12px 8px}}
+.btnrow.col{flex-direction:column;align-items:stretch}
+#box button.who{border-bottom:1px solid var(--ink2);text-align:left;cursor:pointer}

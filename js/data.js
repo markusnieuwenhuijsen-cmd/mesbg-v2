@@ -591,7 +591,7 @@ const STATUS = {
     'Shooting: -1 after moving, bows at most half a move, Good never shoots past friends or into fights, Evil may (4+), In The Way, shooting past friends.',
     'Pairing off fights, spear support, banners, two-handed and hand-and-a-half weapons, Shielding, Elven weapons, Shieldwall, Trapped and Prone models.',
     'Cavalry: Mount values, Extra Attack and Knock to the Ground after charging (Rules Manual p.73), rider or Mount hits, Thrown Rider.',
-    'Monsters: Monstrous Charge and Rend. Broken armies, Stand Fast, Last Stand, war horns.',
+    'Monsters: Monstrous Charge and the Brutal Power Attacks Rend, Barge and Hurl. Broken armies, Stand Fast, Last Stand, war horns.',
     'Scenario To the Death! with Victory Points.',
     'NPC opponent that learns from every game and from training against itself.',
     'All heroes and warriors of Men of the West and the Army of the White Hand, Legacy models included, checked against Tabletop Admiral (game data 2026.12.10): Dol Amroth, Elladan and Elrohir, Beregond, the Dunlendings, Vraskû, the Shamans, Feral Uruk-hai and the Isengard Troll.',
@@ -599,7 +599,7 @@ const STATUS = {
   ],
   later: [
     'Heroic Challenge and Heroic Shoot (Loose).',
-    'Brutal Power Attacks Barge and Hurl, Large Target.',
+    'Large Target, and the free Strike of a Monster against the supporters of a model it slays.',
     'Defended positions (barriers, doorways), climbing, Make Way.',
     'Throwing weapons during a charge, dismounting.',
     'Gríma as a traitor inside the enemy army.',
