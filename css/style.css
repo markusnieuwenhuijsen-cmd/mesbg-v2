@@ -391,3 +391,19 @@ input.code{font-family:'IM Fell English SC',Georgia,serif;font-size:24px;letter-
 .netwait{margin:10px 0 0;font-style:italic;color:var(--faded)}
 #netBar{position:absolute;left:50%;top:64px;transform:translateX(-50%);pointer-events:auto;background:#8a2216;color:#f6ead2;padding:8px 14px;border-radius:3px;box-shadow:0 2px 8px rgba(0,0,0,.35);max-width:min(560px,92vw);text-align:center;z-index:5}
 #netBar button{min-height:32px;padding:4px 12px;margin-left:8px;color:#f6ead2;border-color:#f6ead2}
+/* Any Heroics? */
+.her.one{grid-template-columns:minmax(0,1fr)}
+.hrow{padding:8px 0;border-bottom:1px dotted rgba(60,40,25,.3)}
+.hrow:last-of-type{border-bottom:0}
+.hn{margin:0 0 6px;font-weight:600}.hn small{font-weight:400;color:var(--faded)}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pills label{position:relative;cursor:pointer}
+.pills input{position:absolute;opacity:0;pointer-events:none}
+.pills span{display:inline-block;min-height:36px;line-height:34px;padding:0 12px;border:1px solid var(--ink2);border-radius:18px;background:rgba(255,250,238,.6);font-size:15px}
+.pills label:hover span{background:rgba(138,34,22,.08)}
+.pills input:checked+span{background:var(--red);border-color:var(--red2);color:#f6ead0}
+.pills input:focus-visible+span{outline:2px solid #2b1d12;outline-offset:2px}
+.pills input:disabled+span{opacity:.5;cursor:default}
+.ch.frodo{margin-top:10px}
+.hdesc{margin:6px 0 0;font-size:14px;font-style:italic;color:var(--faded);min-height:0}
+.hdesc:empty{display:none}

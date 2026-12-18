@@ -416,10 +416,11 @@ function flash(t) { if (FAST) return; if (isHost() && G && (actor || whoActs() =
 
 /* ================= Dialogs ================= */
 let pending = null;
+$('box').addEventListener('change', e => { const i = e.target; if (i.type !== 'radio' || !/^h\d+$/.test(i.name)) return; const d = i.closest('.hrow') && i.closest('.hrow').querySelector('.hdesc'); if (d) d.textContent = i.value ? HEROIC_TXT[i.value] || '' : ''; });
 function ask(html, owner) { return new Promise(res => { askOwner = owner || 'any'; $('box').innerHTML = html; $('modal').hidden = false; pending = res; applyOwner(); const f = $('box').querySelector('button:not([disabled])'); f && f.focus(); }); }
 $('box').addEventListener('click', e => {
   const b = e.target.closest('[data-v]'); if (!b || !pending) return;
-  const vals = {}; $('box').querySelectorAll('input,select').forEach(i => { vals[i.name || i.id] = i.type === 'checkbox' ? i.checked : i.value; });
+  const vals = {}; $('box').querySelectorAll('input,select').forEach(i => { if (i.type === 'radio') { if (i.checked) vals[i.name] = i.value; else if (!(i.name in vals)) vals[i.name] = ''; return; } vals[i.name || i.id] = i.type === 'checkbox' ? i.checked : i.value; });
   const p = pending; pending = null; $('modal').hidden = true; p({ v: b.dataset.v, vals });
 });
 async function askMight(m, roll, need, label) {
@@ -591,6 +592,17 @@ function casualties(s) { return G.models.filter(m => m.side === s && !m.alive).l
 /* ---------- heroic actions ---------- */
 const HEROIC = { move: ['Heroic Move', 'Heroic March', 'Heroic Resolve', 'Heroic Channelling'], shoot: ['Heroic Accuracy'], fight: ['Heroic Combat', 'Heroic Strike', 'Heroic Strength', 'Heroic Defence'] };
 const UNIVERSAL = ['Heroic Move', 'Heroic Combat'];
+const HEROIC_TXT = {
+  'Heroic Move': 'Acts first in the Move phase; friends within 6″ may move with him (With Me!).',
+  'Heroic March': 'He and friends within 6″ move 3″ further (5″ when mounted or flying); he may not charge.',
+  'Heroic Resolve': 'Friends within 6″ get a free Resist dice; he passes Courage tests for a Broken army.',
+  'Heroic Channelling': 'His next power is cast as if he rolled a 6.',
+  'Heroic Accuracy': 'He gains Sharpshooter and re-rolls failed In The Way tests.',
+  'Heroic Combat': 'His fight is resolved first; if every enemy falls, he may move or charge again.',
+  'Heroic Strike': 'Adds D3 to his Fight value for this phase.',
+  'Heroic Strength': 'Doubles his Strength for his Strikes this turn (max 10).',
+  'Heroic Defence': 'He is only wounded on a natural 6 this Fight phase.'
+};
 function heroicCost(m) { return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
 function canDeclare(m, h, phase) {
   if (!m.alive || !isHero(m) || m.fx.transfix || m.st.knocked) return false;
@@ -616,25 +628,26 @@ async function declareHeroics(phase) {
   }
   const humanCols = ['good', 'evil'].filter(s => !isAI(s) && (cols[s].length || (s === 'good' && frodoOK)));
   if (humanCols.length) {
-    const colHTML = s => `<div><h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>${cols[s].length ? cols[s].map(m => `<label class="ch">${esc(nm(m))} <small>(${mightTxt(m)}${heroicCost(m) > 1 ? ', costs 2: Wormtongue' : ''})</small>
-        <select name="h${m.id}"><option value="">none</option>${HEROIC[phase].filter(h => canDeclare(m, h, phase)).map(h => `<option>${h}</option>`).join('')}</select></label>`).join('') : '<p class="muted">No Heroes able to act now.</p>'}
-        ${s === 'good' && frodoOK ? `<label class="ch"><input type="checkbox" name="forFrodo"> “For Frodo!” – Aragorn rallies his men (once per game)</label>` : ''}</div>`;
+    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><span class="who" data-mid="${m.id}">${esc(nm(m))}</span> <small>${mightTxt(m)}${heroicCost(m) > 1 ? ' · costs 2: Wormtongue' : ''}</small></p>
+        <div class="pills" role="radiogroup" aria-label="Heroic Action for ${esc(nm(m))}"><label><input type="radio" name="h${m.id}" value="" checked><span>No</span></label>${HEROIC[phase].filter(h => canDeclare(m, h, phase)).map(h => `<label title="${esc(HEROIC_TXT[h] || '')}"><input type="radio" name="h${m.id}" value="${h}"><span>${h.replace('Heroic ', '')}</span></label>`).join('')}</div><p class="hdesc"></p></div>`).join('') : '<p class="muted">No Heroes able to act now.</p>'}
+        ${s === 'good' && frodoOK ? `<label class="ch frodo"><input type="checkbox" name="forFrodo"> “For Frodo!” – Aragorn rallies his men (once per game)</label>` : ''}</div>`;
+    const phaseTxt = `${phase[0].toUpperCase() + phase.slice(1)} phase · each Heroic Action costs 1 Might.`;
     if (NET) {
       // online: the player without Priority declares first, then the other answers
       const order = humanCols.slice().sort((a, b) => (a === G.priority) - (b === G.priority)), said = [];
       for (const s of order) {
-        const r = await ask(`<h3>Heroic Actions – ${phase} phase</h3>
-          <p>${SIDE[s].naam} chooses a Heroic Action per Hero; each costs 1 Might.</p>${said.length ? `<p class="npcsay">${esc(SIDE[other(s)].naam)} declares: ${said.map(esc).join(' · ')}</p>` : order.length > 1 ? `<p class="muted">${esc(SIDE[s].naam)} declares first, as the side without Priority.</p>` : ''}
-          <div class="her choice">${colHTML(s)}</div><div class="btnrow"><button class="seal" data-v="ok">Confirm</button></div>`, s);
+        const r = await ask(`<h3>Any Heroics?</h3>
+          <p class="muted">${SIDE[s].naam} · ${phaseTxt}</p>${said.length ? `<p class="npcsay">${esc(SIDE[other(s)].naam)} declares: ${said.map(esc).join(' · ')}</p>` : order.length > 1 ? `<p class="muted">${esc(SIDE[s].naam)} declares first, as the side without Priority.</p>` : ''}
+          <div class="her one">${colHTML(s, true)}</div><div class="btnrow"><button class="seal" data-v="ok">Confirm</button></div>`, s);
         for (const m of cols[s]) { const h = r.vals['h' + m.id]; if (h) { dec[m.id] = h; said.push(`${nm(m)}: ${h}`); } }
         if (r.vals.forFrodo) { frodo = true; said.push('For Frodo!'); }
         if (!said.length) said.push('nothing');
       }
     } else {
-    const r = await ask(`<h3>Heroic Actions – ${phase} phase</h3>
-      <p>Choose a Heroic Action per Hero; each costs 1 Might.${humanCols.length === 2 ? ' Agree between you: the player without Priority declares first.' : ''}</p>
+    const r = await ask(`<h3>Any Heroics?</h3>
+      <p class="muted">${phaseTxt}${humanCols.length === 2 ? ' Agree between you: the player without Priority declares first.' : ''}</p>
       ${aiNotes.length ? `<p class="npcsay">The NPC declares: ${aiNotes.map(esc).join(' · ')}</p>` : isAI(other(humanCols[0])) ? '<p class="npcsay">The NPC declares nothing.</p>' : ''}
-      <div class="her choice">${humanCols.map(colHTML).join('')}</div><div class="btnrow"><button class="seal" data-v="ok">Confirm</button></div>`);
+      <div class="her ${humanCols.length === 1 ? 'one' : ''}">${humanCols.map(s => colHTML(s, humanCols.length === 1)).join('')}</div><div class="btnrow"><button class="seal" data-v="ok">Confirm</button></div>`);
     for (const s of humanCols) for (const m of cols[s]) { const h = r.vals['h' + m.id]; if (h) dec[m.id] = h; }
     if (r.vals.forFrodo) frodo = true;
     }
@@ -1181,14 +1194,14 @@ async function doShoot(m, e) {
   groups.push({ label: `${nm(m)} shoots (${only6 ? '6 only' : need + '+'})${movePen ? ' after moving' : ''}`, side: m.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
   let tgt = hit ? e : null;
   const accurate = m.fx.haccuracy || alive(m.side).some(o => o.fx.haccuracy && edge(o, m) <= 6);
-  const pin = info.eng && flag(m, 'pinpoint'), mine = touching(m, e) && flag(m, 'deadlyShot');
+  const pin = info.eng && flag(m, 'pinpoint'), pointBlank = touching(m, e) && flag(m, 'deadlyShot');
   if (pin) { m.st.shots = shotsAllowed(m); groups.push({ label: 'Pinpoint Shot: no In The Way rolls, uses all his shots', side: m.side, dice: [] }); }
   if (tgt && !pin) for (const p of info.l.pieces) {
     let r = d6(); if (r < 4 && accurate) r = d6(); if (r < 4) r = await askMight(m, r, 4, 'In The Way Test');
     const ok = r >= 4; groups.push({ label: `In the way: ${p.label}`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'blocked' });
     if (!ok) { tgt = null; log(`${nm(m)}'s shot strikes the ${p.label}.`, m.side); break; }
   }
-  if (tgt && !pin && !mine) for (const o of info.inway) {
+  if (tgt && !pin && !pointBlank) for (const o of info.inway) {
     let r = d6(); if (r < 4 && accurate) r = d6(); if (r < 4) r = await askMight(m, r, 4, 'In The Way Test');
     const ok = r >= 4; groups.push({ label: `In the way: ${nm(o)}`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'hit' });
     if (!ok) { tgt = o; break; }
