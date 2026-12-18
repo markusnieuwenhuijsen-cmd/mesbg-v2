@@ -365,3 +365,29 @@ button.x:hover{border-color:var(--ink2)}
 @media (max-width:480px){.sheet{padding:40px 24px 26px}.entry{font-size:18px}.stamp{font-size:20px}.sheet .vista{width:calc(100% + 24px);margin:2px -12px 8px}}
 .btnrow.col{flex-direction:column;align-items:stretch}
 #box button.who{border-bottom:1px solid var(--ink2);text-align:left;cursor:pointer}
+/* multiplayer submenu */
+.submenu{display:grid;gap:2px;margin:-2px 0 4px 2.2em;padding-left:10px;border-left:1px solid rgba(138,34,22,.35)}
+.entry.sub{font-size:17px;min-height:40px}
+.entry.sub i{font-size:13px;font-family:Georgia,serif;font-style:italic}
+.entry span small{font-family:'IM Fell English',Georgia,serif;font-size:.78em;letter-spacing:0;color:var(--faded);text-transform:none}
+/* online page */
+.online{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin-top:18px}
+.oncard{border:1px solid var(--ink2);border-radius:3px;padding:14px 16px 18px;background:rgba(255,248,230,.35)}
+.oncard h3{color:var(--red);margin:0 0 4px}
+.oncard .settings{padding:10px 0 14px}
+input.code{font-family:'IM Fell English SC',Georgia,serif;font-size:24px;letter-spacing:.3em;width:7.5em;text-transform:uppercase;padding:6px 8px;background:rgba(255,250,238,.8);border:1px solid var(--ink2);border-radius:2px}
+.oncode{text-align:center;padding:28px 0}
+.oncode button{margin:6px}
+.bigcode{display:flex;justify-content:center;gap:8px;margin:10px 0 16px}
+.bigcode span{display:grid;place-items:center;width:1.6em;height:1.9em;font:600 38px/1 'IM Fell English SC',Georgia,serif;color:var(--red);border:1px solid var(--ink2);border-radius:2px;background:rgba(255,250,238,.7)}
+.waiting{font-style:italic}
+.waiting::after{content:"";display:inline-block;width:1.2em;text-align:left;animation:dots 1.4s steps(4) infinite}
+@keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+.onerr{color:var(--red);font-weight:600}
+.oncode .ok{color:#2f5d2a;font-weight:600}
+.lobbyline b.good{color:#24467d}.lobbyline b.evil{color:#8a1f16}
+.oppwait{padding:16px 4px}
+#scrBuild.locked .buildcol :is(select,input,button):not(#toBattle){pointer-events:none;opacity:.55}
+.netwait{margin:10px 0 0;font-style:italic;color:var(--faded)}
+#netBar{position:absolute;left:50%;top:64px;transform:translateX(-50%);pointer-events:auto;background:#8a2216;color:#f6ead2;padding:8px 14px;border-radius:3px;box-shadow:0 2px 8px rgba(0,0,0,.35);max-width:min(560px,92vw);text-align:center;z-index:5}
+#netBar button{min-height:32px;padding:4px 12px;margin-left:8px;color:#f6ead2;border-color:#f6ead2}

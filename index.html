@@ -271,7 +271,11 @@
     <nav class="menulist" aria-label="Main menu">
       <button class="stamp" id="mNpc"><i>I</i><span>Battle the NPC</span></button>
       <button id="mResume" class="entry" hidden><i>·</i><span>Return to the battle</span><b></b></button>
-      <button id="mHot" class="entry"><i>II</i><span>Two players, one table</span><b></b></button>
+      <button id="mMulti" class="entry" aria-expanded="false" aria-controls="multiMenu"><i>II</i><span>Multiplayer</span><b></b></button>
+      <div id="multiMenu" class="submenu" hidden>
+        <button id="mHot" class="entry sub"><i>a</i><span>Local <small>· one table, one screen</small></span><b></b></button>
+        <button id="mOnline" class="entry sub"><i>b</i><span>Online <small>· each on their own screen</small></span><b></b></button>
+      </div>
       <button id="mJournal" class="entry"><i>III</i><span>The NPC’s journal</span><b></b></button>
       <button id="mRules" class="entry"><i>IV</i><span>What the table knows</span><b></b></button>
     </nav>
@@ -304,7 +308,7 @@
 <!-- Army builder -->
 <section id="scrBuild" class="screen" hidden>
   <div class="page wide">
-    <header class="pagehead"><button class="back" data-go="scrArmies">Back</button><h2>Muster</h2>
+    <header class="pagehead"><button class="back" id="buildBack">Back</button><h2>Muster</h2>
       <span class="tabs"><button data-tab="good" class="on">Good</button><button data-tab="evil">Evil</button></span></header>
     <div class="settings buildset"><label><input type="checkbox" id="legacyTog"> Include Legacy models</label><span class="muted">Profiles, points and options checked against Tabletop Admiral (game data 2026.12.10).</span></div>
     <div class="build">
@@ -312,6 +316,14 @@
       <div class="buildcol" id="buildEvil"></div>
     </div>
     <footer class="pagefoot"><span id="buildState"></span><button class="seal" id="toBattle">To the battlefield</button></footer>
+  </div>
+</section>
+
+<!-- Online battle -->
+<section id="scrOnline" class="screen" hidden>
+  <div class="page">
+    <header class="pagehead"><button class="back" data-go="scrMenu">Back</button><h2>Online battle</h2><span></span></header>
+    <div id="onBody"></div>
   </div>
 </section>
 
@@ -374,5 +386,6 @@
 <script src="js/game.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/builder.js"></script>
+<script src="js/net.js"></script>
 </body>
 </html>

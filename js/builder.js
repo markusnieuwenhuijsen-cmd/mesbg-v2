@@ -35,12 +35,14 @@ const save = () => { try { localStorage.setItem('wartable-roster', JSON.stringif
 
 function show(id) {
   document.querySelectorAll('.screen').forEach(s => s.hidden = s.id !== id);
-  if (id === 'scrArmies') drawLists(); if (id === 'scrBuild') drawBuild(); if (id === 'scrRules') drawRules(); if (id === 'scrNpc') drawNpc(); if (id === 'scrMenu') drawMenu();
+  if (id === 'scrArmies') drawLists(); if (id === 'scrBuild') drawBuild(); if (id === 'scrOnline' && window.WTNET) WTNET.open(); if (id === 'scrRules') drawRules(); if (id === 'scrNpc') drawNpc(); if (id === 'scrMenu') drawMenu();
 }
 window.showScreen = show;
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => show(b.dataset.go));
 $('mNpc').onclick = () => { R.mode = 'npc'; save(); show('scrArmies'); };
 $('mHot').onclick = () => { R.mode = 'hotseat'; save(); show('scrArmies'); };
+$('mOnline').onclick = () => show('scrOnline');
+$('mMulti').onclick = () => { const m = $('multiMenu'), open = m.hidden; m.hidden = !open; $('mMulti').setAttribute('aria-expanded', String(open)); };
 $('mTrain').onclick = () => show('scrNpc');
 $('mJournal').onclick = () => show('scrNpc');
 $('mRules').onclick = () => show('scrRules');
@@ -126,8 +128,21 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
 }
 
 /* ------- builder ------- */
+const online = () => R.mode === 'online' && window.WTNET && WTNET.active;
 function drawBuild() {
   $('legacyTog').checked = !!R.legacy;
+  document.querySelector('#scrBuild .tabs').hidden = online();
+  if (online()) {
+    const me = WTNET.side; document.querySelector('.build').dataset.tab = me;
+    for (const side of ['good', 'evil']) { if (side === me) drawSide(side); else $(side === 'good' ? 'buildGood' : 'buildEvil').innerHTML = WTNET.otherHTML(); }
+    $('scrBuild').classList.toggle('locked', WTNET.ready);
+    const ok = !check(me).err.length;
+    $('toBattle').textContent = WTNET.ready ? 'Change my army' : 'Ready for battle';
+    $('toBattle').disabled = !ok && !WTNET.ready;
+    $('buildState').textContent = ok || WTNET.ready ? WTNET.status() : 'First solve the red points.';
+    return;
+  }
+  $('scrBuild').classList.remove('locked'); $('toBattle').textContent = 'To the battlefield';
   for (const side of ['good', 'evil']) drawSide(side);
   const ok = ['good', 'evil'].every(s => !check(s).err.length);
   $('toBattle').disabled = !ok;
@@ -139,7 +154,7 @@ function drawSide(side) {
   const taken = new Set(wbs.flatMap(w => [w.hero, UNITS[w.hero].companion, ...w.f.map(f => f.uid)]));
   const heroOpts = Object.entries(A.heroes).filter(([h]) => !UNITS[h].companionOnly && !(UNITS[h].unique && taken.has(h)) && (R.legacy || !UNITS[h].legacy))
     .map(([h, t]) => `<option value="${h}">${esc(UNITS[h].name)}${UNITS[h].companion ? ' & ' + esc(UNITS[UNITS[h].companion].name) : ''} – ${UNITS[h].pts} pts (${TIERS[t].naam})${UNITS[h].legacy ? ' · Legacy' : ''}</option>`).join('');
-  const who = R.mode === 'npc' ? (R.you === side ? 'You' : 'The NPC') : side === 'good' ? 'Player 1' : 'Player 2';
+  const who = online() ? 'You' : R.mode === 'npc' ? (R.you === side ? 'You' : 'The NPC') : side === 'good' ? 'Player 1' : 'Player 2';
   box.innerHTML = `
     <h3 class="${side}">${esc(A.naam)} <small>· ${who}</small></h3>
     <div class="sumrow"><span><b class="${c.pts > R.limit ? 'over' : ''}">${c.pts}</b> / ${R.limit} pts</span><span><b>${c.models}</b> models</span>
@@ -177,6 +192,7 @@ function wbHTML(side, w, i) {
 }
 $('scrBuild').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT') return;
+  if (online() && WTNET.ready) return;
   const side = b.dataset.side, wbs = side && R.sides[side], i = +b.dataset.i, j = +b.dataset.j;
   switch (b.dataset.act) {
     case 'addwb': { const h = $('addHero_' + side).value; if (!h) return; wbs.push({ hero: h, opts: [], f: [] }); break; }
@@ -197,6 +213,7 @@ $('scrBuild').addEventListener('click', e => {
 });
 $('scrBuild').addEventListener('change', e => {
   const b = e.target;
+  if (online() && WTNET.ready && b.id !== 'legacyTog') { drawBuild(); return; }
   if (b.dataset.act === 'pickunit') { R.sides[b.dataset.side][+b.dataset.i].pick = b.value; save(); return drawBuild(); }
   if (b.dataset.act === 'rowgear') {
     const fl = R.sides[b.dataset.side][+b.dataset.i].f, row = fl[+b.dataset.j]; row.opt = b.value;
@@ -218,6 +235,7 @@ function rosterFrom(sides, lists, extra = {}) {
   return roster;
 }
 $('toBattle').onclick = () => {
+  if (online()) return WTNET.toggleReady();
   const ctrl = R.mode === 'npc' ? { good: R.you === 'good' ? 'human' : 'ai', evil: R.you === 'evil' ? 'human' : 'ai' } : { good: 'human', evil: 'human' };
   show(null); startGame(rosterFrom(R.sides, R.lists, { ctrl }));
 };
@@ -270,5 +288,7 @@ function drawRules() {
     <p>All other army lists are already listed, with a lock.</p>`;
 }
 window.setResume = on => { $('mResume').hidden = !on; };
+$('buildBack').onclick = () => show(online() ? 'scrOnline' : 'scrArmies');
+window.WTB = { get R() { return R; }, check, show, save, drawBuild };
 show('scrMenu');
 }

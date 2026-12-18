@@ -13,7 +13,11 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let FAST = false;
 const sleep = ms => new Promise(r => setTimeout(r, reduce || FAST ? 0 : ms));
 const isAI = s => !!(G && G.ctrl && G.ctrl[s] === 'ai');
-const humanSide = () => G && G.ctrl ? ['good', 'evil'].find(s => !isAI(s)) : null;
+const humanSide = () => NET ? NET.side : G && G.ctrl ? ['good', 'evil'].find(s => !isAI(s)) : null;
+/* who may act for a side on this screen: in an online game each screen has one side */
+const mine = s => !NET ? !isAI(s) : NET.role === 'guest' ? s === NET.side : s === (actor || NET.side);
+const isGuest = () => !!NET && NET.role === 'guest';
+const isHost = () => !!NET && NET.role === 'host';
 
 /* ================= Terrain ================= */
 const HILLS = [{ x: -13, z: 4, r: 6.5, h: 2.2 }, { x: 14, z: -5, r: 6, h: 1.6 }];
@@ -130,6 +134,8 @@ function onLowWall(x, z, r) { for (const w of LOWWALLS) if (x > w[0] - r && x < 
 /* ================= State ================= */
 let G = null;
 let sel = null, hov = null, tool = null, meas = { a: null, b: null }, busy = false, undo = [];
+let NET = null, actor = null, rsel = null, askOwner = 'any', netOverShown = false;
+const rgroup = new Set();
 const objs = {}, hitMeshes = [];
 const U = m => UNITS[m.uid];
 const alive = s => G.models.filter(m => m.alive && (!s || m.side === s));
@@ -392,6 +398,7 @@ function compact(groups) {
 let trayGroups = [];
 function tray(title, groups, keep) {
   if (!groups.length) return;
+  if (isHost()) NET.send({ t: 'tray', title, groups, keep: !!keep });
   trayGroups = keep ? trayGroups.concat(groups) : groups;
   $('diceTitle').textContent = title; $('diceBody').innerHTML = `<div class="fresh">${compact(trayGroups).map(rollHTML).join('')}</div>`;
   if (!UI.dice && !FAST && !G.training) {
@@ -405,11 +412,11 @@ let toastT = 0;
 function log(t, side) { G.log.unshift({ t, s: side || '' }); if (G.log.length > 150) G.log.length = 150; renderLog(); }
 function renderLog() { const ol = $('logList'); ol.textContent = ''; for (const e of G.log.slice(0, 80)) { const li = document.createElement('li'); li.textContent = e.t; if (e.s) li.className = e.s; ol.appendChild(li); } }
 let flashT = 0;
-function flash(t) { if (FAST) return; const h = $('hint'); h.textContent = t; h.classList.add('bad'); h.classList.remove('off'); clearTimeout(flashT); flashT = setTimeout(() => { h.classList.remove('bad'); h.classList.toggle('off', !UI.hint); renderHint(); }, 2800); }
+function flash(t) { if (FAST) return; if (isHost() && G && (actor || whoActs() === peerSide())) { NET.send({ t: 'flash', text: t }); return; } const h = $('hint'); h.textContent = t; h.classList.add('bad'); h.classList.remove('off'); clearTimeout(flashT); flashT = setTimeout(() => { h.classList.remove('bad'); h.classList.toggle('off', !UI.hint); renderHint(); }, 2800); }
 
 /* ================= Dialogs ================= */
 let pending = null;
-function ask(html) { return new Promise(res => { $('box').innerHTML = html; $('modal').hidden = false; pending = res; const f = $('box').querySelector('button'); f && f.focus(); }); }
+function ask(html, owner) { return new Promise(res => { askOwner = owner || 'any'; $('box').innerHTML = html; $('modal').hidden = false; pending = res; applyOwner(); const f = $('box').querySelector('button:not([disabled])'); f && f.focus(); }); }
 $('box').addEventListener('click', e => {
   const b = e.target.closest('[data-v]'); if (!b || !pending) return;
   const vals = {}; $('box').querySelectorAll('input,select').forEach(i => { vals[i.name || i.id] = i.type === 'checkbox' ? i.checked : i.value; });
@@ -420,7 +427,7 @@ async function askMight(m, roll, need, label) {
   const gap = need - roll; if (gap > might(m)) return roll;
   if (isAI(m.side)) { if (window.AI && AI.might(m, roll, need, label)) { spendMight(m, gap); log(`${nm(m)} spends ${gap} Might.`, m.side); return roll + gap; } return roll; }
   const r = await ask(`<h3>Spend Might?</h3><p>${esc(nm(m))} – ${esc(label)}: rolled <b>${roll}</b>, needs <b>${need}</b>.</p>
-    <p>Spend ${gap} Might to succeed? (${mightTxt(m)})</p><div class="btnrow"><button class="seal" data-v="y">Yes, ${gap} Might</button><button data-v="n">No</button></div>`);
+    <p>Spend ${gap} Might to succeed? (${mightTxt(m)})</p><div class="btnrow"><button class="seal" data-v="y">Yes, ${gap} Might</button><button data-v="n">No</button></div>`, m.side);
   if (r.v === 'y') { spendMight(m, gap); log(`${nm(m)} spends ${gap} Might.`, m.side); return roll + gap; }
   return roll;
 }
@@ -517,14 +524,14 @@ async function thrown(t, groups) {
   else groups.push({ label: `Thrown Rider ${nm(t)}`, side: t.side, dice: [r], ok: true, res: 'leaps into action' });
   G.ver++;
 }
+function visKill(m) { const g = objs[m.id]; if (g) tween(700, k => { g.rotation.z = 1.4 * ease(k); g.position.y = heightAt(m.x, m.z) - k * .3; }, () => { g.visible = false; g.rotation.z = 0; }); }
 function kill(m, how) {
   if (!m.alive) return;
   m.alive = 0; G.ver++;
   if (sel === m.id) sel = null;
   log(`${nm(m)} ${how || 'is slain'}.`, m.side);
   if (m.fx.pippin) log('Pippin falls together with Gandalf.', m.side);
-  const g = objs[m.id];
-  if (g) tween(700, k => { g.rotation.z = 1.4 * ease(k); g.position.y = heightAt(m.x, m.z) - k * .3; }, () => { g.visible = false; g.rotation.z = 0; });
+  visKill(m);
   G.powers = G.powers.filter(p => p.caster !== m.id);
 }
 function checkExhaust(m) { if (m.W <= 0) { const n = G.powers.length; G.powers = G.powers.filter(p => !(p.caster === m.id && p.dur === 'e')); if (G.powers.length < n) log(`The lasting powers of ${nm(m)} fade.`, m.side); } }
@@ -559,7 +566,7 @@ async function newTurn() {
   if (sar && !G.sides.evil.palantir && G.turn > 1) {
     let use;
     if (isAI('evil')) use = window.AI ? AI.palantir() : false;
-    else use = (await ask(`<h3>The Palantír</h3><p>Once per game Saruman may look into the Palantír and automatically win the roll for Priority.</p><div class="btnrow"><button class="seal" data-v="y">Use it</button><button data-v="n">Keep it</button></div>`)).v === 'y';
+    else use = (await ask(`<h3>The Palantír</h3><p>Once per game Saruman may look into the Palantír and automatically win the roll for Priority.</p><div class="btnrow"><button class="seal" data-v="y">Use it</button><button data-v="n">Keep it</button></div>`, 'evil')).v === 'y';
     if (use) { G.sides.evil.palantir = 1; auto = 'evil'; log('Saruman gazes into the Palantír.', 'evil'); }
   }
   let winner;
@@ -573,7 +580,7 @@ async function newTurn() {
   if (isAI(winner)) { G.priority = window.AI ? AI.choosePriority(winner) : winner; }
   else {
     const r = await ask(`<h3>Priority – turn ${G.turn}</h3><p><b>${SIDE[winner].naam}</b> chooses who has Priority this turn.</p>
-      <div class="btnrow"><button class="seal" data-v="${winner}">${SIDE[winner].naam} takes Priority</button><button data-v="${other(winner)}">Give it to ${SIDE[other(winner)].naam}</button></div>`);
+      <div class="btnrow"><button class="seal" data-v="${winner}">${SIDE[winner].naam} takes Priority</button><button data-v="${other(winner)}">Give it to ${SIDE[other(winner)].naam}</button></div>`, winner);
     G.priority = r.v;
   }
   log(`Turn ${G.turn}: ${SIDE[G.priority].naam} has Priority.`, G.priority);
@@ -612,12 +619,25 @@ async function declareHeroics(phase) {
     const colHTML = s => `<div><h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>${cols[s].length ? cols[s].map(m => `<label class="ch">${esc(nm(m))} <small>(${mightTxt(m)}${heroicCost(m) > 1 ? ', costs 2: Wormtongue' : ''})</small>
         <select name="h${m.id}"><option value="">none</option>${HEROIC[phase].filter(h => canDeclare(m, h, phase)).map(h => `<option>${h}</option>`).join('')}</select></label>`).join('') : '<p class="muted">No Heroes able to act now.</p>'}
         ${s === 'good' && frodoOK ? `<label class="ch"><input type="checkbox" name="forFrodo"> “For Frodo!” – Aragorn rallies his men (once per game)</label>` : ''}</div>`;
+    if (NET) {
+      // online: the player without Priority declares first, then the other answers
+      const order = humanCols.slice().sort((a, b) => (a === G.priority) - (b === G.priority)), said = [];
+      for (const s of order) {
+        const r = await ask(`<h3>Heroic Actions – ${phase} phase</h3>
+          <p>${SIDE[s].naam} chooses a Heroic Action per Hero; each costs 1 Might.</p>${said.length ? `<p class="npcsay">${esc(SIDE[other(s)].naam)} declares: ${said.map(esc).join(' · ')}</p>` : order.length > 1 ? `<p class="muted">${esc(SIDE[s].naam)} declares first, as the side without Priority.</p>` : ''}
+          <div class="her choice">${colHTML(s)}</div><div class="btnrow"><button class="seal" data-v="ok">Confirm</button></div>`, s);
+        for (const m of cols[s]) { const h = r.vals['h' + m.id]; if (h) { dec[m.id] = h; said.push(`${nm(m)}: ${h}`); } }
+        if (r.vals.forFrodo) { frodo = true; said.push('For Frodo!'); }
+        if (!said.length) said.push('nothing');
+      }
+    } else {
     const r = await ask(`<h3>Heroic Actions – ${phase} phase</h3>
       <p>Choose a Heroic Action per Hero; each costs 1 Might.${humanCols.length === 2 ? ' Agree between you: the player without Priority declares first.' : ''}</p>
       ${aiNotes.length ? `<p class="npcsay">The NPC declares: ${aiNotes.map(esc).join(' · ')}</p>` : isAI(other(humanCols[0])) ? '<p class="npcsay">The NPC declares nothing.</p>' : ''}
       <div class="her choice">${humanCols.map(colHTML).join('')}</div><div class="btnrow"><button class="seal" data-v="ok">Confirm</button></div>`);
     for (const s of humanCols) for (const m of cols[s]) { const h = r.vals['h' + m.id]; if (h) dec[m.id] = h; }
     if (r.vals.forFrodo) frodo = true;
+    }
   }
   for (const [id, h] of Object.entries(dec)) { const m = G.models[id]; spendMight(m, heroicCost(m)); log(`${nm(m)} declares ${h}.`, m.side); }
   if (frodo) {
@@ -650,7 +670,7 @@ async function startMovePhase() {
 function nextHeroicMover() {
   const id = G.mv.queue.shift(), h = G.models[id];
   if (!h || !h.alive || engaged(h) || h.fx.transfix) { log(`The Heroic Move of ${h ? nm(h) : 'a Hero'} is lost.`); if (G.mv.queue.length) return nextHeroicMover(); G.mv.sub = 'normal'; G.active = G.priority; G.cur = null; return; }
-  G.mv.hero = id; G.active = h.side; sel = isAI(h.side) ? sel : id;
+  G.mv.hero = id; G.active = h.side; if (!isAI(h.side)) setSelFor(h.side, id);
   log(`${nm(h)} acts first thanks to a Heroic Move.`, h.side);
 }
 async function beginActivation(m, charging) {
@@ -838,7 +858,7 @@ async function doSupport(m, f, forAI, pref) {
 /* clicking the ground close to an enemy or to a friend in combat snaps into base contact */
 /* ---------- group movement ---------- */
 const group = new Set();
-const groupable = m => G && G.phase === 'move' && m && m.alive && m.side === G.active && !isAI(m.side) && !m.st.moved && !m.prone && !engaged(m) && (!canActivate(m) || G.cur === m.id);
+const groupable = m => G && G.phase === 'move' && m && m.alive && m.side === G.active && mine(m.side) && !m.st.moved && !m.prone && !engaged(m) && (!canActivate(m) || G.cur === m.id);
 const groupList = () => [...group].map(i => G.models[i]).filter(groupable);
 function clearGroup() { group.clear(); }
 function toggleGroup(m) {
@@ -955,7 +975,7 @@ async function castMenu(m) {
     <div class="choice">${items.map(([k, rng, cv]) => `<label><input type="radio" name="pw" value="${k}"> <span><b>${POWERS[k].naam}</b> · ${rng ? rng + '″' : 'self'} · ${cv}+<br><small>${esc(POWERS[k].tekst)}</small></span></label>`).join('')}
     ${voice.map(([k, n]) => `<label><input type="radio" name="pw" value="voice_${k}"> <span><b>${n}</b> · Voice of Saruman (once per game, no Will)</span></label>`).join('')}</div>
     <label class="ch">Will dice <select name="nd">${Array.from({ length: Math.max(1, will(m)) }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></label>
-    <div class="btnrow"><button class="seal" data-v="ok">Continue</button><button data-v="x">Cancel</button></div>`);
+    <div class="btnrow"><button class="seal" data-v="ok">Continue</button><button data-v="x">Cancel</button></div>`, m.side);
   if (r.v !== 'ok') return;
   const chosen = document.querySelector('#box input[name=pw]:checked'), key = chosen ? chosen.value : null;
   if (!key) return flash('Choose a power.');
@@ -1015,7 +1035,7 @@ async function resist(caster, t, best, groups, key) {
     else {
       const r = await ask(`<h3>Resist?</h3><p>${esc(nm(caster))} casts <b>${esc(POWERS[key].naam)}</b> on ${esc(nm(t))}, highest dice <b>${best}</b>. To resist, a dice must score ${best} or more.</p>
         <p>${free ? `${free} free dice. ` : ''}How much Will (${will(t)} left) does ${esc(SIDE[t.side].naam)} spend?</p>
-        <div class="btnrow">${Array.from({ length: will(t) + 1 }, (_, i) => `<button ${i ? '' : 'class="seal"'} data-v="${i}">${i} Will</button>`).join('')}</div>`);
+        <div class="btnrow">${Array.from({ length: will(t) + 1 }, (_, i) => `<button ${i ? '' : 'class="seal"'} data-v="${i}">${i} Will</button>`).join('')}</div>`, t.side);
       paid = +r.v;
     }
   }
@@ -1338,7 +1358,12 @@ function openCombat(f) {
     const vals = {};
     for (const side of ['good', 'evil']) if (isAI(side) && window.AI) Object.assign(vals, AI.combatOptions(side, ms(side), ms(other(side)), f));
     const showFor = ['good', 'evil'].filter(s => !isAI(s) && optsFor(s));
-    if (showFor.length) {
+    if (showFor.length && NET) {
+      for (const sd of showFor) {
+        const r = await ask(`<h3>Fight – ${SIDE[sd].naam} chooses</h3><div class="cols"><div class="col good"><h4>Good</h4><p>${sumSide('good')}</p>${sd === 'good' ? optsFor('good') : ''}</div><div class="vs">versus</div><div class="col evil"><h4>Evil</h4><p>${sumSide('evil')}</p>${sd === 'evil' ? optsFor('evil') : ''}</div></div><div class="btnrow"><button class="seal" data-v="go">${sd === showFor[showFor.length - 1] ? 'Roll the Duel' : 'Confirm'}</button></div>`, sd);
+        Object.assign(vals, r.vals);
+      }
+    } else if (showFor.length) {
       const r = await ask(`<h3>Fight</h3><div class="cols"><div class="col good"><h4>Good</h4><p>${sumSide('good')}</p>${showFor.includes('good') ? optsFor('good') : ''}</div><div class="vs">versus</div><div class="col evil"><h4>Evil</h4><p>${sumSide('evil')}</p>${showFor.includes('evil') ? optsFor('evil') : ''}</div></div><div class="btnrow"><button class="seal" data-v="go">Roll the Duel</button></div>`);
       Object.assign(vals, r.vals);
     }
@@ -1401,12 +1426,13 @@ function renderDuel(result) {
         return `<button data-might="${m.id}" ${top >= 6 ? 'disabled' : ''}>+1 with Might · ${esc(nm(m))} (${mightTxt(m)})</button>`; }).join('')}</div>`;
   };
   const lead = leader(D);
+  askOwner = 'any';
   $('box').innerHTML = `<h3>Duel</h3>${D.notes.map(n => `<p class="muted">${esc(n)}</p>`).join('')}
     <div class="cols">${col('good')}<div class="vs">versus</div>${col('evil')}</div>
     ${result ? `<div class="res">${result}</div><button id="duelClose" class="seal">Continue</button>`
       : `<p>${lead ? `<b style="color:${SIDE[lead].kleur}">${SIDE[lead].naam}</b> is winning.` : 'It is a tie; a roll will decide.'} The losing side may add Might first.</p><button id="duelGo" class="seal">Resolve the Duel</button>`}`;
   const wasAnim = animDice; animDice = true;
-  $('modal').hidden = false; ($('duelClose') || $('duelGo')).focus();
+  $('modal').hidden = false; applyOwner(); ($('duelClose') || $('duelGo')).focus();
   if ((wasAnim || result) && !reduce && !FAST) { const go = $('duelGo') || $('duelClose'); go.disabled = true; setTimeout(() => { go.disabled = false; go.focus(); }, 1100); }
 }
 $('box').addEventListener('mouseover', e => { const w = e.target.closest('.who'); const id = w ? +w.dataset.mid : null; if (id !== hov) { hov = id; updateRings(); } });
@@ -1552,12 +1578,12 @@ const BPA_TXT = {
 function whoBtns(list, extra) { return list.map(m => `<button class="who" data-mid="${m.id}" data-v="${m.id}">${esc(nm(m))}${extra ? ' · ' + esc(extra(m)) : ''}</button>`).join(''); }
 async function askBpa(w, rendable, opts, hurlable) {
   const r = await ask(`<h3>${esc(nm(w))} wins</h3><p>Strike as normal, or use a Brutal Power Attack (one per turn)?</p>${opts.map(k => `<p class="muted">${BPA_TXT[k](w)}</p>`).join('')}
-    ${f_hcNote(w, opts)}<div class="btnrow"><button class="seal" data-v="s">Strikes</button>${opts.map(k => `<button data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`);
+    ${f_hcNote(w, opts)}<div class="btnrow"><button class="seal" data-v="s">Strikes</button>${opts.map(k => `<button data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`, w.side);
   if (r.v === 's') return null;
   if (r.v === 'barge') return { k: 'barge' };
   const pool = (r.v === 'rend' ? rendable : hurlable).filter(m => m.alive);
   if (pool.length === 1) return { k: r.v, t: pool[0] };
-  const q = await ask(`<h3>${r.v === 'rend' ? 'Rend' : 'Hurl'}: which enemy?</h3><p class="muted">${r.v === 'rend' ? 'The To Wound rolls use its Strength.' : 'Only models with a lower Strength than ' + esc(nm(w)) + ' can be thrown.'}</p><div class="btnrow col">${whoBtns(pool, m => (r.v === 'rend' ? 'S' : 'S') + S(m).s + ' · ' + m.w + 'W')}</div>`);
+  const q = await ask(`<h3>${r.v === 'rend' ? 'Rend' : 'Hurl'}: which enemy?</h3><p class="muted">${r.v === 'rend' ? 'The To Wound rolls use its Strength.' : 'Only models with a lower Strength than ' + esc(nm(w)) + ' can be thrown.'}</p><div class="btnrow col">${whoBtns(pool, m => 'S' + S(m).s + ' · ' + m.w + 'W')}</div>`, w.side);
   return { k: r.v, t: G.models[+q.v] };
 }
 function f_hcNote(w, opts) { return opts.includes('barge') ? '' : `<p class="muted">${esc(nm(w))} fought a Heroic Combat this turn, so it cannot Barge or Hurl.</p>`; }
@@ -1604,7 +1630,7 @@ async function doHurl(w, h, lose, notes, groups) {
     else if (cands.length === 1) t = cands[0];
     else {
       tray('Hurl', groups);
-      const q = await ask(`<h3>${esc(nm(w))} hurls ${esc(nm(h))}</h3><p>${pass ? `${esc(nm(w))} passed its Intelligence test: choose whom it throws ${esc(nm(h))} at.` : `${esc(nm(w))} failed its Intelligence test: you choose which of your models it lands on.`} (within ${fmt(dist)}, in sight)</p><div class="btnrow col">${whoBtns(cands, e => fmt(edge(w, e)) + (S(e).s <= 5 ? '' : ' · stays standing'))}</div>`);
+      const q = await ask(`<h3>${esc(nm(w))} hurls ${esc(nm(h))}</h3><p>${pass ? `${esc(nm(w))} passed its Intelligence test: choose whom it throws ${esc(nm(h))} at.` : `${esc(nm(w))} failed its Intelligence test: you choose which of your models it lands on.`} (within ${fmt(dist)}, in sight)</p><div class="btnrow col">${whoBtns(cands, e => fmt(edge(w, e)) + (S(e).s <= 5 ? '' : ' · stays standing'))}</div>`, chooser);
       t = G.models[+q.v];
     }
   }
@@ -1647,7 +1673,7 @@ async function doHurl(w, h, lose, notes, groups) {
   }
   G.ver++;
 }
-function startHcMove(ids, mv, what) { G.hcMove = { ids: ids.slice(), all: ids.slice(), mv: mv || 0, what: what || 'Heroic Combat' }; if (!isAI(G.models[ids[0]].side)) { sel = ids[0]; log(mv ? `${nm(G.models[ids[0]])} may move ${mv}″ or charge again – or press Done.` : 'Choose where the Heroic Combat winners go, or press Done.'); } refresh(); }
+function startHcMove(ids, mv, what) { G.hcMove = { ids: ids.slice(), all: ids.slice(), mv: mv || 0, what: what || 'Heroic Combat' }; if (!isAI(G.models[ids[0]].side)) { setSelFor(G.models[ids[0]].side, ids[0]); log(mv ? `${nm(G.models[ids[0]])} may move ${mv}″ or charge again – or press Done.` : 'Choose where the Heroic Combat winners go, or press Done.'); } refresh(); }
 const hcMv = m => (G.hcMove && G.hcMove.mv) || S(m).mv;
 async function hcMoveTo(m, x, z, e) {
   const p = e ? chargeSpot(m, e) : findPath(m, x, z, 'move');
@@ -1658,7 +1684,7 @@ async function hcMoveTo(m, x, z, e) {
   if (e && G.hcMove.what === 'Barge') m.st.charged = 1;
   animPath(m, p.pts); log(`${nm(m)} ${e ? 'charges ' + nm(e) : 'moves'} after the ${G.hcMove.what === 'Barge' ? 'Barge' : 'Heroic Combat'}.`, m.side);
   G.hcMove.ids = G.hcMove.ids.filter(i => i !== m.id);
-  if (!G.hcMove.ids.length) endHcMove(); else sel = G.hcMove.ids[0];
+  if (!G.hcMove.ids.length) endHcMove(); else setSelFor(m.side, G.hcMove.ids[0]);
   afterAction();
 }
 function endHcMove() {
@@ -1712,10 +1738,10 @@ function finishGame() {
 }
 function showOver() {
   const o = G.over, hs = humanSide();
-  const title = !o.win ? 'A draw' : hs && isAI(other(hs)) ? (o.win === hs ? 'Victory!' : 'The NPC wins') : SIDE[o.win].naam + ' wins the battle';
+  const title = !o.win ? 'A draw' : NET ? (o.win === NET.side ? 'Victory!' : 'Your opponent wins') : hs && isAI(other(hs)) ? (o.win === hs ? 'Victory!' : 'The NPC wins') : SIDE[o.win].naam + ' wins the battle';
   ask(`<h3>${esc(title)}</h3><p>To the Death! ended after turn ${G.turn}.${hs && isAI(other(hs)) ? ' The NPC has learned from this battle.' : ''}</p>
     <div class="cols">${['good', 'evil'].map(s => `<div class="col ${s}"><h4>${SIDE[s].naam}: ${o.vp[s]} points</h4><p>${o.rows[s].map(([t, n]) => `${esc(t)}: ${n}`).join('<br>') || 'no points'}</p></div>`).join('<div class="vs">·</div>')}</div>
-    <div class="btnrow"><button class="seal" data-v="menu">To the menu</button><button data-v="stay">Look at the board</button></div>`).then(r => { if (r.v === 'menu') toMenu(); });
+    <div class="btnrow"><button class="seal" data-v="menu">To the menu</button><button data-v="stay">Look at the board</button></div>`, 'local').then(r => { if (r.v === 'menu') toMenu(); });
 }
 
 /* ================= Flow: one step forward, for player and NPC ================= */
@@ -1757,6 +1783,8 @@ function whoActs() {
   return null;
 }
 const aiTurn = () => G && isAI(whoActs()) && G.phase !== 'over';
+/* input is closed on this screen: the NPC or the online opponent is acting */
+const blocked = () => !!G && G.phase !== 'over' && (aiTurn() || (!!NET && (G.phase === 'priority' || G.phase === 'end' || (!!whoActs() && !mine(whoActs())) || (G.phase === 'deploy' && G.depReady && G.depReady[actor || NET.side]))));
 
 /* ================= Display ================= */
 function renderHint() {
@@ -1767,6 +1795,8 @@ function renderHint() {
   else if (focusF) { const F = fightMembers(focusF); t = `Fight: ${F.good.map(nm).join(', ')} against ${F.evil.map(nm).join(', ')}${F.sg.length + F.se.length ? ' (with spear support)' : ''}. Hover a name in the panel to find the model.`; }
   else if (G.phase === 'over') t = 'The battle is over.';
   else if (aiTurn()) t = `The NPC (${SIDE[whoActs()].naam}) is thinking…`;
+  else if (NET && G.phase === 'deploy' && G.depReady && G.depReady[NET.side]) t = 'Your deployment is done. Waiting for your opponent…';
+  else if (blocked()) t = whoActs() ? `Your opponent (${SIDE[whoActs()].naam}) is playing…` : 'One moment…';
   else if (G.phase === 'deploy') t = 'Deployment: move your models within 12″ of your edge and within 6″ of their Captain. Click a model, then a spot.';
   else if (G.lightning) t = 'Conjure Lightning: click a point at least 12″ from your own models.';
   else if (G.compel) t = `Compel: click where ${nm(G.models[G.compel.target])} must go.`;
@@ -1781,10 +1811,12 @@ function renderTop() {
   const order = ['deploy', 'priority', 'move', 'shoot', 'fight', 'end'], i = order.indexOf(G.phase === 'over' ? 'end' : G.phase);
   document.querySelectorAll('#phases li').forEach(li => { const j = order.indexOf(li.dataset.p); li.className = j === i ? 'now' : j < i ? 'done' : ''; });
   const br = ['good', 'evil'].filter(s => G.sides[s].broken).map(s => SIDE[s].naam);
-  $('turn').innerHTML = G.phase === 'deploy' ? 'Before the battle' : G.phase === 'over' ? 'Battle over' : `Turn ${G.turn} · <span class="chip ${G.active}">${SIDE[G.active].naam}${isAI(G.active) ? ' · NPC' : ''}</span>${br.length ? ' · Broken: ' + br.join(', ') : ''}`;
-  const n = $('next'); let lab = 'Done', dis = busy || aiTurn();
+  $('turn').innerHTML = G.phase === 'deploy' ? 'Before the battle' : G.phase === 'over' ? 'Battle over' : `Turn ${G.turn} · <span class="chip ${G.active}">${SIDE[G.active].naam}${isAI(G.active) ? ' · NPC' : NET ? (G.active === NET.side ? ' · you' : ' · opponent') : ''}</span>${br.length ? ' · Broken: ' + br.join(', ') : ''}`;
+  const n = $('next'); let lab = 'Done', dis = busy || blocked();
   if (G.phase === 'over') { lab = 'To the menu'; dis = false; }
   else if (aiTurn()) lab = 'NPC is playing…';
+  else if (NET && G.phase === 'deploy' && G.depReady && G.depReady[NET.side]) lab = 'Waiting for opponent…';
+  else if (blocked()) lab = 'Opponent is playing…';
   else if (G.phase === 'deploy') lab = 'Deployment done';
   else if (G.hcMove) lab = G.hcMove.what === 'Barge' ? 'Done with the Barge' : 'Done with Heroic Combat';
   else if (G.phase === 'move') lab = G.mv && G.mv.sub === 'heroic' ? 'Heroic Move done' : `${SIDE[G.active].naam}: end activations`;
@@ -1792,9 +1824,11 @@ function renderTop() {
   else if (G.phase === 'fight') { const o = G.fights.filter(f => !f.done).length; lab = o ? `${o} fight${o > 1 ? 's' : ''} left` : 'End turn'; dis = dis || o > 0; }
   else if (G.phase === 'priority' || G.phase === 'end') { lab = 'One moment'; dis = true; }
   n.textContent = lab; n.disabled = dis;
-  $('tUndo').disabled = !((G.phase === 'move' && undo.length && undo[undo.length - 1].clean) || (G.phase === 'deploy' && undo.length)) || aiTurn();
+  $('tUndo').disabled = !canUndo() || blocked();
   $('tMeasure').classList.toggle('on', tool === 'measure'); $('tEye').classList.toggle('on', tool === 'eye');
 }
+const undoSide = () => ((G.phase === 'move' && undo.length && undo[undo.length - 1].clean) || (G.phase === 'deploy' && undo.length)) ? G.models[undo[undo.length - 1].id].side : null;
+const canUndo = () => isGuest() ? NETX.undo === NET.side : !!undoSide() && (!NET || undoSide() === (actor || NET.side));
 function statusText(m) {
   if (!m.alive) return 'Slain';
   const bits = [];
@@ -1830,7 +1864,7 @@ function renderCard() {
   const W = m.gear.missile ? MISSILES[m.gear.missile] : null;
   const gearBits = [u.gear, m.gear.shield ? 'shield' : '', m.gear.lightShield ? 'light shield' : '', m.gear.spear ? 'spear' : '', m.gear.twoH ? 'two-handed weapon' : '', m.gear.banner ? 'banner' : '', m.gear.horn ? 'war horn' : '', m.gear.brand ? 'Flaming Brand' : '', m.gear.cloak ? 'Elven cloak' : '', m.gear.armour ? 'extra armour' : '', W ? `${W.naam} (${W.r}″, S${W.s})` : '', isCav(m) ? MOUNTS[m.mount.key].naam : ''].filter(Boolean).join(', ');
   const acts = [];
-  if (G.phase === 'move' && m.side === G.active && m.alive && !isAI(m.side)) {
+  if (G.phase === 'move' && m.side === G.active && m.alive && mine(m.side) && !blocked()) {
     if (castable(m) === 'ok') acts.push(`<button data-act="cast">Cast a power</button>`);
     if (m.prone && !canActivate(m)) acts.push(`<button data-act="stand" class="seal">Stand up</button>`);
     if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
@@ -1841,7 +1875,7 @@ function renderCard() {
     }
   }
   c.classList.toggle('mini', !UI.profile);
-  const head = `<div class="cardhead" style="color:${SIDE[m.side].kleur}">${emblemFor(m)}<div class="ct"><h3>${esc(u.name)}</h3><p class="sub">${esc(G.sides[m.side].naam)} · ${tier}${m.general ? ' · General' : ''}${isAI(m.side) ? ' · NPC' : ''}</p></div>
+  const head = `<div class="cardhead" style="color:${SIDE[m.side].kleur}">${emblemFor(m)}<div class="ct"><h3>${esc(u.name)}</h3><p class="sub">${esc(G.sides[m.side].naam)} · ${tier}${m.general ? ' · General' : ''}${isAI(m.side) ? ' · NPC' : NET ? (m.side === NET.side ? ' · yours' : ' · opponent') : ''}</p></div>
     <div class="cbtn"><button data-ui="profile" aria-expanded="${UI.profile}">${UI.profile ? 'Hide profile' : 'Show profile'}</button><button class="x" data-ui="close" aria-label="Close and deselect">×</button></div></div>`;
   if (!UI.profile) {
     c.innerHTML = `${head}<p class="status">${isHero(m) ? `M${m.M}${m.freeM ? '+' + m.freeM : ''} W${m.W}${m.freeW ? '+' + m.freeW : ''} F${m.F} · ` : ''}W ${m.w}/${m.wMax} · ${esc(statusText(m))}</p>${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}`;
@@ -1859,13 +1893,18 @@ function renderCard() {
 $('card').addEventListener('click', async e => {
   const ub = e.target.closest('[data-ui]');
   if (ub) { if (ub.dataset.ui === 'profile') { UI.profile = !UI.profile; saveUI(); applyView(); } else { clearGroup(); select(null); } return; }
-  const b = e.target.closest('[data-act]'); if (!b || busy || aiTurn()) return; const m = selM(); if (!m) return;
-  if (b.dataset.act === 'cast') await castMenu(m);
-  if (b.dataset.act === 'stand') await standUp(m);
-  if (b.dataset.act === 'done') { finishActivation(m); afterAction(); }
-  if (b.dataset.act === 'formation') selectFormation(m);
-  if (b.dataset.act === 'ungroup') { clearGroup(); refresh(); }
+  const b = e.target.closest('[data-act]'); if (!b || busy || blocked()) return; const m = selM(); if (!m) return;
+  if (isGuest()) return NET.send({ t: 'card', act: b.dataset.act, mid: m.id });
+  await cardAct(b.dataset.act, m);
 });
+async function cardAct(act, m) {
+  if (!m || !m.alive || !mine(m.side) || G.phase !== 'move' || m.side !== G.active) return;
+  if (act === 'cast') await castMenu(m);
+  if (act === 'stand') await standUp(m);
+  if (act === 'done') { finishActivation(m); afterAction(); }
+  if (act === 'formation') selectFormation(m);
+  if (act === 'ungroup') { clearGroup(); refresh(); }
+}
 const SWORDS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l11 11M20 4L9 15M13 17l4 4M7 21l4-4M17 13l4 4M3 17l4-4"/></svg>';
 let markHover = null;
 function drawFightsOverview(list) {
@@ -1875,11 +1914,11 @@ function drawFightsOverview(list) {
 $('markers').addEventListener('mouseover', e => { const b = e.target.closest('.mk'); if (!b || focusF) return; const f = G.fights[+b.dataset.f]; if (f && f !== markHover) { markHover = f; drawFight(f, false); } });
 $('markers').addEventListener('mouseout', e => { if (focusF || (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.mk'))) return; markHover = null; renderMarkers(); });
 function renderMarkers() {
-  const open = G.phase === 'fight' && !G.hcMove && !isAI(G.priority) && !G.duel && !focusF ? G.fights.filter(f => !f.done) : [];
+  const open = G.phase === 'fight' && !G.hcMove && mine(G.priority) && !blocked() && !busy && !G.duel && !focusF ? G.fights.filter(f => !f.done) : [];
   $('markers').innerHTML = open.map((f, i) => { const F = fightMembers(f); return `<button class="mk ${f.hc && f.hc.length ? 'hc' : ''}" data-f="${f.k}" aria-label="Resolve fight ${i + 1}" title="${esc(F.good.map(nm).join(', '))} against ${esc(F.evil.map(nm).join(', '))}">${SWORDS}<b>${i + 1}</b> ${F.good.length} v ${F.evil.length}${f.hc && f.hc.length ? ' · Heroic Combat' : ''}</button>`; }).join('');
   if (!focusF) { if (open.length && !markHover) drawFightsOverview(open); else if (!open.length) clearG(fightG); }
 }
-function refresh() { if (!G) return; renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); }
+function refresh() { if (!G) return; renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); }
 /* floating labels above the models: state (charged, support, no shooting) and key gear */
 const GEARSVG = {
   bow: '<path d="M6 3c7 3 7 15 0 18M6 3v18" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 12h13M15 9l4 3-4 3" fill="none" stroke="currentColor" stroke-width="1.8"/>',
@@ -1920,7 +1959,7 @@ function badgesOf(m) {
   if (m.prone) b.push(['prone', 'Prone']);
   if (fightish && m.st.charged && engaged(m)) b.push(['chg', 'Charged']);
   if (fightish && supportingNow(m)) b.push(['sup', 'Support']);
-  else if (G.phase === 'move' && m.side === G.active && !isAI(m.side) && !m.st.act && supportReach(m).length) b.push(['reach', 'Can support']);
+  else if (G.phase === 'move' && m.side === G.active && mine(m.side) && !m.st.act && supportReach(m).length) b.push(['reach', 'Can support']);
   const W = m.gear.missile && MISSILES[m.gear.missile];
   if (W && (G.phase === 'move' || G.phase === 'shoot') && m.side === G.active) {
     if (W.bow && m.st.moved > S(m).mv / 2 + 1e-6) b.push(['noshot', 'No shooting']);
@@ -1961,11 +2000,11 @@ function groundLine(pts2) { const out = []; for (let i = 1; i < pts2.length; i++
 function ghost(m, x, z, ok) { const g = new THREE.Mesh(new THREE.CylinderGeometry(m.r, m.r, .1, 28), new THREE.MeshBasicMaterial({ color: ok ? 0xf3e3b5 : 0xd8432f, transparent: true, opacity: .45, depthWrite: false })); g.position.set(x, heightAt(x, z) + .06, z); return g; }
 function updateRings() {
   if (!G) return;
-  const ai = aiTurn();
+  const ai = blocked();
   for (const m of G.models) {
     const g = objs[m.id]; if (!g) continue; const mt = g.userData.ring.material;
     let act = false;
-    if (m.alive && !busy && !ai && !isAI(m.side)) {
+    if (m.alive && !busy && !ai && mine(m.side)) {
       if (G.phase === 'move') act = !canActivate(m) || G.cur === m.id;
       if (G.phase === 'shoot') act = !canShoot(m);
       if (G.phase === 'deploy') act = true;
@@ -1983,7 +2022,7 @@ function updateSelVis() {
   clearG(selG); if (!G) return;
   if (G.phase === 'deploy') for (const s of ['good', 'evil']) { const z = s === 'good' ? 12 : -12; selG.add(line3([[-24, z], [24, z]].map(([x, zz]) => new V(x, heightAt(x, zz) + .08, zz)), SIDE[s].hex, .8)); }
   for (const p of G.powers) if (['dismay', 'blinding'].includes(p.key) && G.models[p.caster].alive) { const c = G.models[p.caster]; selG.add(loop3(c.x, c.z, 6 + c.r, p.key === 'blinding' ? 0xfff6c8 : 0x8a5bd0, .6)); }
-  const m = selM(); if (!m || !m.alive || tool === 'eye' || isAI(m.side)) return;
+  const m = selM(); if (!m || !m.alive || tool === 'eye' || !mine(m.side)) return;
   if (G.phase === 'move' && (!canActivate(m) || G.cur === m.id) && !m.st.moved) {
     selG.add(loop3(m.x, m.z, moveBudget(m) + m.r, 0xf3e3b5, .9));
     const Wm = m.gear.missile && MISSILES[m.gear.missile];
@@ -2015,9 +2054,18 @@ async function click(e) {
   if (!G || busy) return;
   const { model, pt } = pick(e);
   if (tool === 'measure') { if (!pt) return; if (!meas.a || meas.b) meas = { a: pt.clone(), b: null }; else meas.b = pt.clone(); drawMeasure(pt); return; }
-  if (G.phase === 'over' || aiTurn()) { if (model) select(model.id); return; }
-  if (G.lightning && pt) return doLightning(pt);
-  if (G.compel && pt) return doCompel(pt.x, pt.z);
+  if (isGuest()) {
+    if (G.phase === 'over' || blocked()) { if (model) { sel = model.id; NETX.lookSel = model.id; clearPrev(); refresh(); } return; }
+    NETX.lookSel = null;
+    return NET.send({ t: 'click', mid: model ? model.id : null, pt: pt ? { x: pt.x, y: pt.y, z: pt.z } : null, shift: !!e.shiftKey });
+  }
+  return clickAt(model, pt, !!e.shiftKey);
+}
+async function clickAt(model, pt, shift) {
+  if (G.phase === 'over' || blocked()) { if (model) select(model.id); return; }
+  if (G.lightning && pt) { if (!mine('evil')) return; return doLightning(pt); }
+  if (G.compel && pt) { if (!mine(G.models[G.compel.caster].side)) return; return doCompel(pt.x, pt.z); }
+  if (G.pick && !mine(G.models[G.pick.caster].side)) return;
   if (G.pick) {
     if (!model) return flash('Click a model as the target.');
     const c = G.models[G.pick.caster], why = canTarget(c, G.pick.key, model);
@@ -2025,31 +2073,31 @@ async function click(e) {
     const pk = G.pick; return castResolve(c, pk.key, pk.cv, pk.nd, model);
   }
   const s = selM();
-  if (G.phase === 'deploy') { if (model && !isAI(model.side)) return select(model.id); if (s && pt && !isAI(s.side)) return deployMove(s, pt.x, pt.z); return select(model ? model.id : null); }
+  if (G.phase === 'deploy') { if (model && mine(model.side)) return select(model.id); if (s && pt && mine(s.side) && !model) return deployMove(s, pt.x, pt.z); return select(model ? model.id : null); }
   if (G.hcMove) {
     if (model && G.hcMove.ids.includes(model.id)) return select(model.id);
-    if (s && G.hcMove.ids.includes(s.id)) { if (model && model.side !== s.side) return hcMoveTo(s, 0, 0, model); if (pt) return hcMoveTo(s, pt.x, pt.z); }
+    if (s && G.hcMove.ids.includes(s.id) && mine(s.side)) { if (model && model.side !== s.side) return hcMoveTo(s, 0, 0, model); if (pt) return hcMoveTo(s, pt.x, pt.z); }
     return;
   }
-  if (model && e.shiftKey && G.phase === 'move' && model.side === G.active && !isAI(model.side)) return toggleGroup(model);
+  if (model && shift && G.phase === 'move' && model.side === G.active && mine(model.side)) return toggleGroup(model);
   if (model) {
     if (group.size && !group.has(model.id)) clearGroup();
-    if (s && s.alive && model.side !== s.side && s.side === G.active && !isAI(s.side)) {
+    if (s && s.alive && model.side !== s.side && s.side === G.active && mine(s.side)) {
       if (G.phase === 'move' && (!canActivate(s) || G.cur === s.id) && !s.st.moved && !s.prone) {
         if (canSee(s, model) && chargeSpot(s, model, pt)) return doCharge(s, model, false, pt);
         flash(canSee(s, model) ? `${nm(model)} is out of reach.` : `${nm(s)} cannot see ${nm(model)}.`); return select(model.id);
       }
       if (G.phase === 'shoot' && !canShoot(s)) { const i = shotInfo(s, model); if (!i.err) return doShoot(s, model); flash('Cannot shoot: ' + i.err); return select(model.id); }
     }
-    if (s && s.alive && model.side === s.side && model !== s && s.side === G.active && !isAI(s.side) && G.phase === 'move' && (!canActivate(s) || G.cur === s.id) && !s.st.moved && canSpear(s) && (engaged(model) || (s.gear.pike && model.gear.pike && supportingNow(model)))) {
+    if (s && s.alive && model.side === s.side && model !== s && s.side === G.active && mine(s.side) && G.phase === 'move' && (!canActivate(s) || G.cur === s.id) && !s.st.moved && canSpear(s) && (engaged(model) || (s.gear.pike && model.gear.pike && supportingNow(model)))) {
       if (supportSpot(s, model, pt)) return doSupport(s, model, false, pt);
       flash(`${nm(s)} cannot reach a free spot behind ${nm(model)}.`); return;
     }
-    if (G.phase === 'fight' && !isAI(G.priority)) { const f = G.fights.find(f => !f.done && (f.good.includes(model.id) || f.evil.includes(model.id))); if (f) return openCombat(f); }
+    if (G.phase === 'fight' && mine(G.priority)) { const f = G.fights.find(f => !f.done && (f.good.includes(model.id) || f.evil.includes(model.id))); if (f) return openCombat(f); }
     return select(model.id);
   }
-  if (pt && s && s.alive && G.phase === 'move' && s.side === G.active && !isAI(s.side) && group.size > 1 && group.has(s.id) && groupList().length > 1) return groupMove(pt.x, pt.z);
-  if (pt && s && s.alive && G.phase === 'move' && s.side === G.active && !isAI(s.side)) {
+  if (pt && s && s.alive && G.phase === 'move' && s.side === G.active && mine(s.side) && group.size > 1 && group.has(s.id) && groupList().length > 1) return groupMove(pt.x, pt.z);
+  if (pt && s && s.alive && G.phase === 'move' && s.side === G.active && mine(s.side)) {
     const sn = !s.st.moved && (!canActivate(s) || G.cur === s.id) ? snapTarget(s, pt) : null;
     if (sn && sn.kind === 'charge' && canSee(s, sn.o) && chargeSpot(s, sn.o, pt)) return doCharge(s, sn.o, false, pt);
     if (sn && sn.kind === 'support' && supportSpot(s, sn.o, pt)) return doSupport(s, sn.o, false, pt);
@@ -2073,11 +2121,11 @@ function hover(e) {
   const { model, pt } = pick(e); clearG(prevG); $('tip').hidden = true;
   const nh = model ? model.id : null; if (nh !== hov) { hov = nh; updateRings(); }
   if (tool === 'measure') { if (meas.a && !meas.b && pt) { drawMeasure(pt); tipShow(e, fmt(Math.hypot(pt.x - meas.a.x, pt.z - meas.a.z))); } return; }
-  if (busy || aiTurn()) return;
+  if (busy || blocked()) return;
   if (G.lightning && pt) { const near = alive('evil').find(o => Math.hypot(o.x - pt.x, o.z - pt.z) - o.r < 12); prevG.add(loop3(pt.x, pt.z, 2, near ? 0xd8432f : 0xdfeaff, .9)); return tipShow(e, near ? `too close to ${nm(near)}` : 'lightning here', !!near); }
   if (G.compel && pt) { const t = G.models[G.compel.target], p = findPath(t, pt.x, pt.z, 'charge'), half = Math.ceil(S(t).mv / 2), bad = p.err || p.cost > half; if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0x9fb8ff)); prevG.add(ghost(t, pt.x, pt.z, !bad)); return tipShow(e, p.err ? p.err : fmt(p.cost) + ' / ' + fmt(half), !!bad); }
   if (G.pick && model) { const c = G.models[G.pick.caster], why = canTarget(c, G.pick.key, model); return tipShow(e, `${nm(model)} · ${fmt(edge(c, model))}${why ? ' · ' + why : ''}`, !!why); }
-  const s = selM(); if (!s || !s.alive || isAI(s.side)) return;
+  const s = selM(); if (!s || !s.alive || !mine(s.side)) return;
   if (G.phase === 'deploy' && pt && !model) { const ok = inZone(s.side, pt.x, pt.z, s.r) && !blockedAt(pt.x, pt.z, s); prevG.add(ghost(s, pt.x, pt.z, ok)); return; }
   if (G.hcMove && G.hcMove.ids.includes(s.id)) { if (pt && !model) { const p = findPath(s, pt.x, pt.z, 'move'); if (p.pts) prevG.add(line3(groundLine(p.pts), p.cost > hcMv(s) ? 0xd8432f : 0xf3e3b5)); tipShow(e, p.err || fmt(p.cost) + ' / ' + fmt(hcMv(s)), p.cost > hcMv(s)); } return; }
   if (s.side !== G.active) return;
@@ -2124,7 +2172,7 @@ function drawMeasure(pt) {
 let down = null; const look = { yaw: 0, pitch: 0, drag: null, save: null, id: null };
 let box = null;
 addEventListener('pointerdown', e => {
-  if (e.target !== cv || !e.shiftKey || !G || G.phase !== 'move' || busy || aiTurn() || isAI(G.active) || tool) return;
+  if (e.target !== cv || !e.shiftKey || !G || G.phase !== 'move' || busy || blocked() || !mine(G.active) || tool) return;
   controls.enabled = false; box = { x: e.clientX, y: e.clientY, el: null };
 }, true);
 addEventListener('pointermove', e => {
@@ -2139,14 +2187,18 @@ addEventListener('pointerup', e => {
   b.el.remove();
   const x0 = Math.min(b.x, e.clientX), x1 = Math.max(b.x, e.clientX), y0 = Math.min(b.y, e.clientY), y1 = Math.max(b.y, e.clientY);
   const hit = alive(G.active).filter(m => { tmp.set(m.x, heightAt(m.x, m.z) + m.height * .5, m.z).project(camera); const sx = (tmp.x + 1) / 2 * innerWidth, sy = (1 - tmp.y) / 2 * innerHeight; return tmp.z < 1 && sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1; }).filter(groupable);
+  b.dragged = 1; down = null;
+  if (isGuest()) return NET.send({ t: 'box', ids: hit.map(m => m.id) });
+  boxSelect(hit);
+});
+function boxSelect(hit) {
   if (!hit.length) return flash('No model in the box can move now.');
   const s = selM(); if (!(s && group.has(s.id) && s.side === G.active)) { group.clear(); if (s && groupable(s)) group.add(s.id); }
   for (const m of hit) group.add(m.id);
   if (!selM() || !group.has(sel)) sel = hit[0].id;
-  b.dragged = 1; down = null;
   flash(`${groupList().length} models selected. Click the board to move them together.`);
   clearPrev(); refresh();
-});
+}
 cv.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && tool !== 'eye') { lastHover = 0; touchTip = true; hover(e); } down = { x: e.clientX, y: e.clientY }; if (tool === 'eye') look.drag = { x: e.clientX, y: e.clientY }; });
 cv.addEventListener('pointermove', e => { if (tool === 'eye') { if (look.drag) { look.yaw -= (e.clientX - look.drag.x) * .005; look.pitch = Math.max(-1.2, Math.min(1.2, look.pitch - (e.clientY - look.drag.y) * .005)); look.drag = { x: e.clientX, y: e.clientY }; applyEye(); } return; } if (e.buttons === 0) hover(e); });
 cv.addEventListener('pointerup', e => { if (tool === 'eye') { look.drag = null; return; } const tap = down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12; down = null; if (tap) click(e); else if (e.pointerType !== 'mouse') clearPrev(); touchTip = false; });
@@ -2166,11 +2218,17 @@ function setTool(t) {
 $('tMeasure').onclick = () => setTool(tool === 'measure' ? null : 'measure');
 $('tEye').onclick = () => setTool(tool === 'eye' ? null : 'eye');
 $('tUndo').onclick = () => {
-  const u = undo.pop(); if (!u || busy || aiTurn()) return;
+  if (busy || blocked() || !canUndo()) return;
+  if (isGuest()) return NET.send({ t: 'undo' });
+  doUndo();
+};
+function doUndo() {
+  if (busy || blocked() || !canUndo()) return;
+  const u = undo.pop(); if (!u) return;
   const m = G.models[u.id]; m.x = u.x; m.z = u.z;
   if (!u.deploy) { m.rot = u.rot; m.st = JSON.parse(u.prev); if (u.t) { const e = G.models[u.t.id]; e.rot = u.t.rot; snapRot(e); } G.cur = m.id; m.st.act = 1; G.log.shift(); renderLog(); }
   G.ver++; snap(m); sel = m.id; afterAction();
-};
+}
 $('tView').onclick = e => { e.stopPropagation(); const m = $('viewMenu'); m.hidden = !m.hidden; $('tView').setAttribute('aria-expanded', String(!m.hidden)); };
 $('viewMenu').addEventListener('change', e => { const k = e.target.dataset.view; if (!k) return; UI[k] = e.target.checked; saveUI(); applyView(); });
 addEventListener('pointerdown', e => { if (!$('viewMenu').hidden && !e.target.closest('#viewMenu,#tView')) { $('viewMenu').hidden = true; $('tView').setAttribute('aria-expanded', 'false'); } }, true);
@@ -2181,12 +2239,24 @@ $('tCam').onclick = () => { setTool(null); const hs = humanSide() || 'good', z =
 $('next').onclick = async () => {
   if (!G || busy || aiBusy) return;
   if (G.phase === 'over') return toMenu();
-  if (aiTurn()) return;
+  if (blocked()) return;
   $('next').disabled = true;
-  try { await advance(); } finally { refresh(); }
+  if (isGuest()) return NET.send({ t: 'next' });
+  try { await pressNext(); } finally { refresh(); }
 };
-function deployProblems() {
+async function pressNext() {
+  if (!G || busy || aiBusy || G.phase === 'over' || blocked()) return;
+  if (NET && G.phase === 'deploy') {
+    const me = actor || NET.side, bad = deployProblems(me); if (bad) return flash(bad);
+    G.depReady = G.depReady || {}; G.depReady[me] = 1; undo = undo.filter(u => G.models[u.id].side !== me);
+    log(`${SIDE[me].naam} has finished deploying.`, me);
+    if (!G.depReady[other(me)]) { refresh(); return; }
+  }
+  await advance();
+}
+function deployProblems(side) {
   for (const m of G.models) {
+    if (side && m.side !== side) continue;
     const cap = G.models.find(o => o.side === m.side && o.wb === m.wb && o.captain);
     if (!inZone(m.side, m.x, m.z, m.r)) return `${nm(m)} stands outside the deployment zone.`;
     if (cap !== m && Math.hypot(m.x - cap.x, m.z - cap.z) - cap.r - m.r > 6) return `${nm(m)} stands more than 6″ from ${nm(cap)}.`;
@@ -2195,10 +2265,11 @@ function deployProblems() {
 }
 $('hMenu').onclick = () => toMenu();
 function toMenu() { setTool(null); $('hud').hidden = true; $('modal').hidden = true; window.setResume(!!G && G.phase !== 'over' && !G.training); window.showScreen('scrMenu'); }
-$('markers').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) openCombat(G.fights[+b.dataset.f]); });
+$('markers').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; if (isGuest()) return NET.send({ t: 'fight', k: +b.dataset.f }); openCombat(G.fights[+b.dataset.f]); });
+function escape() { if (blocked()) return; if (G.pick || G.compel || G.lightning) { G.pick = null; G.compel = null; G.lightning = null; refresh(); } if (group.size) { clearGroup(); refresh(); } }
 addEventListener('keydown', e => {
   if (!G || $('hud').hidden) return;
-  if (e.key === 'Escape') { if (G.pick || G.compel || G.lightning) { G.pick = null; G.compel = null; G.lightning = null; refresh(); } if (group.size) { clearGroup(); refresh(); } setTool(null); }
+  if (e.key === 'Escape') { if (isGuest()) NET.send({ t: 'esc' }); else escape(); setTool(null); }
   else if (!$('modal').hidden) return;
   else if (e.key === 'm') setTool(tool === 'measure' ? null : 'measure'); else if (e.key === 'e') setTool(tool === 'eye' ? null : 'eye');
 });
@@ -2226,7 +2297,7 @@ frame();
 
 /* ================= Start and resume ================= */
 window.startGame = (roster, opts = {}) => {
-  FAST = !!opts.fast;
+  FAST = !!opts.fast; NET = opts.net || null; actor = null; rsel = null; rgroup.clear(); netOverShown = false;
   buildArmies(roster); sel = null; undo = []; G.training = !!opts.training; G.onOver = opts.onOver || null;
   buildFigures(); $('hud').hidden = false;
   log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name}, ${roster.limit} points.`);
@@ -2238,14 +2309,159 @@ window.startGame = (roster, opts = {}) => {
   if (sar && foes.length) {
     const setD = id => { G.sides.evil.deceit = id; log(`Saruman whispers lies about ${nm(G.models[id])}.`, 'evil'); refresh(); };
     if (isAI('evil')) setD(window.AI ? AI.deceit(foes) : foes[0].id);
-    else ask(`<h3>Saruman’s Deceit</h3><p>Choose one enemy Hero. He suffers -1 on Resist dice against Saruman’s powers.</p><div class="choice">${foes.map(f => `<button data-v="${f.id}">${esc(nm(f))}</button>`).join('')}</div>`).then(r => setD(+r.v));
+    else ask(`<h3>Saruman’s Deceit</h3><p>Choose one enemy Hero. He suffers -1 on Resist dice against Saruman’s powers.</p><div class="choice">${foes.map(f => `<button data-v="${f.id}">${esc(nm(f))}</button>`).join('')}</div>`, 'evil').then(r => setD(+r.v));
   }
 };
 window.stopGame = () => { if (G) { G.onOver = null; G.phase = 'over'; } FAST = false; };
 window.resumeGame = () => { if (!G) return; $('hud').hidden = false; refresh(); if (G.phase === 'over') showOver(); };
-window.claude?.hot?.snapshot?.(() => (G && !busy && !G.duel && !G.training ? { G } : { G: null }));
+window.claude?.hot?.snapshot?.(() => (G && !busy && !G.duel && !G.training && !NET ? { G } : { G: null }));
 const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { G = d.G; G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; buildFigures(); setTimeout(() => window.setResume && window.setResume(true), 0); } };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+
+
+/* ================= Online play: one screen runs the game, the other is a window onto it ================= */
+const NETX = { undo: null, lookSel: null };
+const peerSide = () => NET ? other(NET.side) : null;
+function setSelFor(side, id) { if (isHost() && side === peerSide()) rsel = id; else sel = id; }
+const netJSON = () => JSON.stringify(G, (k, v) => (k === 'duel' || k === 'onOver') ? undefined : k === 'log' && Array.isArray(v) ? v.slice(0, 60) : v);
+let snapT = 0;
+function netSnapSoon() { if (!isHost() || snapT) return; snapT = setTimeout(netSnapNow, 30); }
+function netSnapNow() {
+  clearTimeout(snapT); snapT = 0; if (!isHost() || !G) return;
+  NET.send({ t: 'snap', g: netJSON(), sel: rsel, group: [...rgroup], focus: focusF ? G.fights.indexOf(focusF) : -1, busy, undo: undoSide() });
+}
+function withActor(fn) {
+  const hs = sel, hg = [...group];
+  sel = rsel; group.clear(); rgroup.forEach(i => group.add(i)); actor = peerSide();
+  let r;
+  try { r = fn(); } finally {
+    rsel = sel; rgroup.clear(); group.forEach(i => rgroup.add(i));
+    sel = hs; group.clear(); hg.forEach(i => group.add(i)); actor = null;
+    setTimeout(() => { clearPrev(); refresh(); }, 0);
+  }
+  return r;
+}
+function boxVals() { return [...$('box').querySelectorAll('input,select')].map(i => ({ name: i.name || i.id, type: i.type, value: i.value, checked: !!i.checked })); }
+function applyOwner() {
+  if (!NET) return;
+  const box = $('box'); box.querySelectorAll('.netwait').forEach(x => x.remove());
+  const own = el => { const mg = el.closest('[data-might]'); return mg ? G.models[+mg.dataset.might].side : askOwner; };
+  for (const el of box.querySelectorAll('button,input,select')) {
+    const o = own(el); if (o === 'any' || o === 'local' || o === NET.side) continue;
+    if (!el.dataset.lock) { el.dataset.lock = '1'; el.disabled = true; }
+  }
+  if (askOwner === 'good' || askOwner === 'evil') { if (askOwner !== NET.side) box.insertAdjacentHTML('beforeend', `<p class="netwait">Waiting for your opponent (${SIDE[askOwner].naam})…</p>`); }
+}
+let mirrorT = 0;
+function mirrorSoon() {
+  if (!isHost() || mirrorT) return;
+  mirrorT = setTimeout(() => { mirrorT = 0; if (!isHost()) return; NET.send({ t: 'modal', html: $('box').innerHTML, hidden: $('modal').hidden || askOwner === 'local', owner: askOwner, dock: $('modal').classList.contains('dock') }); }, 20);
+}
+new MutationObserver(mirrorSoon).observe($('box'), { childList: true, subtree: true, attributes: true, characterData: true });
+new MutationObserver(mirrorSoon).observe($('modal'), { attributes: true });
+// guest: a click in the dialog goes to the screen that runs the game
+$('box').addEventListener('click', e => {
+  if (!NET) return;
+  if (e.target.closest('[data-lock]')) { e.stopImmediatePropagation(); return; }
+  if (!isGuest() || askOwner === 'local') return;
+  e.stopImmediatePropagation();
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  NET.send({ t: 'boxclick', v: b.dataset.v != null ? b.dataset.v : null, might: b.dataset.might != null ? b.dataset.might : null, id: b.id || null, vals: boxVals() });
+}, true);
+function netBoxClick(m) {
+  if ($('modal').hidden) return;
+  const box = $('box'); let el = null;
+  if (m.might != null) el = box.querySelector(`[data-might="${m.might}"]`);
+  else if (m.id) el = box.querySelector('#' + CSS.escape(m.id));
+  else if (m.v != null) el = [...box.querySelectorAll('[data-v]')].find(x => x.dataset.v === m.v);
+  if (!el) return;
+  const o = el.closest('[data-might]') ? G.models[+el.closest('[data-might]').dataset.might].side : askOwner;
+  if (!(o === 'any' || o === peerSide())) return;
+  if (o === peerSide()) for (const v of m.vals || []) {
+    for (const i of box.querySelectorAll('input,select')) {
+      if ((i.name || i.id) !== v.name) continue;
+      if (i.type === 'radio') { if (i.value === v.value) i.checked = v.checked; }
+      else if (i.type === 'checkbox') i.checked = v.checked;
+      else i.value = v.value;
+    }
+  }
+  if (el.dataset.lock) { delete el.dataset.lock; el.disabled = false; }
+  el.click();
+}
+function netHostMsg(m) {
+  if (!G || !isHost()) return;
+  const busyNote = () => NET.send({ t: 'flash', text: 'One moment…' });
+  switch (m.t) {
+    case 'click': { if (busy) return busyNote(); const model = m.mid != null ? G.models[m.mid] : null, pt = m.pt ? new V(m.pt.x, m.pt.y, m.pt.z) : null; return withActor(() => clickAt(model, pt, !!m.shift)); }
+    case 'card': if (busy) return busyNote(); return withActor(() => { sel = m.mid; return cardAct(m.act, G.models[m.mid]); });
+    case 'next': if (busy || aiBusy) return busyNote(); return withActor(() => pressNext().finally(() => refresh()));
+    case 'undo': return withActor(() => doUndo());
+    case 'esc': return withActor(() => escape());
+    case 'box': return withActor(() => { if (G.phase === 'move' && !blocked() && mine(G.active)) boxSelect(m.ids.map(i => G.models[i]).filter(groupable)); });
+    case 'fight': return withActor(() => { if (G.phase === 'fight' && !busy && mine(G.priority) && !blocked() && G.fights[m.k]) openCombat(G.fights[m.k]); });
+    case 'boxclick': return netBoxClick(m);
+    case 'resync': netSnapNow(); clearTimeout(mirrorT); mirrorT = 0; mirrorSoon(); return;
+  }
+}
+function netApply(m) {
+  const ng = JSON.parse(m.g), og = G;
+  G = ng;
+  if (!og || og.models.length !== ng.models.length || !Object.keys(objs).length) buildFigures();
+  else for (const n of ng.models) {
+    const o = og.models[n.id];
+    if ((o.mount && o.mount.key) !== (n.mount && n.mount.key)) { sizeModel(n); refigure(n); continue; }
+    if (o.alive && !n.alive) { visKill(n); continue; }
+    if (!o.alive && n.alive) { refigure(n); continue; }
+    if (!n.alive) continue;
+    if (Math.hypot(n.x - o.x, n.z - o.z) > .01) animPath(n, [[o.x, o.z], [n.x, n.z]]);
+    else if (n.rot !== o.rot) snapRot(n);
+    if (n.prone !== o.prone) setProne(n);
+  }
+  if (NETX.lookSel == null) sel = m.sel;
+  group.clear(); for (const i of m.group || []) group.add(i);
+  busy = !!m.busy; NETX.undo = m.undo;
+  const ff = m.focus >= 0 ? G.fights[m.focus] : null;
+  if (ff && (!focusF || focusF.k !== ff.k)) focusFight(ff); else if (!ff && focusF) unfocusFight(); else if (ff) focusF = ff;
+  renderLog(); clearPrev(); refresh();
+  if (G.phase === 'over' && G.over && !netOverShown) { netOverShown = true; showOver(); }
+}
+function netModal(m) {
+  if (askOwner === 'local' && !$('modal').hidden) return;
+  askOwner = m.owner || 'any';
+  const box = $('box'); box.innerHTML = m.html;
+  box.querySelectorAll('[data-lock]').forEach(el => { el.removeAttribute('data-lock'); el.disabled = false; });
+  box.querySelectorAll('.netwait').forEach(x => x.remove());
+  $('modal').classList.toggle('dock', !!m.dock);
+  $('modal').hidden = !!m.hidden;
+  applyOwner();
+}
+function netGuestMsg(m) {
+  if (!isGuest()) return;
+  if (m.t === 'snap') return netApply(m);
+  if (!G) return;
+  if (m.t === 'modal') return netModal(m);
+  if (m.t === 'tray') return tray(m.title, m.groups, m.keep);
+  if (m.t === 'flash') return flash(m.text);
+}
+window.WTGAME = {
+  hostStart(roster, net) { startGame(roster, { net }); return { t: 'snap', g: netJSON(), sel: null, group: [], focus: -1, busy: false, undo: null }; },
+  guestStart(net, snap) {
+    NET = net; G = null; FAST = false; actor = null; sel = null; group.clear(); undo = []; netOverShown = false; askOwner = 'any'; NETX.lookSel = null;
+    for (const k in objs) { scene.remove(objs[k]); delete objs[k]; } hitMeshes.length = 0;
+    $('modal').hidden = true; $('hud').hidden = false;
+    netApply(snap);
+    const z = NET.side === 'evil' ? -37 : 37; camera.position.set(0, 38, z); controls.target.set(0, 0, z > 0 ? 2 : -2);
+    tray('Deployment', [{ label: 'Adjust your deployment, then press Deployment done', side: 'n', dice: [] }]);
+    refresh();
+  },
+  hostMsg: netHostMsg, guestMsg: netGuestMsg,
+  testClick(mid, pt) { const model = mid != null ? G.models[mid] : null; if (isGuest()) { if (blocked()) { sel = mid; NETX.lookSel = mid; return; } NETX.lookSel = null; return NET.send({ t: 'click', mid, pt, shift: false }); } return clickAt(model, pt ? new V(pt.x, 0, pt.z) : null, false); },
+  resync() { if (isHost()) { netSnapNow(); clearTimeout(mirrorT); mirrorT = 0; mirrorSoon(); } else if (isGuest()) NET.send({ t: 'resync' }); },
+  snap() { return { t: 'snap', g: netJSON(), sel: rsel, group: [...rgroup], focus: focusF ? G.fights.indexOf(focusF) : -1, busy, undo: undoSide() }; },
+  get running() { return !!G && !!NET && G.phase !== 'over'; },
+  get side() { return NET && NET.side; },
+  stop() { NET = null; }
+};
 
 /* Engine interface for the NPC */
 window.ENGINE = {

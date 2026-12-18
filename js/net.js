@@ -1,0 +1,270 @@
+/* War Table – online play: lobby, connection and messages between the two screens.
+   The screen that creates the game runs the rules and the dice; the other screen
+   shows the same table and sends its clicks. PeerJS only introduces the two browsers,
+   after that they talk to each other directly. */
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const B = () => window.WTB;
+const SIDE_NAME = { good: 'Good', evil: 'Evil' };
+const other = s => s === 'good' ? 'evil' : 'good';
+const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const PREFIX = 'wartable-v1-';
+const newCode = () => Array.from({ length: 5 }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join('');
+
+const S = {
+  state: 'choose',     // choose · hosting · joining · lobby · playing · error
+  role: null, code: '', side: null, lobby: null,
+  peer: null, conn: null, bc: null,
+  ready: false, oppReady: false, oppList: null, myArmy: null, oppArmy: null,
+  error: '', lost: false
+};
+
+/* ---------- transport ---------- */
+let peerLoad = null;
+function loadPeer() {
+  if (window.Peer) return Promise.resolve();
+  if (!peerLoad) peerLoad = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+    s.onload = res; s.onerror = () => { peerLoad = null; rej(new Error('The connection library could not be loaded. Check the internet connection.')); };
+    document.head.appendChild(s);
+  });
+  return peerLoad;
+}
+const testMode = () => window.WT_TEST_TRANSPORT === 'bc';
+function send(m) {
+  try {
+    if (S.bc) S.bc.postMessage({ from: S.role, m: JSON.parse(JSON.stringify(m)) });
+    else if (S.conn && S.conn.open) S.conn.send(m);
+  } catch (e) { console.warn('send failed', e); }
+}
+function closeAll() {
+  try { S.conn && S.conn.close(); } catch (e) { }
+  try { S.peer && S.peer.destroy(); } catch (e) { }
+  try { S.bc && S.bc.close(); } catch (e) { }
+  S.conn = S.peer = S.bc = null;
+}
+function attachConn(c) {
+  S.conn = c;
+  c.on('data', onData);
+  c.on('close', onClose);
+  c.on('error', e => console.warn('connection', e));
+}
+
+/* ---------- host ---------- */
+async function host() {
+  const lobby = { limit: +$('onPts').value, scenario: $('onScen').value, hostSide: $('onSide').value };
+  S.role = 'host'; S.side = lobby.hostSide; S.lobby = lobby; S.ready = S.oppReady = false; S.myArmy = S.oppArmy = null; S.lost = false;
+  S.code = newCode(); S.state = 'hosting'; draw();
+  if (testMode()) { openBC(); return; }
+  try { await loadPeer(); } catch (e) { return fail(e.message); }
+  const start = () => {
+    S.peer = new Peer(PREFIX + S.code, { debug: 0 });
+    S.peer.on('open', () => draw());
+    S.peer.on('connection', c => {
+      if (S.conn && S.conn.open && S.conn !== c) { c.on('open', () => { c.send({ t: 'full' }); setTimeout(() => c.close(), 500); }); return; }
+      attachConn(c);
+    });
+    S.peer.on('disconnected', () => { try { S.peer.reconnect(); } catch (e) { } });
+    S.peer.on('error', e => {
+      if (e.type === 'unavailable-id') { S.peer.destroy(); S.code = newCode(); draw(); return start(); }
+      if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') return fail('The connection service cannot be reached right now. Try again in a moment.');
+      console.warn('peer', e);
+    });
+  };
+  start();
+}
+/* ---------- guest ---------- */
+async function join(code) {
+  code = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 5) { S.error = 'A game code has 5 letters or digits.'; return draw(); }
+  closeAll();
+  S.role = 'guest'; S.code = code; S.state = 'joining'; S.error = ''; S.lost = false; draw();
+  if (testMode()) { openBC(); send({ t: 'hello', v: 1 }); return; }
+  try { await loadPeer(); } catch (e) { return fail(e.message); }
+  S.peer = new Peer({ debug: 0 });
+  S.peer.on('open', () => {
+    const c = S.peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
+    attachConn(c);
+    c.on('open', () => send({ t: 'hello', v: 1 }));
+  });
+  S.peer.on('error', e => {
+    if (e.type === 'peer-unavailable') return fail(`No open game with the code ${code}. Check the code, or ask your opponent to create the game again.`);
+    if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') return fail('The connection service cannot be reached right now. Try again in a moment.');
+    console.warn('peer', e);
+  });
+}
+function openBC() {
+  S.bc = new BroadcastChannel(PREFIX + S.code);
+  S.bc.onmessage = e => { if (e.data && e.data.from !== S.role) onData(e.data.m); };
+}
+function fail(msg) { closeAll(); S.state = 'error'; S.error = msg; draw(); }
+
+/* ---------- messages ---------- */
+function lobbyMsg() { return { t: 'lobby', limit: S.lobby.limit, scenario: S.lobby.scenario, hostSide: S.lobby.hostSide, hostReady: S.ready }; }
+function onData(m) {
+  if (!m || typeof m !== 'object') return;
+  if (S.role === 'host') {
+    if (m.t === 'hello') {
+      S.lost = false; netBar();
+      if (window.WTGAME && WTGAME.running && S.state === 'playing') { send({ t: 'start', side: other(S.side), snap: WTGAME.snap(), lobby: S.lobby }); setTimeout(() => WTGAME.resync(), 60); return; }
+      S.oppReady = false; S.oppArmy = null; S.state = 'lobby'; send(lobbyMsg()); draw(); refreshBuild(); return;
+    }
+    if (m.t === 'army') { S.oppArmy = m.army; S.oppReady = true; refreshBuild(); return maybeStart(); }
+    if (m.t === 'unready') { S.oppArmy = null; S.oppReady = false; return refreshBuild(); }
+    if (m.t === 'bye') return onClose();
+    if (window.WTGAME) WTGAME.hostMsg(m);
+    return;
+  }
+  // guest
+  if (m.t === 'full') return fail('This game already has two players.');
+  if (m.t === 'lobby') {
+    S.lobby = { limit: m.limit, scenario: m.scenario, hostSide: m.hostSide }; S.side = other(m.hostSide); S.oppReady = !!m.hostReady;
+    if (S.state === 'joining' || S.state === 'error') { S.state = 'lobby'; S.ready = false; }
+    draw(); refreshBuild(); return;
+  }
+  if (m.t === 'ready') { S.oppReady = !!m.ready; return refreshBuild(); }
+  if (m.t === 'start') {
+    S.lobby = m.lobby || S.lobby; S.side = m.side; S.state = 'playing'; S.lost = false; netBar();
+    B().show(null);
+    WTGAME.guestStart({ role: 'guest', side: S.side, send }, m.snap);
+    return;
+  }
+  if (m.t === 'bye') return onClose();
+  if (window.WTGAME) WTGAME.guestMsg(m);
+}
+function onClose() {
+  S.conn = null;
+  if (S.state === 'playing') { S.lost = true; netBar(); return; }
+  if (S.role === 'host' && (S.state === 'lobby')) { S.state = 'hosting'; S.oppReady = false; S.oppArmy = null; draw(); refreshBuild(); if (!$('scrBuild').hidden) B().show('scrOnline'); return; }
+  if (S.role === 'guest' && S.state !== 'error') fail('The connection to the other screen was lost.');
+}
+function maybeStart() {
+  if (S.role !== 'host' || !S.ready || !S.oppReady || !S.myArmy || !S.oppArmy) return;
+  const sides = {}, lists = {};
+  sides[S.side] = S.myArmy.warbands; lists[S.side] = S.myArmy.key;
+  sides[other(S.side)] = S.oppArmy.warbands; lists[other(S.side)] = S.oppArmy.key;
+  const roster = { limit: S.lobby.limit, scenario: S.lobby.scenario, ctrl: { good: 'human', evil: 'human' }, sides: {} };
+  for (const s of ['good', 'evil']) roster.sides[s] = { key: lists[s], warbands: sides[s], gen: s === S.side ? S.myArmy.gen : S.oppArmy.gen };
+  S.state = 'playing'; S.ready = S.oppReady = false;
+  B().show(null);
+  const snap = WTGAME.hostStart(roster, { role: 'host', side: S.side, send });
+  send({ t: 'start', side: other(S.side), snap, lobby: S.lobby });
+}
+
+/* ---------- the army page in online mode ---------- */
+function toggleReady() {
+  const b = B(), R = b.R;
+  if (S.ready) { S.ready = false; S.myArmy = null; S.role === 'host' ? send({ t: 'ready', ready: false }) : send({ t: 'unready' }); return refreshBuild(); }
+  const c = b.check(S.side); if (c.err.length) return;
+  S.myArmy = { key: R.lists[S.side], warbands: JSON.parse(JSON.stringify(R.sides[S.side])).map(w => ({ hero: w.hero, opts: w.opts, f: w.f.map(f => ({ uid: f.uid, opt: f.opt, n: f.n })) })), gen: c.gen };
+  S.ready = true;
+  if (S.role === 'host') { send({ t: 'ready', ready: true }); maybeStart(); }
+  else send({ t: 'army', army: S.myArmy });
+  refreshBuild();
+}
+function refreshBuild() { if (!$('scrBuild').hidden && B().R.mode === 'online') B().drawBuild(); if (!$('scrOnline').hidden) draw(); }
+function otherHTML() {
+  const os = other(S.side), key = S.oppArmy ? S.oppArmy.key : null;
+  return `<h3 class="${os}">${esc(SIDE_NAME[os])} <small>· your opponent</small></h3>
+    <div class="oppwait"><p>${!S.conn && !S.bc ? 'Not connected.' : S.oppReady ? `Ready for battle${key && typeof ARMY !== 'undefined' && ARMY[key] ? ' with ' + esc(ARMY[key].naam) : ''}.` : 'Still mustering their army…'}</p>
+    <p class="muted">You will see their army on the table, during deployment.</p></div>`;
+}
+function status() {
+  if (!S.conn && !S.bc) return 'The connection to your opponent is lost.';
+  if (S.ready && S.oppReady) return 'Both armies are ready…';
+  if (S.ready) return 'Your army is ready. Waiting for your opponent…';
+  return S.oppReady ? 'Your opponent is ready. Press Ready for battle when your army is complete.' : 'Muster your army, then press Ready for battle.';
+}
+
+/* ---------- the online page ---------- */
+function scenOptions() { return SCENARIOS.filter(s => s.open).map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''); }
+function draw() {
+  const box = $('onBody'); if (!box) return;
+  const R = B() && B().R;
+  if (S.state === 'choose' || S.state === 'error') {
+    box.innerHTML = `${S.state === 'error' ? `<p class="onerr">${esc(S.error)}</p>` : ''}
+    <div class="online">
+      <section class="oncard"><h3>Host a game</h3><p class="muted">You choose the battle and get a code of five letters to give your opponent.</p>
+        <div class="settings">
+          <label>Points per army <select id="onPts">${[300, 400, 500, 600, 700, 800, 1000].map(n => `<option ${n === (R ? R.limit : 500) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label>Scenario <select id="onScen">${scenOptions()}</select></label>
+          <label>You lead <select id="onSide"><option value="good">Good</option><option value="evil">Evil</option></select></label>
+        </div>
+        <button class="seal" id="onHost">Create a game</button></section>
+      <section class="oncard"><h3>Join a game</h3><p class="muted">Type the code your opponent gave you.</p>
+        <div class="settings"><label>Game code <input id="onCode" class="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE" value="${esc(S.joinCode || '')}"></label></div>
+        <button class="seal" id="onJoin">Join</button>${S.error && S.state === 'choose' ? `<p class="onerr">${esc(S.error)}</p>` : ''}</section>
+    </div>
+    <p class="fine">Both screens must be online at the same time. The screen that creates the game rolls all the dice, so both players always see the same table. A free public service (PeerJS) only introduces the two browsers to each other.</p>`;
+    $('onHost').onclick = host;
+    $('onJoin').onclick = () => join($('onCode').value);
+    $('onCode').onkeydown = e => { if (e.key === 'Enter') join(e.target.value); };
+    $('onCode').oninput = e => { e.target.value = e.target.value.toUpperCase(); S.joinCode = e.target.value; };
+    return;
+  }
+  if (S.state === 'hosting') {
+    const link = location.protocol.startsWith('http') && !/claude/.test(location.hostname) ? `${location.origin}${location.pathname}?join=${S.code}` : '';
+    box.innerHTML = `<div class="oncode"><p class="muted">Give your opponent this code</p><p class="bigcode">${S.code.split('').map(c => `<span>${c}</span>`).join('')}</p>
+      ${link ? `<p><button id="onCopy">Copy invitation link</button></p>` : ''}
+      <p class="waiting">${S.peer && !S.peer.open && !testMode() ? 'Opening the game…' : 'Waiting for your opponent to join…'}</p>
+      <p class="muted">${esc(SIDE_NAME[S.lobby.hostSide])} is yours · ${S.lobby.limit} points · ${esc((SCENARIOS.find(s => s.id === S.lobby.scenario) || {}).name || '')}</p>
+      <button id="onCancel">Cancel</button></div>`;
+    if (link) $('onCopy').onclick = async e => { try { await navigator.clipboard.writeText(`Join my War Table battle: ${link}`); e.target.textContent = 'Copied'; } catch (err) { prompt('Copy this link', link); } };
+    $('onCancel').onclick = () => { closeAll(); S.state = 'choose'; draw(); };
+    return;
+  }
+  if (S.state === 'joining') { box.innerHTML = `<div class="oncode"><p class="waiting">Looking for game ${esc(S.code)}…</p><button id="onCancel">Cancel</button></div>`; $('onCancel').onclick = () => { closeAll(); S.state = 'choose'; draw(); }; return; }
+  if (S.state === 'lobby') {
+    const sc = (SCENARIOS.find(s => s.id === S.lobby.scenario) || {}).name || '';
+    box.innerHTML = `<div class="oncode"><p class="ok">Connected · game ${esc(S.code)}</p>
+      <p class="lobbyline">You lead <b class="${S.side}">${SIDE_NAME[S.side]}</b>, your opponent leads <b class="${other(S.side)}">${SIDE_NAME[other(S.side)]}</b> · ${S.lobby.limit} points · ${esc(sc)}</p>
+      <p class="muted">${S.ready ? 'Your army is ready.' : 'Your army is not ready yet.'} ${S.oppReady ? 'Your opponent is ready.' : 'Your opponent is still mustering.'}</p>
+      <button class="seal" id="onMuster">Muster your army</button> <button id="onLeave">Leave</button></div>`;
+    $('onMuster').onclick = muster;
+    $('onLeave').onclick = leave;
+    return;
+  }
+  if (S.state === 'playing') {
+    box.innerHTML = `<div class="oncode"><p class="ok">The battle is on · game ${esc(S.code)}</p><button class="seal" id="onBack2">Return to the battle</button> <button id="onLeave">Leave the game</button></div>`;
+    $('onBack2').onclick = () => { B().show(null); window.resumeGame(); };
+    $('onLeave').onclick = leave;
+  }
+}
+function muster() {
+  const b = B(), R = b.R;
+  R.mode = 'online'; R.limit = S.lobby.limit; R.scenario = S.lobby.scenario; R.netSide = S.side;
+  if (!R.lists[S.side]) R.lists[S.side] = S.side === 'good' ? 'MOTW' : 'WH';
+  b.save(); b.show('scrBuild');
+}
+function leave() {
+  send({ t: 'bye' });
+  setTimeout(closeAll, 150);
+  if (window.WTGAME && S.state === 'playing') WTGAME.stop();
+  S.state = 'choose'; S.ready = S.oppReady = false; S.lost = false; netBar();
+  if (B().R.mode === 'online') { B().R.mode = 'hotseat'; B().save(); }
+  draw();
+}
+
+/* ---------- a strip on the table when the connection drops ---------- */
+function netBar() {
+  let bar = $('netBar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'netBar'; bar.setAttribute('role', 'status'); $('hud').appendChild(bar); }
+  if (!S.lost) { bar.hidden = true; return; }
+  bar.hidden = false;
+  if (S.role === 'host') bar.innerHTML = `The connection to your opponent dropped. They can rejoin with the code <b>${esc(S.code)}</b>; the table waits.`;
+  else { bar.innerHTML = `The connection to the other screen dropped. <button id="netRejoin">Rejoin</button>`; $('netRejoin').onclick = () => join(S.code); }
+}
+
+/* ---------- interface for the menu and the army page ---------- */
+window.WTNET = {
+  get side() { return S.side; }, get ready() { return S.ready; }, get oppReady() { return S.oppReady; },
+  get active() { return S.state === 'lobby' || S.state === 'playing'; },
+  status, otherHTML, toggleReady, draw,
+  open() { if (S.state === 'error') S.state = 'choose'; draw(); }
+};
+addEventListener('beforeunload', () => { if (S.conn || S.bc) send({ t: 'bye' }); });
+const q = new URLSearchParams(location.search).get('join');
+if (q) { S.joinCode = q.toUpperCase().slice(0, 5); setTimeout(() => { if (B()) { B().show('scrOnline'); } }, 0); }
+}
