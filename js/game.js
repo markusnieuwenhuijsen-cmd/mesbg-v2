@@ -887,7 +887,7 @@ async function doMove(m, x, z, forAI, quiet) {
     }
   }
   const last = pts[pts.length - 1];
-  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: !stop && !m.st.jumped });
+  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: !stop && !m.st.jumped, grp: undoGrp });
   m.rot = Math.atan2(last[0] - pts[pts.length - 2][0], last[1] - pts[pts.length - 2][1]);
   m.x = last[0]; m.z = last[1]; m.st.moved = pathCost(m, pts) || .001; G.ver++;
   animPath(m, pts);
@@ -992,14 +992,20 @@ async function doSupport(m, f, forAI, pref) {
 /* clicking the ground close to an enemy or to a friend in combat snaps into base contact */
 /* ---------- group movement ---------- */
 const group = new Set();
-const groupable = m => G && G.phase === 'move' && m && m.alive && m.side === G.active && mine(m.side) && !m.st.moved && !m.prone && !engaged(m) && (!canActivate(m) || G.cur === m.id);
+let groupMode = false, undoGrp = null, grpSeq = 0;
+const groupable = m => G && m && m.alive && mine(m.side) && (G.phase === 'deploy' ? !isAI(m.side) : G.phase === 'move' && m.side === G.active && !m.st.moved && !m.prone && !engaged(m) && (!canActivate(m) || G.cur === m.id));
+const gCen = () => { const l = groupList(); return l.length ? [l.reduce((a, m) => a + m.x, 0) / l.length, l.reduce((a, m) => a + m.z, 0) / l.length] : [0, 0]; };
+const groupSide = () => { const f = [...group].map(i => G.models[i]).find(Boolean); return f && f.side; };
 const groupList = () => [...group].map(i => G.models[i]).filter(groupable);
 function clearGroup() { group.clear(); }
 function toggleGroup(m) {
   if (!groupable(m)) return flash(`${nm(m)} cannot join a group move now.`);
-  const s = selM(); if (s && groupable(s) && s.side === m.side) group.add(s.id);
+  if (group.size && groupSide() !== m.side) group.clear();
+  const s = selM(); if (s && groupable(s) && s.side === m.side && (!groupMode || group.size)) group.add(s.id);
   if (group.has(m.id) && group.size > 1) { group.delete(m.id); if (sel === m.id) sel = [...group][0]; }
   else { group.add(m.id); sel = m.id; }
+  const n = groupList().length;
+  flash(n > 1 ? `${n} models in the group. Tap the board to move them together.` : `${nm(m)} selected. Tap more models to add them.`);
   clearPrev(); refresh();
 }
 function selectFormation(m) {
@@ -1033,9 +1039,28 @@ function groupPlan(dx, dz, exact) {
   }
   return plan;
 }
+function groupDeploy(px, pz) {
+  const s = selM(); if (!s || !group.has(s.id)) return;
+  const mem = groupList(), [cx, cz] = gCen(), dx = px - cx, dz = pz - cz, ids = new Set(mem.map(m => m.id));
+  const fits = k => mem.every((m, i) => {
+    const x = m.x + dx * k, z = m.z + dz * k;
+    if (!inZone(m.side, x, z, m.r) || terrainBlock(x, z, m.r)) return false;
+    if (mem.some((o, j) => j < i && Math.hypot(o.x + dx * k - x, o.z + dz * k - z) < o.r + m.r - .02)) return false;
+    const bl = blockedAt(x, z, m); if (!bl) return true;
+    return bl === 'another model' && !G.models.some(o => o.alive && !ids.has(o.id) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02);
+  });
+  const k = [1, .9, .8, .7, .6, .5, .4, .3, .2].find(fits);
+  if (!k) return flash(`The group does not fit there: keep it inside your deployment zone (${zoneDepth()}″) and clear of terrain.`);
+  const g = ++grpSeq;
+  for (const m of mem) { undo.push({ deploy: 1, id: m.id, x: m.x, z: m.z, clean: 1, grp: g }); m.x += dx * k; m.z += dz * k; snap(m); }
+  G.ver++;
+  flash(k < 1 ? `Group placed as far as it fits (${Math.round(k * 100)}%).` : `Group of ${mem.length} placed.`);
+  afterAction();
+}
 async function groupMove(px, pz) {
   const s = selM(); if (!s || !group.has(s.id)) return;
-  const dx = px - s.x, dz = pz - s.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+  undoGrp = ++grpSeq;
+  const [cx, cz] = gCen(), dx = px - cx, dz = pz - cz, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
   const mem = groupList().sort((a, b) => (b.x * ux + b.z * uz) - (a.x * ux + a.z * uz));
   let full = 0, part = 0, none = 0;
   for (const m of mem) {
@@ -1050,8 +1075,8 @@ async function groupMove(px, pz) {
     }
     if (!done) none++;
   }
-  clearGroup();
-  flash(`Group move: ${full} moved${part ? `, ${part} went as far as they could` : ''}${none ? `, ${none} could not move` : ''}.`);
+  undoGrp = null; clearGroup(); groupMode = false;
+  flash(`Group move: ${full + part} moved${part ? ` (${part} not the whole way: as far as they could)` : ''}${none ? `, ${none} could not move` : ''}.`);
   afterAction();
 }
 function snapTarget(s, pt) {
@@ -1960,12 +1985,12 @@ function renderHint() {
   else if (aiTurn()) t = `The NPC (${SIDE[whoActs()].naam}) is thinking…`;
   else if (NET && G.phase === 'deploy' && G.depReady && G.depReady[NET.side]) t = 'Your deployment is done. Waiting for your opponent…';
   else if (blocked()) t = whoActs() ? `Your opponent (${SIDE[whoActs()].naam}) is playing…` : 'One moment…';
-  else if (G.phase === 'deploy') t = `Deployment: move your models within ${zoneDepth()}″ of your edge and within 6″ of their Captain. Click a model, then a spot.`;
+  else if (G.phase === 'deploy') t = `Deployment: move your models within ${zoneDepth()}″ of your edge and within 6″ of their Captain. Click a model, then a spot; the Group button places several at once.`;
   else if (G.lightning) t = 'Conjure Lightning: click a point at least 12″ from your own models.';
   else if (G.compel) t = `Compel: click where ${nm(G.models[G.compel.target])} must go.`;
   else if (G.pick) t = `${POWERS[G.pick.key].naam}: click the target within ${G.pick.rng}″.`;
   else if (G.hcMove) t = G.hcMove.what === 'Barge' ? `Barge: ${nm(G.models[G.hcMove.ids[0]])} may move ${G.hcMove.mv}″ – click a spot, or an enemy to charge.` : 'Heroic Combat: click where the Hero goes, or an enemy to charge.';
-  else if (G.phase === 'move') t = G.mv && G.mv.sub === 'heroic' ? `${nm(G.models[G.mv.hero])} acts first (Heroic Move), then his With Me group.` : (group.size > 1 ? `Group of ${groupList().length}: click the board to move them together (Esc clears).` : `${G.active === G.priority ? side + ' has Priority and activates first.' : side + ' activates.'} Pick a model, click the board to move or an enemy to charge. ${matchMedia('(pointer: coarse)').matches ? 'Select formation on the card moves a group.' : 'Shift+drag selects a group.'}`);
+  else if (G.phase === 'move') t = G.mv && G.mv.sub === 'heroic' ? `${nm(G.models[G.mv.hero])} acts first (Heroic Move), then his With Me group.` : (group.size > 1 ? (matchMedia('(pointer: coarse)').matches ? `Group of ${groupList().length}: tap the board to move them together. The Group button clears it.` : `Group of ${groupList().length}: click the board to move them together (Esc clears).`) : `${G.active === G.priority ? side + ' has Priority and activates first.' : side + ' activates.'} Pick a model, click the board to move or an enemy to charge. ${matchMedia('(pointer: coarse)').matches ? 'Select formation on the card moves a group.' : 'Shift+drag selects a group.'} The Group button selects several models.`);
   else if (G.phase === 'shoot') t = alive(G.active).some(m => !canShoot(m)) ? `${side} shoots. Pick a shooter and point at an enemy to see the line of sight.` : `${side} has nobody who can shoot.`;
   else if (G.phase === 'fight') { const n = G.fights.filter(f => !f.done).length; t = n ? `${SIDE[G.priority].naam} chooses the order: click a fight (${n} left).` : 'All fights are resolved.'; }
   h.textContent = t;
@@ -1993,6 +2018,7 @@ function renderTop() {
   $('tUndo').disabled = !canUndo() || blocked();
   { const tb = Math.round($('top').getBoundingClientRect().bottom); if (tb > 0 && tb !== lastTopB) { lastTopB = tb; $('hint').style.top = (tb + 6) + 'px'; $('logView').style.top = (tb + 6) + 'px'; } }
   $('tMeasure').classList.toggle('on', tool === 'measure'); $('tEye').classList.toggle('on', tool === 'eye');
+  { const ok = G.phase === 'deploy' || (G.phase === 'move' && mine(G.active) && !blocked()); if (!ok && groupMode) { groupMode = false; clearGroup(); } $('tGroup').classList.toggle('on', groupMode); $('tGroup').disabled = !ok; $('tGroup').textContent = groupMode && groupList().length ? `Group ${groupList().length}` : 'Group'; }
 }
 const undoSide = () => ((G.phase === 'move' && undo.length && undo[undo.length - 1].clean) || (G.phase === 'deploy' && undo.length)) ? G.models[undo[undo.length - 1].id].side : null;
 const canUndo = () => isGuest() ? NETX.undo === NET.side : !!undoSide() && (!NET || undoSide() === (actor || NET.side));
@@ -2224,9 +2250,9 @@ async function click(e) {
   if (isGuest()) {
     if (G.phase === 'over' || blocked()) { if (model) { sel = model.id; NETX.lookSel = model.id; clearPrev(); refresh(); } return; }
     NETX.lookSel = null;
-    return NET.send({ t: 'click', mid: model ? model.id : null, pt: pt ? { x: pt.x, y: pt.y, z: pt.z } : null, shift: !!e.shiftKey });
+    return NET.send({ t: 'click', mid: model ? model.id : null, pt: pt ? { x: pt.x, y: pt.y, z: pt.z } : null, shift: !!e.shiftKey || groupMode });
   }
-  return clickAt(model, pt, !!e.shiftKey);
+  return clickAt(model, pt, !!e.shiftKey || groupMode);
 }
 async function clickAt(model, pt, shift) {
   if (G.phase === 'over' || blocked()) { if (model) select(model.id); return; }
@@ -2240,13 +2266,18 @@ async function clickAt(model, pt, shift) {
     const pk = G.pick; return castResolve(c, pk.key, pk.cv, pk.nd, model);
   }
   const s = selM();
-  if (G.phase === 'deploy') { if (model && mine(model.side)) return select(model.id); if (s && pt && mine(s.side) && !model) return deployMove(s, pt.x, pt.z); return select(model ? model.id : null); }
+  if (G.phase === 'deploy') {
+    if (model && shift && mine(model.side)) return toggleGroup(model);
+    if (model && mine(model.side)) { if (group.size && !group.has(model.id)) clearGroup(); return select(model.id); }
+    if (s && pt && mine(s.side) && !model) return group.size > 1 && group.has(s.id) && groupList().length > 1 ? groupDeploy(pt.x, pt.z) : deployMove(s, pt.x, pt.z);
+    return select(model ? model.id : null);
+  }
   if (G.hcMove) {
     if (model && G.hcMove.ids.includes(model.id)) return select(model.id);
     if (s && G.hcMove.ids.includes(s.id) && mine(s.side)) { if (model && model.side !== s.side) return hcMoveTo(s, 0, 0, model); if (pt) return hcMoveTo(s, pt.x, pt.z); }
     return;
   }
-  if (model && shift && G.phase === 'move' && model.side === G.active && mine(model.side)) return toggleGroup(model);
+  if (model && shift && G.phase === 'move' && mine(model.side)) return toggleGroup(model);
   if (model) {
     if (group.size && !group.has(model.id)) clearGroup();
     if (s && s.alive && model.side !== s.side && s.side === G.active && mine(s.side)) {
@@ -2295,14 +2326,17 @@ function hover(e) {
   const s = selM();
   if ((!s || !s.alive || !mine(s.side)) && pt && !model && G.obj) { const o = G.obj.find(q => Math.hypot(q.x - pt.x, q.z - pt.z) <= q.r + .4); if (o) return tipShow(e, objTip(o)); }
   if (!s || !s.alive || !mine(s.side)) return;
-  if (G.phase === 'deploy' && pt && !model) { const ok = inZone(s.side, pt.x, pt.z, s.r) && !blockedAt(pt.x, pt.z, s); prevG.add(ghost(s, pt.x, pt.z, ok)); return; }
+  if (G.phase === 'deploy' && pt && !model) {
+    if (group.size > 1 && group.has(s.id) && groupList().length > 1) { const [cx, cz] = gCen(), dx = pt.x - cx, dz = pt.z - cz; for (const m of groupList()) { const x = m.x + dx, z = m.z + dz; prevG.add(ghost(m, x, z, inZone(m.side, x, z, m.r) && !terrainBlock(x, z, m.r))); } return tipShow(e, `Place the group of ${groupList().length}`); }
+    const ok = inZone(s.side, pt.x, pt.z, s.r) && !blockedAt(pt.x, pt.z, s); prevG.add(ghost(s, pt.x, pt.z, ok)); return;
+  }
   if (G.hcMove && G.hcMove.ids.includes(s.id)) { if (pt && !model) { const p = findPath(s, pt.x, pt.z, 'move'); if (p.pts) prevG.add(line3(groundLine(p.pts), p.cost > hcMv(s) ? 0xd8432f : 0xf3e3b5)); tipShow(e, p.err || fmt(p.cost) + ' / ' + fmt(hcMv(s)), p.cost > hcMv(s)); } return; }
   if (s.side !== G.active) return;
   if (G.phase === 'move' && group.size > 1 && group.has(s.id) && groupList().length > 1 && pt && !model) {
-    const plan = groupPlan(pt.x - s.x, pt.z - s.z, false);
+    const [cx, cz] = gCen(), plan = groupPlan(pt.x - cx, pt.z - cz, false);
     let n = 0, short = 0;
     for (const p of plan) { prevG.add(ghost(p.m, p.x, p.z, p.k > 0)); if (p.k) { n++; if (p.k < 1) short++; prevG.add(line3(groundLine([[p.m.x, p.m.z], [p.x, p.z]]), p.k === 1 ? 0xf3e3b5 : 0xffc760, .7)); } }
-    return tipShow(e, `Group move · ${n} of ${plan.length} models · ${fmt(Math.hypot(pt.x - s.x, pt.z - s.z))}${short ? ` · ${short} fall short` : ''}${n < plan.length ? ` · ${plan.length - n} stay` : ''}`, n === 0);
+    return tipShow(e, `Group move · ${n} of ${plan.length} models · ${fmt(Math.hypot(pt.x - cx, pt.z - cz))}${short ? ` · ${short} fall short` : ''}${n < plan.length ? ` · ${plan.length - n} stay` : ''}`, n === 0);
   }
   if (G.phase === 'move' && (!canActivate(s) || G.cur === s.id) && !s.st.moved) {
     const sn = !model ? snapTarget(s, pt) : null;
@@ -2342,7 +2376,7 @@ function drawMeasure(pt) {
 let down = null; const look = { yaw: 0, pitch: 0, drag: null, save: null, id: null };
 let box = null;
 addEventListener('pointerdown', e => {
-  if (e.target !== cv || !e.shiftKey || !G || G.phase !== 'move' || busy || blocked() || !mine(G.active) || tool) return;
+  if (e.target !== cv || !(e.shiftKey || groupMode) || !G || !(G.phase === 'move' || G.phase === 'deploy') || busy || blocked() || (G.phase === 'move' && !mine(G.active)) || tool) return;
   controls.enabled = false; box = { x: e.clientX, y: e.clientY, el: null };
 }, true);
 addEventListener('pointermove', e => {
@@ -2356,17 +2390,18 @@ addEventListener('pointerup', e => {
   if (!b.el) return;
   b.el.remove();
   const x0 = Math.min(b.x, e.clientX), x1 = Math.max(b.x, e.clientX), y0 = Math.min(b.y, e.clientY), y1 = Math.max(b.y, e.clientY);
-  const hit = alive(G.active).filter(m => { tmp.set(m.x, heightAt(m.x, m.z) + m.height * .5, m.z).project(camera); const sx = (tmp.x + 1) / 2 * innerWidth, sy = (1 - tmp.y) / 2 * innerHeight; return tmp.z < 1 && sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1; }).filter(groupable);
+  const hit = G.models.filter(m => { if (!m.alive) return false; tmp.set(m.x, heightAt(m.x, m.z) + m.height * .5, m.z).project(camera); const sx = (tmp.x + 1) / 2 * innerWidth, sy = (1 - tmp.y) / 2 * innerHeight; return tmp.z < 1 && sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1; }).filter(groupable);
   b.dragged = 1; down = null;
+  { const sm = selM(), sd = groupSide() || (sm && groupable(sm) && hit.includes(sm) ? sm.side : hit[0] && hit[0].side); for (let i = hit.length - 1; i >= 0; i--) if (hit[i].side !== sd) hit.splice(i, 1); }
   if (isGuest()) return NET.send({ t: 'box', ids: hit.map(m => m.id) });
   boxSelect(hit);
 });
 function boxSelect(hit) {
   if (!hit.length) return flash('No model in the box can move now.');
-  const s = selM(); if (!(s && group.has(s.id) && s.side === G.active)) { group.clear(); if (s && groupable(s)) group.add(s.id); }
+  const s = selM(); if (!(s && group.has(s.id) && groupable(s) && s.side === hit[0].side)) { group.clear(); if (s && groupable(s) && s.side === hit[0].side) group.add(s.id); }
   for (const m of hit) group.add(m.id);
   if (!selM() || !group.has(sel)) sel = hit[0].id;
-  flash(`${groupList().length} models selected. Click the board to move them together.`);
+  flash(`${groupList().length} models selected. ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the board to move them together.`);
   clearPrev(); refresh();
 }
 cv.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && tool !== 'eye') { lastHover = 0; touchTip = true; hover(e); } down = { x: e.clientX, y: e.clientY }; if (tool === 'eye') look.drag = { x: e.clientX, y: e.clientY }; });
@@ -2386,6 +2421,7 @@ function setTool(t) {
   clearPrev(); updateSelVis(); renderTop(); renderHint();
 }
 $('tMeasure').onclick = () => setTool(tool === 'measure' ? null : 'measure');
+$('tGroup').onclick = () => { if (!G) return; setTool(null); groupMode = !groupMode; if (!groupMode) clearGroup(); else flash(`Group: ${matchMedia('(pointer: coarse)').matches ? 'tap' : 'click'} your models one by one, or drag a box around them. Then ${matchMedia('(pointer: coarse)').matches ? 'tap' : 'click'} the board to move them together.`); clearPrev(); refresh(); };
 $('tEye').onclick = () => setTool(tool === 'eye' ? null : 'eye');
 $('tUndo').onclick = () => {
   if (busy || blocked() || !canUndo()) return;
@@ -2395,6 +2431,12 @@ $('tUndo').onclick = () => {
 function doUndo() {
   if (busy || blocked() || !canUndo()) return;
   const u = undo.pop(); if (!u) return;
+  if (u.grp) {
+    const all = [u]; while (undo.length && undo[undo.length - 1].grp === u.grp) all.push(undo.pop());
+    for (const v of all) { const m = G.models[v.id]; m.x = v.x; m.z = v.z; if (!v.deploy) { m.rot = v.rot; m.st = JSON.parse(v.prev); if (m.st.act === 1) delete m.st.act; { const e = G.log.shift(), i = logHist.indexOf(e); if (i >= 0) logHist.splice(i, 1); } } snap(m); }
+    if (!u.deploy) { G.cur = null; renderLog(); logViewSoon(); }
+    G.ver++; sel = u.id; flash(`Group of ${all.length} put back.`); return afterAction();
+  }
   const m = G.models[u.id]; m.x = u.x; m.z = u.z;
   if (!u.deploy) { m.rot = u.rot; m.st = JSON.parse(u.prev); if (u.t) { const e = G.models[u.t.id]; e.rot = u.t.rot; snapRot(e); } G.cur = m.id; m.st.act = 1; { const e = G.log.shift(), i = logHist.indexOf(e); if (i >= 0) logHist.splice(i, 1); } renderLog(); logViewSoon(); }
   G.ver++; snap(m); sel = m.id; afterAction();
@@ -2437,12 +2479,12 @@ $('hMenu').onclick = () => toMenu();
 $('turn').addEventListener('click', e => { if (e.target.closest('#objBar') && G && !busy && $('modal').hidden) showScore(); });
 function toMenu() { setTool(null); $('hud').hidden = true; $('modal').hidden = true; window.setResume(!!G && G.phase !== 'over' && !G.training); window.showScreen('scrMenu'); }
 $('markers').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; if (isGuest()) return NET.send({ t: 'fight', k: +b.dataset.f }); openCombat(G.fights[+b.dataset.f]); });
-function escape() { if (blocked()) return; if (G.pick || G.compel || G.lightning) { G.pick = null; G.compel = null; G.lightning = null; refresh(); } if (group.size) { clearGroup(); refresh(); } }
+function escape() { if (blocked()) return; if (G.pick || G.compel || G.lightning) { G.pick = null; G.compel = null; G.lightning = null; refresh(); } if (group.size || groupMode) { clearGroup(); groupMode = false; refresh(); } }
 addEventListener('keydown', e => {
   if (!G || $('hud').hidden) return;
   if (e.key === 'Escape') { if (isGuest()) NET.send({ t: 'esc' }); else escape(); setTool(null); }
   else if (!$('modal').hidden) return;
-  else if (e.key === 'm') setTool(tool === 'measure' ? null : 'measure'); else if (e.key === 'e') setTool(tool === 'eye' ? null : 'eye');
+  else if (e.key === 'm') setTool(tool === 'measure' ? null : 'measure'); else if (e.key === 'e') setTool(tool === 'eye' ? null : 'eye'); else if (e.key === 'g') $('tGroup').click();
 });
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
@@ -2601,7 +2643,7 @@ function netHostMsg(m) {
     case 'next': if (busy || aiBusy) return busyNote(); return withActor(() => pressNext().finally(() => refresh()));
     case 'undo': return withActor(() => doUndo());
     case 'esc': return withActor(() => escape());
-    case 'box': return withActor(() => { if (G.phase === 'move' && !blocked() && mine(G.active)) boxSelect(m.ids.map(i => G.models[i]).filter(groupable)); });
+    case 'box': return withActor(() => { if ((G.phase === 'deploy' || (G.phase === 'move' && mine(G.active))) && !blocked()) boxSelect(m.ids.map(i => G.models[i]).filter(groupable)); });
     case 'fight': return withActor(() => { if (G.phase === 'fight' && !busy && mine(G.priority) && !blocked() && G.fights[m.k]) openCombat(G.fights[m.k]); });
     case 'boxclick': return netBoxClick(m);
     case 'resync': netSnapNow(); clearTimeout(mirrorT); mirrorT = 0; mirrorSoon(); return;
