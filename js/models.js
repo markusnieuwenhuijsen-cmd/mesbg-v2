@@ -1,62 +1,161 @@
-/* War Table – sculpted low-poly figures per unit type. */
+/* War Table – sculpted figures per unit type. */
 const MATS = {};
-function M(c, o) {
-  const k = c + (o ? JSON.stringify(o) : '');
-  return MATS[k] || (MATS[k] = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: .72, metalness: 0, flatShading: false }, o || {})));
+let ENVT = null;
+function envMap() {
+  const renderer = window.WT_RENDERER;
+  if (ENVT || !renderer) return ENVT;
+  // a soft studio around the figures, so metal has something to reflect
+  const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene();
+  const sg = new THREE.SphereGeometry(40, 32, 16), col = [], p = sg.attributes.position;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 40; const c = y > 0 ? new THREE.Color().lerpColors(new THREE.Color(0x8d8578), new THREE.Color(0xf3ead8), Math.pow(y, .6)) : new THREE.Color().lerpColors(new THREE.Color(0x6a6254), new THREE.Color(0x2a231c), -y); col.push(c.r, c.g, c.b); }
+  sg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  es.add(new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  for (const [x, y, z, w, h] of [[-18, 22, 14, 16, 10], [20, 14, -10, 10, 8], [0, 30, -18, 20, 6]]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: 0xfff6e4, side: THREE.DoubleSide })); b.position.set(x, y, z); b.lookAt(0, 0, 0); es.add(b); }
+  ENVT = pm.fromScene(es, .04).texture; pm.dispose();
+  return ENVT;
 }
+function M(c, o) {
+  const k = c + (o ? JSON.stringify(o, (key, v) => v && v.isTexture ? v.uuid : v) : '');
+  if (MATS[k]) return MATS[k];
+  const m = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: .72, metalness: 0, flatShading: false }, o || {}));
+  if (m.metalness > .3) { m.envMap = envMap(); m.envMapIntensity = .9; }
+  return MATS[k] = m;
+}
+/* small canvas textures: cloth weave, chain mail, leather, brushed steel */
+const TX = {};
+function ctex(key, w, h, draw, rep) {
+  if (TX[key]) return TX[key];
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); }
+  return TX[key] = t;
+}
+const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+const weaveTex = () => ctex('weave', 64, 64, (x, w, h) => {
+  x.fillStyle = '#e4e4e4'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < h; i += 2) { x.fillStyle = `rgba(0,0,0,${.03 + rnd() * .05})`; x.fillRect(0, i, w, 1); }
+  for (let i = 0; i < w; i += 2) { x.fillStyle = `rgba(255,255,255,${.03 + rnd() * .05})`; x.fillRect(i, 0, 1, h); }
+  for (let i = 0; i < 160; i++) { x.fillStyle = `rgba(0,0,0,${rnd() * .08})`; x.fillRect(rnd() * w, rnd() * h, 2, 1); }
+}, [3, 3]);
+const mailTex = () => ctex('mail', 64, 64, (x, w, h) => {
+  x.fillStyle = '#2b2d30'; x.fillRect(0, 0, w, h);
+  for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+    const cx = c * 8 + (r % 2) * 4, cy = r * 8;
+    x.strokeStyle = '#1a1b1d'; x.lineWidth = 3; x.beginPath(); x.arc(cx, cy + 1, 3.6, 0, 7); x.stroke();
+    x.strokeStyle = r % 2 ? '#c9ced4' : '#b4bac1'; x.lineWidth = 1.6; x.beginPath(); x.arc(cx, cy, 3.4, 0, 7); x.stroke();
+    x.fillStyle = 'rgba(255,255,255,.55)'; x.fillRect(cx - 2, cy - 3, 2, 1);
+  }
+}, [5, 5]);
+const leatherTex = () => ctex('leather', 64, 64, (x, w, h) => {
+  x.fillStyle = '#d8d8d8'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 500; i++) { const v = rnd(); x.fillStyle = v > .5 ? `rgba(255,255,255,${rnd() * .18})` : `rgba(0,0,0,${rnd() * .2})`; x.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1); }
+}, [2, 2]);
+const steelTex = () => ctex('steel', 64, 64, (x, w, h) => {
+  x.fillStyle = '#e8e8e8'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 90; i++) { x.strokeStyle = `rgba(0,0,0,${rnd() * .12})`; x.lineWidth = 1; const y = rnd() * h; x.beginPath(); x.moveTo(rnd() * w, y); x.lineTo(rnd() * w, y + (rnd() - .5) * 6); x.stroke(); }
+  for (let i = 0; i < 20; i++) { x.fillStyle = `rgba(60,40,20,${rnd() * .12})`; x.beginPath(); x.arc(rnd() * w, rnd() * h, 1 + rnd() * 4, 0, 7); x.fill(); }
+}, [1, 1]);
+const CLOTH = c => M(c, { map: weaveTex(), roughness: .93 });
+const MAIL = (dark) => M(dark ? 0x77706a : 0xffffff, { map: mailTex(), metalness: .7, roughness: .45 });
 const FLAT = c => M(c, { flatShading: true, roughness: .8 });
-const METAL = () => M(0xb9c1c9, { metalness: .75, roughness: .32 });
-const DARKMETAL = () => M(0x3b3735, { metalness: .6, roughness: .42 });
-const GOLD = () => M(0xd1aa4c, { metalness: .8, roughness: .3 });
-const LEATHER = () => M(0x5a3d27, { roughness: .85 });
+const METAL = () => M(0xc4cad1, { map: steelTex(), metalness: .85, roughness: .3 });
+const DARKMETAL = () => M(0x5a554f, { map: steelTex(), metalness: .7, roughness: .42 });
+const GOLD = () => M(0xd6ad52, { metalness: .9, roughness: .28 });
+const SILVER = () => M(0xe2e4e6, { metalness: .9, roughness: .22 });
+const LEATHER = () => M(0x5a3d27, { map: leatherTex(), roughness: .82 });
+const DLEATHER = () => M(0x3a281a, { map: leatherTex(), roughness: .85 });
 function part(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
   const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, ry, rz);
   o.castShadow = o.receiveShadow = true; return o;
 }
 const G3 = {
   box: (w, h, d) => new THREE.BoxGeometry(w, h, d),
-  cyl: (t, b, h, s = 12, open = false, ts = 0, tl = Math.PI * 2) => new THREE.CylinderGeometry(t, b, h, s, 1, open, ts, tl),
-  sph: (r, w = 14, h = 10, ...rest) => new THREE.SphereGeometry(r, w, h, ...rest),
+  // segment counts are capped: small parts on a tabletop do not need more, and phones thank us
+  cyl: (t, b, h, s = 10, open = false, ts = 0, tl = Math.PI * 2) => new THREE.CylinderGeometry(t, b, h, Math.min(s, Math.max(t, b) > .2 ? 24 : 12), 1, open, ts, tl),
+  sph: (r, w = 10, h = 8, ...rest) => new THREE.SphereGeometry(r, Math.min(w, r > .2 ? 16 : r > .06 ? 12 : 7), Math.min(h, r > .2 ? 12 : r > .06 ? 9 : 5), ...rest),
   cone: (r, h, s = 10) => new THREE.ConeGeometry(r, h, s),
-  cap: (r, l, s = 6) => new THREE.CapsuleGeometry(r, l, 4, s * 2),
-  tor: (r, t, a = Math.PI * 2) => new THREE.TorusGeometry(r, t, 6, 24, a)
+  cap: (r, l, s = 6) => new THREE.CapsuleGeometry(r, l, 2, Math.min(s * 2, 10)),
+  tor: (r, t, a = Math.PI * 2) => new THREE.TorusGeometry(r, t, t < .01 ? 3 : 5, r > .2 ? 28 : 16, a),
+  lathe: (pts, seg = 16, ts = 0, tl = Math.PI * 2) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), Math.min(seg, 16), ts, tl)
 };
-/* ledemaat van a naar b */
-function limb(a, b, r, mat) {
+/* a flat shape with thickness, UVs spread over its outline (for shields, blades, feathers) */
+function slab(shape, depth, bevel = .006) {
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 6 });
+  geo.computeBoundingBox(); const b = geo.boundingBox, uv = geo.attributes.uv, p = geo.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) - b.min.x) / (b.max.x - b.min.x), (p.getY(i) - b.min.y) / (b.max.y - b.min.y));
+  geo.translate(0, 0, -depth / 2);
+  return geo;
+}
+/* limb from a to b */
+function limb(a, b, r, mat, r2) {
   const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), L = d.length();
-  const m = part(G3.cap(r, Math.max(.001, L - r * 2 + .02), 5), mat);
+  const geo = r2 ? G3.cyl(r2, r, L, 10) : G3.cap(r, Math.max(.001, L - r * 2 + .02), 5);
+  const m = part(geo, mat);
   m.position.copy(A.clone().add(B).multiplyScalar(.5));
   m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
   return m;
 }
+let SHMAT = null;
+const SHADOW_ONLY = () => SHMAT || (SHMAT = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+/* bake all meshes of a figure into one mesh per material: many details, few draw calls */
+function mergeInto(root) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), buckets = new Map();
+  root.traverse(o => { if (o.isMesh && o.material && o.material.visible !== false) { const k = o.material.uuid; if (!buckets.has(k)) buckets.set(k, { mat: o.material, list: [] }); buckets.get(k).list.push(o); } });
+  const out = [];
+  for (const { mat, list } of buckets.values()) {
+    let n = 0; const parts = [];
+    for (const o of list) {
+      let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+      if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+      if (!g.attributes.normal) g.computeVertexNormals();
+      parts.push(g); n += g.attributes.position.count;
+    }
+    const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2); let off = 0;
+    for (const g of parts) { const c = g.attributes.position.count; P.set(g.attributes.position.array, off * 3); N.set(g.attributes.normal.array, off * 3); U.set(g.attributes.uv.array, off * 2); off += c; g.dispose(); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+    geo.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; out.push(mesh);
+  }
+  // one invisible mesh of everything casts the shadow, so the shadow pass draws each figure once
+  let tot = 0; for (const m of out) tot += m.geometry.attributes.position.count;
+  const SP = new Float32Array(tot * 3); let o2 = 0; for (const m of out) { SP.set(m.geometry.attributes.position.array, o2); o2 += m.geometry.attributes.position.array.length; m.castShadow = false; }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(SP, 3)); sg.computeBoundingSphere();
+  const shadow = new THREE.Mesh(sg, SHADOW_ONLY()); shadow.castShadow = true; shadow.receiveShadow = false;
+  for (const c of [...root.children]) root.remove(c);
+  for (const m of out) root.add(m);
+  root.add(shadow);
+  return root;
+}
 
 /* Palet per volk */
 const STYLES = {
-  gondor:        { skin: 0xd9a582, body: 'metal', tabard: 0x16191e, emblem: 0xf2f0ea, legs: 0x2a2b2e, boots: 0x1d1a18, helm: 'gondor', hair: 0x3b2a1e },
-  gondorCaptain: { skin: 0xd9a582, body: 'metal', tabard: 0x16191e, emblem: 0xf2f0ea, legs: 0x2a2b2e, boots: 0x1d1a18, helm: 'gondorCrest', hair: 0x3b2a1e, cape: 0x16191e, pauldron: 1 },
-  king:          { skin: 0xd9a582, body: 'metal', tabard: 0x0f1115, emblem: 0xf2f0ea, legs: 0x23252a, boots: 0x1d1a18, helm: 'none', hair: 0x2c2018, cape: 0x101216, crown: 1, beard: .05, pauldron: 1, longHair: 1 },
+  gondor:        { skin: 0xd9a582, body: 'metal', tabard: 0x1a1c21, trim: 0x8e9399, legs: 0x2a2b2e, boots: 0x3a2a1e, helm: 'gondor', hair: 0x3b2a1e, pauldron: 1 },
+  gondorCaptain: { skin: 0xd9a582, body: 'metal', tabard: 0x15171b, emblem: 0xf2f0ea, trim: 0xb9bec4, legs: 0x2a2b2e, boots: 0x3a2a1e, helm: 'gondorCrest', helmMetal: 'silver', hair: 0x3b2a1e, cape: 0x15171b, capeTrim: 0x9aa0a6, lining: 0x22252b, pauldron: 1 },
+  king:          { skin: 0xd9a582, body: 'metal', tabard: 0x121318, emblem: 0xd6ad52, emblemCol: 0xd6ad52, trim: 0xc9a24e, legs: 0x23252a, boots: 0x3a281a, helm: 'none', hair: 0x2c2018, cape: 0x14151a, capeTrim: 0xb8913f, lining: 0x1d2a55, crown: 1, beard: .05, pauldron: 1, longHair: 1, gilt: 1 },
   rohan:         { skin: 0xdcae86, body: 0x6a5641, tabard: 0x2f5d32, legs: 0x4a3a2a, boots: 0x3a2a1c, helm: 'rohan', hair: 0xc9a25a, longHair: 1 },
   rohanCaptain:  { skin: 0xdcae86, body: 'metal', tabard: 0x2f5d32, legs: 0x4a3a2a, boots: 0x3a2a1c, helm: 'rohanCrest', hair: 0xc9a25a, cape: 0x2f5d32, longHair: 1 },
   rohanLord:     { skin: 0xdcae86, body: 'metal', tabard: 0x23472a, legs: 0x3d3022, boots: 0x3a2a1c, helm: 'rohanCrest', hair: 0xb98d48, cape: 0x23472a, beard: .05, pauldron: 1, longHair: 1 },
   dunland:       { skin: 0xd6a47e, body: 0x5c4630, tabard: 0x6e5236, legs: 0x5d4a36, boots: 0x6b5845, bootFur: 1, helm: 'none', hair: 0x3a2618, fur: 0x8f7a5c, furCollar: 1, beard: .13, longHair: 1, wild: 1, bareArms: 1, woad: 0x2f5a8a, straps: 1 },
   dunlandChief:  { skin: 0xd6a47e, body: 0x4f3b28, tabard: 0x6a2a1e, legs: 0x4e3d2c, boots: 0x6b5845, bootFur: 1, helm: 'horned', hair: 0x2a1c12, fur: 0xa08a68, furCollar: 1, beard: .17, longHair: 1, wild: 1, bareArms: 1, woad: 0x2f5a8a, cape: 0x5a4632, straps: 1, torc: 1 },
   grima:         { skin: 0xdccab2, body: 0x16151a, tabard: 0x16151a, legs: 0x16151a, boots: 0x111111, helm: 'none', hair: 0x0f0e10, robe: 0x17161b, hunch: .22, longHair: 1 },
-  orcWarrior:    { skin: 0x6f7a4c, body: 'dark', tabard: 0x4a2a1c, legs: 0x2d261f, boots: 0x1b1714, helm: 'orc', hair: 0x111111, hunch: .34, orc: 1, rags: 0x4a2a1c, bareArms: 1, straps: 1 },
+  orcWarrior:    { skin: 0x6f7a4c, body: 'dark', tabard: 0x4a2a1c, legs: 0x2d261f, boots: 0x1b1714, helm: 'orc', hair: 0x111111, hunch: .34, orc: 1, rags: 0x4a2a1c, bareArms: 1, straps: 1, spad: 1 },
   orcCaptain:    { skin: 0x6f7a4c, body: 'dark', tabard: 0x5a1f17, legs: 0x2d261f, boots: 0x1b1714, helm: 'orcCrest', hair: 0x111111, hunch: .26, orc: 1, pauldron: 1, rags: 0x5a1f17, cape: 0x3a1a12 },
-  urukScout:     { skin: 0x3a2820, body: 0x2c231d, tabard: 0x1c1714, legs: 0x1e1915, boots: 0x120f0d, helm: 'uruk', hair: 0x0d0b0a, hunch: .14, orc: 1, bareArms: 1, sleeve: 0x2c231d, straps: 1, plates: 1, handFace: 0 },
-  urukCaptain:   { skin: 0x3a2820, body: 'dark', tabard: 0x1c1714, legs: 0x1e1915, boots: 0x120f0d, helm: 'none', hair: 0x0d0b0a, hunch: .1, orc: 1, handFace: 1, longHair: 1, pauldron: 1, plates: 1, bareArms: 1, sleeve: 0x2c231d, cape: 0x1a1512 },
+  urukScout:     { skin: 0x3d2a21, body: 0x2c231d, tabard: 0x1c1714, legs: 0x1e1915, boots: 0x120f0d, helm: 'uruk', hair: 0x0d0b0a, hunch: .14, orc: 1, bareArms: 1, straps: 1, plates: 1, handFace: 0, ironArms: 1, spad: 1, strips: 1 },
+  urukCaptain:   { skin: 0x3d2a21, body: 'dark', tabard: 0x1c1714, legs: 0x1e1915, boots: 0x120f0d, helm: 'none', hair: 0x0d0b0a, hunch: .1, orc: 1, handFace: 1, longHair: 1, pauldron: 1, plates: 1, bareArms: 1, cape: 0x1a1512, ironArms: 1, strips: 1 },
   dolAmroth:     { skin: 0xd9a582, body: 'metal', tabard: 0x2b4f8a, emblem: 0xf2f0ea, legs: 0x26304a, boots: 0x1d1a18, helm: 'swan', hair: 0x2c2018 },
   dolAmrothMan:  { skin: 0xd9a582, body: 'metal', tabard: 0x2b4f8a, legs: 0x26304a, boots: 0x1d1a18, helm: 'swanPlain', hair: 0x2c2018, straps: 1 },
-  dolAmrothCaptain: { skin: 0xd9a582, body: 'metal', tabard: 0x2b4f8a, emblem: 0xf2f0ea, legs: 0x26304a, boots: 0x1d1a18, helm: 'swan', hair: 0x2c2018, cape: 0x1f3a6a, pauldron: 1 },
-  dolAmrothLord: { skin: 0xd9a582, body: 'metal', tabard: 0x2b4f8a, emblem: 0xf2f0ea, legs: 0x26304a, boots: 0x1d1a18, helm: 'none', hair: 0x1f1712, longHair: 1, cape: 0x1f3a6a, pauldron: 1, circlet: 1 },
-  citadel:       { skin: 0xd9a582, body: 'metal', tabard: 0x0f1115, emblem: 0xf2f0ea, legs: 0x1c1d21, boots: 0x141210, helm: 'gondorCrest', hair: 0x3b2a1e, cape: 0x111215, pauldron: 1 },
+  dolAmrothCaptain: { skin: 0xd9a582, body: 'metal', tabard: 0x2b4f8a, emblem: 0xf2f0ea, trim: 0xd8d4c8, legs: 0x26304a, boots: 0x2a2018, helm: 'swan', hair: 0x2c2018, cape: 0x1f3a6a, capeTrim: 0xd8d4c8, lining: 0x1a2f55, pauldron: 1 },
+  dolAmrothLord: { skin: 0xd9a582, body: 'metal', tabard: 0x2b4f8a, emblem: 0xf2f0ea, trim: 0xd8d4c8, legs: 0x26304a, boots: 0x2a2018, helm: 'none', hair: 0x1f1712, longHair: 1, cape: 0x1f3a6a, capeTrim: 0xd8d4c8, lining: 0xe8e4da, pauldron: 1, circlet: 1, beard: .05 },
+  citadel:       { skin: 0xd9a582, body: 'metal', tabard: 0x111216, emblem: 0xf2f0ea, trim: 0xc4c8cc, legs: 0x1c1d21, boots: 0x2a2018, helm: 'gondorCrest', helmMetal: 'silver', hair: 0x3b2a1e, cape: 0x111215, capeTrim: 0xb0b5ba, lining: 0x1b1d22, pauldron: 1 },
   twin:          { skin: 0xead0b0, body: 'metal', tabard: 0x4a4060, legs: 0x2e2a3a, boots: 0x2a2228, helm: 'none', hair: 0x1a1410, longHair: 1, elf: 1, cape: 0x3a3450, pauldron: 1, circlet: 1 },
   dunlending:    { skin: 0xd6a47e, body: 0x4e3c2c, tabard: 0x7a3a24, legs: 0x4a3a2a, boots: 0x3a2a1c, helm: 'dunHelm', hair: 0x2a1c12, beard: .1, fur: 0x6b5845, straps: 1, plates: 0 },
   dunlendingChief: { skin: 0xd6a47e, body: 'metal', tabard: 0x6a2a1a, legs: 0x4a3a2a, boots: 0x3a2a1c, helm: 'dunCrest', hair: 0x24180f, beard: .15, fur: 0x7a6650, cape: 0x4e2418, pauldron: 1 },
   frida:         { skin: 0xdcae8a, body: 'metal', tabard: 0x7a2e22, legs: 0x4a3a2a, boots: 0x3a2a1c, helm: 'none', hair: 0xa8642c, longHair: 1, braid: 1, fur: 0x8a7458, cape: 0x5a2a1e },
   gorulf:        { skin: 0xd09a74, body: 'metal', tabard: 0x5a3020, legs: 0x3e3022, boots: 0x2e2419, helm: 'none', hair: 0x2a1c12, beard: .2, bald: 1, fur: 0x5a4a3a, furCollar: 1, bareArms: 1, woad: 0x2f5a8a, straps: 1 },
   thrydan:       { skin: 0xd6a47e, body: 'metal', tabard: 0x4e2a1c, legs: 0x3e3022, boots: 0x2e2419, helm: 'none', hair: 0x1e140c, beard: .17, longHair: 1, fur: 0x8d8a84, furCollar: 1, cape: 0x6e6b66, pauldron: 1 },
-  vrasku:        { skin: 0x3a2820, body: 'dark', tabard: 0x1c1714, legs: 0x1e1915, boots: 0x120f0d, helm: 'uruk', hair: 0x0d0b0a, hunch: .1, orc: 1, plates: 1, pauldron: 1, cape: 0x221c18, straps: 1 },
+  vrasku:        { skin: 0x3d2a21, body: 'dark', tabard: 0x1c1714, legs: 0x1e1915, boots: 0x120f0d, helm: 'uruk', hair: 0x0d0b0a, hunch: .1, orc: 1, plates: 1, pauldron: 1, cape: 0x221c18, straps: 1, ironArms: 1, bareArms: 1, strips: 1 },
   orcShaman:     { skin: 0x6f7a4c, body: 'dark', tabard: 0x4a3a24, legs: 0x2d261f, boots: 0x1b1714, helm: 'none', hair: 0x111111, hunch: .4, orc: 1, rags: 0x5a4a30, bones: 1, fur: 0x2a241e, furCollar: 1, longHair: 1 },
   urukShaman:    { skin: 0x3a2820, body: 0x2c231d, tabard: 0x2a1d16, legs: 0x1e1915, boots: 0x120f0d, helm: 'none', hair: 0x0d0b0a, hunch: .16, orc: 1, bareArms: 1, sleeve: 0x2c231d, handFace: 1, bones: 1, rags: 0x3a2a1e, longHair: 1 },
   feral:         { skin: 0x3a2820, body: 'skin', tabard: 0x2a1d16, legs: 0x1e1915, boots: 0x120f0d, helm: 'none', hair: 0x0d0b0a, hunch: .2, orc: 1, bareArms: 1, handFace: 1, wild: 1, longHair: 1, straps: 1 },
@@ -105,146 +204,352 @@ function bannerTex(kind) {
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; BTEX[kind] = t; return t;
 }
 
+/* ---------- painted heraldry ---------- */
+function star(x, cx, cy, r, n = 4, inner = .32) {
+  x.beginPath(); for (let i = 0; i < n * 2; i++) { const rr = i % 2 ? r * inner : r, t = i / (n * 2) * Math.PI * 2 - Math.PI / 2; x.lineTo(cx + Math.cos(t) * rr, cy + Math.sin(t) * rr); } x.closePath(); x.fill();
+}
+/* the White Tree: trunk, three tiers of branches, a few roots, stars above */
+function whiteTree(x, cx, top, bot, w, col, stars = 'arc') {
+  x.save(); x.strokeStyle = x.fillStyle = col; x.lineCap = 'round'; x.lineJoin = 'round';
+  const h = bot - top, ty = top + h * .26;
+  x.lineWidth = w * .055; x.beginPath(); x.moveTo(cx, bot - h * .04); x.lineTo(cx, ty); x.stroke();
+  const tiers = [[.3, .46, .2], [.46, .4, .17], [.6, .32, .14], [.72, .22, .1]];
+  for (const [fy, spread, rise] of tiers) {
+    const y = top + h * fy;
+    for (const s of [-1, 1]) {
+      x.lineWidth = w * .032; x.beginPath(); x.moveTo(cx, y); x.quadraticCurveTo(cx + s * w * spread * .45, y - h * .02, cx + s * w * spread, y - h * rise); x.stroke();
+      x.lineWidth = w * .018; x.beginPath(); x.moveTo(cx + s * w * spread * .55, y - h * rise * .35); x.quadraticCurveTo(cx + s * w * spread * .7, y - h * rise * .9, cx + s * w * spread * .62, y - h * (rise + .07)); x.stroke();
+    }
+  }
+  x.lineWidth = w * .03; x.beginPath(); x.moveTo(cx, ty + h * .02); x.lineTo(cx, top + h * .12); x.stroke();
+  for (const s of [-1, 1]) { x.lineWidth = w * .028; x.beginPath(); x.moveTo(cx, bot - h * .1); x.quadraticCurveTo(cx + s * w * .12, bot - h * .03, cx + s * w * .28, bot); x.stroke(); }
+  if (stars === 'arc') { star(x, cx, top + h * .02, w * .07); for (const [dx, dy] of [[-.2, .06], [.2, .06], [-.34, .16], [.34, .16]]) star(x, cx + dx * w, top + dy * h, w * .045); }
+  else if (stars === 'three') { star(x, cx, top + h * .03, w * .085); for (const s of [-1, 1]) star(x, cx + s * w * .26, top + h * .1, w * .05); }
+  x.restore();
+}
+function whiteHand(x, cx, cy, s, col) {
+  x.save(); x.fillStyle = col;
+  x.beginPath(); x.ellipse(cx, cy + s * .2, s * .42, s * .46, 0, 0, 7); x.fill();
+  [[-.3, -.42, .13, .4], [-.1, -.6, .13, .5], [.11, -.58, .13, .48], [.31, -.4, .12, .38]].forEach(([dx, dy, rw, rh]) => { x.beginPath(); x.ellipse(cx + dx * s, cy + dy * s, rw * s, rh * s, dx * .25, 0, 7); x.fill(); });
+  x.beginPath(); x.ellipse(cx - s * .5, cy + s * .22, s * .12, s * .32, -.8, 0, 7); x.fill();
+  x.restore();
+}
+function grime(x, w, h, n = 60, a = .12) { for (let i = 0; i < n; i++) { x.fillStyle = `rgba(0,0,0,${rnd() * a})`; x.beginPath(); x.arc(rnd() * w, rnd() * h, 1 + rnd() * 5, 0, 7); x.fill(); } for (let i = 0; i < n / 2; i++) { x.strokeStyle = `rgba(255,255,255,${rnd() * a * .7})`; x.lineWidth = 1; const px = rnd() * w, py = rnd() * h; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (rnd() - .5) * 20, py + (rnd() - .5) * 8); x.stroke(); } }
+const hex = c => '#' + c.toString(16).padStart(6, '0');
+/* shield faces */
+function shieldTex(kind) {
+  return ctex('shield-' + kind, 256, 320, (x, w, h) => {
+    const f = { gondor: '#17191d', dolamroth: '#2b4f8a', uruk: '#1b1816', rohan: '#2f5d32', orc: '#4a3a2c', plain: '#6a5236', round: '#7a2e22', light: '#7a6444' }[kind] || '#333';
+    x.fillStyle = f; x.fillRect(0, 0, w, h);
+    if (kind === 'plain' || kind === 'light' || kind === 'round') { for (let i = 0; i < 6; i++) { x.fillStyle = `rgba(0,0,0,${.1 + rnd() * .12})`; x.fillRect(i * w / 6, 0, 2, h); x.fillStyle = `rgba(255,220,170,${rnd() * .07})`; x.fillRect(i * w / 6 + 3, 0, w / 6 - 6, h); } }
+    if (kind === 'gondor') whiteTree(x, w / 2, h * .16, h * .82, w * .62, '#e8e4d8');
+    else if (kind === 'dolamroth') {
+      x.fillStyle = '#f0ede4'; x.beginPath(); x.moveTo(60, 190); x.lineTo(196, 190); x.quadraticCurveTo(190, 226, 150, 236); x.lineTo(96, 236); x.quadraticCurveTo(64, 226, 60, 190); x.fill();
+      x.lineWidth = 10; x.strokeStyle = '#f0ede4'; x.beginPath(); x.moveTo(196, 190); x.quadraticCurveTo(222, 140, 190, 120); x.stroke(); x.beginPath(); x.arc(186, 116, 10, 0, 7); x.fill();
+      x.fillRect(124, 78, 8, 112); x.beginPath(); x.moveTo(134, 84); x.lineTo(180, 168); x.lineTo(134, 172); x.fill();
+      star(x, 128, 50, 14, 4);
+    } else if (kind === 'uruk') { whiteHand(x, w / 2, h * .46, w * .36, '#ece6d8'); x.fillStyle = 'rgba(120,20,10,.25)'; whiteHand(x, w / 2 + 6, h * .46 + 8, w * .36, 'rgba(110,20,10,.2)'); whiteHand(x, w / 2, h * .46, w * .36, '#ece6d8'); }
+    else if (kind === 'rohan') {
+      x.fillStyle = '#d9b04a'; x.beginPath(); x.arc(w / 2, h / 2, 34, 0, 7); x.fill();
+      for (let i = 0; i < 16; i++) { const t = i / 16 * Math.PI * 2; x.beginPath(); x.moveTo(w / 2 + Math.cos(t) * 40, h / 2 + Math.sin(t) * 40); x.lineTo(w / 2 + Math.cos(t + .1) * 100, h / 2 + Math.sin(t + .1) * 100); x.lineTo(w / 2 + Math.cos(t - .1) * 100, h / 2 + Math.sin(t - .1) * 100); x.fill(); }
+      x.fillStyle = '#2f5d32'; x.beginPath(); x.moveTo(w / 2 - 14, h / 2 + 22); x.lineTo(w / 2 - 2, h / 2 - 26); x.lineTo(w / 2 + 20, h / 2 - 18); x.lineTo(w / 2 + 6, h / 2 - 6); x.lineTo(w / 2 + 14, h / 2 + 24); x.closePath(); x.fill();
+    } else if (kind === 'orc') { x.fillStyle = '#1a1210'; x.beginPath(); x.ellipse(w / 2, h / 2, 70, 34, 0, 0, 7); x.fill(); x.fillStyle = '#b5321a'; x.beginPath(); x.ellipse(w / 2, h / 2, 14, 30, 0, 0, 7); x.fill(); }
+    else if (kind === 'round') { x.strokeStyle = '#d9c9a0'; x.lineWidth = 10; x.beginPath(); x.arc(w / 2, h / 2, 70, 0, 7); x.stroke(); }
+    grime(x, w, h, 70, kind === 'gondor' || kind === 'dolamroth' ? .1 : .2);
+  });
+}
+/* a long tabard with its device near the top and a border */
+function tabardTex(base, emblem, trim, device) {
+  return ctex(`tab-${base}-${emblem}-${trim}-${device}`, 128, 320, (x, w, h) => {
+    x.fillStyle = hex(base); x.fillRect(0, 0, w, h);
+    x.globalAlpha = .9; x.fillStyle = 'rgba(255,255,255,.04)'; for (let i = 0; i < h; i += 3) x.fillRect(0, i, w, 1); x.globalAlpha = 1;
+    if (trim != null) { x.strokeStyle = hex(trim); x.lineWidth = 5; x.strokeRect(7, -10, w - 14, h - 2); x.lineWidth = 1.5; x.strokeRect(14, -10, w - 28, h - 16); }
+    if (device === 'tree') whiteTree(x, w / 2, 26, 170, w * .78, hex(emblem), 'three');
+    else if (device === 'hand') whiteHand(x, w / 2, 90, 40, hex(emblem));
+    else if (device === 'ship') { x.fillStyle = hex(emblem); x.beginPath(); x.moveTo(30, 110); x.lineTo(98, 110); x.quadraticCurveTo(92, 128, 70, 132); x.lineTo(50, 132); x.quadraticCurveTo(34, 126, 30, 110); x.fill(); x.fillRect(62, 50, 5, 60); }
+    else if (device === 'horse') { x.fillStyle = hex(emblem); x.beginPath(); x.moveTo(44, 130); x.lineTo(62, 56); x.lineTo(84, 64); x.lineTo(70, 82); x.lineTo(82, 132); x.closePath(); x.fill(); }
+    if (trim != null && device === 'tree') { x.fillStyle = hex(trim); for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(w / 2 - 16 + i * 16, h - 30); x.quadraticCurveTo(w / 2 - 10 + i * 16, h - 44, w / 2 - 4 + i * 16, h - 30); x.fill(); } }
+  });
+}
+/* cloak: plain cloth with an optional embroidered hem */
+function cloakTex(base, trim) {
+  return ctex(`cloak-${base}-${trim}`, 128, 128, (x, w, h) => {
+    x.fillStyle = hex(base); x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 120; i++) { x.fillStyle = `rgba(0,0,0,${rnd() * .12})`; x.fillRect(rnd() * w, rnd() * h, 3, 1); }
+    for (let i = 0; i < w; i += 6) { x.fillStyle = 'rgba(255,255,255,.03)'; x.fillRect(i, 0, 2, h); }
+    if (trim != null) { x.fillStyle = hex(trim); x.fillRect(0, 2, w, 3); x.fillRect(0, 12, w, 1.5); for (let i = 0; i < w; i += 16) { x.beginPath(); x.ellipse(i + 8, 8, 4, 2, .5, 0, 7); x.fill(); } }
+  });
+}
+/* an armoured surcoat skirt: cloth with a grey band at the hem */
+function skirtTex(base, band) {
+  return ctex(`skirt-${base}-${band}`, 64, 64, (x, w, h) => {
+    x.fillStyle = hex(base); x.fillRect(0, 0, w, h);
+    for (let i = 0; i < h; i += 3) { x.fillStyle = 'rgba(255,255,255,.035)'; x.fillRect(0, i, w, 1); }
+    if (band != null) { x.fillStyle = hex(band); x.fillRect(0, h - 9, w, 5); x.fillStyle = 'rgba(0,0,0,.3)'; x.fillRect(0, h - 4, w, 1); }
+  });
+}
+const TEXM = (tex, o = {}) => M(0xffffff, Object.assign({ map: tex, roughness: .9 }, o));
+
+let CAPE_OUT = THREE.BackSide, CAPE_IN = THREE.FrontSide;
+
+/* ---------- people ---------- */
+const put = (p, m) => (p.add(m), m);
+function pauldron(up, s, mat, big, spiky) {
+  const n = big ? 3 : 2;
+  for (let i = 0; i < n; i++) {
+    const r = (big ? .105 : .092) - i * .012;
+    const p = part(G3.sph(r, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat, s * (.19 + i * .016), .37 - i * .052, 0, 0, 0, -s * (.42 + i * .18));
+    p.scale.set(1, .62, 1.12); up.add(p);
+  }
+  up.add(part(G3.sph(.011, 6, 5), mat === GOLD() ? GOLD() : SILVER(), s * .24, .41, .055));
+  if (spiky) for (let i = 0; i < 3; i++) up.add(part(G3.cone(.016, .08, 4), mat, s * (.2 + i * .02), .43 - i * .02, -.04 + i * .04, 0, 0, -s * .6));
+}
 function humanoid(st, o = {}) {
   const g = new THREE.Group();
-  const skin = M(st.skin), legs = M(st.legs), boots = M(st.boots || 0x2a2018);
-  const bodyM = st.body === 'metal' ? METAL() : st.body === 'dark' ? DARKMETAL() : st.body === 'skin' ? M(st.skin) : M(st.body);
+  const skin = M(st.skin, { roughness: .62 }), legs = CLOTH(st.legs), boots = M(st.boots || 0x2a2018, { map: leatherTex(), roughness: .7 });
+  const plate = st.body === 'metal', dark = st.body === 'dark', orc = !!st.orc;
+  const bodyM = plate ? METAL() : dark ? DARKMETAL() : st.body === 'skin' ? skin : CLOTH(st.body);
+  const armourM = dark ? DARKMETAL() : METAL();
+  const tabM = CLOTH(st.tabard);
   const sc = o.scale || 1, wide = o.wide || 1;
   g.scale.set(sc * wide, sc, sc * wide);
   const seated = o.seated;
   const to = new THREE.Group(); g.add(to);
   if (st.robe) {
-    // gewaad als draaivorm
-    const pts = [[0, 0], [.27, 0], [.24, .2], [.2, .45], [.17, .7], [.2, .82], [.13, .9], [0, .92]].map(([x, y]) => new THREE.Vector2(x, y));
-    to.add(part(new THREE.LatheGeometry(pts, 20), M(st.robe, { roughness: .85 }), 0, 0, 0));
-    to.add(part(G3.tor(.17, .025), M(st.sash || 0x8a8070), 0, .55, 0, Math.PI / 2));
+    const pts = [[0, 0], [.28, 0], [.27, .04], [.24, .2], [.2, .45], [.17, .7], [.2, .82], [.13, .9], [0, .92]];
+    to.add(part(G3.lathe(pts, 22), CLOTH(st.robe), 0, 0, 0));
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; to.add(part(G3.box(.012, .55, .03), CLOTH(st.robe), Math.sin(a) * .235, .26, Math.cos(a) * .235, 0, a, 0)); }
+    to.add(part(G3.tor(.172, .022), CLOTH(st.sash || 0x8a8070), 0, .55, 0, Math.PI / 2));
+    to.add(limb([.06, .55, .17], [.09, .34, .2], .014, CLOTH(st.sash || 0x8a8070)));
   } else {
-    // benen en laarzen
     for (const s of [-1, 1]) {
-      if (seated) { to.add(limb([s * .09, .46, 0], [s * .2, .3, .18], .065, legs)); to.add(limb([s * .2, .3, .18], [s * .22, .05, .16], .06, boots)); }
-      else {
-        to.add(limb([s * .085, .45, 0], [s * .095, .14, s * .03], .066, legs));
-        to.add(part(G3.cyl(.07, .075, .16), boots, s * .095, .08, s * .03));
-        to.add(part(G3.tor(.07, .014), st.bootFur ? M(st.fur || 0x8a7458, { roughness: 1, flatShading: true }) : LEATHER(), s * .095, .16, s * .03, Math.PI / 2));
-        if (st.feet) to.add(part(G3.sph(.06, 8, 6), skin, s * .095, .03, .06));
-        else to.add(part(G3.box(.1, .05, .16), boots, s * .095, .025, .045));
+      if (seated) {
+        to.add(limb([s * .1, .46, 0], [s * .21, .32, .2], .07, legs));
+        to.add(limb([s * .21, .32, .2], [s * .23, .08, .17], .064, boots, .06));
+        put(to, part(G3.sph(.07, 10, 8), boots, s * .23, .05, .23)).scale.set(1, .6, 1.4);
+        if (plate) to.add(part(G3.sph(.05, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), armourM, s * .21, .33, .23, -.9));
+      } else {
+        to.add(limb([s * .088, .47, 0], [s * .094, .28, .012], .07, legs));
+        to.add(limb([s * .094, .28, .012], [s * .097, .15, 0], .062, legs));
+        // boots: shaft, rounded toe, sole, cuff and straps
+        to.add(part(G3.cyl(.07, .078, .19, 14), boots, s * .097, .1, 0));
+        const toe = part(G3.sph(.072, 12, 8), boots, s * .097, .035, .06); toe.scale.set(1, .55, 1.45); to.add(toe);
+        to.add(part(G3.box(.14, .018, .23), DLEATHER(), s * .097, .009, .035));
+        to.add(part(G3.tor(.076, .012), st.bootFur ? M(st.fur || 0x8a7458, { roughness: 1, flatShading: true }) : DLEATHER(), s * .097, .195, 0, Math.PI / 2));
+        if (!st.feet) for (const y of [.07, .14]) { to.add(part(G3.tor(.079, .008), DLEATHER(), s * .097, y, 0, Math.PI / 2)); to.add(part(G3.box(.022, .02, .012), SILVER(), s * .097 + s * .06, y, .045, 0, s * .8, 0)); }
+        if (st.feet) to.add(part(G3.sph(.065, 10, 8), skin, s * .097, .03, .06));
+        if (plate) {
+          to.add(part(G3.cyl(.082, .085, .16, 12, true, -Math.PI * .45, Math.PI * .9), armourM, s * .097, .2, 0));
+          const knee = part(G3.sph(.056, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), armourM, s * .094, .285, .035, Math.PI / 2 - .2); knee.scale.set(1, 1, .7); to.add(knee);
+          to.add(part(G3.box(.07, .045, .012), armourM, s * .094, .32, .068, -.3));
+        }
       }
     }
-    // rok en wapenrok
-    to.add(part(G3.cyl(.17, .22, .24, 14), M(st.tabard, { roughness: .85 }), 0, .4, 0));
-    to.add(part(G3.box(.2, .3, .02), M(st.tabard, { roughness: .85 }), 0, .32, .19, -.08));
-    to.add(part(G3.box(.2, .3, .02), M(st.tabard, { roughness: .85 }), 0, .32, -.19, .08));
-    if (st.rags) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + .3; to.add(part(G3.box(.08, .2 + (i % 3) * .05, .015), M(st.rags, { roughness: 1 }), Math.sin(a) * .2, .27, Math.cos(a) * .2, 0, a, 0)); }
-    if (st.furCollar) for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + .78; to.add(part(G3.box(.13, .22, .02), M(st.fur, { roughness: 1, flatShading: true }), Math.sin(a) * .21, .3, Math.cos(a) * .21, -.08, a, 0)); }
+    // hips: mail skirt for the armoured, then the surcoat in split panels
+    if (plate || st.mail) to.add(part(G3.cyl(.17, .215, .2, 18, true), MAIL(), 0, .37, 0));
+    const longCoat = /^(king|citadel|gondorCaptain|dolAmrothLord|twin)$/.test(o.styleName || '');
+    const sk = TEXM(skirtTex(st.tabard, plate ? (st.trim != null ? st.trim : 0x8e9399) : null), { side: THREE.DoubleSide });
+    const hemY = longCoat ? .18 : plate ? .25 : .27;
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      const top = .5, L = top - hemY;
+      const pnl = part(G3.cyl(.18, .235 + (longCoat ? .02 : 0), L, 6, true, a - Math.PI / 4 + .06, Math.PI / 2 - .12), sk, 0, top - L / 2, 0);
+      to.add(pnl);
+    }
+    if (st.strips) for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; to.add(part(G3.box(.075, .2, .014), DLEATHER(), Math.sin(a) * .215, .33, Math.cos(a) * .215, (Math.cos(a) > 0 ? -.12 : .12), a, 0)); if (i % 2 === 0) to.add(part(G3.sph(.009, 5, 4), DARKMETAL(), Math.sin(a) * .226, .41, Math.cos(a) * .226)); }
+    if (st.rags) for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + .3; to.add(part(G3.box(.08, .2 + (i % 3) * .05, .015), CLOTH(st.rags), Math.sin(a) * .21, .27, Math.cos(a) * .21, 0, a, (i % 2 ? .08 : -.06))); }
+    if (st.furCollar) for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + .78; to.add(part(G3.box(.13, .22, .02), M(st.fur, { roughness: 1, flatShading: true }), Math.sin(a) * .22, .32, Math.cos(a) * .22, -.08, a, 0)); }
   }
   const up = new THREE.Group(); up.position.y = st.robe ? .4 : .5; up.rotation.x = st.hunch || 0; to.add(up);
   if (!st.robe) {
-    const chest = part(G3.cap(.15, .16, 8), bodyM, 0, .2, 0); chest.scale.set(1.15, 1, .85); up.add(chest);
-    up.add(part(G3.box(.24, .26, .02), M(st.tabard, { roughness: .85 }), 0, .18, .135));
-    if (st.emblem) { up.add(part(G3.cyl(.004, .05, .12, 5), M(st.emblem), 0, .21, .15, -Math.PI / 2 + Math.PI / 2)); up.add(part(G3.sph(.035, 8, 6), M(st.emblem), 0, .26, .148)); }
+    // torso: a turned shape, broad at the chest
+    const tpts = [[0, -.03], [.15, -.03], [.152, .05], [.168, .15], [.19, .25], [.188, .31], [.15, .365], [.07, .395], [0, .4]];
+    const chest = part(G3.lathe(tpts, 22), bodyM, 0, 0, 0); chest.scale.set(1.08, 1, .8); up.add(chest);
+    if (plate) {
+      // breastplate ridge, plackart, faulds and gorget
+      up.add(part(G3.box(.014, .2, .02), armourM, 0, .2, .148, -.12));
+      const plk = part(G3.sph(.17, 18, 10, 0, Math.PI * 2, Math.PI * .55, Math.PI * .3), armourM, 0, .2, .0); plk.scale.set(1.08, 1, .82); up.add(plk);
+      for (let i = 0; i < 2; i++) up.add(part(G3.cyl(.162 + i * .012, .17 + i * .012, .05, 18, true, -Math.PI * .4, Math.PI * .8), armourM, 0, -.02 - i * .045, 0));
+      up.add(part(G3.cyl(.075, .115, .07, 14), armourM, 0, .385, 0));
+      up.add(part(G3.cyl(.062, .07, .05, 12), CLOTH(st.tabard), 0, .44, 0));
+      for (const s of [-1, 1]) up.add(part(G3.sph(.008, 6, 5), SILVER(), s * .1, .29, .13));
+    } else if (dark) {
+      for (let i = 0; i < 3; i++) up.add(part(G3.cyl(.158 + i * .004, .162 + i * .004, .06, 14, true, -Math.PI * .35, Math.PI * .7), DARKMETAL(), 0, .06 + i * .07, 0));
+      up.add(part(G3.cyl(.08, .11, .06, 12), DARKMETAL(), 0, .38, 0));
+    } else {
+      up.add(part(G3.tor(.085, .018), CLOTH(st.body), 0, .39, 0, Math.PI / 2));
+    }
+    // a long tabard over the armour for lords and the Citadel
+    if (st.emblem && /^(king|citadel|gondorCaptain|dolAmrothLord|dolAmrothCaptain)$/.test(o.styleName || '')) {
+      const tt = TEXM(tabardTex(st.tabard, st.emblemCol || st.emblem, st.trim != null ? st.trim : null, /dolAmroth/.test(o.styleName) ? 'ship' : 'tree'));
+      up.add(part(G3.box(.2, .7, .008), CLOTH(st.tabard), 0, .02, .158, -.05));
+      up.add(part(new THREE.PlaneGeometry(.2, .7), tt, 0, .02, .163, -.05));
+      const tip = new THREE.Shape(); tip.moveTo(-.1, 0); tip.lineTo(.1, 0); tip.lineTo(0, -.08); tip.closePath();
+      up.add(part(slab(tip, .008, 0), CLOTH(st.tabard), 0, -.33, .175, -.05));
+    } else if (st.emblem && !plate) {
+      up.add(part(G3.box(.24, .26, .012), tabM, 0, .18, .14));
+      up.add(part(new THREE.PlaneGeometry(.24, .26), TEXM(tabardTex(st.tabard, st.emblem, null, 'tree')), 0, .18, .1465));
+    }
     if (st.mark) up.add(part(G3.box(.05, .07, .01), M(0xe8e3d6), -.06, .22, .148));
-    up.add(part(G3.tor(.16, .022), LEATHER(), 0, .02, 0, Math.PI / 2));
-    up.add(part(G3.box(.05, .05, .02), GOLD(), 0, .02, .16));
-    up.add(part(G3.box(.07, .07, .05), LEATHER(), .13, -.01, .12, 0, -.4, 0));
-    if (st.straps) { for (const sg of [-1, 1]) up.add(part(G3.box(.035, .42, .012), LEATHER(), 0, .2, .14 + .002 * sg, 0, 0, sg * .62)); up.add(part(G3.cyl(.025, .025, .012, 8), METAL(), 0, .2, .152, Math.PI / 2)); }
-    if (st.plates) for (const sg of [-1, 1]) up.add(part(G3.box(.12, .16, .03), DARKMETAL(), sg * .07, .23, .14, -.08, 0, 0));
-    if (st.fur && !st.furCollar) { const f = part(G3.cyl(.22, .27, .1, 10), M(st.fur, { roughness: 1, flatShading: true }), 0, .36, 0); up.add(f); }
+    // belt, buckle and pouch
+    up.add(part(G3.tor(.158, .02), LEATHER(), 0, .02, 0, Math.PI / 2));
+    up.add(part(G3.box(.05, .045, .015), st.gilt ? GOLD() : M(0xb8a06a, { metalness: .8, roughness: .35 }), 0, .02, .17));
+    up.add(part(G3.box(.06, .07, .045), LEATHER(), .12, -.03, .12, 0, -.5, 0));
+    if (st.straps) { for (const sg of [-1, 1]) up.add(part(G3.box(.035, .42, .012), LEATHER(), 0, .2, .145 + .002 * sg, 0, 0, sg * .62)); up.add(part(G3.cyl(.025, .025, .012, 8), METAL(), 0, .2, .156, Math.PI / 2)); }
+    if (st.plates) for (const sg of [-1, 1]) { up.add(part(G3.box(.12, .16, .03), DARKMETAL(), sg * .07, .23, .145, -.08, 0, 0)); up.add(part(G3.sph(.009, 6, 5), DARKMETAL(), sg * .1, .3, .162)); }
+    if (st.fur && !st.furCollar) up.add(part(G3.cyl(.22, .27, .1, 12), M(st.fur, { roughness: 1, flatShading: true }), 0, .36, 0));
     if (st.furCollar) {
       const fm = M(st.fur, { roughness: 1, flatShading: true });
-      const f = part(G3.cyl(.2, .29, .14, 9), fm, 0, .37, -.01); up.add(f);
-      for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; up.add(part(G3.cone(.045, .14, 4), fm, Math.sin(a) * .26, .3, Math.cos(a) * .25, Math.cos(a) * .6 + Math.PI, 0, -Math.sin(a) * .6)); }
+      up.add(part(G3.cyl(.2, .29, .14, 10), fm, 0, .37, -.01));
+      for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; up.add(part(G3.cone(.045, .15, 4), fm, Math.sin(a) * .26, .3, Math.cos(a) * .25, Math.cos(a) * .6 + Math.PI, 0, -Math.sin(a) * .6)); }
     }
     if (st.torc) up.add(part(G3.tor(.08, .014), GOLD(), 0, .43, .02, Math.PI / 2 - .25));
   } else {
-    up.add(part(G3.cap(.13, .14, 8), M(st.robe, { roughness: .85 }), 0, .32, 0));
+    up.add(part(G3.cap(.13, .14, 8), CLOTH(st.robe), 0, .32, 0));
+    for (const s of [-1, 1]) up.add(part(G3.sph(.09, 10, 8), CLOTH(st.robe), s * .16, .37, 0));
   }
   const hy = st.robe ? .62 : .5;
-  // schouders en armen
-  for (const s of [-1, 1]) {
-    if (st.pauldron) up.add(part(G3.sph(.085, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), st.body === 'dark' ? DARKMETAL() : METAL(), s * .19, .36, 0));
+  // shoulders
+  if (!st.robe && (plate || st.pauldron)) for (const s of [-1, 1]) pauldron(up, s, dark ? DARKMETAL() : st.gilt ? METAL() : armourM, plate && st.pauldron, dark && orc);
+  else if (st.spad) pauldron(up, -1, DARKMETAL(), false, true);
+  // arms: mail or sleeve above, vambrace or bare skin below, gauntlet or hand
+  const upperM = st.robe ? CLOTH(st.robe) : plate ? MAIL() : st.bareArms ? (st.sleeve ? CLOTH(st.sleeve) : skin) : orc ? skin : bodyM;
+  const foreM = st.robe ? CLOTH(st.robe) : plate ? armourM : st.bareArms ? skin : upperM;
+  const handM = st.robe || st.bareArms || orc ? skin : plate ? armourM : LEATHER();
+  const arms = [[[.18, .34, 0], [.26, .17, .09], [.27, .06, .23], [.27, .04, .27]], [[-.18, .34, 0], [-.25, .19, .08], [-.2, .11, .21], [-.19, .09, .25]]];
+  for (const [sh, el, wr, hd] of arms) {
+    up.add(limb(sh, el, .058, upperM));
+    up.add(limb(el, wr, .052, foreM));
+    if (plate) { up.add(part(G3.sph(.05, 10, 8), armourM, ...el)); up.add(limb(el.map((v, i) => v + (wr[i] - v) * .2), wr, .056, armourM, .062)); }
+    if (st.robe) { const cuff = limb(el.map((v, i) => v + (wr[i] - v) * .55), wr.map((v, i) => v + (wr[i] - el[i]) * .1), .075, CLOTH(st.robe), .045); up.add(cuff); }
+    const fist = part(G3.sph(.046, 12, 10), handM, ...hd); fist.scale.set(.95, 1.05, 1.15); up.add(fist);
+    up.add(part(G3.cap(.016, .03, 4), handM, hd[0] + (hd[0] > 0 ? -.03 : .03), hd[1] + .02, hd[2] + .02, .6, 0, 0));
+    if (plate) { const cuff = part(G3.cyl(.05, .062, .05, 12), armourM, hd[0], hd[1] + .02, hd[2] - .045, Math.PI / 2 - .5); up.add(cuff); for (let k = 0; k < 2; k++) up.add(part(G3.tor(.046, .006, Math.PI), armourM, hd[0], hd[1] + .01 - k * .02, hd[2] + .02, 0, Math.PI / 2, 0)); }
+    if (!plate && !st.robe && (st.bareArms || orc || st.bracers)) {
+      const vm = st.ironArms ? DARKMETAL() : st.woad && st.bareArms ? M(st.woad) : LEATHER();
+      up.add(limb(el.map((v, i) => v + (wr[i] - v) * .3), wr, .057, vm, .062));
+      if (st.ironArms) for (const t of [.45, .8]) up.add(part(G3.sph(.008, 5, 4), DARKMETAL(), el[0] + (wr[0] - el[0]) * t + (el[0] > 0 ? .055 : -.055), el[1] + (wr[1] - el[1]) * t, el[2] + (wr[2] - el[2]) * t));
+    }
   }
-  const armM = st.robe ? M(st.robe, { roughness: .85 }) : st.bareArms ? (st.sleeve ? M(st.sleeve) : skin) : st.orc ? skin : bodyM;
-  const foreM = st.bareArms ? skin : armM, handM = st.orc || st.robe || st.bareArms ? skin : LEATHER();
-  // right arm (weapon) and left arm (shield/bow)
-  up.add(limb([.18, .34, 0], [.26, .16, .1], .058, armM)); up.add(limb([.26, .16, .1], [.27, .05, .24], .052, foreM));
-  up.add(part(G3.sph(.047, 8, 6), handM, .27, .04, .27));
-  up.add(limb([-.18, .34, 0], [-.25, .18, .08], .058, armM)); up.add(limb([-.25, .18, .08], [-.2, .1, .22], .052, foreM));
-  up.add(part(G3.sph(.047, 8, 6), handM, -.19, .09, .25));
-  if (st.bareArms && !st.robe) for (const [x, y, z] of [[.265, .11, .17], [-.225, .14, .15]]) up.add(part(G3.cyl(.058, .058, .05, 8), st.woad ? M(st.woad) : LEATHER(), x, y, z, .9));
-  // hoofd
-  const head = new THREE.Group(); head.position.set(0, hy, (st.hunch || 0) > .2 ? .05 : 0); up.add(head);
-  head.add(part(G3.cyl(.05, .055, .08, 8), skin, 0, -.07, 0));
-  const skull = part(G3.sph(.11, 16, 12), skin, 0, .04, 0); skull.scale.set(.92, 1.08, 1); head.add(skull);
-  head.add(part(G3.cone(.022, .06, 6), skin, 0, .02, .11, Math.PI / 2));
-  for (const s of [-1, 1]) head.add(part(G3.sph(.012, 6, 5), M(st.orc ? 0xc9a03a : 0x1a1410), s * .04, .06, .095));
-  if (st.orc || st.elf) for (const s of [-1, 1]) head.add(part(G3.cone(.03, st.orc ? .12 : .08, 5), skin, s * .105, .07, -.01, 0, 0, -s * 1.25));
-  for (const sg of [-1, 1]) head.add(part(G3.box(.045, .012, .02), M(st.orc ? 0x1a1410 : st.hair), sg * .042, .085, .1, 0, 0, sg * (st.orc ? -.35 : -.12)));
-  if (st.orc) head.add(part(G3.box(.08, .025, .03), skin, 0, -.025, .1));
-  if (st.orc) for (const sg of [-1, 1]) head.add(part(G3.cone(.008, .03, 4), M(0xe9e1cc), sg * .025, -.005, .115));
+  // head
+  const head = new THREE.Group(); head.position.set(0, hy + .01, (st.hunch || 0) > .2 ? .05 : 0); head.scale.setScalar(orc ? 1.08 : 1.14); up.add(head);
+  head.add(part(G3.cyl(.05, .058, .08, 10), skin, 0, -.07, 0));
+  const skull = part(G3.sph(.105, 18, 14), skin, 0, .04, 0); skull.scale.set(.9, 1.06, 1); head.add(skull);
+  const jaw = part(G3.sph(orc ? .095 : .082, 14, 10), skin, 0, -.02, .03); jaw.scale.set(orc ? 1.1 : 1, .72, .95); head.add(jaw);
+  head.add(part(G3.box(.12, .024, .034), skin, 0, .07, .087));
+  // nose: a wedge from the brow, with nostrils
+  const nose = new THREE.Shape(); nose.moveTo(0, .05); nose.lineTo(.03, -.012); nose.quadraticCurveTo(.012, -.024, 0, -.02); nose.closePath();
+  const ng = part(slab(nose, orc ? .05 : .03, .006), skin, 0, .028, .1, 0, -Math.PI / 2, 0); head.add(ng);
+  const shade = M(st.skin, { roughness: .7, color: new THREE.Color(st.skin).multiplyScalar(.78).getHex() });
+  for (const s of [-1, 1]) {
+    const ck = part(G3.sph(.03, 10, 8), skin, s * .052, .01, .078); ck.scale.set(1, .8, .7); head.add(ck);
+    head.add(part(G3.sph(.017, 10, 8), shade, s * .038, .05, .088));
+    if (orc) head.add(part(G3.sph(.012, 8, 6), M(0xd9a52e, { emissive: 0x4a3000 }), s * .038, .05, .099));
+    else { const wh = part(G3.sph(.0095, 10, 8), M(0xe4ddd0, { roughness: .4 }), s * .038, .051, .097); wh.scale.set(1.25, .8, .6); head.add(wh); head.add(part(G3.sph(.0068, 8, 6), M(st.eyes || 0x2e2116, { roughness: .3 }), s * .038, .051, .101)); }
+    const brow = part(G3.box(.044, .009, .018), M(orc ? 0x1a1410 : st.hair, { roughness: .9 }), s * .04, .072, .102, 0, 0, s * (orc ? -.4 : -.14)); head.add(brow);
+    if (!orc && !st.elf) { const ear = part(G3.sph(.024, 8, 6), skin, s * .098, .035, 0); ear.scale.set(.45, 1, .75); head.add(ear); }
+  }
+  if (orc || st.elf) for (const s of [-1, 1]) head.add(part(G3.cone(.03, orc ? .13 : .085, 5), skin, s * .105, .06, -.01, 0, 0, -s * 1.25));
+  if (!orc) { head.add(part(G3.box(.042, .007, .01), M(0x6e3a2e), 0, -.024, .1)); head.add(part(G3.box(.03, .006, .012), shade, 0, -.036, .097)); }
+  if (orc) { head.add(part(G3.box(.085, .028, .035), skin, 0, -.035, .1)); for (const sg of [-1, 1]) head.add(part(G3.cone(.009, .038, 4), M(0xe9e1cc), sg * .028, -.008, .118)); }
   if (st.handFace) { const h = handMark(1.25); h.position.set(.01, .03, .108); h.rotation.z = -.1; head.add(h); }
-  if (st.warpaint) head.add(part(G3.box(.2, .025, .01), M(0xe8e3d6), 0, .07, .1));
-  if (st.woad) for (const sg of [-1, 1]) for (const dx of [0, .02]) head.add(part(G3.box(.01, .07, .01), M(st.woad), sg * (.055 + dx), .0, .098, 0, sg * .5, 0));
+  if (st.woad) for (const sg of [-1, 1]) for (const dx of [0, .02]) head.add(part(G3.box(.01, .07, .01), M(st.woad), sg * (.052 + dx), .0, .097, 0, sg * .5, 0));
   if (st.paint) head.add(part(G3.box(.16, .02, .01), M(st.paint), 0, .03, .105));
-  // haar
-  const hair = M(st.hair, { roughness: .9 });
+  // hair
+  const hair = M(st.hair, { roughness: .85, map: leatherTex() });
   if ((st.helm === 'none' || st.longHair || st.robe) && !st.bald) {
-    const h = part(G3.sph(.118, 14, 10, 0, Math.PI * 2, 0, Math.PI * .55), hair, 0, .05, -.005); h.scale.set(.95, 1.1, 1.05); head.add(h);
-    if (st.longHair || st.robe) head.add(part(G3.box(.19, .26, .07), hair, 0, -.08, -.08, .12));
+    const h = part(G3.sph(.114, 16, 10, 0, Math.PI * 2, 0, Math.PI * .56), hair, 0, .05, -.006); h.scale.set(.96, 1.08, 1.06); head.add(h);
+    if (st.longHair || st.robe) for (let i = 0; i < 7; i++) {
+      const a = (i / 6 - .5) * 2.6, x0 = Math.sin(a) * .1, z0 = Math.cos(a) * -.06 - .02;
+      head.add(limb([x0, .06, z0], [x0 * 1.25, -.14 - (i % 2) * .03, z0 - .04 - Math.abs(Math.sin(a)) * .01], .026, hair));
+    }
   }
   if (st.wild) for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 1.6 + 2.4; head.add(part(G3.cone(.03, .14, 4), hair, Math.sin(a) * .1, .08 + (i % 2) * .03, Math.cos(a) * .1 - .02, -Math.cos(a) * .9, 0, Math.sin(a) * .9)); }
-  if (st.beard) { const b = part(G3.cone(.085, st.beard * 2.3, 10), hair, 0, -.06 - st.beard * .9, .06, Math.PI); b.scale.z = .6; head.add(b); }
-  // helmen
-  const hm = st.helm;
+  if (st.beard) {
+    if (st.beard < .08) { // a short, trimmed beard along the jaw, with moustache
+      // jaw-line beard: a thin shell over the lower jaw and chin, leaving the cheeks free
+      const b = part(G3.sph(.084, 16, 10, -Math.PI * .42, Math.PI * .84, Math.PI * .52, Math.PI * .36), hair, 0, -.018, .03); b.scale.set(1.01, .78, .99); head.add(b);
+      for (const sg of [-1, 1]) head.add(part(G3.box(.03, .01, .012), hair, sg * .02, -.006, .101, 0, 0, sg * -.25));
+    } else {
+      const L = st.beard * 1.25;
+      const b = part(G3.lathe([[0, -L], [.025, -L * .96], [.06, -L * .72], [.085, -L * .4], [.075, -L * .08], [0, 0]], 12), hair, 0, -.02, .055); b.scale.z = .62; head.add(b);
+      head.add(part(G3.box(.08, .016, .02), hair, 0, -.01, .1));
+    }
+  }
+  // helmets
+  const hm = st.helm, hM = hm === 'gondor' || hm === 'gondorCrest' ? (st.helmMetal === 'silver' ? SILVER() : METAL()) : METAL();
   if (hm === 'gondor' || hm === 'gondorCrest') {
-    head.add(part(G3.cyl(.112, .125, .12, 14), METAL(), 0, .08, 0));
-    head.add(part(G3.cone(.115, .2, 14), METAL(), 0, .24, 0));
-    head.add(part(G3.box(.02, .07, .02), METAL(), 0, .02, .115));
-    for (const s of [-1, 1]) head.add(part(G3.box(.015, .1, .14), METAL(), s * .12, .11, -.02, 0, 0, s * .25));
-    if (hm === 'gondorCrest') for (const s of [-1, 1]) head.add(part(G3.box(.012, .14, .1), M(0xf2f0ea), s * .135, .14, -.03, 0, 0, s * .45));
+    // the tall helm of Gondor, its cheek guards and the sea-bird wings
+    const tall = hm === 'gondorCrest' ? .38 : .34;
+    head.add(part(G3.lathe([[.127, -.035], [.129, .03], [.126, .09], [.114, .14], [.092, .18], [.066, .21], [.046, .25], [.03, .3], [.016, tall - .03], [.006, tall - .005], [0, tall]], 20), hM, 0, .02, 0));
+    head.add(part(G3.box(.008, .2, .05), hM, 0, .2, 0));
+    head.add(part(G3.tor(.124, .012), hM, 0, .0, 0, Math.PI / 2));
+    head.add(part(G3.box(.018, .085, .02), hM, 0, .035, .12));
+    for (const s of [-1, 1]) {
+      const ch = part(G3.box(.012, .13, .1), hM, s * .112, -.03, .04, 0, -s * .25, s * .08); head.add(ch);
+      const wing = new THREE.Group(); wing.position.set(s * .122, .1, -.02); wing.rotation.set(0, s * -.12, s * -.18); head.add(wing);
+      for (let i = 0; i < 5; i++) {
+        const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(.035, .08 + i * .02, -.05 - i * .02, .18 + i * .025); sh.quadraticCurveTo(-.025, .06, 0, 0);
+        const f = part(slab(sh, .006, .002), SILVER(), 0, -i * .014, -i * .026, 0, -Math.PI / 2, 0); wing.add(f);
+      }
+    }
   } else if (hm === 'rohan' || hm === 'rohanCrest') {
-    head.add(part(G3.sph(.125, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), METAL(), 0, .05, 0));
-    head.add(part(G3.cone(.04, .1, 8), GOLD(), 0, .2, 0));
+    head.add(part(G3.sph(.125, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), METAL(), 0, .05, 0));
+    head.add(part(G3.cone(.035, .1, 8), GOLD(), 0, .2, 0));
     head.add(part(G3.box(.16, .025, .02), GOLD(), 0, .07, .118));
+    head.add(part(G3.box(.018, .07, .02), METAL(), 0, .025, .122));
+    for (const s of [-1, 1]) head.add(part(G3.box(.012, .1, .09), METAL(), s * .118, .0, .04, 0, -s * .2, 0));
     if (hm === 'rohanCrest') head.add(part(G3.box(.025, .1, .3), M(0xeae2cf, { roughness: 1 }), 0, .21, -.08, -.2));
   } else if (hm === 'orc' || hm === 'orcCrest') {
-    head.add(part(G3.cone(.135, .22, 7), DARKMETAL(), 0, .14, .01));
+    head.add(part(G3.lathe([[.135, -.02], [.13, .06], [.1, .15], [.05, .23], [0, .26]], 7), DARKMETAL(), 0, .04, .01));
     head.add(part(G3.cone(.02, .1, 4), DARKMETAL(), 0, .3, -.02));
-    head.add(part(G3.box(.11, .03, .02), M(0x5a2a1c, { metalness: .4, roughness: .6 }), 0, .07, .125));
+    head.add(part(G3.box(.11, .03, .02), M(0x5a2a1c, { metalness: .4, roughness: .6 }), 0, .07, .128));
     for (const sg of [-1, 1]) head.add(part(G3.cone(.018, .07, 4), DARKMETAL(), sg * .1, .12, .06, .3, 0, -sg * .9));
-    if (hm === 'orcCrest') head.add(part(G3.box(.025, .14, .22), M(0x5a1f17, { roughness: 1 }), 0, .26, 0));
+    if (hm === 'orcCrest') head.add(part(G3.box(.025, .14, .22), CLOTH(0x5a1f17), 0, .26, 0));
   } else if (hm === 'uruk') {
-    const hl = part(G3.sph(.132, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), DARKMETAL(), 0, .05, -.005); hl.scale.set(1, 1.15, 1.12); head.add(hl);
-    head.add(part(G3.box(.02, .07, .25), DARKMETAL(), 0, .19, -.01));
-    for (const sg of [-1, 1]) head.add(part(G3.box(.02, .12, .1), DARKMETAL(), sg * .122, .0, .04, 0, 0, sg * .12));
-    head.add(part(G3.cyl(.14, .15, .025, 16), DARKMETAL(), 0, .06, -.01));
-    const h = handMark(1.35); h.position.set(0, .12, .125); h.rotation.x = -.35; head.add(h);
+    const hl = part(G3.lathe([[.138, -.03], [.137, .04], [.125, .1], [.095, .16], [.05, .2], [0, .21]], 16), DARKMETAL(), 0, .03, -.005); hl.scale.set(1, 1, 1.12); head.add(hl);
+    head.add(part(G3.box(.022, .07, .26), DARKMETAL(), 0, .2, -.01));
+    for (const sg of [-1, 1]) head.add(part(G3.box(.02, .13, .1), DARKMETAL(), sg * .124, -.01, .04, 0, -sg * .1, sg * .1));
+    head.add(part(G3.cyl(.148, .156, .025, 18), DARKMETAL(), 0, .045, -.01));
+    head.add(part(G3.box(.12, .015, .02), DARKMETAL(), 0, .045, .145));
+    const h = handMark(.9); h.position.set(0, .095, .142); h.rotation.x = -.25; head.add(h);
   } else if (hm === 'dwarf') {
-    head.add(part(G3.sph(.128, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), METAL(), 0, .05, 0));
-    head.add(part(G3.tor(.125, .018), GOLD(), 0, .06, 0, Math.PI / 2));
-    head.add(part(G3.box(.025, .09, .025), METAL(), 0, .03, .12));
+    head.add(part(G3.lathe([[.13, -.02], [.131, .04], [.122, .1], [.098, .15], [.06, .18], [0, .19]], 18), METAL(), 0, .04, 0));
+    head.add(part(G3.tor(.13, .016), GOLD(), 0, .045, 0, Math.PI / 2));
+    head.add(part(G3.box(.026, .1, .026), METAL(), 0, .02, .125));
+    for (const s of [-1, 1]) { head.add(part(G3.box(.014, .12, .09), METAL(), s * .118, -.02, .03, 0, -s * .2, 0)); head.add(part(G3.sph(.012, 6, 5), GOLD(), s * .09, .09, .09)); }
+    head.add(part(G3.cone(.02, .06, 6), GOLD(), 0, .245, 0));
   } else if (hm === 'swan' || hm === 'swanPlain') {
-    const hl = part(G3.sph(.13, 14, 10, 0, Math.PI * 2, 0, Math.PI / 1.8), METAL(), 0, .05, 0); hl.scale.set(1, 1.05, 1.08); head.add(hl);
-    head.add(part(G3.box(.02, .08, .02), METAL(), 0, .01, .125));
+    const hl = part(G3.lathe([[.13, -.03], [.128, .05], [.11, .13], [.07, .19], [.02, .22], [0, .22]], 16), METAL(), 0, .03, 0); hl.scale.z = 1.08; head.add(hl);
+    head.add(part(G3.box(.02, .08, .02), METAL(), 0, .01, .127));
     if (hm === 'swan') for (const sg of [-1, 1]) { const w = part(G3.box(.012, .16, .1), M(0xf6f4ee), sg * .13, .17, -.02, -.3, 0, sg * .5); head.add(w); }
-    else head.add(part(G3.box(.02, .06, .22), M(0x2b4f8a, { roughness: 1 }), 0, .2, -.02));
+    else head.add(part(G3.box(.02, .06, .22), CLOTH(0x2b4f8a), 0, .2, -.02));
   } else if (hm === 'dunHelm' || hm === 'dunCrest') {
     head.add(part(G3.cone(.128, .17, 10), M(0x5e5a55, { metalness: .5, roughness: .5 }), 0, .14, 0));
     head.add(part(G3.box(.02, .08, .02), M(0x5e5a55, { metalness: .5, roughness: .5 }), 0, .02, .122));
     head.add(part(G3.tor(.122, .016), LEATHER(), 0, .07, 0, Math.PI / 2));
-    if (hm === 'dunCrest') head.add(part(G3.box(.025, .12, .22), M(0x8a2a1e, { roughness: 1 }), 0, .24, -.02));
+    if (hm === 'dunCrest') head.add(part(G3.box(.025, .12, .22), CLOTH(0x8a2a1e), 0, .24, -.02));
   } else if (hm === 'horned') {
     head.add(part(G3.sph(.122, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), M(0x6a5a48, { metalness: .4, roughness: .55 }), 0, .06, 0));
     for (const s of [-1, 1]) head.add(part(G3.cone(.034, .26, 6), M(0xe3d6b8), s * .13, .2, 0, 0, 0, -s * .7));
     head.add(part(G3.tor(.11, .02), LEATHER(), 0, .08, 0, Math.PI / 2));
   }
-  if (st.circlet) head.add(part(G3.tor(.112, .01), M(0xe8e6e0, { metalness: .8, roughness: .3 }), 0, .09, 0, Math.PI / 2 - .1));
-  if (st.braid) head.add(limb([0, .02, -.1], [.02, -.32, -.14], .03, M(st.hair, { roughness: .9 })));
+  if (st.circlet) head.add(part(G3.tor(.112, .01), SILVER(), 0, .09, 0, Math.PI / 2 - .1));
+  if (st.crown) { // a winged circlet with a blue stone
+    head.add(part(G3.tor(.112, .012), SILVER(), 0, .095, 0, Math.PI / 2 - .12));
+    const gem = part(new THREE.OctahedronGeometry(.018), M(0x1f3f8a, { metalness: .3, roughness: .15 }), 0, .1, .118); gem.scale.y = 1.3; head.add(gem);
+    for (const s of [-1, 1]) { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(.03, .02, .06, .05); sh.quadraticCurveTo(.03, .005, 0, -.01); head.add(part(slab(sh, .004, .001), SILVER(), s * .05, .1, .1, 0, s > 0 ? -.6 : Math.PI + .6, 0)); }
+  }
+  if (st.braid) head.add(limb([0, .02, -.1], [.02, -.32, -.14], .03, hair));
+  if (st.beard > .2) for (const sg of [-1, 1]) { head.add(limb([sg * .04, -.1, .1], [sg * .05, -.3, .08], .018, hair)); head.add(part(G3.cyl(.022, .022, .02, 8), GOLD(), sg * .05, -.3, .08)); }
   if (st.bones) { for (const sg of [-1, 0, 1]) head.add(part(G3.cone(.022, .14 + (sg ? 0 : .05), 5), M(0xe6dcc4), sg * .07, .19, -.02, -.2, 0, -sg * .35)); head.add(part(G3.tor(.11, .015), M(0x6a4a2a), 0, .1, 0, Math.PI / 2)); }
-  if (st.crown) head.add(part(G3.cyl(.118, .118, .035, 16, true), M(0xece9e0, { metalness: .7, roughness: .3, side: THREE.DoubleSide }), 0, .12, 0));
-  // mantel
+  // cloak: outer cloth, inner lining and an embroidered hem where there is one
   if (st.cape) {
-    const c = part(G3.cyl(.2, .34, .78, 16, true, Math.PI * .62, Math.PI * .76), M(st.cape, { side: THREE.DoubleSide, roughness: .9 }), 0, -.02, -.02);
-    up.add(c);
+    const pts = [[.17, .43], [.2, .4], [.235, .25], [.27, .0], [.31, -.25], [.345, -.47]];
+    const tl = Math.PI * 1.15, ts = Math.PI - tl / 2;
+    up.add(part(G3.lathe(pts, 22, ts, tl), TEXM(cloakTex(st.cape, st.capeTrim != null ? st.capeTrim : null), { side: CAPE_OUT }), 0, 0, -.015));
+    up.add(part(G3.lathe(pts.map(([r, y]) => [r - .008, y]), 22, ts, tl), M(st.lining || st.cape, { map: weaveTex(), roughness: .93, side: CAPE_IN }), 0, 0, -.015));
+    for (const s of [-1, 1]) up.add(part(G3.cyl(.024, .024, .012, 10), st.gilt ? GOLD() : SILVER(), s * .14, .38, .1, Math.PI / 2 - .3));
   }
   g.userData.to = up; g.userData.headY = hy; g.userData.head = head;
   return g;
@@ -257,17 +562,32 @@ function arm(g, gear) {
   const hand = new THREE.Group(); hand.position.set(...R); up.add(hand);
   const off = new THREE.Group(); off.position.set(...L); up.add(off);
   if (gear.staff) {
-    hand.add(part(G3.cyl(.018, .024, 1.35, 6), M(gear.staff, { roughness: .6 }), 0, .2, 0));
     const light = gear.staff !== 0x1c1a18;
-    hand.add(part(G3.sph(.05, 10, 8), M(light ? 0xfbf7ea : 0x232227, { emissive: light ? 0xb8b3a0 : 0x000000, emissiveIntensity: .9, metalness: light ? 0 : .6, roughness: .3 }), 0, .9, 0));
+    if (light) { // Gandalf's white staff, knotted at the head
+      hand.add(part(G3.cyl(.017, .024, 1.35, 8), M(gear.staff, { roughness: .6 }), 0, .2, 0));
+      for (let i = 0; i < 3; i++) hand.add(part(G3.sph(.028, 8, 6), M(gear.staff, { roughness: .6 }), Math.sin(i * 2.1) * .02, .82 + i * .04, Math.cos(i * 2.1) * .02));
+      hand.add(part(G3.sph(.04, 10, 8), M(0xfbf7ea, { emissive: 0xb8b3a0, emissiveIntensity: .9, roughness: .3 }), 0, .93, 0));
+    } else { // Saruman's black iron staff: four curved prongs around a dark stone
+      const iron = M(0x1e1d21, { map: steelTex(), metalness: .8, roughness: .35 });
+      hand.add(part(G3.cyl(.016, .022, 1.45, 8), iron, 0, .24, 0));
+      for (let i = 0; i < 4; i++) { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(.07, .06, .03, .2); sh.lineTo(.018, .19); sh.quadraticCurveTo(.045, .07, 0, .02); sh.closePath(); hand.add(part(slab(sh, .01, .002), iron, 0, .92, 0, 0, i * Math.PI / 2, 0)); }
+      hand.add(part(G3.sph(.042, 10, 8), M(0x2a2733, { metalness: .4, roughness: .12, emissive: 0x15121e }), 0, 1.02, 0));
+      hand.add(part(G3.tor(.03, .008), iron, 0, .92, 0, Math.PI / 2));
+    }
   }
   if (gear.sword) {
+    // a straight sword: blade with a fuller, curved quillons, wrapped grip, pommel
     const sw = new THREE.Group(); sw.rotation.x = .35; hand.add(sw);
-    sw.add(part(G3.box(.04, .56, .012), METAL(), 0, .33, 0));
-    sw.add(part(G3.cone(.028, .07, 4), METAL(), 0, .64, 0));
-    sw.add(part(G3.box(.17, .025, .035), gear.gold ? GOLD() : METAL(), 0, .05, 0));
-    sw.add(part(G3.cyl(.016, .016, .1, 6), LEATHER(), 0, 0, 0));
-    sw.add(part(G3.sph(.025, 8, 6), gear.gold ? GOLD() : METAL(), 0, -.06, 0));
+    const L = gear.gold ? .66 : .56, bl = new THREE.Shape();
+    bl.moveTo(-.022, 0); bl.lineTo(-.02, L * .82); bl.lineTo(0, L); bl.lineTo(.02, L * .82); bl.lineTo(.022, 0); bl.closePath();
+    sw.add(part(slab(bl, .008, .003), SILVER(), 0, .07, 0));
+    sw.add(part(G3.box(.008, L * .7, .012), DARKMETAL(), 0, .07 + L * .38, 0));
+    const gm = gear.gold ? GOLD() : METAL();
+    const qu = new THREE.Shape(); qu.moveTo(-.1, .02); qu.quadraticCurveTo(-.05, -.005, 0, -.005); qu.quadraticCurveTo(.05, -.005, .1, .02); qu.lineTo(.1, .035); qu.quadraticCurveTo(.05, .015, 0, .02); qu.quadraticCurveTo(-.05, .015, -.1, .035); qu.closePath();
+    sw.add(part(slab(qu, .03, .004), gm, 0, .045, 0));
+    sw.add(part(G3.cyl(.017, .017, .11, 8), DLEATHER(), 0, -.01, 0));
+    for (let i = 0; i < 4; i++) sw.add(part(G3.tor(.018, .004), LEATHER(), 0, -.05 + i * .027, 0, Math.PI / 2 + .3));
+    sw.add(part(gear.gold ? new THREE.OctahedronGeometry(.03) : G3.sph(.026, 10, 8), gm, 0, -.08, 0));
   }
   if (gear.axe) {
     const ax = new THREE.Group(); ax.rotation.x = .3; hand.add(ax);
@@ -311,18 +631,33 @@ function arm(g, gear) {
     t.add(part(G3.cyl(.018, .018, .22, 6), LEATHER(), 0, -.09, 0));
   }
   if (gear.spear) {
+    // ash shaft, leather grip, a socketed leaf-shaped head and an iron butt-spike
     const sp = new THREE.Group(); sp.rotation.x = .12; hand.add(sp);
-    sp.add(part(G3.cyl(.018, .018, 1.95, 6), M(gear.crude ? 0x6b4a2c : 0x6a5038), 0, .6, 0));
-    const tip = part(G3.cone(.06, .28, 4), gear.crude ? M(0x5e5a55, { metalness: .4, roughness: .6 }) : METAL(), 0, 1.7, 0); tip.scale.z = .35; sp.add(tip);
-    sp.add(part(G3.cyl(.026, .026, .05, 6), LEATHER(), 0, 1.55, 0));
+    const wood = M(gear.crude ? 0x6b4a2c : 0x5e4330, { map: leatherTex(), roughness: .7 });
+    sp.add(part(G3.cyl(.017, .019, 1.95, 8), wood, 0, .6, 0));
+    sp.add(part(G3.cyl(.022, .022, .16, 8), DLEATHER(), 0, .0, 0));
+    for (let i = 0; i < 5; i++) sp.add(part(G3.tor(.022, .004), LEATHER(), 0, -.06 + i * .03, 0, Math.PI / 2 + .35));
+    const head = new THREE.Shape(); head.moveTo(0, 0); head.quadraticCurveTo(.055, .07, .03, .17); head.lineTo(0, .26); head.lineTo(-.03, .17); head.quadraticCurveTo(-.055, .07, 0, 0);
+    const hm = gear.crude ? M(0x5e5a55, { metalness: .45, roughness: .6 }) : SILVER();
+    sp.add(part(slab(head, .01, .004), hm, 0, 1.6, 0));
+    sp.add(part(G3.box(.006, .2, .02), hm, 0, 1.7, 0));
+    sp.add(part(G3.cyl(.016, .024, .09, 8), hm, 0, 1.56, 0));
+    sp.add(part(G3.tor(.022, .006), hm, 0, 1.52, 0, Math.PI / 2));
+    sp.add(part(G3.cone(.02, .08, 8), DARKMETAL(), 0, -.4, 0, Math.PI));
   }
   if (gear.blade) {
+    // Uruk-hai: a heavy cleaver-like blade with a hooked spine; orcs: a crooked, notched scimitar
     const bl = new THREE.Group(); bl.rotation.set(.3, 0, -.25); hand.add(bl);
-    const L = gear.bigBlade ? .58 : .44;
-    bl.add(part(G3.box(.075, L, .014), DARKMETAL(), 0, L / 2 + .06, 0));
-    bl.add(part(G3.box(.05, .1, .014), DARKMETAL(), .025, L + .04, 0, 0, 0, -.5));
-    bl.add(part(G3.box(.12, .025, .035), DARKMETAL(), 0, .06, 0));
-    bl.add(part(G3.cyl(.018, .018, .12, 5), LEATHER(), 0, 0, 0));
+    const L = gear.bigBlade ? .58 : .46, sh = new THREE.Shape();
+    if (gear.bigBlade) { sh.moveTo(-.03, 0); sh.lineTo(-.034, L * .7); sh.lineTo(-.02, L); sh.lineTo(.05, L * .9); sh.lineTo(.062, L * .62); sh.lineTo(.045, L * .55); sh.lineTo(.05, L * .3); sh.lineTo(.03, 0); sh.closePath(); }
+    else { sh.moveTo(-.022, 0); sh.quadraticCurveTo(-.03, L * .5, .02, L); sh.quadraticCurveTo(.03, L * .7, .048, L * .5); sh.lineTo(.036, L * .44); sh.lineTo(.04, L * .3); sh.quadraticCurveTo(.032, L * .15, .024, 0); sh.closePath(); }
+    const bm = M(0x6d6660, { map: steelTex(), metalness: .75, roughness: .5 });
+    bl.add(part(slab(sh, .01, .003), bm, 0, .07, 0));
+    bl.add(part(G3.box(.006, L * .8, .016), DARKMETAL(), -.018, .07 + L * .42, 0));
+    bl.add(part(G3.box(gear.bigBlade ? .14 : .1, .028, .04), DARKMETAL(), 0, .06, 0));
+    bl.add(part(G3.cyl(.019, .019, .13, 8), DLEATHER(), 0, -.01, 0));
+    for (let i = 0; i < 3; i++) bl.add(part(G3.tor(.02, .004), LEATHER(), 0, -.05 + i * .035, 0, Math.PI / 2 + .3));
+    bl.add(part(G3.cone(.024, .05, 5), DARKMETAL(), 0, -.09, 0, Math.PI));
     if (gear.dualBlade) { const b2 = bl.clone(); b2.rotation.set(.3, 0, .25); off.add(b2); }
   }
   if (gear.brand) {
@@ -331,34 +666,35 @@ function arm(g, gear) {
     hand.add(part(G3.cone(.04, .14, 6), M(0xfff1b0, { emissive: 0xffc04a, emissiveIntensity: 1.4 }), 0, .5, .065, .2));
   }
   if (gear.bow) {
-    const bg = new THREE.TorusGeometry(.5, .022, 5, 20, Math.PI * .86); bg.rotateZ(Math.PI / 2 + .22); bg.rotateY(Math.PI / 2);
-    off.add(part(bg, M(gear.bowCol || 0x8a5a30, { roughness: .6 }), 0, .12, .05));
-    off.add(part(G3.box(.006, .96, .006), M(0xf1ead6), 0, .12, -.07));
-    off.add(part(G3.cyl(.03, .03, .1, 6), LEATHER(), 0, .12, .05));
+    // a recurved bow held upright: two limbs bending forward with curled tips, a wrapped grip and its string
+    const pts = [[0, -.48, -.03], [0, -.42, .02], [0, -.28, .07], [0, -.1, .085], [0, 0, .08], [0, .1, .085], [0, .28, .07], [0, .42, .02], [0, .48, -.03]].map(p => new THREE.Vector3(...p));
+    const bowG = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, .014, 6, false);
+    off.add(part(bowG, M(gear.bowCol || 0x5a3a22, { map: leatherTex(), roughness: .55 }), 0, .14, -.02));
+    off.add(part(G3.box(.003, .95, .003), M(0xf1ead6), 0, .14, -.048));
+    off.add(part(G3.cyl(.02, .02, .1, 8), DLEATHER(), 0, .14, .06));
     const q = part(G3.cyl(.065, .055, .46, 8), LEATHER(), .1, .2, -.2, 0, 0, .35); up.add(q);
     for (let i = 0; i < 5; i++) up.add(part(G3.box(.014, .09, .04), M(gear.fletch || 0xe9e3cf), .0 + i * .022, .46, -.2 + (i % 2) * .025, 0, 0, .35));
   }
   if (gear.tspear) for (let k = 0; k < 3; k++) up.add(part(G3.cyl(.011, .011, .72, 4), M(0x6a5038), -.1 + k * .04, .2, -.18, .15, 0, .2));
   if (gear.shield) {
     const t = gear.shield, sh = new THREE.Group(); off.add(sh); sh.position.z = .05;
-    if (t === 'gondor') {
-      sh.add(part(G3.box(.32, .44, .035), M(0x16191e), 0, 0, 0));
-      sh.add(part(G3.box(.34, .025, .04), METAL(), 0, .21, 0));
-      sh.add(part(G3.cyl(.004, .05, .14, 5), M(0xf2f0ea), 0, -.02, .02)); sh.add(part(G3.sph(.035, 8, 6), M(0xf2f0ea), 0, .07, .02));
-    } else if (t === 'dolamroth') {
-      sh.add(part(G3.box(.3, .44, .035), M(0x2b4f8a), 0, 0, 0));
-      sh.add(part(G3.box(.32, .025, .04), METAL(), 0, .21, 0)); sh.add(part(G3.box(.32, .025, .04), METAL(), 0, -.21, 0));
-      sh.add(part(G3.cone(.05, .14, 3), M(0xf2f0ea), 0, .02, .025, Math.PI / 2, 0, 0)); sh.add(part(G3.box(.12, .03, .01), M(0xf2f0ea), 0, -.07, .022));
-    } else if (t === 'uruk') {
-      sh.add(part(G3.box(.32, .5, .035), M(0x1d1a18), 0, 0, 0));
-      sh.add(part(G3.cyl(.012, .012, .5, 5), DARKMETAL(), -.15, 0, .02)); sh.add(part(G3.cyl(.012, .012, .5, 5), DARKMETAL(), .15, 0, .02));
-      const hm = handMark(2.2); hm.position.set(0, .02, .025); sh.add(hm);
+    if (t === 'gondor' || t === 'dolamroth' || t === 'uruk') {
+      // a kite shield (tall and square-topped for the Uruk-hai) with a metal rim and rivets
+      const w = t === 'uruk' ? .34 : .34, h = t === 'uruk' ? .56 : .52, k = new THREE.Shape();
+      if (t === 'uruk') { k.moveTo(-w / 2, h / 2); k.lineTo(w / 2, h / 2); k.lineTo(w / 2 * .92, -h / 2 + .06); k.lineTo(0, -h / 2); k.lineTo(-w / 2 * .92, -h / 2 + .06); k.closePath(); }
+      else { k.moveTo(-w / 2, h * .36); k.quadraticCurveTo(0, h / 2 + .03, w / 2, h * .36); k.quadraticCurveTo(w / 2 * 1.02, -h * .05, 0, -h / 2); k.quadraticCurveTo(-w / 2 * 1.02, -h * .05, -w / 2, h * .36); }
+      const rimM = t === 'uruk' ? DARKMETAL() : METAL();
+      const back = part(slab(k, .02, .004), rimM, 0, 0, -.004); back.scale.set(1.07, 1.05, 1); sh.add(back);
+      const face = part(slab(k, .026, .002), TEXM(shieldTex(t), { roughness: .75 }), 0, 0, .006); sh.add(face);
+      const rv = t === 'uruk' ? DARKMETAL() : SILVER();
+      for (const [x, y] of t === 'uruk' ? [[-.15, .26], [.15, .26], [-.15, -.18], [.15, -.18], [0, .26]] : [[-.155, .19], [.155, .19], [0, .265], [-.12, -.06], [.12, -.06], [0, -.24]]) sh.add(part(G3.sph(.011, 6, 5), rv, x, y, .024));
+      if (t === 'uruk') for (const y of [.18, -.12]) sh.add(part(G3.box(.34, .022, .03), DARKMETAL(), 0, y, .02));
     } else {
-      const r = t === 'light' ? .2 : t === 'orc' ? .23 : .25, seg = t === 'orc' ? 6 : 20;
-      const col = { rohan: 0x2f5d32, orc: 0x2d2420, light: 0x6e5a3a, plain: 0x5a4a3a, round: 0x7a2e22 }[t];
-      sh.add(part(G3.cyl(r, r, .035, seg), M(col, { roughness: .8 }), 0, 0, 0, Math.PI / 2));
-      sh.add(part(G3.tor(r, .015), t === 'rohan' ? GOLD() : t === 'light' ? LEATHER() : METAL(), 0, 0, .01));
-      sh.add(part(G3.sph(.055, 10, 8), t === 'rohan' ? GOLD() : t === 'orc' ? M(0x8a2a1e) : METAL(), 0, 0, .02));
+      const r = t === 'light' ? .2 : t === 'orc' ? .23 : .25, seg = t === 'orc' ? 7 : 24;
+      sh.add(part(G3.cyl(r, r * .96, .03, seg), TEXM(shieldTex(t === 'rohan' ? 'rohan' : t), { roughness: .8 }), 0, 0, 0, Math.PI / 2));
+      sh.add(part(G3.tor(r, .016), t === 'rohan' ? GOLD() : t === 'light' ? LEATHER() : METAL(), 0, 0, .01));
+      sh.add(part(G3.sph(.055, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), t === 'rohan' ? GOLD() : t === 'orc' ? M(0x8a2a1e) : METAL(), 0, 0, .018, Math.PI / 2));
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; sh.add(part(G3.sph(.009, 6, 5), t === 'rohan' ? GOLD() : METAL(), Math.cos(a) * r * .86, Math.sin(a) * r * .86, .02)); }
     }
   }
   if (gear.banner) {
@@ -379,24 +715,27 @@ let baseTex = null;
 function baseTexture() {
   if (baseTex) return baseTex;
   const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
-  x.fillStyle = '#4d5f31'; x.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 900; i++) { const g = 70 + Math.random() * 60; x.fillStyle = `rgb(${g * .7 | 0},${g | 0},${g * .45 | 0})`; x.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); }
-  for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(120,95,60,${.3 + Math.random() * .3})`; x.beginPath(); x.arc(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 6, 0, 7); x.fill(); }
+  x.fillStyle = '#56692f'; x.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 30; i++) { x.fillStyle = `rgba(110,85,50,${.3 + Math.random() * .35})`; x.beginPath(); x.ellipse(Math.random() * 128, Math.random() * 128, 3 + Math.random() * 9, 2 + Math.random() * 6, Math.random() * 3, 0, 7); x.fill(); }
+  for (let i = 0; i < 1400; i++) { const g = 80 + Math.random() * 80; x.fillStyle = `rgb(${g * .62 | 0},${g | 0},${g * .36 | 0})`; x.fillRect(Math.random() * 128, Math.random() * 128, 1, 2 + Math.random() * 2); }
   baseTex = new THREE.CanvasTexture(c); baseTex.encoding = THREE.sRGBEncoding; return baseTex;
 }
 function base(r, team) {
+  // a sculpted base: bevelled rim in the army colour, earth, grass tufts, stones, a few flowers
   const g = new THREE.Group();
-  g.add(part(G3.cyl(r * .97, r, .12, 40), M(0x2a2622, { roughness: .6 }), 0, .06, 0));
-  g.add(part(G3.cyl(r * .93, r * .93, .02, 40), new THREE.MeshStandardMaterial({ map: baseTexture(), roughness: 1 }), 0, .125, 0));
-  g.add(part(G3.tor(r * .985, .022), M(team, { roughness: .5 }), 0, .1, 0, Math.PI / 2));
-  for (let i = 0; i < Math.round(r * 6); i++) {
-    const a = Math.random() * 6.28, d = r * (.35 + Math.random() * .5);
-    if (i % 2) g.add(part(G3.cone(.025, .1, 4), FLAT(0x6d7f3a), Math.cos(a) * d, .17, Math.sin(a) * d));
-    else g.add(part(new THREE.DodecahedronGeometry(.03 + Math.random() * .03), FLAT(0x8d877c), Math.cos(a) * d, .14, Math.sin(a) * d));
+  g.add(part(G3.cyl(r * .95, r, .11, 48), M(0x2b2621, { roughness: .55 }), 0, .055, 0));
+  g.add(part(G3.tor(r * .99, .02, Math.PI * 2), M(team, { roughness: .45, metalness: .2 }), 0, .095, 0, Math.PI / 2));
+  g.add(part(G3.cyl(r * .93, r * .94, .025, 48), new THREE.MeshStandardMaterial({ map: baseTexture(), roughness: 1 }), 0, .118, 0));
+  const tuftM = [FLAT(0x6f8a3a), FLAT(0x5b7430), FLAT(0x8a9a48)], stoneM = FLAT(0x8f897e);
+  const n = Math.round(r * 12);
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * 6.28, d = r * (.25 + rnd() * .62), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if (i % 3 === 0) { const st = part(new THREE.DodecahedronGeometry(.025 + rnd() * .035), stoneM, x, .135, z, rnd(), rnd(), rnd()); st.scale.y = .6; g.add(st); }
+    else for (let k = 0; k < 3; k++) g.add(part(G3.cone(.012, .07 + rnd() * .05, 3), tuftM[(i + k) % 3], x + (rnd() - .5) * .04, .16, z + (rnd() - .5) * .04, (rnd() - .5) * .6, 0, (rnd() - .5) * .6));
   }
+  for (let i = 0; i < Math.round(r * 3); i++) { const a = rnd() * 6.28, d = r * (.3 + rnd() * .55); g.add(part(G3.sph(.012, 6, 4), M(i % 2 ? 0xf2efe4 : 0xe8c84a), Math.cos(a) * d, .14, Math.sin(a) * d)); }
   return g;
 }
-
 function horse(look, coat, cloth) {
   const g = new THREE.Group();
   const c = M(coat, { roughness: .6 }), dark = M(0x231a14), hoof = M(0x2a2420);
@@ -419,38 +758,75 @@ function horse(look, coat, cloth) {
   return g;
 }
 function warg() {
-  const g = new THREE.Group(); const f = M(0x4a4038, { roughness: .95 }), d = M(0x2c2621, { roughness: 1 }), tooth = M(0xe9e1cc);
-  const body = part(G3.cap(.24, .55, 8), f, 0, .8, -.05, Math.PI / 2 - .15); g.add(body);
-  g.add(part(G3.sph(.3, 12, 10), d, 0, .92, .34));
-  const head = new THREE.Group(); head.position.set(0, .95, .7); g.add(head);
-  head.add(part(G3.sph(.18, 12, 10), f, 0, 0, 0));
-  head.add(part(G3.box(.16, .12, .26), f, 0, -.04, .2));
-  head.add(part(G3.box(.14, .05, .22), d, 0, -.12, .18, .2));
-  for (const s of [-1, 1]) { head.add(part(G3.cone(.05, .14, 5), d, s * .1, .16, -.02)); head.add(part(G3.cone(.012, .05, 4), tooth, s * .05, -.1, .3, Math.PI)); head.add(part(G3.sph(.018, 6, 5), M(0xd8a62a, { emissive: 0x6a4000 }), s * .07, .05, .15)); }
-  for (let i = 0; i < 6; i++) g.add(part(G3.cone(.05, .14, 4), d, 0, 1.08 - i * .03, .3 - i * .15));
-  for (const [x, z] of [[-.15, .36], [.15, .36], [-.15, -.36], [.15, -.36]]) { g.add(limb([x, .75, z], [x, .35, z + .05], .07, f)); g.add(limb([x, .35, z + .05], [x, .06, z], .055, f)); }
-  g.add(limb([0, .85, -.6], [0, .6, -.95], .06, f));
+  // a lean, long-snouted warg with a ridge of rough fur, low head and a heavy tail
+  const g = new THREE.Group(); const f = M(0x4a4038, { map: leatherTex(), roughness: .95 }), d = M(0x2c2621, { map: leatherTex(), roughness: 1 }), tooth = M(0xe9e1cc), fur = FLAT(0x3a322c);
+  const body = part(G3.cap(.22, .5, 10), f, 0, .78, -.05, Math.PI / 2 - .12); body.scale.set(.9, 1, 1); g.add(body);
+  put(g, part(G3.sph(.28, 14, 10), d, 0, .88, .3)).scale.set(.95, 1, 1.1);
+  const neck = limb([0, .92, .38], [0, .86, .62], .15, d); g.add(neck);
+  const head = new THREE.Group(); head.position.set(0, .86, .7); head.rotation.x = .18; g.add(head);
+  const sk = part(G3.sph(.15, 14, 10), f, 0, 0, 0); sk.scale.set(.95, .85, 1.1); head.add(sk);
+  const snout = part(G3.cyl(.06, .1, .28, 10), f, 0, -.04, .2, Math.PI / 2); snout.scale.set(1, 1, .8); head.add(snout);
+  head.add(part(G3.box(.13, .04, .22), d, 0, -.1, .18, .14));
+  head.add(part(G3.sph(.03, 8, 6), M(0x141010), 0, -.02, .34));
+  for (const s of [-1, 1]) {
+    head.add(part(G3.cone(.045, .14, 4), d, s * .08, .13, -.04, -.3, 0, s * -.25));
+    for (let k = 0; k < 3; k++) head.add(part(G3.cone(.01, .045, 4), tooth, s * (.035 - k * .008), -.075, .26 - k * .04, Math.PI));
+    head.add(part(G3.sph(.018, 8, 6), M(0xd8a62a, { emissive: 0x6a4000 }), s * .065, .04, .13));
+  }
+  for (let i = 0; i < 9; i++) g.add(part(G3.cone(.045, .16, 4), fur, 0, 1.1 - i * .035, .42 - i * .11, -.5, 0, 0));
+  for (let i = 0; i < 10; i++) { const a = (i / 10 - .5) * 2.4; g.add(part(G3.cone(.04, .14, 4), fur, Math.sin(a) * .26, .86, .36 + Math.cos(a) * .06, .2, 0, -Math.sin(a) * 1.2)); }
+  for (const [x, z, fr] of [[-.14, .34, 1], [.14, .34, 1], [-.14, -.36, 0], [.14, -.36, 0]]) {
+    const kneeZ = z + (fr ? .06 : -.1);
+    g.add(limb([x, .8, z], [x, .42, kneeZ], .095, f));
+    g.add(limb([x, .42, kneeZ], [x, .1, z + (fr ? .02 : -.02)], .062, f));
+    put(g, part(G3.sph(.055, 8, 6), d, x, .05, z + .04)).scale.set(1, .6, 1.4);
+  }
+  g.add(limb([0, .86, -.55], [0, .66, -.85], .07, d)); g.add(limb([0, .66, -.85], [0, .5, -1.0], .05, fur));
   return g;
 }
+function feather(len, w, th = .012) {
+  const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(w, len * .35, w * .35, len); sh.quadraticCurveTo(-w * .35, len * .65, -w * .15, len * .3); sh.quadraticCurveTo(-w * .2, len * .1, 0, 0);
+  return slab(sh, th, .003);
+}
 function eagle(size) {
+  // a Great Eagle on a crag: layered breast feathers, raised wings with fanned primaries, a hooked golden beak
   const g = new THREE.Group(); g.scale.setScalar(size);
-  const b = M(0x5a3d24, { roughness: .85 }), l = M(0x7a5634, { roughness: .85 }), w = M(0xefe6d3, { roughness: .8 }), y = M(0xe0a52a, { roughness: .5 });
-  g.add(part(new THREE.DodecahedronGeometry(.4), FLAT(0x7d7568), 0, .35, 0));
-  const body = part(G3.sph(.45, 14, 12), b, 0, 1.25, 0, -.35); body.scale.set(.95, 1.25, 1); g.add(body);
-  g.add(part(G3.sph(.3, 12, 10), l, 0, 1.2, .25));
-  g.add(part(G3.sph(.24, 14, 12), w, 0, 1.98, .22));
-  const beak = part(G3.cone(.075, .26, 8), y, 0, 1.92, .5, Math.PI / 2 + .45); g.add(beak);
-  for (const s of [-1, 1]) g.add(part(G3.sph(.03, 6, 5), M(0x2a1a0a), s * .11, 2.03, .38));
+  const dark = M(0x3e2a1a, { map: leatherTex(), roughness: .85 }), mid = M(0x6a4a2c, { map: leatherTex(), roughness: .85 }), light = M(0x8f6a40, { map: leatherTex(), roughness: .85 }), tip = M(0x261a10, { roughness: .9 });
+  const headM = M(0xd2b27a, { map: leatherTex(), roughness: .8 }), beakM = M(0xe0a52a, { roughness: .4 }), claw = M(0x1d1a18, { roughness: .4 });
+  const rockM = M(0x8a847a, { map: leatherTex(), roughness: .95, flatShading: true });
+  const rock = part(new THREE.DodecahedronGeometry(.48, 0), rockM, 0, .3, 0, .3, .5, .1); rock.scale.set(1.2, .7, 1); g.add(rock);
+  g.add(part(new THREE.DodecahedronGeometry(.22, 0), rockM, .36, .18, .25, .2, 1, .4));
+  // body and breast
+  const body = part(G3.sph(.4, 16, 12), dark, 0, 1.28, -.02, -.25); body.scale.set(.85, 1.4, .85); g.add(body);
+  const breast = part(G3.sph(.32, 14, 10), light, 0, 1.25, .2, -.2); breast.scale.set(.95, 1.25, .8); g.add(breast);
+  for (let r = 0; r < 6; r++) for (let c = -2; c <= 2; c++) { if (Math.abs(c) === 2 && r > 3) continue; const f = part(feather(.17, .06, .008), r % 2 ? mid : light, c * .08 + (r % 2) * .04, 1.62 - r * .12, .47 - r * .02 - Math.abs(c) * .05, -.15, c * .3, Math.PI); g.add(f); }
+  // head, brow and hooked beak
+  const head = new THREE.Group(); head.position.set(0, 1.95, .24); g.add(head);
+  const hs = part(G3.sph(.21, 16, 12), headM, 0, 0, 0); hs.scale.set(.9, .95, 1.1); head.add(hs);
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; head.add(part(feather(.14, .05, .008), headM, Math.sin(a) * .15, -.14, Math.cos(a) * .12 - .04, Math.PI - .5 * Math.cos(a), a, 0)); }
+  const bk = new THREE.Shape(); bk.moveTo(0, .06); bk.quadraticCurveTo(.16, .07, .2, -.02); bk.quadraticCurveTo(.2, -.09, .16, -.1); bk.quadraticCurveTo(.15, -.04, .1, -.03); bk.lineTo(0, -.04); bk.closePath();
+  head.add(part(slab(bk, .08, .015), beakM, 0, -.02, .12, 0, -Math.PI / 2, 0));
+  head.add(part(G3.box(.13, .03, .09), headM, 0, .07, .12, .2));
+  for (const s of [-1, 1]) { head.add(part(G3.sph(.03, 10, 8), M(0xc98a1a, { roughness: .2, emissive: 0x2a1500 }), s * .1, .03, .12)); head.add(part(G3.sph(.016, 8, 6), M(0x0e0a06), s * .113, .03, .135)); }
+  // wings: arm bones covered by rows of coverts, secondaries hanging below, primaries fanned at the tip
   for (const s of [-1, 1]) {
-    const wing = new THREE.Group(); wing.position.set(s * .32, 1.55, -.05); wing.rotation.set(-.15, s * -.25, s * .5); g.add(wing);
-    for (let i = 0; i < 6; i++) {
-      const L = .8 + i * .12, fe = part(G3.box(L, .035, .22), i < 3 ? b : l, s * (L / 2 + i * .14), .04 * i, -.12 + i * .03, 0, s * (-.15 + i * .05), s * (.05 + i * .06));
-      wing.add(fe);
-    }
-    for (let i = 0; i < 5; i++) wing.add(part(G3.box(.5, .02, .1), M(0x3e2a18), s * (1.4 + i * .16), .25 + i * .06, -.18 + i * .06, 0, 0, s * (.3 + i * .05)));
+    const wing = new THREE.Group(); wing.position.set(s * .3, 1.58, -.08); wing.rotation.set(-.2, s * -.35, s * .55); g.add(wing);
+    const W = new THREE.Group(); if (s < 0) W.rotation.y = Math.PI; wing.add(W);
+    W.add(limb([0, 0, 0], [.6, .1, 0], .09, dark)); W.add(limb([.6, .1, 0], [1.15, .26, 0], .07, dark));
+    for (let i = 0; i < 9; i++) W.add(part(feather(.62 - Math.abs(i - 4) * .02, .14), i % 2 ? mid : dark, .28 + i * .1, .1 + i * .02, -.02, 0, 0, Math.PI + .08 - i * .02));
+    for (let i = 0; i < 8; i++) W.add(part(feather(.3, .11), i % 2 ? light : mid, .2 + i * .12, .16 + i * .02, .025, 0, 0, Math.PI + .1));
+    for (let i = 0; i < 7; i++) W.add(part(feather(.17, .08), light, .15 + i * .14, .2 + i * .02, .045, 0, 0, Math.PI + .1));
+    for (let i = 0; i < 7; i++) { const ang = -.35 + i * .2; const f = part(feather(.95 - i * .04, .13), i < 2 ? dark : tip, 1.12, .26, -.01 - i * .006, 0, 0, -(Math.PI / 2) + ang); W.add(f); }
   }
-  for (let i = -2; i <= 2; i++) g.add(part(G3.box(.12, .03, .55), l, i * .07, .95, -.65, .6, i * .15, 0));
-  for (const s of [-1, 1]) { g.add(limb([s * .15, .85, .05], [s * .16, .58, .1], .055, y)); for (let k = -1; k <= 1; k++) g.add(part(G3.cone(.018, .09, 4), M(0x222222), s * .16 + k * .035, .54, .17, Math.PI / 2)); }
+  // tail fan
+  for (let i = -3; i <= 3; i++) g.add(part(feather(.62, .12), i % 2 ? dark : mid, i * .05, 1.0, -.38, -.6 - Math.PI / 2 + Math.PI, i * .12, 0)) ;
+  // legs: feathered thighs, scaled yellow shins, talons gripping the rock
+  for (const s of [-1, 1]) {
+    const th = part(G3.sph(.12, 10, 8), mid, s * .15, .88, .05); th.scale.set(.8, 1.2, .9); g.add(th);
+    g.add(limb([s * .15, .78, .07], [s * .17, .56, .12], .045, beakM));
+    for (let k = -1; k <= 1; k++) { g.add(limb([s * .17, .56, .12], [s * .17 + k * .06, .52, .24], .018, beakM)); g.add(part(G3.cone(.016, .07, 6), claw, s * .17 + k * .06, .5, .27, Math.PI / 2 + .6)); }
+    g.add(part(G3.cone(.016, .06, 6), claw, s * .17, .52, .04, -Math.PI / 2 - .5));
+  }
   return g;
 }
 function crebain() {
@@ -470,7 +846,7 @@ function crebain() {
 /* an armoured Isengard troll on a large base */
 function troll(og, shield) {
   const g = new THREE.Group(); g.scale.setScalar(1.15);
-  const skin = M(0x6b6a55, { roughness: .9 }), dark = DARKMETAL(), lea = LEATHER();
+  const skin = M(0x6e6b56, { map: leatherTex(), roughness: .88 }), dark = DARKMETAL(), lea = LEATHER();
   for (const s of [-1, 1]) {
     g.add(limb([s * .22, .95, 0], [s * .26, .5, .05], .16, skin));
     g.add(limb([s * .26, .5, .05], [s * .26, .14, 0], .14, skin));
@@ -481,9 +857,12 @@ function troll(og, shield) {
   const chest = part(G3.cap(.42, .35, 10), skin, 0, 1.45, .02); chest.scale.set(1.15, 1, .85); chest.rotation.x = .2; g.add(chest);
   const plate = part(G3.cap(.4, .25, 10), dark, 0, 1.5, .1); plate.scale.set(1.1, 1, .6); plate.rotation.x = .2; g.add(plate);
   const hm = handMark(3.2); hm.position.set(0, 1.55, .37); hm.rotation.x = -.2; g.add(hm);
-  for (const s of [-1, 1]) g.add(part(G3.sph(.2, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), dark, s * .46, 1.78, .05));
-  const head = new THREE.Group(); head.position.set(0, 1.92, .28); g.add(head);
-  head.add(part(G3.sph(.17, 12, 10), skin, 0, 0, 0)); head.add(part(G3.box(.22, .1, .16), skin, 0, -.08, .08));
+  for (const s of [-1, 1]) { g.add(part(G3.sph(.2, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), dark, s * .46, 1.78, .05)); for (let i = 0; i < 3; i++) g.add(part(G3.cone(.035, .16, 5), dark, s * (.42 + i * .05), 1.95 - i * .03, -.05 + i * .06, 0, 0, -s * .5)); }
+  for (let i = 0; i < 6; i++) g.add(part(G3.sph(.018, 6, 5), dark, -.3 + i * .12, 1.33, .33));
+  g.add(part(G3.box(.32, .45, .03), M(0x3a2a20, { map: leatherTex(), roughness: 1 }), 0, .72, .3, -.1));
+  g.add(part(G3.tor(.36, .035), lea, 0, 1.12, 0, Math.PI / 2));
+  const head = new THREE.Group(); head.position.set(0, 2.0, .34); g.add(head);
+  head.add(part(G3.sph(.17, 12, 10), skin, 0, 0, 0)); head.add(part(G3.box(.24, .11, .18), skin, 0, -.09, .09)); head.add(part(G3.box(.22, .04, .06), skin, 0, .07, .14, .2)); head.add(part(G3.cone(.035, .08, 4), skin, 0, .0, .19, Math.PI / 2));
   head.add(part(G3.sph(.18, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), dark, 0, .03, -.01));
   for (const s of [-1, 1]) { head.add(part(G3.cone(.02, .08, 4), M(0xe9e1cc), s * .07, -.08, .17)); head.add(part(G3.sph(.02, 6, 5), M(0xd8a62a, { emissive: 0x4a2a00 }), s * .06, .02, .15)); }
   // arms
@@ -514,13 +893,13 @@ function buildFigure(m) {
   g.add(base(r, team));
   const body = new THREE.Group(); body.position.y = .13; g.add(body);
   const gear = {}, og = m.gear;
-  let st, opts = {};
+  let st, opts = { styleName: look.style };
   switch (look.kind) {
     case 'man': st = STYLES[look.style]; if (look.style === 'dunland') { opts.scale = 1.04; opts.wide = .94; } if (look.style === 'gorulf') { opts.scale = 1.06; opts.wide = 1.12; } if (look.style === 'thrydan') { opts.scale = 1.1; opts.wide = 1.08; } if (look.style === 'frida') opts.wide = .92; break;
     case 'elf': st = look.style === 'twin' ? STYLES.twin : STYLES.elf; break;
     case 'dwarf': st = STYLES.dwarf; opts.scale = .76; opts.wide = 1.32; break;
     case 'hobbit': st = look.style === 'rohan' ? STYLES.hobbitRohan : STYLES.hobbitGondor; opts.scale = .68; break;
-    case 'wizard': st = { skin: 0xdcc0a0, robe: look.robe, hair: 0xeeeeea, helm: 'none', beard: look.tall ? .17 : .15, longHair: 1, sash: look.tall ? 0x9a948a : 0xcfc9b8 }; opts.scale = look.tall ? 1.06 : 1; break;
+    case 'wizard': st = { skin: 0xdcc0a0, robe: look.robe, hair: 0xeeeeea, helm: 'none', beard: look.tall ? .2 : .17, longHair: 1, sash: look.tall ? 0x9a948a : 0xcfc9b8, cape: look.tall ? 0xdedbd2 : 0xe2dfd6, lining: look.tall ? 0x9a948a : 0xcfc9b8 }; opts.scale = look.tall ? 1.06 : 1; break;
     case 'orc': st = look.style === 'captain' ? STYLES.orcCaptain : look.style === 'shaman' ? STYLES.orcShaman : STYLES.orcWarrior; opts.scale = .88; opts.wide = .95; break;
     case 'uruk': st = { captain: STYLES.urukCaptain, vrasku: STYLES.vrasku, shaman: STYLES.urukShaman, feral: STYLES.feral }[look.style] || STYLES.urukScout; opts.scale = 1.06; opts.wide = 1.2; break;
   }
@@ -570,6 +949,7 @@ function buildFigure(m) {
       const h = humanoid(st, opts); arm(h, gear); body.add(h);
     }
   }
+  mergeInto(body); mergeInto(g.children[0]);
   const hh = m.height + .1;
   const hit = new THREE.Mesh(G3.cyl(r, r, hh, 12), new THREE.MeshBasicMaterial({ visible: false }));
   hit.position.y = hh / 2; hit.userData.mid = m.id; g.add(hit); g.userData.hit = hit;

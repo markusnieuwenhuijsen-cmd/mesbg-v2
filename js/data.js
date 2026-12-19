@@ -46,8 +46,10 @@ const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH' };
 
 /* Scenarios: To the Death! is playable, the rest will follow. */
 const SCENARIOS = [
-  { id: 'to_the_death', name: 'To the Death!', open: true },
-  ...['Domination','Hold Ground','Destroy the Supplies','Reconnoitre','Fog of War','Capture & Control','Breakthrough',
+  { id: 'to_the_death', name: 'To the Death!', open: true, zone: 12, about: 'Crush the foe and slay the enemy leader.' },
+  { id: 'domination', name: 'Domination', open: true, zone: 24, about: 'Hold five objectives: 1, 2 or 3 points each for having more, twice as many or the only models within 3″.' },
+  { id: 'destroy_supplies', name: 'Destroy the Supplies', open: true, zone: 12, about: 'Each army guards three Supply Markers. Stand against an enemy marker in the End Phase, without fighting, shooting or casting, to burn it.' },
+  ...['Hold Ground','Reconnoitre','Fog of War','Capture & Control','Breakthrough',
       'Stake a Claim','Lords of Battle','Contest of Champions','Heirloom of Ages Past','Sites of Power',
       'Command the Battlefield','Retrieval','Seize the Prizes','Treasure Hoard','Storm the Camp','Divide & Conquer',
       'Escort the Wounded','Clash by Moonlight'].map(n => ({ id: n, name: n, open: false }))
@@ -499,8 +501,8 @@ const RULE_TEXT = {
   'Stand, Men of the West': ['Friendly models treat Aragorn as a banner with a 6" range.', 1],
   'Andúril': ['Elven hand-and-a-half weapon: never needs worse than 4+ To Wound (3+ when used two-handed).', 1],
   'Ring of Barahir': ['After a failed Resist, roll a D6: on a natural 6 the power has no effect.', 1],
-  'Dominant (4)': ['Counts as 4 models for objectives (not used in To the Death!).', 0],
-  'Dominant (3)': ['Counts as 3 models for objectives (not used in To the Death!).', 0],
+  'Dominant (4)': ['Counts as 4 models near objectives and supplies (not used in To the Death!).', 0],
+  'Dominant (3)': ['Counts as 3 models near objectives and supplies (not used in To the Death!).', 0],
   'Fly': ['Flies 12" over models and terrain and ignores Control Zones; cannot land in woods.', 1],
   'Large Target': ['Large target (not yet in the engine).', 0],
   'Monstrous Charge': ['+1 Attack after charging; if it wins, weaker enemies are knocked Prone.', 1],
@@ -539,7 +541,7 @@ const RULE_TEXT = {
   'Pride of Dol Amroth': ['+1 Fight while within 3" of Prince Imrahil.', 1],
   'Unbreakable Bond': ['If his brother is slain he gains +1 Strength for the rest of the game (the forced charge is not yet in the engine).', 1],
   'Twin Elven Blades': ['Each fight: 3 Attacks, or use the blades as Elven hand-and-a-half weapons, or parry (Shielding).', 1],
-  'Strength of Brotherhood': ['Within 3" of his brother: re-roll natural 1s To Wound (Dominant 2 is not used in To the Death!).', 1],
+  'Strength of Brotherhood': ['Within 3" of his brother: re-roll natural 1s To Wound, and Dominant (2) near objectives.', 1],
   'Bodyguard': ['Guards the General; passes Courage Tests while that Hero lives (in this list Aragorn already makes everyone pass).', 1],
   'An Unlikely Friendship': ['Within 3" of Pippin: re-roll failed To Wound rolls.', 1],
   'Pike': ['Supports like a spear, and may also support a friend who is supporting with a pike (two ranks).', 1],
@@ -592,7 +594,7 @@ const STATUS = {
     'Pairing off fights, spear support, banners, two-handed and hand-and-a-half weapons, Shielding, Elven weapons, Shieldwall, Trapped and Prone models.',
     'Cavalry: Mount values, Extra Attack and Knock to the Ground after charging (Rules Manual p.73), rider or Mount hits, Thrown Rider.',
     'Monsters: Monstrous Charge and the Brutal Power Attacks Rend, Barge and Hurl. Broken armies, Stand Fast, Last Stand, war horns.',
-    'Scenario To the Death! with Victory Points.',
+    'Scenarios To the Death!, Domination and Destroy the Supplies with Victory Points, Dominant (X) and The Final Stand.',
     'NPC opponent that learns from every game and from training against itself.',
     'All heroes and warriors of Men of the West and the Army of the White Hand, Legacy models included, checked against Tabletop Admiral (game data 2026.12.10): Dol Amroth, Elladan and Elrohir, Beregond, the Dunlendings, Vraskû, the Shamans, Feral Uruk-hai and the Isengard Troll.',
     'Twin Elven Blades, pikes in two ranks, Mighty Blow, Oblivious to Pain, Expert Shot, crossbows, war drum, Fury, Bladewrath and Enrage Beast.'
@@ -604,6 +606,6 @@ const STATUS = {
     'Throwing weapons during a charge, dismounting.',
     'Gríma as a traitor inside the enemy army.',
     'Unbreakable Bond forcing a charge, choosing whom a Bodyguard protects, the Huscarls that Dunlending heroes may lead.',
-    'The other scenarios and army lists.'
+    'Hold Ground, Reconnoitre, Fog of War, the other scenarios and army lists.'
   ]
 };

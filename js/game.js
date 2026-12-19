@@ -36,7 +36,7 @@ let seed = 7; const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imu
 THREE.ColorManagement.legacyMode = false;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+window.WT_RENDERER = renderer; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
 $('view').appendChild(renderer.domElement); $('loading').hidden = true;
 const cv = renderer.domElement;
@@ -216,6 +216,7 @@ function buildArmies(roster) {
     });
     sd.start = G.models.filter(m => m.side === side).length + G.models.filter(m => m.side === side && m.fx.pippin).length;
   }
+  setupObjectives();
   deployAuto();
 }
 function deployAuto() {
@@ -223,7 +224,7 @@ function deployAuto() {
     const sg = side === 'good' ? 1 : -1, wbs = [...new Set(G.models.filter(m => m.side === side).map(m => m.wb))];
     wbs.forEach((wb, i) => {
       const ms = G.models.filter(m => m.side === side && m.wb === wb);
-      const cx = Math.max(-19, Math.min(19, -24 + (i + .5) * 48 / wbs.length)), cz = sg * 17;
+      const cx = Math.max(-19, Math.min(19, -24 + (i + .5) * 48 / wbs.length)), cz = sg * (HALF - zoneDepth() / 2 - 1);
       const cap = ms.find(m => m.captain); place(cap, cx, cz);
       let k = 0;
       for (const m of ms) if (m !== cap) for (let t = 0; t < 200; t++, k++) {
@@ -234,9 +235,119 @@ function deployAuto() {
     });
   }
 }
+/* ================= Scenarios: objectives and supply markers ================= */
+const OBJR = .5, SUPR = .75;
+const scenOf = () => SCENARIOS.find(s => s.id === (G && G.scen)) || SCENARIOS[0];
+const zoneDepth = () => (G && G.zone) || 12;
+function setupObjectives() {
+  G.obj = []; G.zone = scenOf().zone || 12;
+  const free = (x, z, r) => !terrainBlock(x, z, r + .3, 1) && Math.abs(x) <= HALF - 6 && Math.abs(z) <= HALF - 6;
+  if (G.scen === 'domination') {
+    // centre first, then two pairs mirrored through the centre so neither army is favoured
+    const pts = [[0, 0]], far = (x, z) => pts.every(([a, b]) => Math.hypot(a - x, b - z) >= 12 + 2 * OBJR);
+    for (let k = 0; k < 2; k++) for (let t = 0; t < 400; t++) {
+      const x = (Math.random() * 2 - 1) * (HALF - 6), z = (Math.random() * 2 - 1) * (HALF - 6);
+      if (!free(x, z, OBJR) || !free(-x, -z, OBJR) || !far(x, z) || !far(-x, -z) || Math.hypot(x, z) < 6.5) continue;
+      pts.push([x, z], [-x, -z]); break;
+    }
+    if (pts.length < 5) pts.splice(1, 9, [-14, 6], [14, -6], [14, 8], [-14, -8]);
+    pts.forEach(([x, z], i) => G.obj.push({ id: i, kind: 'obj', x, z, r: OBJR }));
+  }
+  if (G.scen === 'destroy_supplies') {
+    let n = 0;
+    for (const side of ['good', 'evil']) {
+      const sg = side === 'good' ? 1 : -1;
+      for (const bx of [-12, 0, 12]) {
+        let x = bx, z = sg * 12;
+        for (let t = 0; t < 40 && !free(x, z, SUPR); t++) { x = bx + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * .5; }
+        G.obj.push({ id: n++, kind: 'supply', side, x, z, r: SUPR, gone: 0 });
+      }
+    }
+  }
+}
+const objLive = () => (G.obj || []).filter(o => !o.gone);
+function nearObj(o, side, dist) { return alive(side).filter(m => Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= dist + 1e-6); }
+/* Dominant (X): counts as X models near objectives; the highest source counts */
+function dominance(m) {
+  let d = 1;
+  for (const r of U(m).rules || []) { const k = /^Dominant \((\d)\)/.exec(r); if (k) d = Math.max(d, +k[1]); }
+  const tw = flag(m, 'twin'); if (tw && alive(m.side).some(o => o.uid === tw && edge(o, m) <= 3)) d = Math.max(d, 2);
+  if (G.sides[m.side].key === 'MOTW' && !isCav(m) && !isMonster(m) && !flag(m, 'fly') && alive(m.side).some(o => o !== m && isHero(o) && edge(o, m) <= 3)) d = Math.max(d, 2);
+  return d;
+}
+const objCount = (o, side, dist) => nearObj(o, side, dist).reduce((n, m) => n + dominance(m), 0);
+const onObj = (m, o) => Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= .12;
+function objPoints(f, e) { if (!f) return 0; if (!e) return 3; if (f >= 2 * e) return 2; return f > e ? 1 : 0; }
+function objHolder(o) { const g = objCount(o, 'good', 3), e = objCount(o, 'evil', 3); return g > e ? 'good' : e > g ? 'evil' : null; }
+const fightingIds = () => new Set(G.fights.flatMap(f => f.good.concat(f.evil, f.sup.good, f.sup.evil)));
+function canBurn(m, ids) { return m.alive && G.fx.gale !== m.side && G.fx.thunder !== m.side && !m.prone && !m.st.cast && !m.st.shot && !m.st.shots && !m.st.noMove && !m.st.knocked && !m.st.hexed && !m.fx.transfix && !m.st.compelled && !engaged(m) && !(ids || fightingIds()).has(m.id); }
+async function burnSupplies() {
+  if (G.scen !== 'destroy_supplies') return;
+  const ids = fightingIds();
+  for (const o of objLive()) {
+    const who = alive(other(o.side)).find(m => onObj(m, o) && canBurn(m, ids)); if (!who) continue;
+    o.gone = 1; o.by = who.side; G.ver++;
+    log(`${nm(who)} sets a Supply Marker of ${SIDE[o.side].naam} on fire.`, who.side);
+    tray('End Phase · supplies', [{ label: 'Supply Marker destroyed', side: who.side, dice: [], ok: true, res: nm(who) }]);
+  }
+}
+function objStatus() {
+  if (!G.obj || !G.obj.length) return '';
+  if (G.scen === 'domination') { const p = { good: 0, evil: 0 }; for (const o of G.obj) for (const s of ['good', 'evil']) p[s] += objPoints(objCount(o, s, 3), objCount(o, other(s), 3)); return `Objectives <span class="chip good">${p.good}</span> <span class="chip evil">${p.evil}</span>`; }
+  const left = s => G.obj.filter(o => o.side === s && !o.gone).length;
+  return `Supplies <span class="chip good">${left('good')}/3</span> <span class="chip evil">${left('evil')}/3</span>`;
+}
+function objTip(o) {
+  const g = objCount(o, 'good', 3), e = objCount(o, 'evil', 3);
+  if (o.kind === 'obj') return `Objective · within 3″: Good ${g}, Evil ${e}`;
+  if (o.gone) return `Supplies of ${SIDE[o.side].naam} · burnt`;
+  return `Supplies of ${SIDE[o.side].naam} · within 3″: Good ${g}, Evil ${e}`;
+}
+function showScore() {
+  const { vp, rows } = scoreVP();
+  ask(`<h3>${esc(scenOf().name)} · score now</h3><p class="muted">${esc(scenOf().about || '')} These points count if the battle ended right now.</p>
+    <div class="cols">${['good', 'evil'].map(s => `<div class="col ${s}"><h4>${SIDE[s].naam}: ${vp[s]} points</h4><p>${rows[s].map(([t, n]) => `${esc(t)}: ${n}`).join('<br>') || 'no points'}</p></div>`).join('<div class="vs">·</div>')}</div>
+    <div class="btnrow"><button class="seal" data-v="ok">Close</button></div>`, 'local');
+}
+/* 3D markers */
+const objG = new THREE.Group(); scene.add(objG);
+let objSig = '';
+function objMesh(o) {
+  const top = new THREE.Group(), g = new THREE.Group(), y = heightAt(o.x, o.z);
+  g.position.set(o.x, y, o.z); top.add(g);
+  const stone = M(0x8d877c, { roughness: .95, flatShading: true }), dark = M(0x4f4a43, { roughness: 1, flatShading: true });
+  if (o.kind === 'obj') {
+    g.add(part(new THREE.CylinderGeometry(OBJR, OBJR * 1.08, .12, 7), dark, 0, .06, 0));
+    const st = part(new THREE.CylinderGeometry(.12, .2, 1.1, 5), stone, 0, .62, 0); st.rotation.z = .06; g.add(st);
+    g.add(part(new THREE.DodecahedronGeometry(.14, 0), stone, .26, .16, .1), part(new THREE.DodecahedronGeometry(.1, 0), stone, -.22, .13, -.16));
+    const rune = part(new THREE.PlaneGeometry(.12, .5), M(0xd9c79a, { emissive: 0x5a4826, roughness: .8 }), 0, .66, .135); g.add(rune);
+  } else if (!o.gone) {
+    const wood = M(0x7a5a38, { roughness: .9 }), band = M(0x3e3226, { roughness: .8 }), sack = M(0xb5a079, { roughness: 1 });
+    g.add(part(new THREE.BoxGeometry(.62, .46, .5), wood, -.18, .23, .05), part(new THREE.BoxGeometry(.66, .05, .54), band, -.18, .3, .05));
+    g.add(part(new THREE.BoxGeometry(.42, .34, .4), wood, -.12, .63, .02));
+    for (const [bx, bz] of [[.38, -.2], [.42, .3]]) { g.add(part(new THREE.CylinderGeometry(.19, .17, .5, 10), wood, bx, .25, bz)); g.add(part(new THREE.TorusGeometry(.185, .02, 4, 14), band, bx, .37, bz, Math.PI / 2)); g.add(part(new THREE.TorusGeometry(.18, .02, 4, 14), band, bx, .13, bz, Math.PI / 2)); }
+    const s = part(new THREE.SphereGeometry(.2, 8, 6), sack, -.5, .16, -.32); s.scale.set(1, .7, 1.2); g.add(s);
+  } else {
+    const ash = M(0x2a2420, { roughness: 1 }), ember = M(0x3a2216, { emissive: 0x7a2a08, roughness: 1 });
+    g.add(part(new THREE.CylinderGeometry(SUPR * .9, SUPR, .05, 12), ash, 0, .03, 0));
+    for (let i = 0; i < 6; i++) { const b = part(new THREE.BoxGeometry(.5, .06, .08), i % 2 ? ember : ash, Math.sin(i) * .25, .08 + i * .015, Math.cos(i * 2) * .25); b.rotation.y = i * 1.1; g.add(b); }
+  }
+  const ring = loop3(o.x, o.z, o.r + (o.kind === 'obj' ? 3 : .05), 0xf3e3b5, o.kind === 'obj' ? .35 : .6); top.add(ring); top.userData.ring = ring;
+  for (const c of g.children) if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; }
+  return top;
+}
+function updateObjVis() {
+  const sig = (G && G.obj || []).map(o => o.id + ':' + (o.gone ? 1 : 0)).join(',') + '|' + (G && G.scen);
+  if (sig !== objSig) { objSig = sig; while (objG.children.length) objG.remove(objG.children[0]); for (const o of G.obj || []) { const m = objMesh(o); m.userData.o = o.id; objG.add(m); } }
+  for (const g of objG.children) {
+    const o = G.obj.find(q => q.id === g.userData.o); if (!o) continue;
+    const r = g.userData.ring.material, h = o.kind === 'obj' ? objHolder(o) : o.gone ? null : o.side;
+    r.color.set(h ? SIDE[h].hex : 0xf3e3b5); r.opacity = o.gone ? 0 : h ? .75 : .35;
+  }
+}
 function place(m, x, z) { m.x = x; m.z = z; }
-function inZone(side, x, z, r) { const sg = side === 'good' ? 1 : -1; return sg * z - r >= 12 && Math.abs(z) + r <= HALF && Math.abs(x) + r <= HALF; }
-function buildFigures() { for (const k in objs) { scene.remove(objs[k]); delete objs[k]; } hitMeshes.length = 0; for (const m of G.models) refigure(m); }
+function inZone(side, x, z, r) { const sg = side === 'good' ? 1 : -1; return sg * z - r >= HALF - zoneDepth() - 1e-6 && Math.abs(z) + r <= HALF && Math.abs(x) + r <= HALF; }
+function buildFigures() { for (const k in objs) { scene.remove(objs[k]); delete objs[k]; } hitMeshes.length = 0; for (const m of G.models) refigure(m); objSig = ''; updateObjVis(); }
 function refigure(m) {
   if (objs[m.id]) { scene.remove(objs[m.id]); const i = hitMeshes.indexOf(objs[m.id].userData.hit); if (i >= 0) hitMeshes.splice(i, 1); }
   const g = buildFigure(m); g.position.set(m.x, heightAt(m.x, m.z), m.z); g.rotation.y = m.rot; g.visible = !!m.alive;
@@ -248,6 +359,7 @@ function setProne(m) { const g = objs[m.id]; if (!g) return; const b = g.userDat
 function blockedAt(x, z, m, lowBlocks, ignore) {
   if (Math.abs(x) > HALF - m.r || Math.abs(z) > HALF - m.r) return 'board edge';
   const t = terrainBlock(x, z, m.r, lowBlocks); if (t) return t;
+  if (G.obj) for (const o of G.obj) if (o.kind === 'supply' && !o.gone && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return 'supplies';
   for (const o of G.models) if (o.alive && o !== m && o !== ignore && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return 'another model';
   return '';
 }
@@ -1099,6 +1211,7 @@ async function applyPower(m, key, t, groups) {
     case 'enrage': t.fx.enrage = 1; break;
     case 'compel': G.compel = { caster: m.id, target: t.id }; if (!isAI(m.side)) flash(`Click where ${nm(t)} must go (max ${fmt(Math.ceil(S(t).mv / 2))}).`); break;
   }
+  if (t && t !== m && t.side !== m.side) t.st.hexed = 1;
   G.ver++;
 }
 function knockDown(o) {
@@ -1132,6 +1245,7 @@ async function doLightning(pt) {
   const struck = alive().filter(o => Math.hypot(o.x - pt.x, o.z - pt.z) - o.r <= 2);
   log(struck.length ? `The lightning strikes ${struck.length} model${struck.length > 1 ? 's' : ''} (Strength 6 hit each): ${struck.map(nm).join(', ')}.` : 'The lightning strikes nobody.', 'evil');
   for (const o of struck) {
+    o.st.hexed = 1;
     await woundRoll({ src: m, str: 6, tgt: o, groups, label: `Lightning → ${nm(o)}`, noMight: 1 });
     if (isCav(o) && o.alive) await woundRoll({ str: 6, tgt: o, part: 'mount', groups, label: `Lightning → ${MOUNTS[o.mount.key].naam}` });
   }
@@ -1733,6 +1847,7 @@ async function nextFight() {
 }
 async function endPhase() {
   G.phase = 'end'; refresh();
+  await burnSupplies();
   const low = ['good', 'evil'].filter(s => alive(s).length <= G.sides[s].start * .25 || !alive(s).length);
   for (const m of alive().filter(m => m.fx.enrage)) { const groups = []; log(`The rage leaves ${nm(m)}.`, m.side); await wound(m, 'rider', null, groups); tray('Enrage Beast', groups); }
   for (const m of alive()) Object.assign(m.fx, { transfix: 0, hstrike: 0, hstrength: 0, hdefence: 0, hresolve: 0, forFrodo: 0, haccuracy: 0, hmarch: 0, hchannel: 0, bladewrath: 0, enrage: 0 });
@@ -1743,6 +1858,24 @@ function scoreVP() {
   const vp = { good: 0, evil: 0 }, rows = { good: [], evil: [] };
   const broken = s => G.sides[s].broken || casualties(s) > G.sides[s].start / 2;
   const bn = x => alive(x).filter(m => m.gear.banner).length;
+  if (G.scen === 'domination' || G.scen === 'destroy_supplies') {
+    for (const s of ['good', 'evil']) {
+      const e = other(s), gen = G.models[G.sides[e].general];
+      const add = (n, t) => { if (n) { vp[s] += n; rows[s].push([t, n]); } };
+      if (G.scen === 'domination') G.obj.forEach((o, i) => { const f = objCount(o, s, 3), x = objCount(o, e, 3), n = objPoints(f, x); add(n, `objective ${i ? i + 1 : '1 (centre)'}: ${f} against ${x}`); });
+      else {
+        const mine = G.obj.filter(o => o.side === e), burnt = mine.filter(o => o.gone).length, theirs = G.obj.filter(o => o.side === s && o.gone).length;
+        add(burnt * 3, `${burnt} enemy Supply Marker${burnt === 1 ? '' : 's'} destroyed`);
+        const held = mine.filter(o => !o.gone && objCount(o, s, 3) > objCount(o, e, 3)).length; add(held, 'more models near intact enemy supplies');
+        if (burnt > theirs) add(1, 'destroyed more supplies than the enemy');
+      }
+      const big = G.scen === 'domination' ? 2 : 3;
+      if (gen) { if (!gen.alive) add(big, 'enemy General slain'); else if (gen.lost) add(1, 'enemy General wounded'); }
+      if (broken(e)) add(broken(s) ? 1 : 3, broken(s) ? 'enemy Broken' : 'enemy Broken, we are not');
+      if (G.scen === 'destroy_supplies') { if (!bn(e)) add(2, 'enemy has no banner left'); if (bn(s) > bn(e)) add(2, 'more banners than the enemy'); else if (bn(s)) add(1, 'own banner still flying'); }
+    }
+    return { vp, rows };
+  }
   for (const s of ['good', 'evil']) {
     const e = other(s), gen = G.models[G.sides[e].general];
     const add = (n, t) => { if (n) { vp[s] += n; rows[s].push([t, n]); } };
@@ -1769,7 +1902,7 @@ function finishGame() {
 function showOver() {
   const o = G.over, hs = humanSide();
   const title = !o.win ? 'A draw' : NET ? (o.win === NET.side ? 'Victory!' : 'Your opponent wins') : hs && isAI(other(hs)) ? (o.win === hs ? 'Victory!' : 'The NPC wins') : SIDE[o.win].naam + ' wins the battle';
-  ask(`<h3>${esc(title)}</h3><p>To the Death! ended after turn ${G.turn}.${hs && isAI(other(hs)) ? ' The NPC has learned from this battle.' : ''}</p>
+  ask(`<h3>${esc(title)}</h3><p>${esc(scenOf().name)} ended after turn ${G.turn}.${hs && isAI(other(hs)) ? ' The NPC has learned from this battle.' : ''}</p>
     <div class="cols">${['good', 'evil'].map(s => `<div class="col ${s}"><h4>${SIDE[s].naam}: ${o.vp[s]} points</h4><p>${o.rows[s].map(([t, n]) => `${esc(t)}: ${n}`).join('<br>') || 'no points'}</p></div>`).join('<div class="vs">·</div>')}</div>
     <div class="btnrow"><button class="seal" data-v="menu">To the menu</button><button data-v="stay">Look at the board</button></div>`, 'local').then(r => { if (r.v === 'menu') toMenu(); });
 }
@@ -1827,7 +1960,7 @@ function renderHint() {
   else if (aiTurn()) t = `The NPC (${SIDE[whoActs()].naam}) is thinking…`;
   else if (NET && G.phase === 'deploy' && G.depReady && G.depReady[NET.side]) t = 'Your deployment is done. Waiting for your opponent…';
   else if (blocked()) t = whoActs() ? `Your opponent (${SIDE[whoActs()].naam}) is playing…` : 'One moment…';
-  else if (G.phase === 'deploy') t = 'Deployment: move your models within 12″ of your edge and within 6″ of their Captain. Click a model, then a spot.';
+  else if (G.phase === 'deploy') t = `Deployment: move your models within ${zoneDepth()}″ of your edge and within 6″ of their Captain. Click a model, then a spot.`;
   else if (G.lightning) t = 'Conjure Lightning: click a point at least 12″ from your own models.';
   else if (G.compel) t = `Compel: click where ${nm(G.models[G.compel.target])} must go.`;
   else if (G.pick) t = `${POWERS[G.pick.key].naam}: click the target within ${G.pick.rng}″.`;
@@ -1837,11 +1970,14 @@ function renderHint() {
   else if (G.phase === 'fight') { const n = G.fights.filter(f => !f.done).length; t = n ? `${SIDE[G.priority].naam} chooses the order: click a fight (${n} left).` : 'All fights are resolved.'; }
   h.textContent = t;
 }
+let lastTopB = 0;
+addEventListener('resize', () => { lastTopB = 0; if (G) renderTop(); });
 function renderTop() {
   const order = ['deploy', 'priority', 'move', 'shoot', 'fight', 'end'], i = order.indexOf(G.phase === 'over' ? 'end' : G.phase);
   document.querySelectorAll('#phases li').forEach(li => { const j = order.indexOf(li.dataset.p); li.className = j === i ? 'now' : j < i ? 'done' : ''; if (li.dataset.p === 'priority') li.innerHTML = G.priority && ['move', 'shoot', 'fight', 'end'].includes(G.phase) ? `Priority <span class="pw ${G.priority}" title="${SIDE[G.priority].naam} has Priority">⚑ ${SIDE[G.priority].naam}</span>` : 'Priority'; });
   const br = ['good', 'evil'].filter(s => G.sides[s].broken).map(s => SIDE[s].naam);
   $('turn').innerHTML = G.phase === 'deploy' ? 'Before the battle' : G.phase === 'over' ? 'Battle over' : `Turn ${G.turn} · <span class="chip ${G.active}">${SIDE[G.active].naam}${isAI(G.active) ? ' · NPC' : NET ? (G.active === NET.side ? ' · you' : ' · opponent') : ''}</span>${br.length ? ' · Broken: ' + br.join(', ') : ''}`;
+  { const os = objStatus(); if (os || G.phase !== 'deploy') $('turn').innerHTML += ` · <a id="objBar" title="Show the Victory Points right now">${os || 'Score'}</a>`; }
   const n = $('next'); let lab = 'Done', dis = busy || blocked();
   if (G.phase === 'over') { lab = 'To the menu'; dis = false; }
   else if (aiTurn()) lab = 'NPC is playing…';
@@ -1855,6 +1991,7 @@ function renderTop() {
   else if (G.phase === 'priority' || G.phase === 'end') { lab = 'One moment'; dis = true; }
   n.textContent = lab; n.disabled = dis;
   $('tUndo').disabled = !canUndo() || blocked();
+  { const tb = Math.round($('top').getBoundingClientRect().bottom); if (tb > 0 && tb !== lastTopB) { lastTopB = tb; $('hint').style.top = (tb + 6) + 'px'; $('logView').style.top = (tb + 6) + 'px'; } }
   $('tMeasure').classList.toggle('on', tool === 'measure'); $('tEye').classList.toggle('on', tool === 'eye');
 }
 const undoSide = () => ((G.phase === 'move' && undo.length && undo[undo.length - 1].clean) || (G.phase === 'deploy' && undo.length)) ? G.models[undo[undo.length - 1].id].side : null;
@@ -1948,7 +2085,7 @@ function renderMarkers() {
   $('markers').innerHTML = open.map((f, i) => { const F = fightMembers(f); return `<button class="mk ${f.hc && f.hc.length ? 'hc' : ''}" data-f="${f.k}" aria-label="Resolve fight ${i + 1}" title="${esc(F.good.map(nm).join(', '))} against ${esc(F.evil.map(nm).join(', '))}">${SWORDS}<b>${i + 1}</b> ${F.good.length} v ${F.evil.length}${f.hc && f.hc.length ? ' · Heroic Combat' : ''}</button>`; }).join('');
   if (!focusF) { if (open.length && !markHover) drawFightsOverview(open); else if (!open.length) clearG(fightG); }
 }
-function refresh() { if (!G) return; renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); }
+function refresh() { if (!G) return; updateObjVis(); renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); }
 /* floating labels above the models: state (charged, support, no shooting) and key gear */
 const GEARSVG = {
   bow: '<path d="M6 3c7 3 7 15 0 18M6 3v18" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 12h13M15 9l4 3-4 3" fill="none" stroke="currentColor" stroke-width="1.8"/>',
@@ -2050,7 +2187,7 @@ function updateRings() {
 }
 function updateSelVis() {
   clearG(selG); if (!G) return;
-  if (G.phase === 'deploy') for (const s of ['good', 'evil']) { const z = s === 'good' ? 12 : -12; selG.add(line3([[-24, z], [24, z]].map(([x, zz]) => new V(x, heightAt(x, zz) + .08, zz)), SIDE[s].hex, .8)); }
+  if (G.phase === 'deploy') for (const s of ['good', 'evil']) { const z = (s === 'good' ? 1 : -1) * (HALF - zoneDepth() + (zoneDepth() >= HALF ? .12 : 0)); selG.add(line3([[-24, z], [24, z]].map(([x, zz]) => new V(x, heightAt(x, zz) + .08, zz)), SIDE[s].hex, .8)); }
   for (const p of G.powers) if (['dismay', 'blinding'].includes(p.key) && G.models[p.caster].alive) { const c = G.models[p.caster]; selG.add(loop3(c.x, c.z, 6 + c.r, p.key === 'blinding' ? 0xfff6c8 : 0x8a5bd0, .6)); }
   const m = selM(); if (!m || !m.alive || tool === 'eye' || !mine(m.side)) return;
   if (G.phase === 'move' && (!canActivate(m) || G.cur === m.id) && !m.st.moved) {
@@ -2136,7 +2273,7 @@ async function clickAt(model, pt, shift) {
   clearGroup(); select(null);
 }
 function deployMove(m, x, z) {
-  if (!inZone(m.side, x, z, m.r)) return flash('Outside your deployment zone (12″ from your edge).');
+  if (!inZone(m.side, x, z, m.r)) return flash(`Outside your deployment zone (${zoneDepth()}″ from your edge).`);
   if (blockedAt(x, z, m)) return flash('There is no room there.');
   const cap = G.models.find(o => o.side === m.side && o.wb === m.wb && o.captain);
   if (cap !== m && Math.hypot(x - cap.x, z - cap.z) - cap.r - m.r > 6) return flash(`Must stand within 6″ of ${nm(cap)}.`);
@@ -2155,7 +2292,9 @@ function hover(e) {
   if (G.lightning && pt) { const near = alive('evil').find(o => Math.hypot(o.x - pt.x, o.z - pt.z) - o.r < 12); prevG.add(loop3(pt.x, pt.z, 2, near ? 0xd8432f : 0xdfeaff, .9)); return tipShow(e, near ? `too close to ${nm(near)}` : 'lightning here', !!near); }
   if (G.compel && pt) { const t = G.models[G.compel.target], p = findPath(t, pt.x, pt.z, 'charge'), half = Math.ceil(S(t).mv / 2), bad = p.err || p.cost > half; if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0x9fb8ff)); prevG.add(ghost(t, pt.x, pt.z, !bad)); return tipShow(e, p.err ? p.err : fmt(p.cost) + ' / ' + fmt(half), !!bad); }
   if (G.pick && model) { const c = G.models[G.pick.caster], why = canTarget(c, G.pick.key, model); return tipShow(e, `${nm(model)} · ${fmt(edge(c, model))}${why ? ' · ' + why : ''}`, !!why); }
-  const s = selM(); if (!s || !s.alive || !mine(s.side)) return;
+  const s = selM();
+  if ((!s || !s.alive || !mine(s.side)) && pt && !model && G.obj) { const o = G.obj.find(q => Math.hypot(q.x - pt.x, q.z - pt.z) <= q.r + .4); if (o) return tipShow(e, objTip(o)); }
+  if (!s || !s.alive || !mine(s.side)) return;
   if (G.phase === 'deploy' && pt && !model) { const ok = inZone(s.side, pt.x, pt.z, s.r) && !blockedAt(pt.x, pt.z, s); prevG.add(ghost(s, pt.x, pt.z, ok)); return; }
   if (G.hcMove && G.hcMove.ids.includes(s.id)) { if (pt && !model) { const p = findPath(s, pt.x, pt.z, 'move'); if (p.pts) prevG.add(line3(groundLine(p.pts), p.cost > hcMv(s) ? 0xd8432f : 0xf3e3b5)); tipShow(e, p.err || fmt(p.cost) + ' / ' + fmt(hcMv(s)), p.cost > hcMv(s)); } return; }
   if (s.side !== G.active) return;
@@ -2295,6 +2434,7 @@ function deployProblems(side) {
   return '';
 }
 $('hMenu').onclick = () => toMenu();
+$('turn').addEventListener('click', e => { if (e.target.closest('#objBar') && G && !busy && $('modal').hidden) showScore(); });
 function toMenu() { setTool(null); $('hud').hidden = true; $('modal').hidden = true; window.setResume(!!G && G.phase !== 'over' && !G.training); window.showScreen('scrMenu'); }
 $('markers').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; if (isGuest()) return NET.send({ t: 'fight', k: +b.dataset.f }); openCombat(G.fights[+b.dataset.f]); });
 function escape() { if (blocked()) return; if (G.pick || G.compel || G.lightning) { G.pick = null; G.compel = null; G.lightning = null; refresh(); } if (group.size) { clearGroup(); refresh(); } }
@@ -2533,7 +2673,7 @@ window.WTGAME = {
 
 /* Engine interface for the NPC */
 window.ENGINE = {
-  get G() { return G; }, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
+  get G() { return G; }, burnSupplies, scoreVP, dominance, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart,
   woundNeed, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView, get cam() { return { camera, controls }; }

@@ -42,7 +42,7 @@ document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => show(b.dat
 $('mNpc').onclick = () => { R.mode = 'npc'; save(); show('scrArmies'); };
 $('mHot').onclick = () => { R.mode = 'hotseat'; save(); show('scrArmies'); };
 $('mOnline').onclick = () => show('scrOnline');
-$('mMulti').onclick = () => { const m = $('multiMenu'), open = m.hidden; m.hidden = !open; $('mMulti').setAttribute('aria-expanded', String(open)); };
+
 $('mTrain').onclick = () => show('scrNpc');
 $('mJournal').onclick = () => show('scrNpc');
 $('mRules').onclick = () => show('scrRules');
@@ -57,7 +57,7 @@ window.addEventListener('npc-brain', () => { if (!$('scrMenu').hidden) drawMenu(
 function drawLists() {
   $('ptsLimit').value = String(R.limit);
   $('scenario').innerHTML = SCENARIOS.map(s => `<option value="${esc(s.id)}" ${s.open ? '' : 'disabled'}>${esc(s.name)}${s.open ? '' : ' – coming'}</option>`).join('');
-  $('scenario').value = R.scenario;
+  $('scenario').value = R.scenario; { const sc = SCENARIOS.find(x => x.id === R.scenario); const a = $('scenAbout'); if (a) a.textContent = sc && sc.about || ''; }
   $('npcRow').hidden = R.mode !== 'npc';
   $('youSide').value = R.you; $('npcLevel').value = (window.AI && AI.brain.level) || 'veteran';
   $('armiesTitle').textContent = R.mode === 'npc' ? 'Choose the armies – against the NPC' : 'Choose the armies – two players';
@@ -75,7 +75,7 @@ function drawLists() {
   $('armyPick').textContent = `${ARMY[R.lists.good].naam} against ${ARMY[R.lists.evil].naam} · ${R.limit} points${R.mode === 'npc' ? ` · you play ${R.you === 'good' ? 'Good' : 'Evil'}` : ''}`;
 }
 $('ptsLimit').onchange = e => { R.limit = +e.target.value; save(); drawLists(); };
-$('scenario').onchange = e => { R.scenario = e.target.value; save(); };
+$('scenario').onchange = e => { R.scenario = e.target.value; save(); const sc = SCENARIOS.find(x => x.id === R.scenario); const a = $('scenAbout'); if (a) a.textContent = sc && sc.about || ''; };
 $('youSide').onchange = e => { R.you = e.target.value; save(); drawLists(); };
 $('npcLevel').onchange = e => { window.AI && AI.setLevel(e.target.value); };
 $('toBuild').onclick = () => show('scrBuild');

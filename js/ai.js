@@ -137,6 +137,48 @@ function bestCharge(m, side) {
 }
 function noise(side) { const lv = LEVELS[brain.level] || LEVELS.veteran; return training ? gauss() * .08 : gauss() * lv.noise; }
 
+
+/* ---------- scenario objectives ---------- */
+const OPTS = (a, b) => !a ? 0 : !b ? 3 : a >= 2 * b ? 2 : a > b ? 1 : 0;
+const within = (o, q, px, pz, d) => Math.hypot(px - o.x, pz - o.z) - q.r - o.r <= d;
+function onEnemySupply(m, side) { const G = E().G; return G.scen === 'destroy_supplies' && (G.obj || []).some(o => !o.gone && o.side !== side && within(o, m, m.x, m.z, .12)); }
+function objValue(m, x0, z0, side) {
+  const x = E(), G = x.G; if (!G.obj || !G.obj.length) return 0;
+  const e = x.other(side), fr = x.alive(side).filter(q => q !== m), en = x.alive(e);
+  let v = 0;
+  if (G.scen === 'domination') {
+    let pull = 0;
+    for (const o of G.obj) {
+      const f = fr.filter(q => within(o, q, q.x, q.z, 3)).reduce((a, q) => a + x.dominance(q), 0), n = en.filter(q => within(o, q, q.x, q.z, 3)).reduce((a, q) => a + x.dominance(q), 0), me = x.dominance(m);
+      const gain = (OPTS(f + me, n) - OPTS(n, f + me)) - (OPTS(f, n) - OPTS(n, f));
+      if (within(o, m, x0, z0, 3)) v += gain * 1.7 + .12;
+      else if (gain > 0) pull = Math.max(pull, gain * 1.3 * Math.max(0, 1 - (Math.hypot(x0 - o.x, z0 - o.z) - 3) / 28));
+    }
+    v += pull;
+  } else if (G.scen === 'destroy_supplies') {
+    let pull = 0;
+    for (const o of G.obj) {
+      if (o.gone) continue;
+      const d = Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r;
+      if (o.side === e) {
+        const others = fr.filter(q => within(o, q, q.x, q.z, .12) && !x.engaged(q)).length;
+        if (d <= .12) v += others ? .4 : 3.4;
+        else if (!others) {
+          // one raider per marker: the free non-Hero model that can get there soonest
+          const free = x.alive(side).filter(q => !x.isHero(q) && !x.engaged(q)), eta = q => (Math.hypot(q.x - o.x, q.z - o.z) - q.r - o.r) / Math.max(1, x.S(q).mv);
+          const raider = free.sort((a, b) => eta(a) - eta(b))[0];
+          pull = Math.max(pull, (raider === m ? 4.5 : 1.2) * Math.max(0, 1 - d / 40));
+        }
+      } else {
+        const foes = en.filter(q => within(o, q, q.x, q.z, 10)).length;
+        if (foes && d <= 3) v += .5 + .4 * Math.min(3, foes);
+      }
+    }
+    v += pull;
+  }
+  return v;
+}
+
 /* ---------- positions ---------- */
 function posValue(m, x0, z0, side, cost) {
   const x = E(), en = x.alive(x.other(side)), fr = x.alive(side).filter(o => o !== m);
@@ -177,6 +219,7 @@ function posValue(m, x0, z0, side, cost) {
   if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || 3))) v += .2;
   if (x.flag(m, 'shieldwall') && m.gear.shield && fr.filter(o => x.flag(o, 'shieldwall') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1).length >= 2) v += .35;
   if (x.isCav(m) && x.inWood(x0, z0)) v -= .8;
+  v += objValue(m, x0, z0, side);
   return v;
 }
 function candidates(m, side) {
@@ -189,6 +232,11 @@ function candidates(m, side) {
   if (nearest) targets.push([nearest.x, nearest.z]);
   if (en.length) targets.push(cen(en));
   targets.push(cen(fr)); targets.push([0, 0]);
+  for (const o of (G.obj || [])) if (!o.gone && (o.kind === 'obj' || o.side !== side)) targets.push([o.x, o.z]);
+  for (const o of (G.obj || [])) if (!o.gone && o.kind === 'supply') for (let a = 0; a < 8; a++) {
+    const px = o.x + Math.sin(a * Math.PI / 4) * (o.r + m.r + .05), pz = o.z + Math.cos(a * Math.PI / 4) * (o.r + m.r + .05);
+    if (Math.hypot(px - m.x, pz - m.z) <= budget) out.push([px, pz, 'supply']);
+  }
   const lv = LEVELS[brain.level] || LEVELS.veteran, dense = training ? .6 : lv.cands;
   const scales = dense >= 1 ? [1, .66, .33] : [1, .5];
   const offs = dense >= 1.3 ? [0, .45, -.45, .9, -.9] : dense >= 1 ? [0, .5, -.5] : [0, .6];
@@ -293,6 +341,7 @@ function spellOptions(m, side) {
 async function castFor(m, side, noVoice) {
   const x = E();
   if (x.castable(m, true) !== 'ok') return;
+  if (onEnemySupply(m, side)) return;
   const opts = spellOptions(m, side).filter(o => !(noVoice && o.voice)); if (!opts.length) return;
   const willNow = x.will(m);
   let best = null;
@@ -372,6 +421,7 @@ async function activate(m, side, allowCharge) {
 async function shootPhase(side) {
   const x = E(), pause = () => x.sleep(x.FAST ? 0 : 260);
   for (const m of x.alive(side)) {
+    if (onEnemySupply(m, side)) continue; // shooting would spoil the burning
     for (let k = 0; k < 3; k++) {
       if (x.canShoot(m)) break;
       let best = null;
@@ -429,7 +479,7 @@ function duelMight(side, D) {
 }
 
 /* ---------- decisions ---------- */
-const AI = {
+const AI = { dbg: { bestMove: (m, s) => bestMove(m, s), posValue: (m, x, z, s) => posValue(m, x, z, s, 0), objValue: (m, x, z, s) => objValue(m, x, z, s) },
   get brain() { return brain; },
   GENES, LEVELS,
   setLevel(l) { if (LEVELS[l]) { brain.level = l; save(); } },
