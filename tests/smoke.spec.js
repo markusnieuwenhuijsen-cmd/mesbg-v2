@@ -1,0 +1,52 @@
+// Smoke tests: the page loads without script errors and whole games can be played.
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { test, expect } = require('./helpers');
+
+function playableArmies() {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8');
+  return vm.runInNewContext(src + '\n;({ ARMY, OPEN_LISTS })', {});
+}
+
+test('every unlocked army list has an army', () => {
+  const { ARMY, OPEN_LISTS } = playableArmies();
+  for (const key of Object.values(OPEN_LISTS)) expect(ARMY[key], key).toBeTruthy();
+});
+
+test('index.html loads with no script errors', async ({ app }) => {
+  const { page, errors } = app;
+  await expect(page.locator('canvas').first()).toBeVisible();
+  const globals = await page.evaluate(() => ['THREE', 'ENGINE', 'AI', 'WTGAME', 'WTB', 'WTNET', 'WTREC', 'startGame'].filter(k => !window[k]));
+  expect(globals, 'missing globals').toEqual([]);
+  await page.waitForTimeout(500);
+  expect(errors).toEqual([]);
+});
+
+// Every playable army against every playable army of the other side, NPC against NPC, a few turns long.
+// The armies are read from js/data.js, so a newly unlocked army is tested without changing this file.
+const { ARMY, OPEN_LISTS } = playableArmies();
+const open = Object.values(OPEN_LISTS);
+const GOOD = open.filter(k => ARMY[k].side === 'good'), EVIL = open.filter(k => ARMY[k].side === 'evil');
+for (const g of GOOD) for (const e of EVIL) for (const scenario of ['to_the_death', 'domination', 'destroy_supplies']) {
+  test(`NPC game ${g} vs ${e}, ${scenario}, runs to the end without errors`, async ({ app }) => {
+    const { page, errors } = app;
+    const over = await page.evaluate(({ g, e, scenario }) => new Promise((res, rej) => {
+      // the first Hero of each army that is allowed, with up to 8 warriors of its first warrior type
+      const side = key => {
+        const A = ARMY[key], hero = Object.keys(A.heroes).find(h => UNITS[h] && !UNITS[h].unique && UNITS[h].hero) || Object.keys(A.heroes)[0];
+        const w = A.warriors.find(u => UNITS[u] && !UNITS[u].hero && !UNITS[u].crew);
+        return { key, gen: UNITS[hero].name, warbands: [{ hero, opts: [], f: [{ uid: w, n: 8 }] }] };
+      };
+      const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + (ENGINE.G && ENGINE.G.phase))), 50000);
+      window.startGame({ limit: 500, scenario, sides: { good: side(g), evil: side(e) }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 3 },
+        { fast: true, training: true, onOver: o => { clearTimeout(t); res(o); } });
+    }), { g, e, scenario });
+    expect(['good', 'evil', null]).toContain(over.win);
+    expect(over.vp.good).toBeGreaterThanOrEqual(0);
+    expect(over.vp.evil).toBeGreaterThanOrEqual(0);
+    expect(over.vp.good).toBeLessThanOrEqual(20);
+    expect(over.vp.evil).toBeLessThanOrEqual(20);
+    expect(errors).toEqual([]);
+  });
+}
