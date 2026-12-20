@@ -11,6 +11,15 @@ const PRESETS = {
     { hero: 'cap_mt', opts: [], f: [['w_mt', 'sh', 4], ['w_mt', 'shsp', 2], ['w_mt', 'bow', 2]] },
     { hero: 'cap_rohan', opts: [], f: [['w_rohan', 'shts', 2], ['w_rohan', 'bow', 1]] }
   ],
+  LL: [
+    { hero: 'galadriel', opts: [], f: [['gal_w', 'guard', 4], ['gal_w', 'bow', 2]] },
+    { hero: 'haldir', opts: ['bow'], f: [['gal_w', 'shsp', 4], ['gal_w', 'bow', 2], ['gal_w', 'banner', 1]] },
+    { hero: 'lor_cap', opts: [], f: [['lor_w', 'wsp', 4], ['lor_w', 'bow', 2], ['lor_w', 'throw', 1]] }
+  ],
+  DM: [
+    { hero: 'balrog', opts: [], f: [['gob_w', 'sh', 6], ['gob_w', 'sp', 4], ['gob_w', null, 3]] },
+    { hero: 'gob_shaman', opts: [], f: [['gob_w', 'bow', 2], ['gob_w', 'sh', 1], ['gob_w', null, 3]] }
+  ],
   WH: [
     { hero: 'saruman', opts: [], f: [['uruk_scout', 'sh', 4]] },
     { hero: 'grima', opts: [], f: [] },
@@ -71,7 +80,7 @@ function drawLists() {
       }).join('')}</div>`;
     }).join('');
   }
-  document.querySelectorAll('.tile.open').forEach(b => b.onclick = () => { R.lists[b.dataset.side] = b.dataset.list; save(); drawLists(); });
+  document.querySelectorAll('.tile.open').forEach(b => b.onclick = () => { const sd = b.dataset.side; if (R.lists[sd] !== b.dataset.list) { R.lists[sd] = b.dataset.list; R.sides[sd] = preset(b.dataset.list); } save(); drawLists(); });
   $('armyPick').textContent = `${ARMY[R.lists.good].naam} against ${ARMY[R.lists.evil].naam} · ${R.limit} points${R.mode === 'npc' ? ` · you play ${R.you === 'good' ? 'Good' : 'Evil'}` : ''}`;
 }
 $('ptsLimit').onchange = e => { R.limit = +e.target.value; save(); drawLists(); };
@@ -81,6 +90,7 @@ $('npcLevel').onchange = e => { window.AI && AI.setLevel(e.target.value); };
 $('toBuild').onclick = () => show('scrBuild');
 
 /* ------- points and checks ------- */
+const crewN = uid => UNITS[uid].crew ? UNITS[uid].crew[1] : 1;
 const optOf = (uid, id) => UNITS[uid].opts.find(o => o.id === id);
 const heroPts = w => UNITS[w.hero].pts + w.opts.reduce((s, id) => s + (optOf(w.hero, id) || { pts: 0 }).pts, 0);
 const folPts = f => (UNITS[f.uid].pts + (f.opt ? optOf(f.uid, f.opt).pts : 0)) * f.n;
@@ -98,19 +108,20 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (w.opts.includes('pippin')) { models++; if (!w.opts.includes('sfax')) err.push('Pippin can only come along if Gandalf rides Shadowfax.'); }
     if (u.companion) { models++; seen[u.companion] = 1; }
     if (u.legacy && !R.legacy) err.push(`${u.name} is a Legacy model; switch on Legacy models or remove him.`);
-    const n = w.f.reduce((s, f) => s + f.n, 0), max = TIERS[tier].max;
+    const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = TIERS[tier].max;
     if (n > max) err.push(`${u.name} (${TIERS[tier].naam}) may lead at most ${max} followers, now ${n}.`);
     for (const f of w.f) {
       const fu = UNITS[f.uid], o = f.opt ? optOf(f.uid, f.opt) : null;
       if (fu.unique) { if (seen[f.uid] || f.n > 1) err.push(`${fu.name} may only be taken once.`); seen[f.uid] = 1; }
       if (fu.legacy && !R.legacy) err.push(`${fu.name} is a Legacy model; switch on Legacy models or remove them.`);
-      pts += folPts(f); models += f.n; warriors += f.n;
+      pts += folPts(f); models += f.n * crewN(f.uid); warriors += f.n * crewN(f.uid);
       if (fu.must && !o) err.push(`${fu.name} must choose an equipment option.`);
       if (o && o.missile && MISSILES[o.missile].bow) bows += f.n;
       if (o && o.missile && MISSILES[o.missile].thrown) throws += f.n;
       if (fu.cavalry) cav += f.n;
       if (fu.flags.eagle) eagles += f.n;
       if (key === 'MOTW' && f.uid === 'great_eagle' && w.hero !== 'gwaihir') err.push('Great Eagles may only join Gwaihir’s warband.');
+      if (o && o.onlyWith && !o.onlyWith.includes(w.hero)) err.push(`${o.naam} is only possible in the warband of ${o.onlyWith.map(h => UNITS[h].name.split(',')[0]).join(' or ')}.`);
       if (key === 'MOTW' && w.hero === 'gwaihir' && f.uid !== 'great_eagle') err.push('Gwaihir may only take Great Eagles.');
     }
   });
@@ -171,7 +182,7 @@ const gearSelect = (uid, cur, attrs) => `<select ${attrs} aria-label="Gear">${ge
 const unitLegal = (key, hero, uid) => !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 function wbHTML(side, w, i) {
   const key = R.lists[side], A = ARMY[key], u = UNITS[w.hero], tier = A.heroes[w.hero];
-  const n = w.f.reduce((s, f) => s + f.n, 0), max = TIERS[tier].max;
+  const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = TIERS[tier].max;
   const options = u.opts.map(o => `<label><input type="checkbox" data-act="hopt" data-side="${side}" data-i="${i}" data-o="${o.id}" ${w.opts.includes(o.id) ? 'checked' : ''}> ${esc(o.naam)} (${o.pts})</label>`).join('');
   const units = A.warriors.filter(uid => unitLegal(key, w.hero, uid) && (R.legacy || !UNITS[uid].legacy));
   const pick = (w.pick && units.includes(w.pick)) ? w.pick : units[0];
@@ -282,7 +293,7 @@ $('trainStop').onclick = () => { stopTraining = true; $('trainText').textContent
 
 /* ------- rule status ------- */
 function drawRules() {
-  $('rulesBody').innerHTML = `<p>The table follows the 2024 Rules Manual, the army lists Men of the West and Army of the White Hand, and the designers' commentary of July 2026 (among others Gwaihir at 200 points, Crebain D2 and W3, banner and war horn for Wild Men of Dunland, the new wording of Deadly Shot). Profiles, points and options are checked against Tabletop Admiral (game data 2026.12.10), Legacy models included.</p>
+  $('rulesBody').innerHTML = `<p>The table follows the 2024 Rules Manual, the army lists Men of the West, Army of the White Hand, Lothlórien and Depths of Moria, and the designers' commentary of July 2026 (among others Gwaihir at 200 points, Crebain D2 and W3, banner and war horn for Wild Men of Dunland, the new wording of Deadly Shot). Profiles, points and options are checked against Tabletop Admiral (game data 2026.12.18), Legacy models included.</p>
     <h3>Already working</h3><ul>${STATUS.klaar.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
     <h3>Still to come</h3><ul>${STATUS.later.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
     <p>All other army lists are already listed, with a lock.</p>`;

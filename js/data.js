@@ -42,7 +42,8 @@ const LISTS = [
   ...[{"name": "The Spider Queen’s Brood", "side": "evil", "book": "legacy"}, {"name": "Far Harad", "side": "evil", "book": "legacy"}, {"name": "Ravagers of the Shire", "side": "evil", "book": "legacy"}, {"name": "Army of Dunland", "side": "evil", "book": "legacy"}, {"name": "Variags of Khand", "side": "evil", "book": "legacy"}, {"name": "Assault on Lothlorien", "side": "evil", "book": "legacy"}, {"name": "Fell Beings of Mirkwood", "side": "evil", "book": "legacy"}, {"name": "Expedition to the East", "side": "good", "book": "legacy"}, {"name": "Reclamation of Moria", "side": "good", "book": "legacy"}, {"name": "Fields of Celebrant", "side": "good", "book": "legacy"}, {"name": "Battle of Greenfields", "side": "good", "book": "legacy"}, {"name": "Grand Army of the South", "side": "evil", "book": "more"}, {"name": "Umbar", "side": "evil", "book": "more"}, {"name": "The Serpent Horde", "side": "evil", "book": "more"}, {"name": "Host of the Dragon Emperor", "side": "evil", "book": "more"}, {"name": "The Easterlings", "side": "evil", "book": "more"}, {"name": "Dragons of the North", "side": "evil", "book": "more"}, {"name": "Moria", "side": "evil", "book": "more"}, {"name": "Sharkey’s Rogues", "side": "evil", "book": "more"}, {"name": "Army of the Great Eye", "side": "evil", "book": "more"}, {"name": "Defenders of Erebor", "side": "good", "book": "more"}, {"name": "Army of Erebor", "side": "good", "book": "more"}, {"name": "Kingdom of Khazad-dum", "side": "good", "book": "more"}, {"name": "Army of Dale", "side": "good", "book": "more"}, {"name": "The Grief of Eomer", "side": "good", "book": "more"}, {"name": "The Fiefdoms", "side": "good", "book": "more"}, {"name": "Paths of the Druadan", "side": "good", "book": "more"}, {"name": "Fords of Isen", "side": "good", "book": "more"}, {"name": "The Beornings", "side": "good", "book": "more"}, {"name": "The Grey Company", "side": "good", "book": "more"}, {"name": "Battle of Bywater", "side": "good", "book": "more"}, {"name": "Arnor", "side": "good", "book": "more"}, {"name": "Battle of Fornost", "side": "good", "book": "more"}, {"name": "Arathorn’s Stand", "side": "good", "book": "more"}, {"name": "Host of the Witch-King", "side": "evil", "book": "more"}, {"name": "Shadows of Angmar", "side": "evil", "book": "more"}, {"name": "Buhrdur’s Horde", "side": "evil", "book": "more"}, {"name": "Wolf Pack of Angmar", "side": "evil", "book": "more"}, {"name": "Army of Carn Dum", "side": "evil", "book": "more"}]
 ];
 LISTS.forEach(l => { l.id = l.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); });
-const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH' };
+const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH', lothlo_rien: 'LL', depths_of_moria: 'DM' };
+// The Watcher's water rules wait until the table has water features
 
 /* Scenarios: To the Death! is playable, the rest will follow. */
 const SCENARIOS = [
@@ -74,7 +75,10 @@ const MISSILES = {
   stones:  { naam: 'Throw Stones',   r: 8,  s: 1, stones: 1 },
   longbow: { naam: 'Longbow',        r: 24, s: 3, bow: 1 },
   crossbow:{ naam: 'Crossbow',       r: 24, s: 4, bow: 1, still: 1 },
-  trollstones: { naam: 'Throw Stones', r: 12, s: 8, stones: 1 }
+  trollstones: { naam: 'Throw Stones', r: 12, s: 8, stones: 1 },
+  chain:   { naam: 'Troll chain',    r: 3, s: 5, thrown: 1 },
+  lash:    { naam: 'Fiery Lash',     r: 8, s: 7, thrown: 1, drag: 1, fire: 1 },
+  tentacles: { naam: 'Grasping Tentacles', r: 6, s: 3, drag: 1, tentacles: 1 }
 };
 
 /* Mounts */
@@ -84,6 +88,7 @@ const MOUNTS = {
   firefoot:       { naam: 'Firefoot',       mv: 12, f: 2, s: 3, d: 4, a: 0, w: 1, c: 7, base: 40, look: 'horse' },
   firefootArmour: { naam: 'Firefoot (armour)', mv: 12, f: 2, s: 3, d: 5, a: 0, w: 1, c: 7, base: 40, look: 'horse', barded: 1 },
   shadowfax:      { naam: 'Shadowfax',      mv: 12, f: 3, s: 4, d: 5, a: 0, w: 1, c: 5, base: 40, look: 'horse', white: 1, mwf: [0, 2, 1], mearas: 1 },
+  galadhrimSteed: { naam: 'Galadhrim Steed', mv: 10, f: 2, s: 3, d: 5, a: 0, w: 1, c: 7, base: 40, look: 'horse', barded: 1, elvish: 1, woodland: 1 },
   warg:           { naam: 'Warg',           mv: 10, f: 3, s: 4, d: 4, a: 1, w: 1, c: 8, base: 40, look: 'warg' }
 };
 
@@ -460,6 +465,231 @@ const UNITS = {
     rules: ['Dominant (3)', 'Terror', 'Throw Stones (12", S8)'], flags: { monster: 1, terror: 1 },
     opts: [{ id: 'drum', naam: 'Swap shield for war drum (Isengard)', pts: 25, drum: 1, noShield: 1 }, { id: 'sp', naam: 'Spear', pts: 5, spear: 1 }],
     look: { kind: 'troll', height: 2.3 }
+  },
+  /* ===== Lothlórien (Tabletop Admiral game data 2026.12.18, Legacy included) ===== */
+  galadriel: {
+    name: 'Galadriel, Lady of Lothlórien', side: 'good', hero: 1, unique: 1, pts: 125, base: 25,
+    kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 6, 3, 3, 3, 1, 3, 3, 3], mwf: [3, 6, 3],
+    melee: { type: 'hand', unarmed: 1 }, gear: 'Unarmed, Nenya',
+    heroics: ['Heroic Channelling', 'Heroic Defence', 'Heroic Resolve'],
+    rules: ['Terror', 'Woodland Creature', 'The Lady of Lórien', 'Nenya', 'Unarmed'],
+    flags: { terror: 1, woodland: 1, freeWill: 1, nenya: 1, unarmed: 1 },
+    powers: [['compel', 12, 3], ['transfix', 12, 3], ['blessing', 12, 4], ['blinding', 0, 4], ['fog', 0, 4], ['foil', 12, 4]],
+    opts: [{ id: 'mirror', naam: 'Mirror of Galadriel', pts: 25, mirror: 1 }],
+    look: { kind: 'elf', style: 'galadriel', height: 1.38 }
+  },
+  celeborn: {
+    name: 'Celeborn, Lord of Lothlórien', side: 'good', hero: 1, unique: 1, pts: 125, base: 25,
+    kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 6, 3, 4, 4, 1, 3, 3, 4], mwf: [3, 3, 3],
+    melee: { type: 'hand', unarmed: 1 }, gear: 'Unarmed',
+    heroics: ['Heroic Channelling', 'Heroic Defence', 'Heroic Strike'],
+    rules: ['Terror', 'Woodland Creature', 'The Lord of Lórien', 'Battle Wisdom', 'Unarmed'],
+    flags: { terror: 1, woodland: 1, freeWill: 1, battleWisdom: 1, unarmed: 1 },
+    powers: [['transfix', 12, 3], ['dismay', 0, 4], ['enchant', 6, 4], ['vines', 0, 4]],
+    opts: [],
+    look: { kind: 'elf', style: 'celeborn', height: 1.4 }
+  },
+  haldir: {
+    name: 'Haldir, Galadhrim Captain', side: 'good', hero: 1, unique: 1, pts: 70, base: 25,
+    kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 6, 3, 4, 4, 2, 2, 4, 4], mwf: [3, 1, 1],
+    melee: { type: 'hah', elven: 1 }, gear: 'Elven-made hand-and-a-half sword',
+    heroics: ['Heroic Accuracy', 'Heroic Strength', 'Heroic Strike'],
+    rules: ['Expert Shot', 'Sharpshooter', 'Woodland Creature', 'One Final Blow'],
+    flags: { expertShot: 1, sharpshooter: 1, woodland: 1, finalBlow: 1 },
+    opts: [{ id: 'harm', naam: 'Heavy armour', pts: 10, armour: 2 },
+           { id: 'bow', naam: 'Elf bow', pts: 5, missile: 'elfbow' },
+           { id: 'cloak', naam: 'Elven cloak', pts: 5, cloak: 1 }],
+    look: { kind: 'elf', style: 'haldir', height: 1.36 }
+  },
+  gal_cap: {
+    name: 'Galadhrim Captain', side: 'good', hero: 1, pts: 70, base: 25,
+    kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 6, 3, 4, 6, 2, 2, 4, 4], mwf: [2, 1, 1],
+    melee: { type: 'hah', elven: 1 }, gear: 'Heavy armour, Elven-made hand-and-a-half sword',
+    heroics: ['Heroic March'], rules: ['Sharpshooter', 'Woodland Creature'], flags: { sharpshooter: 1, woodland: 1 },
+    opts: [{ id: 'bow', naam: 'Elf bow', pts: 5, missile: 'elfbow' }],
+    look: { kind: 'elf', style: 'galadhrimCaptain', height: 1.35 }
+  },
+  lor_cap: {
+    name: 'Lothlórien Captain', side: 'good', hero: 1, pts: 65, base: 25, missile: 'elfbow', cloak: 1,
+    kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 6, 3, 4, 4, 2, 2, 4, 5], mwf: [2, 1, 1],
+    melee: { type: 'hah', elven: 1 }, gear: 'Elven-made hand-and-a-half weapon, Elf bow, Elven cloak',
+    heroics: ['Heroic March'], rules: ['Woodland Creature'], flags: { woodland: 1 },
+    opts: [], look: { kind: 'elf', style: 'lorienCaptain', height: 1.35 }
+  },
+  rumil: {
+    name: 'Rúmil, Warden of Caras Galadhon', side: 'good', hero: 1, unique: 1, pts: 85, base: 25, legacy: 1,
+    kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 6, 3, 4, 7, 2, 2, 4, 4], mwf: [2, 1, 2],
+    melee: { type: 'hand', elven: 1 }, gear: 'Heavy armour, shield, Elven hand weapon (shield counted in Defence)', shieldBase: 1,
+    heroics: ['Heroic Defence'], rules: ['Woodland Creature', 'Swift Parry'], flags: { woodland: 1, swiftParry: 1 },
+    opts: [], look: { kind: 'elf', style: 'rumil', height: 1.35 }
+  },
+  orophin: {
+    name: 'Orophin, Galadhrim Captain', side: 'good', hero: 1, unique: 1, pts: 85, base: 25, legacy: 1,
+    kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 6, 3, 4, 6, 3, 2, 4, 4], mwf: [2, 1, 1],
+    melee: { type: 'hand', elven: 1 }, gear: 'Heavy armour, Elven hand weapons',
+    heroics: ['Heroic Strength'], rules: ['Woodland Creature', 'Whirl of Blades'], flags: { woodland: 1, whirl: 1 },
+    opts: [], look: { kind: 'elf', style: 'orophin', height: 1.35 }
+  },
+  stormcaller: {
+    name: 'Lothlórien Stormcaller', side: 'good', hero: 1, pts: 65, base: 25, legacy: 1,
+    kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 5, 3, 3, 4, 1, 2, 5, 5], mwf: [1, 3, 1],
+    melee: { type: 'hand', elven: 1 }, gear: 'Armour, Elven hand weapons',
+    heroics: ['Heroic Channelling'], rules: ['Woodland Creature', 'Powers of Nature'], flags: { woodland: 1, powersOfNature: 1 },
+    powers: [['winds', 12, 3], ['enchant', 12, 4], ['vines', 0, 4]],
+    opts: [], look: { kind: 'elf', style: 'stormcaller', height: 1.34 }
+  },
+  gal_w: {
+    name: 'Galadhrim Warrior', side: 'good', pts: 9, base: 25,
+    kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 5, 3, 3, 5, 1, 1, 5, 5], mwf: null,
+    melee: { type: 'hah', elven: 1 }, gear: 'Heavy armour, Elven-made hand-and-a-half weapon', rules: ['Woodland Creature'], flags: { woodland: 1 },
+    must: 1,
+    opts: [{ id: 'hornbow', naam: 'War horn and Elf bow', pts: 27, horn: 1, missile: 'elfbow' },
+           { id: 'banner', naam: 'Banner', pts: 25, banner: 1 },
+           { id: 'bow', naam: 'Elf bow', pts: 2, missile: 'elfbow' },
+           { id: 'shsp', naam: 'Shield and Elven spear', pts: 2, shield: 1, spear: 1 },
+           { id: 'sp', naam: 'Elven spear', pts: 1, spear: 1 },
+           { id: 'sh', naam: 'Shield', pts: 1, shield: 1 },
+           { id: 'guard', naam: 'Lórien Guard', pts: 1, lorienGuard: 1, onlyWith: ['galadriel', 'celeborn'] }],
+    look: { kind: 'elf', style: 'galadhrim', height: 1.34 }
+  },
+  lor_w: {
+    name: 'Lothlórien Warrior', side: 'good', pts: 8, base: 25, cloak: 1,
+    kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 5, 3, 3, 3, 1, 1, 5, 6], mwf: null,
+    melee: { type: 'hah', elven: 1 }, gear: 'Elven-made hand-and-a-half weapon, Elven cloak', rules: ['Woodland Creature'], flags: { woodland: 1 },
+    must: 1,
+    opts: [{ id: 'banner', naam: 'Banner', pts: 25, banner: 1 },
+           { id: 'bow', naam: 'Elf bow', pts: 2, missile: 'elfbow' },
+           { id: 'throw', naam: 'Elven throwing weapons', pts: 2, missile: 'tweapon' },
+           { id: 'wsp', naam: 'Wood Elf spear', pts: 1, spear: 1, woodSpear: 1 }],
+    look: { kind: 'elf', style: 'lorien', height: 1.33 }
+  },
+  guard_gc: {
+    name: 'Guard of the Galadhrim Court', side: 'good', pts: 12, base: 25, legacy: 1, pike: 1,
+    kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 6, 3, 3, 5, 1, 1, 4, 5], mwf: null,
+    melee: { type: 'hand', elven: 1 }, gear: 'Heavy armour, Elven pike', rules: ['Woodland Creature', 'Pike', 'Caras Galadhon Fighting Style'], flags: { woodland: 1, pikeShield: 1 },
+    opts: [{ id: 'banner', naam: 'Banner and Elven hand weapon instead of the pike', pts: 25, banner: 1, noPike: 1 }],
+    look: { kind: 'elf', style: 'courtGuard', height: 1.35 }
+  },
+  gal_knight: {
+    name: 'Galadhrim Knight', side: 'good', pts: 18, base: 25, legacy: 1, cavalry: 'galadhrimSteed',
+    kw: ['Elf', 'Lothlórien', 'Cavalry'], stats: [6, 5, 3, 3, 5, 1, 1, 5, 5], mwf: null,
+    melee: { type: 'hah', elven: 1 }, gear: 'Heavy armour, Elven hand-and-a-half weapon, Galadhrim Steed', rules: ['Woodland Creature'], flags: { woodland: 1 },
+    opts: [{ id: 'banner', naam: 'Banner', pts: 25, banner: 1 },
+           { id: 'bow', naam: 'Elf bow', pts: 2, missile: 'elfbow' },
+           { id: 'sh', naam: 'Shield', pts: 1, shield: 1 }],
+    look: { kind: 'elf', style: 'galadhrimRider', height: 1.3 }
+  },
+  sentinel: {
+    name: 'Wood Elf Sentinel', side: 'good', pts: 25, base: 25, legacy: 1, missile: 'elfbow', cloak: 1,
+    kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 5, 3, 3, 3, 2, 1, 5, 5], mwf: null,
+    melee: { type: 'hand', elven: 1 }, gear: 'Elven hand weapon, Elf bow, Elven cloak', rules: ['Woodland Creature', 'Enchanting Song'], flags: { woodland: 1, song: 1 },
+    opts: [], look: { kind: 'elf', style: 'sentinel', height: 1.33 }
+  },
+  /* ===== Depths of Moria (Tabletop Admiral game data 2026.12.18, Legacy included) ===== */
+  balrog: {
+    name: 'The Balrog', side: 'evil', hero: 1, unique: 1, pts: 350, base: 60,
+    kw: ['Spirit', 'Moria', 'Infantry', 'Monster'], stats: [8, 10, 3, 9, 9, 4, 10, 3, 5], mwf: [0, 10, 0],
+    melee: { type: 'hand', flaming: 1 }, missile: 'lash', gear: 'Giant flaming hand weapon, Fiery Lash',
+    heroics: [], rules: ['Dominant (10)', 'Fearless', 'Harbinger of Evil (18")', 'Large Target', 'Resistant to Magic', 'Terror', 'Goblin Mastery', 'Flame of Udun', 'Demon of the Ancient World', 'Shadow…', '…and Flame'],
+    flags: { monster: 1, fearless: 1, harbinger: 18, largeTarget: 1, resistMagic: 1, terror: 1, goblinMastery: 1, udun: 1, demon: 1, fireImmune: 1, shadow: 1, andFlame: 1 },
+    opts: [], look: { kind: 'balrog', height: 3.1 }
+  },
+  watcher: {
+    name: 'The Watcher in the Water', side: 'evil', hero: 1, unique: 1, pts: 200, base: 130,
+    kw: ['Kraken', 'Moria', 'Infantry', 'Monster'], stats: [4, 6, 3, 6, 6, 6, 6, 6, 7], mwf: [1, 5, 1],
+    melee: { type: 'hand' }, missile: 'tentacles', gear: 'Tentacles (hand weapon)',
+    heroics: [], rules: ['Dominant (6)', 'Harbinger of Evil (12")', 'Large Target', 'Resistant to Magic', 'Terror', 'Many Tentacles', 'Water Dweller', 'From the Deep', 'Grasping Tentacles', 'Dragged to the Depths'],
+    flags: { monster: 1, harbinger: 12, largeTarget: 1, resistMagic: 1, terror: 1, manyTentacles: 1, fromTheDeep: 1, tentacles: 1, noWarband: 1 },
+    opts: [], look: { kind: 'watcher', height: 1.6 }
+  },
+  gob_cap: {
+    name: 'Moria Goblin Captain', side: 'evil', hero: 1, pts: 40, base: 25,
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 3, 5, 4, 5, 2, 2, 7, 7], mwf: [2, 1, 1],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon', heroics: ['Heroic March'],
+    rules: ['Cave Dweller'], flags: { caveDweller: 1 },
+    opts: [{ id: 'bow', naam: 'Orc bow', pts: 5, missile: 'orcbow' }],
+    look: { kind: 'goblin', style: 'captain', height: .95 }
+  },
+  gob_shaman: {
+    name: 'Moria Goblin Shaman', side: 'evil', hero: 1, pts: 45, base: 25, spear: 1,
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 3, 5, 3, 4, 1, 2, 7, 7], mwf: [1, 3, 1],
+    melee: { type: 'hand' }, gear: 'Armour, spear, hand weapon', heroics: ['Heroic Channelling'],
+    rules: ['Cave Dweller'], flags: { caveDweller: 1 },
+    powers: [['fury_moria', 0, 3], ['instill', 0, 4], ['transfix', 12, 5]],
+    opts: [], look: { kind: 'goblin', style: 'shaman', height: .95 }
+  },
+  bs_cap: {
+    name: 'Moria Blackshield Captain', side: 'evil', hero: 1, pts: 45, base: 25, legacy: 1,
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 3, 5, 4, 6, 2, 2, 6, 7], mwf: [2, 1, 1],
+    melee: { type: '2h' }, gear: 'Heavy armour, two-handed weapon', heroics: ['Heroic March'],
+    rules: ['Cave Dweller', 'Hatred (Dwarf)'], flags: { caveDweller: 1, hatred: 'Dwarf' },
+    opts: [], look: { kind: 'goblin', style: 'blackshieldCaptain', height: 1 }
+  },
+  bs_shaman: {
+    name: 'Moria Blackshield Shaman', side: 'evil', hero: 1, pts: 50, base: 25, legacy: 1,
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 2, 5, 3, 4, 1, 2, 7, 7], mwf: [1, 3, 1],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon', heroics: ['Heroic Channelling'],
+    rules: ['Cave Dweller', 'Hatred (Dwarf)'], flags: { caveDweller: 1, hatred: 'Dwarf' },
+    powers: [['collapse', 6, 4], ['tremor', 0, 5]],
+    opts: [], look: { kind: 'goblin', style: 'blackshieldShaman', height: .97 }
+  },
+  gob_w: {
+    name: 'Moria Goblin Warrior', side: 'evil', pts: 4, base: 25,
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 2, 5, 3, 4, 1, 1, 8, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon', rules: ['Cave Dweller'], flags: { caveDweller: 1 },
+    opts: [{ id: 'bow', naam: 'Orc bow', pts: 1, missile: 'orcbow' },
+           { id: 'sh', naam: 'Shield', pts: 1, shield: 1 },
+           { id: 'sp', naam: 'Spear', pts: 1, spear: 1 }],
+    look: { kind: 'goblin', height: .92 }
+  },
+  prowler: {
+    name: 'Moria Goblin Prowler', side: 'evil', pts: 7, base: 25, missile: 'tweapon',
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 3, 4, 3, 4, 1, 1, 8, 7], mwf: null,
+    melee: { type: '2h' }, gear: 'Armour, two-handed weapon, throwing weapons', rules: ['Cave Dweller', 'Backstabbers', 'Stalk Unseen'],
+    flags: { caveDweller: 1, backstab: 1, stalk: 1 },
+    opts: [], look: { kind: 'goblin', style: 'prowler', height: .9 }
+  },
+  cave_troll: {
+    name: 'Cave Troll', side: 'evil', pts: 75, base: 50, missile: 'trollstones',
+    kw: ['Troll', 'Moria', 'Infantry', 'Monster'], stats: [6, 6, 4, 6, 6, 3, 3, 6, 9], mwf: null,
+    melee: { type: 'hand' }, gear: 'Troll chain', rules: ['Dominant (3)', 'Terror', 'Throw Stones (12", S8)', 'Troll Chain'],
+    flags: { monster: 1, terror: 1, trollChain: 1 },
+    opts: [{ id: 'tsp', naam: 'Troll spear', pts: 5, spear: 1, trollSpear: 1, group: 'a' },
+           { id: 'ham', naam: 'Hand-and-a-half hammer', pts: 5, hammer: 1, group: 'a' }],
+    look: { kind: 'troll', style: 'cave', height: 2.1 }
+  },
+  bs_w: {
+    name: 'Moria Blackshield Warrior', side: 'evil', pts: 8, base: 25, legacy: 1, shieldBase: 1,
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 2, 5, 3, 6, 1, 1, 7, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, shield (counted in Defence)', rules: ['Cave Dweller', 'Hatred (Dwarf)'], flags: { caveDweller: 1, hatred: 'Dwarf' },
+    opts: [{ id: 'sp', naam: 'Spear', pts: 1, spear: 1 }],
+    look: { kind: 'goblin', style: 'blackshield', height: .97 }
+  },
+  gob_drum: {
+    name: 'Moria Goblin Drum', side: 'evil', pts: 75, base: 25, crew: ['drummer', 2], drumKind: 'goblin',
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 2, 5, 3, 4, 1, 1, 8, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Two Moria Goblin Drummers and the Drum (Heavy Object, Defence 10, 3 Wounds)',
+    rules: ['Drums in the Deep', 'Take up the Drum', 'Destroying the Drum'], flags: {},
+    opts: [], look: { kind: 'goblin', style: 'drummer', height: .92 }
+  },
+  drummer: {
+    name: 'Moria Goblin Drummer', side: 'evil', pts: 0, base: 25, crewOnly: 1,
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 2, 5, 3, 4, 1, 1, 8, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon', rules: ['Cave Dweller', 'Take up the Drum'], flags: { caveDweller: 1, drummer: 1 },
+    opts: [], look: { kind: 'goblin', style: 'drummer', height: .92 }
+  },
+  bs_drum: {
+    name: 'Moria Blackshield Drum', side: 'evil', pts: 75, base: 25, legacy: 1, crew: ['bs_drummer', 2], drumKind: 'blackshield',
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 2, 5, 3, 6, 1, 1, 7, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'A Blackshield Drummer and Drum Bearer carrying the Drum',
+    rules: ['Run and Drum', 'Take up the Drum (Blackshield)'], flags: {},
+    opts: [], look: { kind: 'goblin', style: 'blackshield', height: .97 }
+  },
+  bs_drummer: {
+    name: 'Moria Blackshield Drummer', side: 'evil', pts: 0, base: 25, legacy: 1, crewOnly: 1,
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 2, 5, 3, 5, 1, 1, 7, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, the Drum', rules: ['Cave Dweller', 'Hatred (Dwarf)', 'Run and Drum', 'Take up the Drum (Blackshield)'], flags: { caveDweller: 1, hatred: 'Dwarf', drummer: 1, runDrum: 1 },
+    opts: [], look: { kind: 'goblin', style: 'blackshieldDrummer', height: .97 }
   }
 };
 
@@ -479,6 +709,28 @@ const ARMY = {
       ['Composition', 'Aragorn is compulsory and always the General. Cavalry and Eagles cannot be combined. Only Gwaihir may take Great Eagles, and only Great Eagles. Gandalf has no Staff of Power here.']
     ]
   },
+  LL: {
+    naam: 'Lothlórien', side: 'good',
+    heroes: { galadriel: 'legend', celeborn: 'valour', haldir: 'fortitude', gal_cap: 'fortitude', lor_cap: 'fortitude',
+              rumil: 'fortitude', orophin: 'fortitude', stormcaller: 'fortitude' },
+    warriors: ['gal_w', 'lor_w', 'guard_gc', 'gal_knight', 'sentinel'],
+    regels: [
+      ['“They say a great sorceress lives in these woods…”', 'Friendly Lothlórien models gain the Resistant to Magic special rule.'],
+      ['“The Dwarf breathes so loud, we could have shot him in the dark”', 'Friendly Lothlórien models may re-roll To Hit rolls of a 1 when shooting at a target that cannot see them because of an Elven cloak.'],
+      ['Lórien Guard', 'Galadhrim Warriors in the Warband of Galadriel or Celeborn may become Lórien Guard (+1 point): they re-roll To Wound rolls of a natural 1.']
+    ]
+  },
+  DM: {
+    naam: 'Depths of Moria', side: 'evil',
+    heroes: { balrog: 'legend', watcher: 'independent', gob_cap: 'fortitude', bs_cap: 'fortitude', gob_shaman: 'minor', bs_shaman: 'minor' },
+    warriors: ['gob_w', 'prowler', 'cave_troll', 'bs_w', 'gob_drum', 'bs_drum'],
+    regels: [
+      ['Drums in the Deep', 'Enemy models suffer -1 on Courage Tests and friendly Moria Goblins gain +1. Friendly Moria Goblins always count as being in range of a banner.'],
+      ['Dominion of the Balrog', 'Friendly Moria Goblins within 6" of the Balrog gain +1 Fight. While the Balrog has 6 or more Wounds left the army can never be Broken; at 5 or fewer it Breaks as normal, and if the Balrog is slain the army is Broken at once.'],
+      ['Shadow…', 'Shooting attacks that target the Balrog only ever hit on a 5+.'],
+      ['…and Flame', 'Once per game, at the start of a Shoot Phase, the Balrog sets one enemy within 3" Ablaze on a 2+. After that it loses Shadow….']
+    ]
+  },
   WH: {
     naam: 'Army of the White Hand', side: 'evil',
     heroes: { saruman: 'legend', thrydan: 'valour', oathmaker: 'fortitude', orc_cap: 'fortitude', chieftain: 'fortitude', scout_cap: 'fortitude',
@@ -496,15 +748,52 @@ const ARMY = {
 /* Short explanation per special rule for the model card. Second value: handled by the engine (1) or not yet (0). */
 const RULE_TEXT = {
   'Horse Lord': ['A Wound on his Mount is ignored on a natural 6.', 1],
+  'Cave Dweller': ['+1 on Jump, Leap and Climb Tests and no penalty for fighting in the dark (no effect on this open table).', 1],
+  'Hatred (Dwarf)': ['+1 To Wound when striking Dwarves.', 1],
+  'Harbinger of Evil (18")': ['Enemy models within 18" suffer -1 on Courage Tests (not cumulative with similar rules).',1],
+  'Harbinger of Evil (12")': ['Enemy models within 12" suffer -1 on Courage Tests (not cumulative with similar rules).',1],
+  'Large Target': ['Shooting at it ignores models In The Way unless they are Monsters; shooting into its fight still takes the In The Way Test.',1],
+  'Goblin Mastery': ['Friendly Moria Goblins within 6" of the Balrog automatically pass Courage Tests.',1],
+  'Flame of Udun': ['Never Unarmed. At the end of its fight, every model it wounded (even if the Wound was prevented) that was not slain is Set Ablaze on a natural 6. Immune to fire.',1],
+  'Demon of the Ancient World': ['May declare a Heroic Combat for free every turn. Rules that would slay it at once only inflict half its starting Wounds.', 1],
+  'Shadow…': ['Shooting attacks that target the Balrog only ever hit on a 5+.',1],
+  '…and Flame': ['Once per game, at the start of a Shoot Phase, one enemy within 3" is Set Ablaze on a 2+ (a Set Ablaze model suffers a Strength 5 hit in each End Phase until it lies down). The Balrog then loses Shadow….',1],
+  'Many Tentacles': ['While it has 3 or fewer Wounds left, its Attacks drop to 3.',1],
+  'Water Dweller': ['Moves freely through water; in a water feature its Move is 8" and it gains Monstrous Charge.', 0],
+  'From the Deep': ['Never part of a warband and not deployed. In each Priority Phase you may call it: on a 3+ it is placed anywhere on the table, not within 1" of an enemy (this table has no water yet). It cannot charge the turn it arrives.', 1],
+  'Grasping Tentacles': ['In the Shoot Phase: D6 shots, 6", Strength 3, no In The Way, even while in combat. A model hit and not slain is dragged into base contact with the Watcher.',1],
+  'Dragged to the Depths': ['Within 6" of water, instead of striking: one enemy in the fight is slain on a 2+ unless the Wound is prevented; the Watcher then sinks and must come From the Deep again.', 0],
+  'Backstabbers': ['+1 To Wound when striking a Trapped model.',1],
+  'Stalk Unseen': ['Partly hidden by terrain, this Infantry model cannot be seen from more than 6" away.', 1],
+  'Troll Chain': ['A 3" thrown weapon at Strength 5: used in the Shoot Phase when the Troll has moved (it throws stones when it stood still).', 1],
+  'Drums in the Deep': ['The Drum plays if a Drummer started the turn touching it and is not in a fight: fights within 18" with a Moria Goblin may re-roll one Duel dice (not with a banner), Moria Goblins gain +1 Courage and enemies -1. The Drum is a Heavy Object and counts as two models.',1],
+  'Take up the Drum': ['If a Drummer is slain, a Moria Goblin Warrior within 1" may take his place.',1],
+  'Destroying the Drum': ['The Drum has Defence 10 and 3 Wounds and can be shot and struck. An enemy that spends a whole turn touching it, doing nothing but move, may destroy it in the End Phase.',1],
+  'Run and Drum': ['The Drum plays while the Drummer and Drum Bearer touch each other and the Drummer is not in a fight; it may move.',1],
+  'Take up the Drum (Blackshield)': ['If the Drummer or Drum Bearer is slain, a Blackshield Warrior within 1" may take his place.',1],
+  'The Lady of Lórien': ['Galadriel gains a free Will point at the start of each turn; it is lost if not spent that turn.',1],
+  'The Lord of Lórien': ['Celeborn gains a free Will point at the start of each turn; it is lost if not spent that turn.',1],
+  'Nenya': ['Galadriel may re-roll her dice when using Fate points.',1],
+  'Unarmed': ['-1 on Duel Rolls and -1 on To Wound rolls when making Strikes.',1],
+  'Battle Wisdom': ['Friendly Lothlórien Warriors within 3" of Celeborn gain +1 To Wound when making Strikes.',1],
+  'One Final Blow': ['If Haldir is slain in a fight, he makes one Strength 4 Strike on every enemy model in that fight (Might may be used).',1],
+  'Swift Parry': ['Rúmil may force one enemy in his fight to re-roll one Duel dice, before other re-rolls and Might.',1],
+  'Whirl of Blades': ['If Orophin rolls a natural 6 on his Duel Roll, he makes double his normal number of Strikes.',1],
+  'Powers of Nature': ['On a natural 6 when casting, the model regains the Will points spent on that Casting Test.',1],
+  'Caras Galadhon Fighting Style': ['May use Shielding with the Elven pike; a model that is Shielding cannot be supported.',1],
+  'Enchanting Song': ['During its Activation, sing one song: Hymn of Elbereth (a friend within 12" passes all Courage Tests this turn), Lay of Gondolin (this model and friends within 3" gain Terror this turn) or Eldamar Madrigal (an unengaged enemy within 12" takes an Intelligence Test; if failed you move it, and it cannot activate later this turn).',1],
+  'Mirror of Galadriel': ['A Heavy Object (40mm, Defence 8, 3 Wounds) deployed within 6" of Galadriel. Galadriel or Celeborn touching it add 1 to the Priority roll; in the End Phase one friendly Hero within 6" restores his Fate to its starting value. In War Table you place it during deployment (click it, then a spot); enemies touching it and not in a fight strike it in the Fight Phase.', 1],
+  'Wood Elf spear': ['An Elven spear; the model may use Shielding without a shield.',1],
   'Mighty Hero': ['Gains a free Might point every turn, lost at the end of the turn.', 1],
   'Resistant to Magic': ['Gains an extra free dice on every Resist Test.', 1],
   'Stand, Men of the West': ['Friendly models treat Aragorn as a banner with a 6" range.', 1],
   'Andúril': ['Elven hand-and-a-half weapon: never needs worse than 4+ To Wound (3+ when used two-handed).', 1],
   'Ring of Barahir': ['After a failed Resist, roll a D6: on a natural 6 the power has no effect.', 1],
-  'Dominant (4)': ['Counts as 4 models near objectives and supplies (not used in To the Death!).', 0],
-  'Dominant (3)': ['Counts as 3 models near objectives and supplies (not used in To the Death!).', 0],
+  'Dominant (4)': ['Counts as 4 models when working out who controls an objective or supplies (not used in To the Death!).', 1],
+  'Dominant (3)': ['Counts as 3 models when working out who controls an objective or supplies (not used in To the Death!).', 1],
+  'Dominant (10)': ['Counts as 10 models when working out who controls an objective or supplies (not used in To the Death!).', 1],
+  'Dominant (6)': ['Counts as 6 models when working out who controls an objective or supplies (not used in To the Death!).', 1],
   'Fly': ['Flies 12" over models and terrain and ignores Control Zones; cannot land in woods.', 1],
-  'Large Target': ['Large target (not yet in the engine).', 0],
   'Monstrous Charge': ['+1 Attack after charging; if it wins, weaker enemies are knocked Prone.', 1],
   'Terror': ['A model wishing to charge this one must first pass a Courage Test.', 1],
   'The Windlord': ['Only Eagles and Wizards benefit from Gwaihir’s Stand Fast and Heroic Actions.', 1],
@@ -516,7 +805,7 @@ const RULE_TEXT = {
   'Gúthwinë': ['On a natural 6 To Wound: one extra To Wound roll against the same target.', 1],
   'Sharpshooter': ['Chooses rider or Mount when shooting at Cavalry.', 1],
   'Woodland Creature': ['Moves through woods without penalty.', 1],
-  'Deadly Shot': ['Three shots per Shoot Phase, no -1 after moving on foot; may shoot while in combat if no other friend is in that combat, without In The Way rolls against his own opponents.', 1],
+  'Deadly Shot': ['Three shots per Shoot Phase, no -1 after moving on foot; may shoot while Engaged in Combat, also at the models he is fighting, without In The Way Tests against them.', 1],
   'Pinpoint Shot': ['Instead of shooting normally: one shot at an enemy fighting a friend; if it hits it strikes that target, no In The Way rolls.', 1],
   '“Final Count, 42”': ['With Gimli in the army: +1 To Wound with shots while he has fewer kills.', 1],
   'Axes of the Dwarves!': ['Each fight: three Attacks with two axes, or the Master-forged two-handed axe (no -1).', 1],
@@ -578,6 +867,15 @@ const POWERS = {
   fury_orc:    { naam: 'Fury (Isengard Orc)', dur: 'e', self: 1, kw: 'Orc', tekst: 'Friendly Orc models within 6" of the caster automatically pass Courage Tests.' },
   fury_uruk:   { naam: 'Fury (Uruk-hai)',     dur: 'e', self: 1, kw: 'Uruk-hai', tekst: 'Friendly Uruk-hai within 6" of the caster automatically pass Courage Tests.' },
   bladewrath:  { naam: 'Bladewrath',          dur: 't', friend: 1, tekst: 'This turn the target’s Strikes are made at Strength 6.' },
+  blessing:    { naam: 'Blessing of the Valar', dur: 'i', friend: 1, tekst: 'The target regains 1 Fate point spent earlier in the battle.' },
+  fog:         { naam: 'Fog of Disarray',     dur: 'e', self: 1, tekst: 'Enemies within 6" suffer -1 on Intelligence Tests.' },
+  enchant:     { naam: 'Enchant Blades',      dur: 't', friend: 1, tekst: 'In the coming Fight Phase the target re-rolls failed To Wound rolls.' },
+  vines:       { naam: 'Writhing Vines',      dur: 't', self: 1, tekst: 'A Vine Marker within 3" of the caster: enemies treat everything within 3" of it as Difficult Terrain until the End Phase.' },
+  winds:       { naam: 'Call Winds',          dur: 'i', enemy: 1, tekst: 'The target is blown D3+3" straight away from the caster (also out of a fight) and knocked Prone.' },
+  fury_moria:  { naam: 'Fury (Moria Goblin)', dur: 'e', self: 1, kw: 'Moria Goblin', tekst: 'Friendly Moria Goblins within 6" automatically pass Courage Tests.' },
+  instill:     { naam: 'Instill Fear',        dur: 't', self: 1, tekst: 'Enemy models within 6" of the caster are Fearful until the End Phase.' },
+  collapse:    { naam: 'Collapse Rocks',      dur: 'i', enemy: 1, tekst: 'An enemy in a ruin or among rocks suffers one Strength 7 hit and is knocked Prone (a rider is Knocked Flying).' },
+  tremor:      { naam: 'Tremor',              dur: 'i', self: 1, tekst: 'A line D3+3" long from the caster: every model under it (friend or foe, and everyone in their fights) suffers a Strength 4 hit and is knocked Prone.' },
   enrage:      { naam: 'Enrage Beast',        dur: 't', friend: 1, beast: 1, tekst: 'A friendly Beast gains +2 Fight, Strength and Attacks and is Fearless until the End Phase, then suffers 1 Wound.' }
 };
 
@@ -597,7 +895,9 @@ const STATUS = {
     'Scenarios To the Death!, Domination and Destroy the Supplies with Victory Points, Dominant (X) and The Final Stand.',
     'NPC opponent that learns from every game and from training against itself.',
     'All heroes and warriors of Men of the West and the Army of the White Hand, Legacy models included, checked against Tabletop Admiral (game data 2026.12.10): Dol Amroth, Elladan and Elrohir, Beregond, the Dunlendings, Vraskû, the Shamans, Feral Uruk-hai and the Isengard Troll.',
-    'Twin Elven Blades, pikes in two ranks, Mighty Blow, Oblivious to Pain, Expert Shot, crossbows, war drum, Fury, Bladewrath and Enrage Beast.'
+    'Twin Elven Blades, pikes in two ranks, Mighty Blow, Oblivious to Pain, Expert Shot, crossbows, war drum, Fury, Bladewrath and Enrage Beast.',
+    'Lothlórien (Tabletop Admiral game data 2026.12.18, Legacy included): Galadriel and the Mirror, Celeborn, Haldir, Rúmil, Orophin, the Stormcaller, captains, Galadhrim, Lothlórien Warriors, the Court Guard, Galadhrim Knights and Wood Elf Sentinels with their songs; Stalk Unseen for Elven cloaks, Unarmed, Lórien Guard, heavy armour and the powers Call Winds, Enchant Blades, Writhing Vines, Blessing of the Valar and Fog of Disarray.',
+    'Depths of Moria (Tabletop Admiral game data 2026.12.18, Legacy included): the Balrog with Shadow and Flame, Flame of Udûn, Fiery Lash and a free Heroic Combat; the Watcher in the Water rising From the Deep with Grasping Tentacles (no water features yet); Goblin and Blackshield captains and shamans (Fury, Instill Fear, Collapse Rocks, Tremor); Goblin Warriors, Prowlers, Blackshields, Cave Trolls with chain, spear or hammer, and the Goblin and Blackshield Drums with their crews; Set Ablaze, Drums in the Deep and Dominion of the Balrog.'
   ],
   later: [
     'Heroic Challenge and Heroic Shoot (Loose).',
