@@ -8,7 +8,7 @@ const ROOT = path.resolve(__dirname, '..');
 const THREE_DIR = path.join(ROOT, 'node_modules', 'three');
 const APP_URL = 'file://' + path.join(ROOT, 'index.html');
 
-async function openApp(page) {
+async function openApp(page, opts = {}) {
   const errors = [];
   page.on('pageerror', e => errors.push(String(e && e.stack || e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -28,6 +28,9 @@ async function openApp(page) {
   await page.addInitScript(() => { try { localStorage.clear(); } catch (e) { } });
   await page.goto(APP_URL);
   await page.waitForFunction(() => window.ENGINE && window.startGame && window.AI);
+  // The rules do not need the 3D picture. Without a GPU (as on GitHub's test machines) drawing
+  // it is slow, so the tests skip drawing unless they ask for it.
+  if (!opts.render) await page.evaluate(() => { window.WT_RENDERER.render = () => { }; });
   return errors;
 }
 
@@ -65,8 +68,9 @@ async function put(page, which, x, z) {
 }
 
 const test = base.extend({
-  app: async ({ page }, use) => {
-    const errors = await openApp(page);
+  render: [false, { option: true }],
+  app: async ({ page, render }, use) => {
+    const errors = await openApp(page, { render });
     await use({ page, errors });
   }
 });
