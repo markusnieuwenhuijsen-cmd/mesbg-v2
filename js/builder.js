@@ -44,7 +44,7 @@ const save = () => { try { localStorage.setItem('wartable-roster', JSON.stringif
 
 function show(id) {
   document.querySelectorAll('.screen').forEach(s => s.hidden = s.id !== id);
-  if (id === 'scrArmies') drawLists(); if (id === 'scrBuild') drawBuild(); if (id === 'scrOnline' && window.WTNET) WTNET.open(); if (id === 'scrRules') drawRules(); if (id === 'scrNpc') drawNpc(); if (id === 'scrMenu') drawMenu();
+  if (id === 'scrArmies') drawLists(); if (id === 'scrBuild') drawBuild(); if (id === 'scrOnline' && window.WTNET) WTNET.open(); if (id === 'scrRules') drawRules(); if (id === 'scrNpc') drawNpc(); if (id === 'scrRecord') drawRecord(); if (id === 'scrMenu') drawMenu();
 }
 window.showScreen = show;
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => show(b.dataset.go));
@@ -55,6 +55,8 @@ $('mOnline').onclick = () => show('scrOnline');
 $('mTrain').onclick = () => show('scrNpc');
 $('mJournal').onclick = () => show('scrNpc');
 $('mRules').onclick = () => show('scrRules');
+$('mRecord').onclick = () => show('scrRecord');
+window.addEventListener('wt-record', () => { if (!$('scrRecord').hidden) drawRecord(); });
 $('mResume').onclick = () => { show(null); resumeGame(); };
 function drawMenu() {
   const b = window.AI && AI.brain;
@@ -253,6 +255,129 @@ $('toBattle').onclick = () => {
 
 /* ------- NPC journal and training ------- */
 let stopTraining = false, trainingNow = false;
+/* ------- the Book of Battles ------- */
+const SCEN_NAME = id => (SCENARIOS.find(x => x.id === id) || { name: id }).name;
+const ARMY_NAME = k => ARMY[k] ? ARMY[k].naam : k;
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+let recTab = 'mine';
+function recTabs() {
+  return `<div class="rtabs" role="tablist"><button role="tab" data-rt="mine" aria-selected="${recTab === 'mine'}">Your battles</button><button role="tab" data-rt="all" aria-selected="${recTab === 'all'}">All players</button></div>`;
+}
+function bindRecTabs() { document.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { recTab = b.dataset.rt; drawRecord(); }); }
+function drawRecord() {
+  if (recTab === 'all') return drawAllPlayers();
+  const all = window.WTREC ? WTREC.all() : [], mine = all.filter(b => b.you), local = all.filter(b => b.mode === 'hotseat');
+  const won = mine.filter(b => b.res === 'won').length, lost = mine.filter(b => b.res === 'lost').length, drawn = mine.filter(b => b.res === 'draw').length;
+  const box = $('recBody');
+  if (!all.length) {
+    box.innerHTML = `${recTabs()}<p class="lead">No battles written down yet.</p><p class="muted">Every battle you finish – against the NPC, at one table or online – is written in this book: who fought, who won, the Victory Points, how long it took and the heroes who did the most damage.</p>${syncLine()}`;
+    bindRecTabs(); return;
+  }
+  // tallies keyed by army or scenario
+  const tally = (rows, keyOf) => { const t = {}; for (const b of rows) for (const [k, r] of keyOf(b)) { const e = t[k] || (t[k] = { n: 0, w: 0, l: 0, d: 0 }); e.n++; if (r === 'won') e.w++; else if (r === 'lost') e.l++; else if (r === 'draw') e.d++; } return Object.entries(t).sort((a, b) => b[1].n - a[1].n); };
+  const sideRes = (b, s) => !b.win ? 'draw' : b.win === s ? 'won' : 'lost';
+  const yourArmies = tally(mine, b => [[b[b.you].key, b.res]]);
+  const allArmies = tally(all, b => [[b.good.key, sideRes(b, 'good')], [b.evil.key, sideRes(b, 'evil')]]);
+  const scen = tally(all, b => [[b.scen, b.you ? b.res : b.win ? 'won' : 'draw']]);
+  const npc = tally(all.filter(b => b.mode === 'npc'), b => [[b.level || 'veteran', b.res]]);
+  const online = all.filter(b => b.mode === 'online');
+  // honours
+  let streak = 0, best = 0; for (const b of mine) { if (b.res === 'won') { streak++; best = Math.max(best, streak); } else streak = 0; }
+  let cur = 0; for (let i = mine.length - 1; i >= 0 && mine[i].res === 'won'; i--) cur++;
+  const wins = mine.filter(b => b.res === 'won');
+  const margin = b => (b.vp ? b.vp[b.you] - b.vp[b.you === 'good' ? 'evil' : 'good'] : 0);
+  const biggest = wins.slice().sort((a, b) => margin(b) - margin(a))[0];
+  const quickest = wins.slice().sort((a, b) => a.turns - b.turns)[0];
+  const killers = all.flatMap(b => ['good', 'evil'].filter(s => b[s].top && (!b.you || b.you === s)).map(s => ({ b, s, t: b[s].top }))).sort((a, b) => b.t.kills - a.t.kills);
+  const genSlain = mine.filter(b => b[b.you === 'good' ? 'evil' : 'good'].generalSlain).length;
+  const when = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const resChip = b => { const r = b.you ? b.res : b.win ? `${b.win === 'good' ? 'Good' : 'Evil'} won` : 'draw'; const cls = b.you ? b.res : 'neutral'; return `<span class="rchip ${cls}">${esc(r === 'won' ? 'Victory' : r === 'lost' ? 'Defeat' : r === 'draw' ? 'Draw' : r)}</span>`; };
+  const modeTxt = b => b.mode === 'npc' ? `vs NPC${b.level ? ' · ' + b.level : ''}` : b.mode === 'online' ? 'online' : 'one table';
+  const bar = (w, n) => `<div class="wbar" title="${pct(w, n)}% won"><i style="width:${pct(w, n)}%"></i></div>`;
+  const row = (name, e, showRes = true) => `<tr><td class="nm">${esc(name)}</td><td>${e.n}</td>${showRes ? `<td>${e.w}</td><td>${e.l}</td><td>${e.d}</td><td class="pc">${bar(e.w, e.n)}<span>${pct(e.w, e.n)}%</span></td>` : ''}</tr>`;
+  const table = (title, rows, label, note) => rows.length ? `<h3>${title}</h3>${note ? `<p class="muted">${note}</p>` : ''}<table class="rtab"><thead><tr><th>${label}</th><th>Fought</th><th>Won</th><th>Lost</th><th>Drawn</th><th>Win rate</th></tr></thead><tbody>${rows.map(([k, e]) => row(label === 'Army' ? ARMY_NAME(k) : label === 'Scenario' ? SCEN_NAME(k) : k[0].toUpperCase() + k.slice(1), e)).join('')}</tbody></table>` : '';
+  const minsAll = all.filter(b => b.mins), totalMins = minsAll.reduce((a, b) => a + b.mins, 0);
+  const hm = m => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+  box.innerHTML = `${recTabs()}
+    <div class="npcstats rstats">
+      <div><small>Battles fought</small><b>${all.length}</b></div>
+      <div><small>Won</small><b class="won">${won}</b></div>
+      <div><small>Lost</small><b class="lost">${lost}</b></div>
+      <div><small>Drawn</small><b>${drawn}</b></div>
+      <div><small>Win rate</small><b>${mine.length ? pct(won, mine.length) + '%' : '–'}</b></div>
+    </div>
+    ${minsAll.length ? `<p class="center">Time at the table: <b>${hm(totalMins)}</b> · on average ${hm(Math.round(totalMins / minsAll.length))} a battle</p>` : ''}
+    <p class="muted center">Won, lost and drawn count your battles against the NPC and online${local.length ? `. At one table, ${local.length} battle${local.length > 1 ? 's' : ''}: Good won ${local.filter(b => b.win === 'good').length}, Evil ${local.filter(b => b.win === 'evil').length}, drawn ${local.filter(b => !b.win).length}` : ''}.</p>
+    ${mine.length ? `<div class="honours">
+      <div><small>Winning streak</small><b>${cur}</b><small>best ever: ${best}</small></div>
+      <div><small>Biggest victory</small><b>${biggest ? '+' + margin(biggest) + ' VP' : '–'}</b><small>${biggest ? esc(ARMY_NAME(biggest[biggest.you].key)) : ''}</small></div>
+      <div><small>Quickest victory</small><b>${quickest ? quickest.turns + ' turns' : '–'}</b><small>${quickest ? esc(SCEN_NAME(quickest.scen)) : ''}</small></div>
+      <div><small>Enemy generals slain</small><b>${genSlain}</b><small>in ${mine.length} battle${mine.length > 1 ? 's' : ''}</small></div>
+    </div>` : ''}
+    ${killers.length ? `<h3>Heroes of renown</h3><p class="muted">The most enemies slain by one model in a single battle${mine.length ? ' (your side, or either side at one table)' : ''}.</p><ol class="renown">${killers.slice(0, 5).map(k => `<li><b>${esc(k.t.name)}</b> <span>${k.t.kills} slain</span> <small>${esc(ARMY_NAME(k.b[k.s].key))} · ${esc(when(k.b.at))}</small></li>`).join('')}</ol>` : ''}
+    ${table('Your armies', yourArmies, 'Army')}
+    ${table('Against the NPC', npc, 'Level')}
+    ${online.length ? `<p class="muted">Online: ${online.length} battle${online.length > 1 ? 's' : ''}, ${online.filter(b => b.res === 'won').length} won.</p>` : ''}
+    ${table('Scenarios', scen, 'Scenario', 'Won counts your victories; at one table it counts battles with a winner.')}
+    ${table('Every army on the field', allArmies, 'Army', 'Both sides of every battle, the NPC’s armies included.')}
+    <h3>Recent battles</h3>
+    <ul class="rlist">${all.slice(-15).reverse().map(b => `<li>${resChip(b)}<div><b>${esc(ARMY_NAME(b.good.key))}</b> against <b>${esc(ARMY_NAME(b.evil.key))}</b>${b.you ? ` <small>· you led ${b.you === 'good' ? 'Good' : 'Evil'}</small>` : ''}<br>
+      <small>${esc(SCEN_NAME(b.scen))} · ${b.pts} pts · ${b.turns} turns${b.mins ? ' · ' + hm(b.mins) : ''} · ${esc(modeTxt(b))} · ${b.vp ? b.vp.good + '–' + b.vp.evil + ' VP' : ''} · ${esc(when(b.at))}</small></div></li>`).join('')}</ul>
+    ${syncLine()}
+    <div class="btnrow"><button id="recClear">Clear the book</button></div>`;
+  bindRecTabs();
+  let armed = 0;
+  $('recClear').onclick = async e => { if (!armed) { armed = 1; e.target.textContent = 'Sure? Click again'; setTimeout(() => { armed = 0; if (e.target.isConnected) e.target.textContent = 'Clear the book'; }, 3000); return; } await WTREC.clear(); drawRecord(); };
+}
+/* anonymous counts from everyone who plays on the public site */
+let allData = null, allState = 'idle';
+async function loadAllPlayers() {
+  if (!window.WTUSE || allState === 'loading') return;
+  allState = 'loading'; drawAllPlayers();
+  const months = WTUSE.months(6);
+  const keys = ['opens', 'devices', 'battle-start', 'battle-end', 'mode-npc', 'mode-hotseat', 'mode-online', 'len-15', 'len-30', 'len-60', 'len-120', 'len-more']
+    .concat(months.map(m => 'active-' + m), Object.keys(ARMY).map(k => 'army-' + k.toLowerCase()), SCENARIOS.filter(x => x.open).map(x => 'scen-' + x.id));
+  try { allData = await WTUSE.read(keys); allState = 'done'; } catch (e) { allState = 'error'; }
+  if (!$('scrRecord').hidden && recTab === 'all') drawAllPlayers();
+}
+function drawAllPlayers() {
+  const box = $('recBody'), v = allData || {}, n = k => v[k] || 0;
+  const bars = (rows) => { const max = Math.max(1, ...rows.map(r => r[1])); return `<table class="rtab ubars">${rows.map(([name, x]) => `<tr><td class="nm">${esc(name)}</td><td class="pc"><div class="wbar"><i style="width:${(x / max * 100).toFixed(0)}%"></i></div><span>${x}</span></td></tr>`).join('')}</table>`; };
+  const armyRows = Object.keys(ARMY).map(k => [ARMY[k].naam, n('army-' + k.toLowerCase())]).sort((a, b) => b[1] - a[1]);
+  const totalArmy = armyRows.reduce((a, r) => a + r[1], 0);
+  const optOut = window.WTUSE && WTUSE.ignored;
+  const top = `${recTabs()}<p class="muted">Anonymous counts from everyone who plays on the public site (markusnieuwenhuijsen-cmd.github.io). Only numbers are counted – no names, no army lists, nothing about who plays.</p>`;
+  const foot = `<label class="ch optout"><input type="checkbox" id="optOut" ${optOut ? 'checked' : ''}> Leave this device out of the counts (handy for your own test games)</label>
+    <p class="fine">${window.WTUSE && WTUSE.live ? 'This device is on the public site.' : 'This copy of the table does not add to the counts; only the public site does.'} The counts are kept by Abacus, a free counting service.</p>`;
+  if (allState === 'idle') { box.innerHTML = `${top}<div class="btnrow"><button class="seal" id="allGo">Count the players</button></div>${foot}`; }
+  else if (allState === 'loading') { box.innerHTML = `${top}<p class="lead">Counting… <small class="muted">(about ten seconds)</small></p>${foot}`; }
+  else if (allState === 'error') { box.innerHTML = `${top}<p class="lead">The counting service cannot be reached from here.</p><p class="muted">Try again later, or open the public site.</p><div class="btnrow"><button id="allGo">Try again</button></div>${foot}`; }
+  else {
+    const months = WTUSE.months(6);
+    box.innerHTML = `${top}
+      <div class="npcstats rstats">
+        <div><small>Devices that played</small><b>${n('devices')}</b></div>
+        <div><small>Active this month</small><b>${n('active-' + months[0])}</b></div>
+        <div><small>Times opened</small><b>${n('opens')}</b></div>
+        <div><small>Battles begun</small><b>${n('battle-start')}</b></div>
+        <div><small>Battles finished</small><b>${n('battle-end')}</b></div>
+      </div>
+      <h3>Armies chosen</h3><p class="muted">Every army a player led into battle (the NPC’s armies are not counted).</p>
+      ${totalArmy ? bars(armyRows) : '<p class="muted">No battles yet.</p>'}
+      <h3>How people play</h3>${bars([['Against the NPC', n('mode-npc')], ['Two players at one table', n('mode-hotseat')], ['Online', n('mode-online')]])}
+      <h3>Scenarios</h3>${bars(SCENARIOS.filter(x => x.open).map(x => [x.name, n('scen-' + x.id)]))}
+      <h3>How long a battle lasts</h3>${bars([['Under 15 minutes', n('len-15')], ['15 – 30 minutes', n('len-30')], ['30 – 60 minutes', n('len-60')], ['1 – 2 hours', n('len-120')], ['Over 2 hours', n('len-more')]])}
+      <h3>Active devices per month</h3>${bars(months.slice().reverse().map(m => [new Date(m + '-15').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), n('active-' + m)]))}
+      <div class="btnrow"><button id="allGo">Count again</button></div>${foot}`;
+  }
+  bindRecTabs();
+  const go = $('allGo'); if (go) go.onclick = () => { try { sessionStorage.removeItem('wartable-u-cache'); } catch (e) { } loadAllPlayers(); };
+  const oo = $('optOut'); if (oo) oo.onchange = e => window.WTUSE && WTUSE.setIgnored(e.target.checked);
+}
+function syncLine() {
+  const st = window.WTREC ? WTREC.state : 'local';
+  return `<p class="fine sync">${st === 'synced' ? 'Kept with your account, so it follows you to other devices.' : st === 'connecting' ? 'Connecting to your account…' : 'Kept in this browser on this device.'}</p>`;
+}
 function drawNpc() {
   const b = window.AI ? AI.brain : null; if (!b) return;
   const genes = Object.entries(AI.GENES).filter(([k]) => !['chargeMin', 'priority', 'shield'].includes(k));

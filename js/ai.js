@@ -655,6 +655,12 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     return dec;
   },
   forFrodo() { const x = E(), ar = x.alive('good').find(m => m.uid === 'aragorn'); if (!ar) return false; return x.alive('good').filter(m => x.engaged(m) && x.edge(ar, m) <= 6).length >= 3; },
+  /* hurl a throwing weapon before charging, unless a friend stands in the way or the target is in a fight */
+  throwOnCharge(m, e, info) {
+    if (info.eng) return false;
+    if (info.inway.some(o => o.side === m.side)) return false;
+    return true;
+  },
   flameTarget(b, near) {
     const x = E(), G = x.G, side = b.side;
     const t = near.slice().sort((a, c) => value(c, side) - value(a, side))[0];

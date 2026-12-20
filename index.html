@@ -47,7 +47,8 @@
         <button id="mOnline" class="entry sub"><i>b</i><span>Online <small>— each on their own screen</small></span><b aria-hidden="true">›</b></button>
       </div>
       <button id="mJournal" class="entry"><i>III</i><span>The NPC’s Journal</span><b aria-hidden="true">›</b></button>
-      <button id="mRules" class="entry"><i>IV</i><span>What the table knows</span><b aria-hidden="true">›</b></button>
+      <button id="mRecord" class="entry"><i>IV</i><span>The Book of Battles</span><b aria-hidden="true">›</b></button>
+      <button id="mRules" class="entry"><i>V</i><span>What the table knows</span><b aria-hidden="true">›</b></button>
     </nav>
     <p class="npcline" id="menuNpc"></p>
     <p class="fine">For personal use · rules after the 2024 edition and the designers’ commentary of July 2026</p>
@@ -106,6 +107,14 @@
   </div>
 </section>
 
+<!-- Book of Battles: statistics of past games -->
+<section id="scrRecord" class="screen" hidden>
+  <div class="page">
+    <header class="pagehead"><button class="back" data-go="scrMenu">Back</button><h2>The Book of Battles</h2><span></span></header>
+    <div id="recBody" class="prose rec"></div>
+  </div>
+</section>
+
 <!-- Rule status -->
 <section id="scrRules" class="screen" hidden>
   <div class="page">
@@ -159,6 +168,8 @@
 <script src="js/models.js"></script>
 <script src="js/game.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/usage.js"></script>
+<script src="js/record.js"></script>
 <script src="js/builder.js"></script>
 <script src="js/net.js"></script>
 </body>

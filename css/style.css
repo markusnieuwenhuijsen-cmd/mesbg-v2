@@ -648,3 +648,65 @@ table.prof td{background:rgba(255,250,235,.55);border-color:#c4ab7c}
 .settings .scen-about { order: 9; flex-basis: 100%; margin: .1em 0 0; font-size: .86em; font-style: italic; }
 #objBar { margin-left: .5em; cursor: pointer; }
 #objBar .chip { font-variant-numeric: tabular-nums; }
+
+/* ---------- calmer fight, duel and heroics panels ---------- */
+#box .sub{margin:-2px 0 10px;font-size:15px;color:var(--faded)}
+#box .sub b.good,#box .state b.good,#box .verdict b.good{color:var(--good);font-weight:400}
+#box .sub b.evil,#box .state b.evil,#box .verdict b.evil{color:var(--evil);font-weight:400}
+#box .sub b{font-family:'IM Fell English SC',Georgia,serif}
+.fighters{list-style:none;margin:2px 0 6px;padding:0;font-size:16px;line-height:1.35}
+.fighters li.dead{text-decoration:line-through;opacity:.55}
+.fighters small{color:var(--faded);font-size:13px}
+.col .big{display:flex;flex-wrap:wrap;gap:4px;min-height:40px;margin:2px 0 4px}
+.col .big .dw{--s:38px;--h:19px}
+.col button small{color:inherit;opacity:.75}
+#box .state,#box .verdict{font-size:20px;margin:10px 0 4px;font-family:'IM Fell English SC',Georgia,serif}
+#box .verdict small{font-family:'IM Fell English',Georgia,serif;font-size:14px;color:var(--faded);margin-left:4px}
+.outcome{list-style:none;margin:4px 0 8px;padding:0;font-size:17px}
+.outcome li{padding:3px 0;border-bottom:1px dotted rgba(60,40,25,.25)}
+.outcome b.n{color:var(--evil);font-weight:400;font-family:'IM Fell English SC',Georgia,serif}
+.dnotes{margin:4px 0 8px;padding-left:18px;font-size:14px;color:var(--faded)}
+details.dice{margin:4px 0 12px;font-size:14px}
+details.dice summary{cursor:pointer;color:var(--ink2)}
+details.dice .fresh{margin-top:6px}
+.res{border-top:1px solid rgba(60,40,25,.35)}
+#modal.dock .cols{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px}
+#modal.dock .vs{align-self:center;font-size:14px}
+#modal.dock .col h4{font-size:19px}
+.pills label.who span{font-family:'IM Fell English',Georgia,serif}
+@media (max-width:420px){#modal.dock .cols{grid-template-columns:minmax(0,1fr)}#modal.dock .vs{display:none}}
+
+/* ---------- the Book of Battles ---------- */
+.rec h3{margin-top:24px}
+.rstats{grid-template-columns:repeat(5,minmax(0,1fr))}
+.rstats b.won{color:var(--good)}.rstats b.lost{color:var(--evil)}
+.rec .center{text-align:center;margin-top:6px}
+.honours{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16px 0 4px}
+.honours div{border:1px solid var(--parchEdge);background:rgba(255,250,235,.45);padding:8px 6px;text-align:center}
+.honours small{display:block;color:var(--faded);font-size:13px}
+.honours b{display:block;font-weight:400;font-size:22px;font-family:'IM Fell English SC',Georgia,serif;margin:2px 0}
+table.rtab{width:100%;border-collapse:collapse;font-size:16px;margin:6px 0}
+table.rtab th{font:400 13px 'IM Fell English SC',Georgia,serif;color:var(--faded);text-align:center;padding:2px 4px;border-bottom:1px solid var(--parchEdge)}
+table.rtab th:first-child,table.rtab td.nm{text-align:left}
+table.rtab td{text-align:center;padding:5px 4px;border-bottom:1px dotted rgba(60,40,25,.25)}
+table.rtab td.pc{display:flex;align-items:center;gap:6px;min-width:120px}
+table.rtab td.pc span{font-size:14px;color:var(--faded);min-width:36px;text-align:right}
+.wbar{flex:1;height:8px;border:1px solid var(--parchEdge);background:rgba(255,250,235,.5)}
+.wbar i{display:block;height:100%;background:linear-gradient(90deg,#8a6a2a,#b8913e)}
+.renown{margin:6px 0;padding-left:24px}
+.renown li{padding:3px 0}.renown span{color:var(--evil)}.renown small{color:var(--faded);margin-left:6px}
+.rlist{list-style:none;padding:0;margin:6px 0}
+.rlist li{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-bottom:1px dotted rgba(60,40,25,.25)}
+.rlist b{font-weight:400;font-family:'IM Fell English SC',Georgia,serif}
+.rlist small{color:var(--faded)}
+.rchip{flex:none;min-width:74px;text-align:center;padding:2px 8px;border:1px solid var(--ink2);font:400 14px 'IM Fell English SC',Georgia,serif;margin-top:2px}
+.rchip.won{background:var(--good);border-color:var(--good);color:#f6ead0}
+.rchip.lost{background:var(--evil);border-color:var(--evil);color:#f6ead0}
+.rchip.draw,.rchip.neutral{background:rgba(255,250,235,.6)}
+.rec .sync{margin-top:18px}
+@media (max-width:620px){.rstats{grid-template-columns:repeat(3,minmax(0,1fr))}.honours{grid-template-columns:repeat(2,minmax(0,1fr))}table.rtab th:nth-child(5),table.rtab td:nth-child(5){display:none}table.rtab td.pc{min-width:80px}}
+.rtabs{display:flex;gap:0;margin:0 0 16px;border-bottom:1px solid var(--parchEdge)}
+.rtabs button{background:none;box-shadow:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px 16px;font:400 18px 'IM Fell English SC',Georgia,serif;color:var(--faded);min-height:40px;text-shadow:none}
+.rtabs button[aria-selected="true"]{color:var(--red,#8a2216);border-bottom-color:var(--brass,#a8823a)}
+.ubars td.nm{width:45%}
+.optout{display:flex;gap:8px;align-items:center;margin-top:20px}
