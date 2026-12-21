@@ -1,0 +1,235 @@
+/* War Table – the armies of Mordor: Minas Morgul, The Black Gate, Army of the Great Eye and Legions of Mordor.
+   Profiles, points, options and army rules from Tabletop Admiral (game data 2026.12.18, Legacy included);
+   Siege Engine and War Beast rules from the Rules Manual (2024). Rule texts are own short summaries.
+   Loaded after data.js: it adds to UNITS, ARMY, OPEN_LISTS, MOUNTS, MISSILES, RULE_TEXT and POWERS. */
+
+Object.assign(OPEN_LISTS, { minas_morgul: 'MM', the_black_gate: 'BG' });
+
+Object.assign(MOUNTS, {
+  // Fell Beasts: Monster mounts with Fly, Terror, Monstrous Charge and Large Target. Feral: one that loses its rider always flees.
+  fellBeast:    { naam: 'Fell Beast', mv: 12, f: 5, s: 6, d: 6, a: 2, w: 3, c: 7, base: 60, look: 'fellbeast', dominant: 3, monster: 1,
+                  flags: { fly: 1, largeTarget: 1, monstrousCharge: 1, terror: 1 } },
+  armFellBeast: { naam: 'Armoured Fell Beast', mv: 12, f: 5, s: 6, d: 7, a: 2, w: 3, c: 7, base: 60, look: 'fellbeast', barded: 1, dominant: 3, monster: 1,
+                  flags: { fly: 1, largeTarget: 1, monstrousCharge: 1, terror: 1 } }
+});
+
+/* a Ringwraith: Spirit, Harbinger of Evil, Terror and Will of Evil */
+const WRAITH_RULES = ['Harbinger of Evil (12")', 'Terror', 'Will of Evil'];
+const WRAITH_FLAGS = { harbinger: 12, terror: 1, willOfEvil: 1 };
+
+Object.assign(UNITS, {
+  /* ===== Minas Morgul and The Black Gate (Tabletop Admiral game data 2026.12.18, Legacy included) ===== */
+  witchking: {
+    name: 'The Witch-king of Angmar', side: 'evil', hero: 1, unique: 1, pts: 150, base: 25,
+    kw: ['Spirit', 'Ringwraith', 'Mordor', 'Angmar', 'Infantry'], stats: [6, 6, 4, 4, 8, 3, 1, 4, 4], mwf: [3, 18, 3],
+    melee: { type: 'hand' }, gear: 'Heavy armour, sword',
+    heroics: ['Heroic Challenge', 'Heroic Channelling', 'Heroic Resolve', 'Heroic Strength', 'Heroic Strike'],
+    rules: WRAITH_RULES.slice(), flags: Object.assign({}, WRAITH_FLAGS),
+    powers: [['compel', 12, 3], ['transfix', 12, 3], ['drain', 12, 4], ['enchant', 12, 4], ['blackdart', 6, 5], ['instill', 0, 5], ['staffbroken', 12, 5]],
+    opts: [{ id: 'afb', naam: 'Armoured Fell Beast', pts: 70, mount: 'armFellBeast', group: 'a', onlyIn: ['MM', 'AGE', 'LOM'] },
+           { id: 'fb', naam: 'Fell Beast', pts: 50, mount: 'fellBeast', group: 'a', onlyIn: ['MM', 'AGE'] },
+           { id: 'horse', naam: 'Horse', pts: 20, mount: 'horse', group: 'a', onlyIn: ['MM', 'AGE'] },
+           { id: 'crown', naam: 'Crown of Morgul', pts: 25, onlyIn: ['MM', 'AGE', 'LOM'], up: { flags: { crown: 1 }, rules: ['Crown of Morgul'] } },
+           { id: 'mblade', naam: 'Morgul Blade', pts: 10, morgulBlade: 1 },
+           { id: '2h', naam: 'Two-handed weapon', pts: 5, twoH: 1, onlyIn: ['MM', 'AGE', 'LOM'] }],
+    look: { kind: 'wraith', style: 'witchking', height: 1.45 }
+  },
+  wraith_b: {
+    name: 'Ringwraith (Minas Morgul)', side: 'evil', hero: 1, pts: 90, base: 25,
+    kw: ['Spirit', 'Ringwraith', 'Mordor', 'Infantry'], stats: [6, 5, 4, 4, 8, 2, 1, 4, 4], mwf: [1, 10, 1],
+    melee: { type: 'hand' }, gear: 'Heavy armour, sword',
+    heroics: ['Heroic Channelling'], rules: WRAITH_RULES.slice(), flags: Object.assign({}, WRAITH_FLAGS),
+    powers: [['compel', 12, 3], ['transfix', 12, 3], ['drain', 12, 4], ['blackdart', 6, 5], ['instill', 0, 6]],
+    opts: [{ id: 'afb', naam: 'Armoured Fell Beast', pts: 70, mount: 'armFellBeast', group: 'a' },
+           { id: 'fb', naam: 'Fell Beast', pts: 50, mount: 'fellBeast', group: 'a' },
+           { id: 'horse', naam: 'Horse', pts: 20, mount: 'horse', group: 'a' },
+           { id: 'mblade', naam: 'Morgul Blade', pts: 10, morgulBlade: 1 }],
+    look: { kind: 'wraith', style: 'wraith', height: 1.38 }
+  },
+  wraith_c: {
+    name: 'Ringwraith', side: 'evil', hero: 1, pts: 120, base: 25,
+    mustMount: { BG: ['fb'], LOM: ['fb'] },   // Tabletop Admiral: a Ringwraith in these lists always rides a Fell Beast
+    kw: ['Spirit', 'Ringwraith', 'Mordor', 'Infantry'], stats: [6, 5, 4, 4, 8, 2, 1, 4, 4], mwf: [2, 14, 2],
+    melee: { type: 'hand' }, gear: 'Heavy armour, sword',
+    heroics: ['Heroic Channelling'], rules: WRAITH_RULES.slice(), flags: Object.assign({}, WRAITH_FLAGS),
+    powers: [['compel', 12, 3], ['transfix', 12, 3], ['drain', 12, 4], ['blackdart', 6, 5], ['instill', 0, 6]],
+    opts: [{ id: 'afb', naam: 'Armoured Fell Beast', pts: 70, mount: 'armFellBeast', group: 'a', onlyIn: ['AGE'] },
+           { id: 'fb', naam: 'Fell Beast', pts: 50, mount: 'fellBeast', group: 'a', onlyIn: ['BG', 'AGE', 'LOM'] },
+           { id: 'mblade', naam: 'Morgul Blade', pts: 10, morgulBlade: 1, onlyIn: ['BG', 'AGE', 'LOM'] },
+           { id: '2h', naam: 'Two-handed weapon', pts: 5, twoH: 1 }],
+    look: { kind: 'wraith', style: 'wraith', height: 1.38 }
+  },
+  mouth: {
+    name: 'The Mouth of Sauron', side: 'evil', hero: 1, unique: 1, pts: 75, base: 25,
+    kw: ['Man', 'Mordor', 'Infantry'], stats: [6, 5, 4, 4, 6, 2, 2, 5, 6], mwf: [2, 4, 1],
+    melee: { type: 'hah' }, gear: 'Heavy armour, hand-and-a-half weapon',
+    heroics: ['Heroic March', 'Heroic Channelling'], rules: ['Harbinger of Evil (6")', 'Terror', 'Sense of impending doom'],
+    flags: { harbinger: 6, terror: 1, impendingDoom: 1 },
+    powers: [['drain', 12, 3], ['curse', 12, 4], ['transfix', 12, 4]],
+    opts: [{ id: 'ahorse', naam: 'Armoured horse', pts: 25, mount: 'armouredHorse' }],
+    look: { kind: 'man', style: 'mouth', height: 1.36 }
+  },
+  troll_chief: {
+    name: 'Mordor Troll Chieftain', side: 'evil', hero: 1, pts: 150, base: 60,
+    kw: ['Troll', 'Mordor', 'Infantry', 'Monster'], stats: [6, 8, 4, 7, 8, 3, 4, 6, 6], mwf: [2, 1, 1],
+    melee: { type: 'hand' }, missile: 'trollstones', gear: 'Heavy armour, hand weapon',
+    heroics: ['Heroic Strength', 'Heroic Strike'], rules: ['Dominant (4)', 'Terror', 'Throw Stones (12", S8)'],
+    flags: { monster: 1, terror: 1 },
+    opts: [], look: { kind: 'mordorTroll', style: 'chief', height: 2.75 }
+  },
+  morannon_cap: {
+    name: 'Morannon Orc Captain', side: 'evil', hero: 1, pts: 55, base: 25,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 4, 5, 5, 6, 2, 2, 7, 7], mwf: [2, 1, 1],
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon',
+    heroics: ['Heroic March'], rules: ['End the Race of Men'], flags: { endRace: 1 },
+    opts: [{ id: 'sh', naam: 'Shield', pts: 5, shield: 1 }, { id: '2h', naam: 'Two-handed weapon', pts: 5, twoH: 1 }],
+    look: { kind: 'orc', style: 'morannonCaptain', height: 1.22, shield: 'morannon', banner: 'mordor' }
+  },
+  mordor_cap: {
+    name: 'Mordor Orc Captain', side: 'evil', hero: 1, pts: 45, base: 25, shieldBase: 1,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 4, 5, 4, 6, 2, 2, 7, 7], mwf: [2, 1, 1],
+    melee: { type: 'hand' }, gear: 'Armour, shield, hand weapon',
+    heroics: ['Heroic March'], rules: [], flags: {},
+    opts: [], look: { kind: 'orc', style: 'mordorCaptain', height: 1.18, shield: 'mordor', banner: 'mordor' }
+  },
+  taskmaster: {
+    name: 'Mordor Orc Taskmaster', side: 'evil', hero: 1, pts: 45, base: 25,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 4, 5, 4, 5, 2, 2, 7, 7], mwf: [1, 1, 1],
+    melee: { type: 'hand' }, missile: 'whip', gear: 'Whip, armour',
+    heroics: ['Heroic March'], rules: ['Whips of the Master'], flags: { whips: 1 },
+    opts: [], look: { kind: 'orc', style: 'taskmaster', height: 1.18, gear: { lash: 1, noBlade: 1 } }
+  },
+  mordor_shaman: {
+    name: 'Mordor Orc Shaman', side: 'evil', hero: 1, pts: 50, base: 25, spear: 1,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 3, 5, 3, 5, 1, 2, 7, 7], mwf: [1, 3, 1],
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, spear',
+    heroics: ['Heroic Channelling'], rules: [], flags: { furyKw: 'Mordor Orc' },
+    powers: [['fury_mordor', 0, 3], ['curse', 12, 4], ['transfix', 12, 5]],
+    opts: [{ id: 'warg', naam: 'Warg', pts: 20, mount: 'warg' }],
+    look: { kind: 'orc', style: 'mordorShaman', height: 1.14, gear: { skullStaff: 1, noBlade: 1 } }
+  },
+  kardush: {
+    name: 'Kardûsh the Firecaller', side: 'evil', hero: 1, unique: 1, pts: 65, base: 25, spear: 1, legacy: 1,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 3, 5, 3, 4, 1, 2, 7, 5], mwf: [1, 3, 1],
+    melee: { type: 'hand' }, gear: 'Armour, spear',
+    heroics: ['Heroic Channelling'], rules: ['Heart of Darkness', 'Shadow Pawn'], flags: { heartDark: 1, shadowPawn: 1, furyKw: 'Mordor Orc' },
+    powers: [['flameburst', 6, 3], ['fury_mordor', 0, 3]],
+    opts: [], look: { kind: 'orc', style: 'kardush', height: 1.14, gear: { fireStaff: 1, noBlade: 1 } }
+  },
+  mordor_drummer: {
+    name: 'Mordor Orc Drummer', side: 'evil', hero: 1, pts: 30, base: 25, drum: 1,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 3, 5, 4, 5, 1, 1, 7, 8], mwf: [0, 0, 1],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon, war drum (Mordor Orc)',
+    heroics: [], rules: ['War drum (Mordor Orc)'], flags: { drumKw: 'Mordor Orc' },
+    opts: [], look: { kind: 'orc', style: 'mordorDrummer', height: 1.14, gear: { chestDrum: 1, noBlade: 1 } }
+  },
+  orc_tracker: {
+    name: 'Orc Tracker', side: 'evil', pts: 6, base: 25, legacy: 1, missile: 'orcbow',
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 3, 4, 3, 3, 1, 1, 8, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Hand weapon, Orc bow', rules: ['Mountain Dweller'], flags: { mountain: 1 },
+    opts: [], look: { kind: 'orc', style: 'tracker', height: 1.12 }
+  },
+  morgul_stalker: {
+    name: 'Morgul Stalker', side: 'evil', pts: 10, base: 25, legacy: 1,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 3, 5, 4, 4, 2, 1, 7, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon', rules: ['Stalk Unseen'], flags: { stalk: 1 },
+    opts: [], look: { kind: 'orc', style: 'stalker', height: 1.05, gear: { dualBlade: 1 } }
+  },
+  mordor_orc: {
+    name: 'Mordor Orc Warrior', side: 'evil', pts: 5, base: 25, must: 1,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 3, 5, 3, 4, 1, 1, 8, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon', rules: [], flags: {},
+    opts: [{ id: 'banner', naam: 'Banner', pts: 25, banner: 1 },
+           { id: 'bow', naam: 'Orc bow', pts: 1, missile: 'orcbow' },
+           { id: 'sh', naam: 'Shield', pts: 1, shield: 1 },
+           { id: 'sp', naam: 'Spear', pts: 1, spear: 1 },
+           { id: '2h', naam: 'Two-handed weapon', pts: 1, twoH: 1 }],
+    look: { kind: 'orc', style: 'mordorOrc', height: 1.13, shield: 'mordor', banner: 'mordor' }
+  },
+  morannon_orc: {
+    name: 'Morannon Orc Warrior', side: 'evil', pts: 8, base: 25,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 3, 4, 4, 5, 1, 1, 8, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon', rules: ['End the Race of Men'], flags: { endRace: 1 },
+    opts: [{ id: 'banner', naam: 'Banner', pts: 25, banner: 1 },
+           { id: 'shsp', naam: 'Shield and spear', pts: 2, shield: 1, spear: 1 },
+           { id: 'sh', naam: 'Shield', pts: 1, shield: 1 },
+           { id: 'sp', naam: 'Spear', pts: 1, spear: 1 }],
+    look: { kind: 'orc', style: 'morannon', height: 1.2, shield: 'morannon', banner: 'mordor' }
+  },
+  mordor_troll: {
+    name: 'Mordor Troll', side: 'evil', pts: 90, base: 60,
+    kw: ['Troll', 'Mordor', 'Infantry', 'Monster'], stats: [6, 7, 5, 7, 7, 3, 4, 6, 8], mwf: null,
+    melee: { type: 'hah' }, missile: 'trollstones', gear: 'Armour, hand-and-a-half weapon',
+    rules: ['Dominant (3)', 'Terror', 'Throw Stones (12", S8)'], flags: { monster: 1, terror: 1, drumKw: 'Mordor' },
+    opts: [{ id: 'drum', naam: 'War drum (Mordor)', pts: 25, drum: 1 }],
+    look: { kind: 'mordorTroll', style: 'warrior', height: 2.5 }
+  },
+  spectre: {
+    name: 'Spectre', side: 'evil', pts: 15, base: 25,
+    kw: ['Spirit', 'Mordor', 'Infantry'], stats: [6, 2, 6, 3, 6, 1, 1, 4, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon', rules: ['Blades of the Dead', 'Spectral Walk', 'Terror', 'A Fell Light is in Them'],
+    flags: { blades: 1, spectralWalk: 1, terror: 1, fellLight: 1 },
+    opts: [], look: { kind: 'spectre', height: 1.3 }
+  }
+});
+
+Object.assign(ARMY, {
+  MM: {
+    naam: 'Minas Morgul', side: 'evil',
+    heroes: { witchking: 'legend', wraith_b: 'valour', kardush: 'fortitude', morannon_cap: 'fortitude', mordor_cap: 'fortitude', taskmaster: 'fortitude',
+              mordor_shaman: 'minor', mordor_drummer: 'independent' },
+    warriors: ['mordor_orc', 'morannon_orc', 'mordor_troll', 'spectre', 'orc_tracker', 'morgul_stalker'],
+    regels: [
+      ['The Dead City', 'Mordor Orc Captains and Mordor Orc Warriors gain the Blades of the Dead special rule.'],
+      ['Call of Morgul', 'An enemy Ringbearer suffers -1 when rolling for Sauron’s Will.'],
+      ['Lead through fear', 'Friendly Orc models within 3" of a friendly Spirit model automatically pass Courage Tests to charge a model with Terror.'],
+      ['Composition', 'The Witch-king of Angmar is compulsory and always the General.']
+    ]
+  },
+  BG: {
+    naam: 'The Black Gate', side: 'evil',
+    heroes: { mouth: 'valour', wraith_c: 'fortitude', troll_chief: 'fortitude', morannon_cap: 'fortitude', mordor_cap: 'fortitude', taskmaster: 'fortitude',
+              mordor_shaman: 'minor' },
+    // Greatest of the Trolls: the Mordor Troll Chieftain that is the General is a Hero of Valour
+    genTier: { troll_chief: 'valour' },
+    warriors: ['mordor_orc', 'morannon_orc', 'mordor_troll'],
+    regels: [
+      ['Greatest of the Trolls', 'The Mordor Troll Chieftain that is your General is a Hero of Valour and gains Fearless and one extra point each of Might, Will and Fate.'],
+      ['The Hordes of Mordor', 'Friendly Mordor Orcs Engaged in a Combat gain +1 To Wound when making Strikes against an outnumbered opponent (supporters do not count).'],
+      ['Temptation of Sauron', 'At the start of each Move Phase, before Heroic Actions, you may choose one enemy model on the battlefield. It takes an Intelligence Test; if it fails, you move it up to its Move (and may make it charge). It cannot move later that Move Phase.'],
+      ['Composition', 'A Mordor Troll Chieftain is compulsory and always the General, and the Mouth of Sauron is compulsory. In this army a Ringwraith must ride a Fell Beast.']
+    ]
+  }
+});
+
+Object.assign(MISSILES, {
+  blackdart: { naam: 'Black Dart', r: 6, s: 6 }
+});
+
+Object.assign(RULE_TEXT, {
+  'Will of Evil': ['In the End Phase it gives up 1 Will point if it was in one or more fights that turn (not if it fought an Invisible model). At 0 Will it is banished and removed. It cannot use its last Will point to cast a power. It ignores the Invisible special rule.', 1],
+  'Harbinger of Evil (6")': ['Enemy models within 6" suffer -1 on Courage Tests (not cumulative with similar rules). Models with Harbinger of Evil are unaffected by enemy Harbingers.', 1],
+  'Crown of Morgul': ['Enemies within 6" of the Witch-king, or charging him, cannot use rules that let them pass Courage Tests automatically (Heroic Resolve still works). Once per game, at the start of a Fight Phase, his blade ignites: until the end of the turn every model wounded by his Strikes is Set Ablaze.', 1],
+  'Sense of impending doom': ['Enemy models within 6" of the Mouth of Sauron cannot re-roll 1s in a Duel Roll (no army in War Table re-rolls Duel 1s yet).', 1],
+  'End the Race of Men': ['+1 Fight while Engaged in Combat with an enemy Man model.', 1],
+  'Whips of the Master': ['When a friendly Hero within 6" declares a Heroic Move or Heroic March, roll a D6: on a 4+ the Might point is not spent.', 1],
+  'Heart of Darkness': ['At the start of the Move Phase, before Heroic Actions, Kardûsh may remove a friendly Orc Warrior within 6" as a casualty to regain D3 Will points spent earlier.', 1],
+  'Shadow Pawn': ['At the start of the Move Phase, before Heroic Actions, if Kardûsh is within 6" of a friendly Ringwraith he may be removed as a casualty: one friendly Ringwraith within 6" of him regains D6 Will points spent earlier.', 1],
+  'War drum (Mordor Orc)': ['When the Drummer Activates (not when charging) he plays: a free At the Double! with a 12" range for friendly Mordor Orcs that have not yet moved; they must end their move within 12" of him. Models cannot gain from both a war drum and a Heroic March in one turn.', 1],
+  'War drum (Mordor)': ['A Troll with the war drum plays it when it Activates (not when charging): a free At the Double! with a 12" range for friendly Mordor models that have not yet moved; they must end within 12" of it.', 1],
+  'Blades of the Dead': ['Its Strikes do not compare Strength with Defence: the target counts its Defence as 10 minus its Courage (Courage 4+ means Defence 6).', 1],
+  'Spectral Walk': ['Never slowed by Difficult Terrain, and always passes Jump Tests.', 1],
+  'A Fell Light is in Them': ['At the end of its move it may choose an enemy within 12" and in sight: that model takes an Intelligence Test, and if it fails it is moved up to its Move straight towards the Spectre (stopping at other enemies’ Control Zones and obstacles), possibly charging the Spectre. It cannot move again that turn or use Active abilities.', 1],
+  'The Dead City': ['Mordor Orc Captains and Mordor Orc Warriors gain Blades of the Dead (Minas Morgul).', 1],
+  'Greatest of the Trolls': ['The General of The Black Gate: a Hero of Valour with Fearless and +1 Might, Will and Fate.', 1]
+});
+
+Object.assign(POWERS, {
+  drain:       { naam: 'Drain Courage',       dur: 'i', enemy: 1, tekst: 'The target’s Courage worsens by 1 for the rest of the game (Courage 5+ becomes 6+). Against Cavalry it is the rider.' },
+  blackdart:   { naam: 'Black Dart',          dur: 'i', enemy: 1, tekst: 'One Strength 6 hit. Against Cavalry the caster chooses rider or Mount.' },
+  wither:      { naam: 'Wither',              dur: 'i', enemy: 1, tekst: 'The target’s Strength drops by 1 for the rest of the game; at Strength 0 it is slain. Against Cavalry the caster chooses rider or Mount.' },
+  fury_mordor: { naam: 'Fury (Mordor Orc)',   dur: 'e', self: 1, kw: 'Mordor Orc', tekst: 'Friendly Mordor Orcs within 6" of the caster automatically pass Courage Tests.' },
+  aura:        { naam: 'Aura of Command',     dur: 'e', self: 1, tekst: 'The caster and all friendly models within 6" automatically pass Courage Tests.' },
+  panic:       { naam: 'Panic Steed',         dur: 'i', enemy: 1, cav: 1, tekst: 'An enemy Cavalry model: its Mount flees and is removed, and the rider is Knocked Flying.' }
+});
+POWERS.banish = Object.assign({}, POWERS.banish, { tekst: 'A Spirit model suffers 1 Wound. Against Cavalry the caster chooses rider or Mount.' });

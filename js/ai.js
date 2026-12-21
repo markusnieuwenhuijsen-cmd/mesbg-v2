@@ -68,6 +68,8 @@ function duelWin(a, fa, b, fb) {
   return p;
 }
 const P2D6 = t => { let n = 0; for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a + b >= t) n++; return n / 36; };
+/* chance that 2D6 is below n (a failed test needing n+) */
+function P2D6Fail(n) { return 1 - P2D6(n); }
 function courageOdds(m) { const x = E(); if (x.courageAuto(m, 'terror')) return 1; const need = x.S(m).c - x.courageBonus(m, 'terror') - (x.isHero(m) ? Math.min(2, x.will(m)) : 0); return P2D6(need); }
 function value(m, side) {
   const x = E(), u = x.U(m);
@@ -436,7 +438,13 @@ function spellOptions(m, side) {
           const onLine = o => { const t = Math.max(0, Math.min(5, (o.x - m.x) * dx + (o.z - m.z) * dz)); return o !== m && Math.hypot(o.x - (m.x + dx * t), o.z - (m.z + dz * t)) <= o.r + .1; };
           v = en.filter(onLine).length * .45 - fr.filter(onLine).length * .5; break;
         }
-        case 'fury_orc': case 'fury_uruk': case 'fury_moria': case 'fury_beast': {
+        case 'drain': v = !x.engaged(t) && x.S(t).c < 10 ? (x.isHero(t) ? value(t, side) * .06 : 0) + (en.some(e => x.terrorOf(m, e)) ? .15 : 0) + (G.sides[x.other(side)].broken ? .3 : 0) : 0; break;
+        case 'blackdart': { const part = x.isCav(t) ? x.easier(6, t) : 'rider'; v = pW(6, x.partD(t, part)) * (part === 'mount' ? 1.2 : value(t, side) / Math.max(1, t.w) * (t.F ? .6 : 1)); break; }
+        case 'wither': v = x.S(t).s <= 1 ? value(t, side) : x.isHero(t) || x.isMonster(t) ? value(t, side) * .08 : 0; break;
+        case 'aura': v = !G.powers.some(p => p.key === key && p.caster === m.id) ? fr.filter(o => x.edge(m, o) <= 6).length * (G.sides[side].broken ? .25 : .05) : 0; break;
+        case 'panic': v = x.isCav(t) ? value(t, side) * .25 + .8 : 0; break;
+        case 'banish': v = (x.isHero(t) ? value(t, side) / Math.max(1, t.w) : 1) * (t.F ? .6 : 1); break;
+        case 'fury_orc': case 'fury_uruk': case 'fury_moria': case 'fury_beast': case 'fury_mordor': {
           if (G.powers.some(p => p.key === key && p.caster === m.id)) break;
           const n = fr.filter(o => x.kwHas(o, POWERS[key].kw) && x.edge(m, o) <= 6).length;
           v = n * (G.sides[side].broken ? .35 : en.some(e => x.terrorOf(e, m)) ? .2 : .06); break;
@@ -467,7 +475,7 @@ async function castFor(m, side, noVoice) {
   if (x.castable(m, true) !== 'ok') return;
   if (onEnemySupply(m, side)) return;
   const opts = spellOptions(m, side).filter(o => !(noVoice && o.voice)); if (!opts.length) return;
-  const willNow = x.will(m);
+  const willNow = x.castWill(m);   // a Ringwraith never spends its last Will point
   let best = null;
   for (const o of opts) {
     if (o.voice) { const sc = o.v * W(side, 'magic'); if (!best || sc > best.sc) best = Object.assign({ sc }, o); continue; }
@@ -771,10 +779,71 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     return gap <= 1 && left >= reserve;
   },
   resist(t, caster, key, best, free) {
-    const x = E(), harm = { transfix: 2, compel: 1.5, flameburst: 2, blast: 1.8, curse: 1, staffbroken: 2.6, foil: .6 }[key] || 1, w = x.will(t);
+    const x = E(), harm = { transfix: 2, compel: 1.5, flameburst: 2, blast: 1.8, curse: 1, staffbroken: 2.6, foil: .6, blackdart: 1.8, wither: 1.5, panic: 1.8, banish: 2 }[key] || 1, w = x.castWill(t);
     if (best >= 6) return harm >= 2 && w >= 2 ? 1 : 0;
     if (harm >= 2) return Math.min(w, best >= 5 ? 2 : 1);
     return w >= 3 ? 1 : 0;
+  },
+  /* ----- Minas Morgul and The Black Gate ----- */
+  // Morgul Blade: worth drawing on a Hero or a many-Wound model it can hurt
+  morgulBlade(w, tg, trapped) {
+    const x = E(), side = w.side;
+    let best = null;
+    for (const t of tg) {
+      const part = x.isCav(t) ? x.easier(x.U(w).stats[3], t) : 'rider', p = pW(x.isCav(w) ? x.U(w).stats[3] : x.S(w).s, x.partD(t, part));
+      const worth = (t.w >= 2 || x.isHero(t) ? value(t, side) : 0) * p * (trapped.has(t.id) ? 1.6 : 1);
+      if (worth > 1.2 && (!best || worth > best.v)) best = { t, v: worth };
+    }
+    return best ? best.t : null;
+  },
+  crownFire(m) { const x = E(); return x.G.fights.some(f => f[m.side].includes(m.id) && f[x.other(m.side)].length >= 1); },
+  // Temptation of Sauron: the enemy most likely to fail whose move helps us most
+  temptTarget(side, pool) {
+    const x = E(), fr = x.alive(side);
+    let best = null;
+    for (const t of pool) {
+      const pFail = Math.max(0, Math.min(1, P2D6Fail(x.S(t).i)));
+      const near = fr.some(f => x.edge(f, t) <= x.S(t).mv + 1), v = pFail * value(t, side) * (near ? 1 : .5) * (x.isHero(t) ? 1.3 : 1);
+      if (!best || v > best.v) best = { t, v };
+    }
+    return best && best.v > .4 ? best.t : null;
+  },
+  temptMove(t, charges) {
+    const x = E(), side = x.other(t.side);
+    // drag it into a fight it is likely to lose: our best fighter, ideally where friends can join
+    let best = null;
+    for (const c of charges) {
+      if (x.isCav(t) || x.isMonster(t)) break;   // never hand the enemy a Cavalry or Monster charge
+      const help = x.alive(side).filter(o => o !== c.e && x.edge(o, c.e) <= 4).length;
+      const v = (x.S(c.e).f - x.S(t).f) * .4 + help * .5 + x.S(c.e).a * .2;
+      if (!best || v > best.v) best = { charge: c.e, v };
+    }
+    if (best && best.v > .8) return best;
+    // else lead it away from the fight, back towards its own edge
+    const L = Math.hypot(t.x, t.z) || 1, mv = x.S(t).mv, foeEdge = x.edgeSg ? x.edgeSg(t.side) : (t.side === 'good' ? 1 : -1);
+    for (const k of [1, .75, .5, .25]) {
+      const px = t.x, pz = t.z + foeEdge * mv * k;
+      if (Math.abs(pz) > x.HALF - t.r || x.blockedAt(px, pz, t)) continue;
+      const q = x.findPath(t, px, pz, 'move'); if (!q.err && q.cost <= mv + 1e-6) return { x: px, z: pz };
+    }
+    return null;
+  },
+  fellLight(m, pool) {
+    const x = E(), side = m.side;
+    let best = null;
+    for (const t of pool) {
+      const pFail = P2D6Fail(x.S(t).i), v = pFail * (value(t, side) * (x.isHero(t) ? 1.2 : 1) + (x.isCav(t) ? 1 : 0));
+      if (!best || v > best.v) best = { t, v };
+    }
+    return best && best.v > .3 && P2D6Fail(x.S(best.t).i) > .12 ? best.t : null;
+  },
+  shadowPawn(k, wraiths) {
+    const x = E(), w = wraiths.slice().sort((a, b) => ((x.U(b).mwf || [0, 0])[1] - b.W) - ((x.U(a).mwf || [0, 0])[1] - a.W))[0];
+    return w && w.W <= 2 && (x.U(w).mwf || [0, 0])[1] - w.W >= 3 ? w : null;
+  },
+  heartDark(k, orcs) {
+    const x = E(); if (k.W > 1) return null;
+    return orcs.filter(o => !x.engaged(o)).sort((a, b) => x.edge(k, b) - x.edge(k, a))[0] || null;
   },
   compelTarget(t, full) {
     const x = E(), side = x.other(t.side), fr = x.alive(side), half = full ? x.S(t).mv : Math.ceil(x.S(t).mv / 2), strong = full || value(t, side) > 5;

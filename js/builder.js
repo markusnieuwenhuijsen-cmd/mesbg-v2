@@ -60,6 +60,16 @@ const PRESETS = {
     { hero: 'beorn', opts: [], f: [['beorning', null, 3], ['beorning', 'gbow', 1]] },
     { hero: 'grimbeorn', opts: [], f: [['beorning', null, 1]] }
   ],
+  MM: [
+    { hero: 'witchking', opts: ['crown'], f: [['mordor_orc', 'sh', 6], ['mordor_orc', 'sp', 4], ['mordor_orc', 'bow', 2]] },
+    { hero: 'wraith_b', opts: ['horse'], f: [['spectre', null, 4]] },
+    { hero: 'mordor_cap', opts: [], f: [['mordor_orc', 'sh', 4], ['mordor_orc', 'sp', 2]] }
+  ],
+  BG: [
+    { hero: 'troll_chief', opts: [], f: [['morannon_orc', 'shsp', 4], ['mordor_orc', 'sh', 4]] },
+    { hero: 'mouth', opts: [], f: [['morannon_orc', 'sh', 4], ['mordor_orc', 'sp', 3], ['mordor_orc', 'bow', 2], ['mordor_orc', 'sh', 4]] },
+    { hero: 'taskmaster', opts: [], f: [['mordor_orc', 'sh', 6], ['mordor_orc', 'sp', 4]] }
+  ],
   WH: [
     { hero: 'saruman', opts: [], f: [['uruk_scout', 'sh', 4]] },
     { hero: 'grima', opts: [], f: [] },
@@ -165,8 +175,10 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   const err = [], warn = [];
   let pts = 0, models = 0, warriors = 0, bows = 0, throws = 0, cav = 0, eagles = 0;
   const seen = {};
+  // lists whose General is fixed: Minas Morgul (the Witch-king), The Black Gate (a Mordor Troll Chieftain, a Hero of Valour)
+  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
   wbs.forEach(w => {
-    const u = UNITS[w.hero], tier = A.heroes[w.hero];
+    const u = UNITS[w.hero], tier = (A.genTier && w === fixedGen && A.genTier[w.hero]) || A.heroes[w.hero];
     pts += heroPts(w); models++;
     if (u.unique) { if (seen[w.hero]) err.push(`${u.name} may only be taken once.`); seen[w.hero] = 1; }
     if (w.opts.some(id => optOf(w.hero, id).mount)) cav++;
@@ -217,12 +229,19 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   }
   if (key === 'LS' && !wbs.some(w => w.hero === 'lurtz')) err.push('Lurtz’s Scouts must include Lurtz, who is always the General.');
   if (key === 'US' && !wbs.some(w => w.hero === 'ugluk')) err.push('Uglúk’s Scouts must include Uglúk, who is always the General.');
+  if (key === 'MM' && !fixedGen) err.push('Minas Morgul must include the Witch-king of Angmar, who is always the General.');
+  if (key === 'BG') {
+    if (!fixedGen) err.push('The Black Gate must include a Mordor Troll Chieftain, who is always the General.');
+    if (!wbs.some(w => w.hero === 'mouth')) err.push('The Black Gate must include the Mouth of Sauron.');
+  }
+  for (const w of wbs) for (const id of (UNITS[w.hero].mustMount && UNITS[w.hero].mustMount[key]) || []) if (!w.opts.includes(id)) err.push(`${UNITS[w.hero].name.split(',')[0]} must take the ${optOf(w.hero, id).naam} in ${A.naam}.`);
   if (key === 'WH' && wbs.some(w => w.hero === 'grima') && !wbs.some(w => w.hero === 'saruman')) warn.push('Without Saruman, Gríma would join the enemy army (not yet in the engine).');
   let gen = null;
   if (key === 'MOTW') gen = wbs.find(w => w.hero === 'aragorn');
   if (key === 'LIN') gen = wbs.find(w => w.hero === 'gilgalad');
   if (key === 'LS') gen = wbs.find(w => w.hero === 'lurtz');
   if (key === 'US') gen = wbs.find(w => w.hero === 'ugluk');
+  if (fixedGen) gen = fixedGen;
   if (!gen) { let b = -1; for (const w of wbs) { const r = TIERS[A.heroes[w.hero]].rank; if (r > b && w.hero !== 'grima') { b = r; gen = w; } } }
   // a Dragon may take up to two options; Beast of Legend lets the General of Dragons of the North take three
   for (const w of wbs) if (UNITS[w.hero].flags.dragonOpts) { const max = key === 'DN' && w === gen ? 3 : 2; if (w.opts.length > max) err.push(`${w === gen && key === 'DN' ? 'The Dragon that is your General' : 'A Dragon'} may take at most ${max} options, now ${w.opts.length}.`); }
@@ -336,7 +355,7 @@ $('scrBuild').addEventListener('click', e => {
   if (online() && WTNET.ready) return;
   const side = b.dataset.side, wbs = side && R.sides[side], i = +b.dataset.i, j = +b.dataset.j;
   switch (b.dataset.act) {
-    case 'addwb': { const h = $('addHero_' + side).value; if (!h) return; wbs.push({ hero: h, opts: [], f: [] }); openWb[side].add(wbs.length - 1); break; }
+    case 'addwb': { const h = $('addHero_' + side).value; if (!h) return; wbs.push({ hero: h, opts: ((UNITS[h].mustMount || {})[R.lists[side]] || []).slice(), f: [] }); openWb[side].add(wbs.length - 1); break; }
     case 'delwb': wbs.splice(i, 1); openWb[side] = new Set([...openWb[side]].filter(k => k !== i).map(k => k > i ? k - 1 : k)); break;
     case 'preset': R.sides[side] = preset(R.lists[side]); openWb[side].clear(); break;
     case 'clear': R.sides[side] = []; openWb[side].clear(); break;

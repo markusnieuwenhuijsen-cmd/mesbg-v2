@@ -132,6 +132,10 @@ function mergeInto(root) {
 }
 
 /* Palet per volk */
+/* Hooks for figure files that load after this one (js/models-mordor.js): extra helms, shield faces,
+   banner devices, whole figures, riders and mounts, keyed by the names used in UNITS[..].look and MOUNTS[..].look */
+const HELMS = {}, SHIELDS = {}, BANNERS = {}, FIGS = {}, RIDERS = {}, BEASTS = {}, ARMS = {};
+const armyKeyOf = m => (window.ENGINE && ENGINE.G && ENGINE.G.sides && ENGINE.G.sides[m.side] ? ENGINE.G.sides[m.side].key : '');
 const STYLES = {
   gondor:        { skin: 0xd9a582, body: 'metal', tabard: 0x1a1c21, trim: 0x8e9399, legs: 0x2a2b2e, boots: 0x3a2a1e, helm: 'gondor', hair: 0x3b2a1e, pauldron: 1 },
   gondorCaptain: { skin: 0xd9a582, body: 'metal', tabard: 0x15171b, emblem: 0xf2f0ea, trim: 0xb9bec4, legs: 0x2a2b2e, boots: 0x3a2a1e, helm: 'gondorCrest', helmMetal: 'silver', hair: 0x3b2a1e, cape: 0x15171b, capeTrim: 0x9aa0a6, lining: 0x22252b, pauldron: 1 },
@@ -233,6 +237,7 @@ const BTEX = {};
 function bannerTex(kind) {
   if (BTEX[kind]) return BTEX[kind];
   const c = document.createElement('canvas'); c.width = 128; c.height = 192; const x = c.getContext('2d');
+  if (BANNERS[kind]) { BANNERS[kind](x, 128, 192); const bt = new THREE.CanvasTexture(c); bt.encoding = THREE.sRGBEncoding; BTEX[kind] = bt; return bt; }
   const field = { rivendell: '#5a1e2a', lorien: '#26364a', dolamroth: '#2b4f8a', gondor: '#15181d', rohan: '#2f5d32', uruk: '#18151300', orc: '#5a1f17', moria: '#231c18', dunland: '#6a2a1e' }[kind] || '#333';
   x.fillStyle = kind === 'uruk' ? '#191614' : field; x.fillRect(0, 0, 128, 192);
   x.strokeStyle = kind === 'rohan' || kind === 'lorien' ? '#d8b04a' : '#cfc7b2'; x.lineWidth = 4; x.strokeRect(6, 6, 116, 180);
@@ -655,7 +660,7 @@ function humanoid(st, o = {}) {
     head.add(part(G3.sph(.122, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), M(0x6a5a48, { metalness: .4, roughness: .55 }), 0, .06, 0));
     for (const s of [-1, 1]) head.add(part(G3.cone(.034, .26, 6), M(0xe3d6b8), s * .13, .2, 0, 0, 0, -s * .7));
     head.add(part(G3.tor(.11, .02), LEATHER(), 0, .08, 0, Math.PI / 2));
-  }
+  } else if (HELMS[hm]) HELMS[hm](head, st);
   if (st.circlet) head.add(part(G3.tor(.112, .01), st.circlet === 'gold' ? GOLD() : SILVER(), 0, .09, 0, Math.PI / 2 - .1));
   if (st.crown) { // a winged circlet with a blue stone
     head.add(part(G3.tor(.112, .012), SILVER(), 0, .095, 0, Math.PI / 2 - .12));
@@ -830,7 +835,8 @@ function arm(g, gear) {
   if (gear.tspear) for (let k = 0; k < 3; k++) up.add(part(G3.cyl(.011, .011, .72, 4), M(0x6a5038), -.1 + k * .04, .2, -.18, .15, 0, .2));
   if (gear.shield) {
     const t = gear.shield, sh = new THREE.Group(); off.add(sh); sh.position.z = .05;
-    if (t === 'lorien' || t === 'rivendell') {
+    if (SHIELDS[t]) SHIELDS[t](sh);
+    else if (t === 'lorien' || t === 'rivendell') {
       // a slender Elven shield, pointed at both ends, with a gilded rim and a leaf on its face
       const k = new THREE.Shape(); k.moveTo(0, .3); k.quadraticCurveTo(.2, .12, .15, -.08); k.quadraticCurveTo(.1, -.22, 0, -.3); k.quadraticCurveTo(-.1, -.22, -.15, -.08); k.quadraticCurveTo(-.2, .12, 0, .3);
       const back = part(slab(k, .02, .004), ELVGOLD(), 0, 0, -.004); back.scale.set(1.07, 1.05, 1); sh.add(back);
@@ -872,6 +878,7 @@ function arm(g, gear) {
     up.add(part(G3.cyl(.006, .004, .4, 4), lea, -.24, -.32, .06, 0, 0, .15));
   }
   if (gear.horn) { const h = part(G3.cone(.06, .34, 10), M(0xe8dcbc), .22, .05, -.04, 0, 0, 1.3); up.add(h); up.add(part(G3.tor(.05, .012), GOLD(), .1, .08, -.04, 0, Math.PI / 2)); }
+  for (const k in ARMS) if (gear[k]) ARMS[k](hand, off, up, gear);
   // a fighting stance: a blade held ready, leaning forward and out, each model a little different
   if ((gear.sword || gear.blade || gear.axe || gear.club || gear.dualAxe) && !gear.staff && !gear.banner && !gear.spear && !gear.pike && !gear.twoH) {
     const v = ((gear.pose || 0) * 7919 % 100) / 100;
@@ -1386,13 +1393,15 @@ function buildFigure(m) {
   if (og.missile === 'whip') gear.whip = 1;
   if (og.banner) {
     gear.banner = 1;
-    gear.bannerKind = m.side === 'good' ? (look.kind === 'elf' ? (RIV.test(look.style || '') ? 'rivendell' : 'lorien') : /rohan/.test(look.style || '') ? 'rohan' : /dolAmroth/.test(look.style || '') ? 'dolamroth' : 'gondor') : look.kind === 'uruk' ? 'uruk' : /dun/.test(look.style || '') ? 'dunland' : look.kind === 'goblin' ? 'moria' : 'orc';
+    gear.bannerKind = (look.banner && (BANNERS[look.banner + armyKeyOf(m)] ? look.banner + armyKeyOf(m) : look.banner)) || (m.side === 'good' ? (look.kind === 'elf' ? (RIV.test(look.style || '') ? 'rivendell' : 'lorien') : /rohan/.test(look.style || '') ? 'rohan' : /dolAmroth/.test(look.style || '') ? 'dolamroth' : 'gondor') : look.kind === 'uruk' ? 'uruk' : /dun/.test(look.style || '') ? 'dunland' : look.kind === 'goblin' ? 'moria' : 'orc');
   }
-  if (og.shield || (u.shieldBase && !m.noShield)) gear.shield = { gondor: 'gondor', gondorCaptain: 'gondor', rohan: 'rohan', rohanCaptain: 'rohan', rohanLord: 'rohan', dolAmroth: 'dolamroth', dolAmrothCaptain: 'dolamroth', dolAmrothLord: 'dolamroth', frida: 'round', numenor: 'gondor', numenorCaptain: 'gondor', elendil: 'gondor', isildur: 'gondor' }[look.style]
+  if (og.shield || (u.shieldBase && !m.noShield)) gear.shield = look.shield || { gondor: 'gondor', gondorCaptain: 'gondor', rohan: 'rohan', rohanCaptain: 'rohan', rohanLord: 'rohan', dolAmroth: 'dolamroth', dolAmrothCaptain: 'dolamroth', dolAmrothLord: 'dolamroth', frida: 'round', numenor: 'gondor', numenorCaptain: 'gondor', elendil: 'gondor', isildur: 'gondor' }[look.style]
     || (look.kind === 'elf' ? (RIV.test(look.style || '') ? 'rivendell' : 'lorien') : look.kind === 'goblin' ? (/blackshield/.test(look.style || '') ? 'blackshield' : 'moria') : look.kind === 'orc' ? 'orc' : look.kind === 'uruk' ? 'uruk' : look.kind === 'hobbit' ? (look.style === 'rohan' ? 'rohan' : 'gondor') : 'plain');
   if (og.lightShield) gear.shield = 'light';
+  if (look.gear) { Object.assign(gear, look.gear); if (look.gear.noBlade) { delete gear.blade; delete gear.sword; delete gear.club; delete gear.axe; } }
 
-  if (look.kind === 'eagle') body.add(eagle(look.size));
+  if (FIGS[look.kind]) body.add(FIGS[look.kind](m, look, og, gear));
+  else if (look.kind === 'eagle') body.add(eagle(look.size));
   else if (look.kind === 'crebain') body.add(crebain());
   else if (look.kind === 'troll') body.add(troll(og, !m.noShield && look.style !== 'cave', look.style === 'cave'));
   else if (look.kind === 'balrog') body.add(balrog());
@@ -1404,12 +1413,13 @@ function buildFigure(m) {
     const mount = m.mount;
     if (mount) {
       const mk = MOUNTS[mount.key];
-      const cloth = m.side === 'good' ? (st.tabard || 0x2f5d32) : 0x3a2a20;
+      const cloth = m.side === 'good' ? ((st && st.tabard) || 0x2f5d32) : 0x3a2a20;
       const coat = mk.elvish ? [0xe9e6df, 0xcfcac0, 0xb9b2a6][m.id % 3] : null;
-      const beast = mk.look === 'warg' ? warg() : horse(mk, coat || (mk.white ? 0xeeece6 : [0x5b3a24, 0x3b2a1e, 0x8a6a48, 0x2a211b][m.id % 4]), cloth);
+      const beast = mk.look === 'warg' ? warg() : BEASTS[mk.look] ? BEASTS[mk.look](mk, m) : horse(mk, coat || (mk.white ? 0xeeece6 : [0x5b3a24, 0x3b2a1e, 0x8a6a48, 0x2a211b][m.id % 4]), cloth);
       body.add(beast);
-      const rider = humanoid(st, Object.assign({}, opts, { seated: 1 }));
-      rider.position.set(0, mk.look === 'warg' ? .65 : .78, -.05);
+      const rider = RIDERS[look.kind] ? RIDERS[look.kind](m, look, gear, true) : humanoid(st, Object.assign({}, opts, { seated: 1 }));
+      const seat = beast.userData.seat || [mk.look === 'warg' ? .65 : .78, -.05];
+      rider.position.set(0, seat[0], seat[1]); if (seat[2]) rider.scale.multiplyScalar(seat[2]);
       arm(rider, gear); body.add(rider);
       if (m.gob) { // the Warg Marauder: two more Goblins clinging on behind, with Orc bows
         const n = m.gob.sh + m.gob.bows - 1;
@@ -1417,8 +1427,8 @@ function buildFigure(m) {
       }
       if (og.pippin) { const p = humanoid(STYLES.hobbitGondor, { scale: .6, seated: 1 }); p.position.set(0, .86, .3); body.add(p); }
     } else {
-      const h = humanoid(st, opts); arm(h, gear); body.add(h);
-      if (u.drum) { // the Uruk-hai war drum, slung from the shoulders and beaten with a heavy stick
+      const h = RIDERS[look.kind] ? RIDERS[look.kind](m, look, gear, false) : humanoid(st, opts); arm(h, gear); body.add(h);
+      if (u.drum && !(look.gear && look.gear.chestDrum)) { // the Uruk-hai war drum, slung from the shoulders and beaten with a heavy stick
         const hide = M(0xb39f7c, { map: leatherTex(), roughness: .9 }), wood = M(0x3a2618, { roughness: .8 }), iron = DARKMETAL();
         const d = new THREE.Group(); d.position.set(0, .82, .28); h.add(d);
         d.add(part(G3.cyl(.24, .24, .3, 16), wood, 0, 0, 0, Math.PI / 2)); d.add(part(G3.cyl(.25, .25, .02, 16), hide, 0, 0, .16, Math.PI / 2));

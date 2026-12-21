@@ -1,6 +1,7 @@
 /* War Table – how the armies look in the menus: an emblem and a colour for each army card.
    Emblems are simple shapes drawn for this app. An army without an entry here gets the emblem of its side. */
 const EMBLEMS = {
+  moon: '<circle cx="32" cy="32" r="22"/><circle cx="42" cy="28" r="19" class="fill"/><circle cx="21" cy="27" r="3" class="fill"/><path d="M16 41c3 2 6 2 9 0" class="fill"/>',
   tree: '<path d="M32 58V22"/><path d="M32 26c-4-6-10-8-16-8M32 26c4-6 10-8 16-8M32 34c-6-5-14-6-20-3M32 34c6-5 14-6 20-3M32 42c-5-4-11-4-15-1M32 42c5-4 11-4 15-1"/><path d="M32 10l1.6 3.4 3.4 1.6-3.4 1.6L32 20l-1.6-3.4-3.4-1.6 3.4-1.6z" class="fill"/>',
   leaf: '<path d="M32 56C14 44 14 20 32 8c18 12 18 36 0 48z"/><path d="M32 56V14M32 24l-7-5M32 32l8-6M32 40l-9-6M32 46l7-5"/>',
   star: '<path d="M32 6l5 15 15-5-10 13 14 8-16 2 2 16-10-12-10 12 2-16-16-2 14-8-10-13 15 5z"/><circle cx="32" cy="32" r="5" class="fill"/>',
@@ -24,7 +25,9 @@ const ARMY_LOOK = {
   DM: { c: '#c0583a', e: 'flame' },
   MO: { c: '#a8644a', e: 'claw' },
   DN: { c: '#b0763a', e: 'wing' },
-  DS: { c: '#c8823a', e: 'wing' }
+  DS: { c: '#c8823a', e: 'wing' },
+  MM: { c: '#7fae98', e: 'moon' },
+  BG: { c: '#b8402e', e: 'eye' }
 };
 function armyLook(key) {
   const A = ARMY[key], l = ARMY_LOOK[key] || { c: A && A.side === 'evil' ? '#b0453a' : '#5b84c4', e: A && A.side === 'evil' ? 'eye' : 'swords' };

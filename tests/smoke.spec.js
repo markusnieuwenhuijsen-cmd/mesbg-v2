@@ -5,7 +5,8 @@ const vm = require('vm');
 const { test, expect } = require('./helpers');
 
 function playableArmies() {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8');
+  // data-mordor.js adds the armies of Mordor to the lists of data.js
+  const src = ['data.js', 'data-mordor.js'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
   return vm.runInNewContext(src + '\n;({ ARMY, OPEN_LISTS })', {});
 }
 
@@ -42,7 +43,7 @@ test.describe('with the 3D table drawn', () => {
 });
 
 // Every playable army against every playable army of the other side, NPC against NPC, a few turns long.
-// The armies are read from js/data.js, so a newly unlocked army is tested without changing this file.
+// The armies are read from js/data.js and js/data-mordor.js, so a newly unlocked army is tested without changing this file.
 const { ARMY, OPEN_LISTS } = playableArmies();
 const open = Object.values(OPEN_LISTS);
 const GOOD = open.filter(k => ARMY[k].side === 'good'), EVIL = open.filter(k => ARMY[k].side === 'evil');
