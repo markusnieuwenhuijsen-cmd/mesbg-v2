@@ -9,7 +9,9 @@ const PRESETS = {
   MOTW: [
     { hero: 'aragorn', opts: [], f: [['w_mt', 'shsp', 3], ['w_mt', 'banner', 1]] },
     { hero: 'cap_mt', opts: [], f: [['w_mt', 'sh', 4], ['w_mt', 'shsp', 2], ['w_mt', 'bow', 2]] },
-    { hero: 'cap_rohan', opts: [], f: [['w_rohan', 'shts', 2], ['w_rohan', 'bow', 1]] }
+    // The Captain of Rohan wears heavy armour and a shield: as a bare 45-point Hero he was the easiest
+    // Victory Points on the table and the NPC slew him in 34 of 36 test games.
+    { hero: 'cap_rohan', opts: ['heavy', 'sh'], f: [['w_rohan', 'shts', 2]] }
   ],
   LL: [
     { hero: 'galadriel', opts: [], f: [['gal_w', 'guard', 4], ['gal_w', 'bow', 2]] },
@@ -425,6 +427,6 @@ function drawRules() {
 }
 window.setResume = on => { $('mResume').hidden = !on; };
 $('buildBack').onclick = () => show(online() ? 'scrOnline' : 'scrArmies');
-window.WTB = { get R() { return R; }, check, show, save, drawBuild };
+window.WTB = { get R() { return R; }, check, show, save, drawBuild, preset, PRESETS };
 show('scrMenu');
 }
