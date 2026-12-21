@@ -202,6 +202,28 @@ test.describe('The One Ring', () => {
     expect(await page.evaluate(async id => { const m = ENGINE.G.models[id]; await ENGINE.ringOff(m); return m.ringOn; }, ISILDUR)).toBe(0);
   });
 
+  test('in a fight: no Supports for him or against him, and the enemy Fight Value is halved only while he fights alone', async ({ app }) => {
+    const { page } = app;
+    // Isildur fights an Orc; a Warrior of Númenor with a spear stands right behind him
+    await place(page, [[ISILDUR, 0, 10], [ORC, 0, 9], [NUM, 0, 11]]);
+    const alone = await page.evaluate(({ i, o }) => {
+      const G = ENGINE.G; G.models[i].ringOn = 1; G.phase = 'fight'; ENGINE.pairCombats();
+      const f = G.fights.find(f => f.good.includes(i));
+      return { good: f.good, evil: f.evil, sup: f.sup.good, orcF: ENGINE.topF({ f }, 'evil'), full: ENGINE.S(G.models[o]).f };
+    }, { i: ISILDUR, o: ORC });
+    expect(alone.good).toEqual([ISILDUR]);
+    expect(alone.sup).toEqual([]);                          // the spear cannot Support an Invisible model
+    expect(alone.orcF).toBe(Math.ceil(alone.full / 2));
+    // a Rivendell Warrior joins the fight: friends may fight beside him, but then the Orc's Fight Value is no longer halved
+    await place(page, [[RIV, 1, 9.2]]);
+    const together = await page.evaluate(({ i, o }) => {
+      const G = ENGINE.G; ENGINE.pairCombats(); const f = G.fights.find(f => f.good.includes(i));
+      return { good: f.good.slice().sort(), orcF: ENGINE.topF({ f }, 'evil'), full: ENGINE.S(G.models[o]).f };
+    }, { i: ISILDUR, o: ORC });
+    expect(together.good).toEqual([RIV, ISILDUR].sort());
+    expect(together.orcF).toBe(together.full);
+  });
+
   test('My Precious!: the last model of his army, Invisible, is lost', async ({ app }) => {
     const { page } = app;
     const r = await page.evaluate(async id => {
