@@ -246,11 +246,21 @@ function deployAuto() {
     wbs.forEach((wb, i) => {
       const ms = G.models.filter(m => m.side === side && m.wb === wb);
       const cx = Math.max(-19, Math.min(19, -24 + (i + .5) * 48 / wbs.length)), cz = sg * (HALF - zoneDepth() / 2 - 1);
-      const cap = ms.find(m => m.captain); place(cap, cx, cz);
+      const cap = ms.find(m => m.captain);
+      // A Captain on a big base (the Balrog) stands at the front of the zone with its warband behind it:
+      // in the middle of a ring of its own warriors it would be boxed in and could not move at all.
+      const big = cap.r >= 1;
+      let ccx = cx, ccz = cz;
+      if (big) search: for (let row = 0; row < 4; row++) for (let t = 0; t < 15; t++) {
+        // the front edge first, straight ahead of the warband's spot, then a little to either side or further back, clear of terrain
+        const x = cx + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * .8, z = sg * (HALF - zoneDepth() + cap.r + .3 + row * 1.5);
+        if (inZone(side, x, z, cap.r) && !blockedAt(x, z, cap, 1)) { ccx = x; ccz = z; break search; }
+      }
+      place(cap, ccx, ccz);
       let k = 0;
       for (const m of ms) if (m !== cap) for (let t = 0; t < 200; t++, k++) {
-        const ring = Math.floor(Math.sqrt(k / 2)) + 1, ang = k * 2.39996, rr = Math.min(5.2, .9 + ring * 1.05);
-        const x = cx + Math.cos(ang) * rr, z = cz + Math.sin(ang) * rr * .8;
+        const ring = Math.floor(Math.sqrt(k / 2)) + 1, ang = k * 2.39996, rr = big ? Math.min(cap.r + 4.5, cap.r + .3 + ring * 1.05) : Math.min(5.2, .9 + ring * 1.05);
+        const x = ccx + Math.cos(ang) * rr, z = ccz + Math.sin(ang) * rr * (big ? 1 : .8);
         if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); k++; break; }
       }
     });

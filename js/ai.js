@@ -325,12 +325,19 @@ function bestMove(m, side) {
   const x = E(); const stay = { x: m.x, z: m.z, v: posValue(m, m.x, m.z, side, 0) + noise(side) * .2, stay: 1 };
   const budget = x.moveBudget(m);
   // cheap estimate first (straight line), then check routes only for the most promising spots
+  // friends that have not moved yet this turn and stand close enough to be in the way
+  const waiting = x.alive(side).filter(o => o !== m && !o.st.moved && o.st.act !== 2 && !x.engaged(o) && x.edge(o, m) <= budget + 1);
+  const inWay = (cx, cz) => waiting.some(o => Math.hypot(cx - o.x, cz - o.z) < o.r + m.r - .02);
+  let held = 0; // a better spot was out of reach only because friends that still have to move were in the way
   const list = [];
   for (const [cx, cz, tag] of candidates(m, side)) {
     if (tag === 'stay') continue;
     const d = Math.hypot(cx - m.x, cz - m.z); if (d < .3 || d > budget + 1e-6) continue;
-    if (x.blockedAt(cx, cz, m)) continue;
     if (x.endTether(m, cx, cz)) continue;
+    if (x.blockedAt(cx, cz, m)) {
+      if (inWay(cx, cz) && !x.blockedAt(cx, cz, m, 0, waiting.find(o => Math.hypot(cx - o.x, cz - o.z) < o.r + m.r - .02)) && posValue(m, cx, cz, side, d) > stay.v) held = 1;
+      continue;
+    }
     list.push({ x: cx, z: cz, v: posValue(m, cx, cz, side, d) + noise(side) * .2 });
   }
   list.sort((a, b) => b.v - a.v);
@@ -338,7 +345,7 @@ function bestMove(m, side) {
   for (const c of list) {
     if (c.v <= stay.v || tries >= 8) break;
     tries++;
-    const p = x.findPath(m, c.x, c.z, 'move'); if (p.err) continue;
+    const p = x.findPath(m, c.x, c.z, 'move'); if (p.err) { if (waiting.length) held = 1; continue; }
     if (p.cost > budget + 1e-6) {
       // difficult terrain on the way: go as far along that route as the Move allows
       const cut = along(p.pts, budget / p.cost * .97); if (!cut) continue;
@@ -351,6 +358,7 @@ function bestMove(m, side) {
     const v = posValue(m, c.x, c.z, side, p.cost);
     if (v > stay.v) return c;
   }
+  if (held) stay.held = 1;
   return stay;
 }
 
@@ -486,11 +494,19 @@ async function movePhase(side) {
     if (!pickM.st.act) pickM.st.act = 2;
   }
   // then everyone else: heroes, fighters, spears last, archers last
+  // A model boxed in by its own side (say the Balrog with Goblins all round it) waits until they have
+  // moved out of the way, then gets a second go, instead of standing still all turn.
   const order = x.alive(side).filter(m => !x.canActivate(m, true) || G.cur === m.id).sort((a, b) => rank(a) - rank(b));
-  for (const m of order) { if (x.canActivate(m, true) && G.cur !== m.id) continue; await activate(m, side, true); await pause(); }
+  const later = [];
+  for (const m of order) {
+    if (x.canActivate(m, true) && G.cur !== m.id) continue;
+    if (await activate(m, side, true, true) === 'later') { later.push(m); continue; }
+    await pause();
+  }
+  for (const m of later) { if (x.canActivate(m, true) && G.cur !== m.id) continue; await activate(m, side, true); await pause(); }
 }
 function rank(m) { const x = E(); if (x.isHero(m)) return 0; if (m.gear.missile && MISSILES[m.gear.missile].bow) return 3; if (m.gear.spear) return 2; return 1; }
-async function activate(m, side, allowCharge) {
+async function activate(m, side, allowCharge, mayWait) {
   const x = E(), G = x.G;
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
   if (x.U(m).powers && !m.st.cast) await castFor(m, side, true);
@@ -502,6 +518,7 @@ async function activate(m, side, allowCharge) {
   if (allowCharge && !m.st.moved) { const c = bestCharge(m, side); if (c && c.v > W(side, 'chargeMin')) { await x.doCharge(m, c.e, true); x.finishActivation(m); return; } }
   if (!m.st.moved) {
     const mv = bestMove(m, side);
+    if (mayWait && mv.held && G.cur !== m.id) return 'later';
     if (!mv.stay) await x.doMove(m, mv.x, mv.z, true);
     else if (await x.beginActivation(m)) { }
   }
