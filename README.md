@@ -2,7 +2,7 @@
 
 A 3D table for the Middle-earth Strategy Battle Game, made for personal use.
 
-- Build two armies from the army lists (Men of the West, Lothlórien, The Last Alliance, Army of the White Hand and Depths of Moria are playable; the other lists are shown with a lock).
+- Build two armies from the army lists (Men of the West, Lothlórien, The Last Alliance, Army of the White Hand, Lurtz’s Scouts, Uglúk’s Scouts and Depths of Moria are playable; the other lists are shown with a lock).
 - Play To the Death! against a friend on one screen, or against an NPC that learns from every battle.
 - Profiles, points and options are checked against Tabletop Admiral (game data 2026.12.10), Legacy models included. The Last Alliance was checked against MESBG Army Tracker and mesbgarmybook.com, because Tabletop Admiral could not be reached when it was added.
 

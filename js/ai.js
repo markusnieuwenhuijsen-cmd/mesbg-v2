@@ -516,6 +516,7 @@ async function activate(m, side, allowCharge, mayWait) {
   if (m.prone) { await x.standUp(m, true); if (!m.alive) return; }
   if (m.ablaze && !m.st.moved && !x.engaged(m)) { const c = allowCharge && bestCharge(m, side); if (!c || c.v < 1.5) { await x.smother(m, true); return; } }
   if (allowCharge && !m.st.moved) { const c = bestCharge(m, side); if (c && c.v > W(side, 'chargeMin')) { await x.doCharge(m, c.e, true); x.finishActivation(m); return; } }
+  if (!m.st.moved && await fireMove(m, side)) { x.finishActivation(m); return; }
   if (!m.st.moved) {
     const mv = bestMove(m, side);
     if (mayWait && mv.held && G.cur !== m.id) return 'later';
@@ -526,6 +527,26 @@ async function activate(m, side, allowCharge, mayWait) {
   // a caster that found nothing worth casting before moving tries again from its new spot
   if (m.alive && x.U(m).powers && !m.st.cast && x.G.cur === m.id) await castFor(m, side);
   x.finishActivation(m);
+}
+
+/* "Get a fire going": Uglúk walks into base contact with the nearest objective he can reach and claims it */
+async function fireMove(m, side) {
+  const x = E(), G = x.G;
+  if (m.uid !== 'ugluk' || G.scen !== 'domination' || G.sides[side].fire != null || G.sides[side].key !== 'US' || x.engaged(m)) return false;
+  const budget = x.moveBudget(m), objs = (G.obj || []).filter(o => o.kind === 'obj').sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z));
+  for (const o of objs) {
+    const d = Math.hypot(o.x - m.x, o.z - m.z); if (d - o.r - m.r > budget) break;
+    for (let k = 0; k < 12; k++) {
+      const a = Math.atan2(m.x - o.x, m.z - o.z) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .5, rr = o.r + m.r + .05;
+      const cx = o.x + Math.sin(a) * rr, cz = o.z + Math.cos(a) * rr;
+      if (x.blockedAt(cx, cz, m) || x.endTether(m, cx, cz)) continue;
+      const p = x.findPath(m, cx, cz, 'move'); if (p.err || p.cost > budget + 1e-6) continue;
+      if (!await x.doMove(m, cx, cz, true)) return false;
+      if (x.fireOK(m)) await x.getFire(m);
+      return true;
+    }
+  }
+  return false;
 }
 
 /* ---------- shoot phase ---------- */
