@@ -144,6 +144,8 @@ const alive = s => G.models.filter(m => m.alive && (!s || m.side === s));
 /* models still in the fight, counting the Watcher waiting below */
 const standing = s => G.models.filter(m => m.side === s && (m.alive || m.reserve)).length;
 const isDM = s => G && G.sides && G.sides[s] && G.sides[s].key === 'DM';
+/* Drums in the Deep (army bonus): declared once per game at the start of a Move Phase, it lasts until that turn's End Phase */
+const drumsDeep = s => isDM(s) && G.sides[s].drumsDeep === G.turn;
 const balrogOf = s => G.models.find(m => m.side === s && flag(m, 'goblinMastery'));
 const mGoblin = m => kwHas(m, 'Moria Goblin');
 const cdist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -961,9 +963,9 @@ function courageBonus(m) {
   if (alive(side).some(o => o.gear.horn && edge(o, m) <= 24)) bonus++;
   if (side === 'evil' && G.sides.evil.key === 'WH' && sarumanSees(m)) bonus++;
   // Drums in the Deep (the Depths of Moria army, or a Drum being played) and Harbinger of Evil; penalties of this kind do not stack
-  if (mGoblin(m) && (isDM(side) || liveProps().some(o => o.kind === 'drum' && o.owner === side && drumPlaying(o)))) bonus++;
+  if (mGoblin(m) && (drumsDeep(side) || liveProps().some(o => o.kind === 'drum' && o.owner === side && drumPlaying(o)))) bonus++;
   const pen = G.powers.some(p => p.key === 'dismay' && G.models[p.caster].side !== side && G.models[p.caster].alive && edge(G.models[p.caster], m) <= 6)
-    || isDM(other(side)) || liveProps().some(o => o.kind === 'drum' && o.owner !== side && drumPlaying(o))
+    || drumsDeep(other(side)) || liveProps().some(o => o.kind === 'drum' && o.owner !== side && drumPlaying(o))
     || alive(other(side)).some(h => flag(h, 'harbinger') && edge(h, m) <= flag(h, 'harbinger'));
   if (pen) bonus--;
   return bonus;
@@ -1226,8 +1228,21 @@ async function declareHeroics(phase) {
 }
 
 /* ---------- move phase ---------- */
+async function drumsInTheDeep() {
+  for (const s of ['good', 'evil']) {
+    if (!isDM(s) || G.sides[s].drumsDeep || !alive(s).length) continue;
+    let use;
+    if (isAI(s)) use = window.AI && AI.drumsDeep ? AI.drumsDeep(s) : false;
+    else use = (await ask(`<h3>Drums in the Deep</h3><p>Once per game, at the start of a Move Phase: until the End Phase, enemy models suffer -1 on Courage Tests, friendly Moria Goblins gain +1 and count as being in range of a banner.</p><div class="btnrow"><button class="seal" data-v="y">Beat the drums</button><button data-v="n">Not yet</button></div>`, s)).v === 'y';
+    if (!use) continue;
+    G.sides[s].drumsDeep = G.turn;
+    log('Drums in the Deep: the drums of Moria thunder until the End Phase.', s);
+    G.ver++;
+  }
+}
 async function startMovePhase() {
   G.phase = 'move'; G.mv = { sub: 'normal', queue: [], hero: null }; G.active = G.priority; refresh();
+  await drumsInTheDeep();
   const dec = await declareHeroics('move'); G.dec = dec;
   for (const [id, h] of Object.entries(dec)) { const m = G.models[id];
     if (h === 'Heroic Resolve') m.fx.hresolve = 1; if (h === 'Heroic Channelling') m.fx.hchannel = 1; if (h === 'Heroic March') m.fx.hmarch = 1; }
@@ -1862,7 +1877,13 @@ async function applyPower(m, key, t, groups) {
     case 'bruinen': {
       const hit = alive(other(m.side)).filter(o => edge(o, m) <= 3);
       if (!hit.length) { log('The waters rise, but no enemy stands within 3″.', m.side); break; }
-      for (const o of hit) { await woundRoll({ src: m, str: 2, tgt: o, groups, label: `Wrath of Bruinen S2 → ${nm(o)}`, noMight: 1 }); if (o.alive) knockDown(o); }
+      for (const o of hit) {
+        await woundRoll({ src: m, str: 2, tgt: o, groups, label: `Wrath of Bruinen S2 → ${nm(o)}`, noMight: 1 });
+        if (!o.alive) continue;
+        const flying = isCav(o); knockDown(o);
+        // Cavalry count as Knocked Flying (Thrown Rider Table): the rider also suffers a Strength 3 hit
+        if (flying && o.alive) await woundRoll({ src: m, str: 3, tgt: o, part: 'rider', groups, label: `Knocked Flying S3 → ${nm(o)}`, noMight: 1 });
+      }
       log(`The Wrath of Bruinen throws down ${hit.length} enem${hit.length === 1 ? 'y' : 'ies'}.`, m.side); break;
     }
     case 'compel': G.compel = { caster: m.id, target: t.id }; if (!isAI(m.side)) flash(`Click where ${nm(t)} must go (max ${fmt(Math.ceil(S(t).mv / 2))}).`); break;
@@ -2101,7 +2122,7 @@ const hasShield = m => !!(m.gear.shield || (U(m).shieldBase && !m.noShield));
 const canShieldWith = m => hasShield(m) || m.gear.woodSpear || (flag(m, 'pikeShield') && m.gear.pike);
 function bannerFor(f, side) {
   const ids = f[side].concat(f.sup[side]);
-  if (ids.some(i => mGoblin(G.models[i])) && (isDM(side) || liveProps().some(o => o.kind === 'drum' && o.owner === side && drumPlaying(o) && ids.some(i => mGoblin(G.models[i]) && Math.hypot(G.models[i].x - o.x, G.models[i].z - o.z) <= 18 + G.models[i].r)))) return true;
+  if (ids.some(i => mGoblin(G.models[i])) && (drumsDeep(side) || liveProps().some(o => o.kind === 'drum' && o.owner === side && drumPlaying(o) && ids.some(i => mGoblin(G.models[i]) && Math.hypot(G.models[i].x - o.x, G.models[i].z - o.z) <= 18 + G.models[i].r)))) return true;
   const imr = alive(side).find(b => flag(b, 'dolAmrothBanner') && !b.prone);
   if (imr && ids.some(i => { const o = G.models[i]; return o !== imr && kwHas(o, 'Dol Amroth') && edge(imr, o) <= 6 && canSee(o, imr); })) return true;
   return alive(side).some(b => !b.prone && (b.gear.banner || flag(b, 'bannerRange')) && ids.some(i => { const o = G.models[i], rng = flag(b, 'bannerRange') || 3; return edge(b, o) <= rng && (b === o || canSee(o, b)); }));
@@ -2424,7 +2445,7 @@ function allianceMod(w, t) {
   if (ud.aiglos) k++;
   if (ud.hadhafang && kwHas(t, 'Spirit')) k++;
   if (w.shardsHeld) k++;
-  if (w.gear.lance && isCav(w) && w.st.charged) k++;
+  if (w.gear.lance && isCav(w) && w.st.charged && !w.st.chargeTerrain) k++; // no lance bonus when it charged within Difficult Terrain
   return k;
 }
 /* Re-roll natural 1s To Wound: Noldorin Daggers, and Strength of Númenor (supporting or supported by a Rivendell model) */
@@ -3536,6 +3557,6 @@ window.ENGINE = {
   woundNeed, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
-  costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, challengeTargets, issueChallenge, chalFoe, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing, get cam() { return { camera, controls }; }
+  costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, challengeTargets, issueChallenge, chalFoe, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing, get cam() { return { camera, controls }; }
 };
 }
