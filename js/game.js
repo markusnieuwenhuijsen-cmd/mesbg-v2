@@ -20,19 +20,31 @@ const mine = s => !NET ? !isAI(s) : NET.role === 'guest' ? s === NET.side : s ==
 const isGuest = () => !!NET && NET.role === 'guest';
 const isHost = () => !!NET && NET.role === 'host';
 
-/* ================= Terrain ================= */
-const HILLS = [{ x: -13, z: 4, r: 6.5, h: 2.2 }, { x: 14, z: -5, r: 6, h: 1.6 }];
-const WALLS = [[-4, -3.2, -.8, -2.8, 2.6], [1.2, -3.2, 4, -2.8, 1.8], [-4, 2.8, -1.5, 3.2, 1.4], [.5, 2.8, 4, 3.2, 2.4],
-  [-4.2, -3.2, -3.8, .5, 2.2], [-4.2, 2.5, -3.8, 3.2, 1.2], [3.8, -3.2, 4.2, 3.2, 2]];
-const LOWWALLS = [[6, 5.6, 15, 6, .55], [-16, -3.2, -9, -2.8, .55]];
+/* ================= Terrain: the battlefield (the maps themselves are in js/maps.js) ================= */
+// These arrays are filled in place by setMap, so everything that holds them sees the chosen map.
+const HILLS = [], WALLS = [], LOWWALLS = [], AREAS = [], TREES = [], ROCKS = [];
 const LOWH = .55;
-const WOOD = { x: -15.5, z: -12.5, r: 5.2 };
-const TREES = [[-17, -13, 0], [-15.3, -10.4, 1], [-13.4, -13.6, 0], [-18.4, -9.8, 1], [-14.8, -16, 0], [-11.8, -11, 1], [-16.8, -15.8, 1], [-12.8, -9, 0]];
-const ROCKS = [[11, 13.5, 1.1], [-9, -6.5, 1.3], [8, -14.5, .9], [19, 2, 1]];
+let MAP = null;
 function heightAt(x, z) { let h = 0; for (const k of HILLS) h += k.h * Math.exp(-2.2 * ((x - k.x) ** 2 + (z - k.z) ** 2) / (k.r * k.r)); return h; }
-const inWood = (x, z) => Math.hypot(x - WOOD.x, z - WOOD.z) < WOOD.r;
+/* Difficult Terrain areas, looked up through 2″ buckets so path finding stays quick on maps with many of them */
+const AB = 2, ABN = BOARD / AB; let areaBuckets = [];
+function bucketAreas() {
+  areaBuckets = Array.from({ length: ABN * ABN }, () => []);
+  for (const a of AREAS) for (let i = 0; i < ABN; i++) for (let j = 0; j < ABN; j++) {
+    const cx = -HALF + (i + .5) * AB, cz = -HALF + (j + .5) * AB;
+    if (Math.hypot(Math.max(0, Math.abs(a.x - cx) - AB / 2), Math.max(0, Math.abs(a.z - cz) - AB / 2)) < a.r) areaBuckets[i * ABN + j].push(a);
+  }
+}
+function areaAt(x, z) {
+  const i = Math.floor((x + HALF) / AB), j = Math.floor((z + HALF) / AB);
+  const list = i >= 0 && j >= 0 && i < ABN && j < ABN ? areaBuckets[i * ABN + j] : AREAS;
+  let hit = null; for (const a of list) if (Math.hypot(x - a.x, z - a.z) < a.r) { if (a.kind === 'wood') return a; hit = hit || a; }
+  return hit;
+}
+const inWood = (x, z) => { const a = areaAt(x, z); return !!a && a.kind === 'wood'; };
+const inDifficult = (x, z) => !!areaAt(x, z);
+const TERRAIN_NAME = { wood: 'woods', marsh: 'marsh', water: 'water', rubble: 'rubble' };
 let seed = 7; const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-
 /* ================= Three.js ================= */
 THREE.ColorManagement.legacyMode = false;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -44,28 +56,38 @@ const cv = renderer.domElement;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x140d08); scene.fog = new THREE.Fog(0x140d08, 90, 180);
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, .05, 400); camera.position.set(0, 38, 37);
 const controls = new THREE.OrbitControls(camera, cv); controls.enableDamping = true; controls.maxPolarAngle = 1.45; controls.minDistance = 3; controls.maxDistance = 95; controls.target.set(0, 0, 2);
-scene.add(new THREE.HemisphereLight(0xeae4d2, 0x3a2c20, .55));
 const sun = new THREE.DirectionalLight(0xffe2b5, 1.8); sun.position.set(-22, 38, 18); sun.castShadow = true;
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 120 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; scene.add(sun);
 const fill = new THREE.DirectionalLight(0x9fb4e0, .35); fill.position.set(25, 18, -20); scene.add(fill);
 const rim = new THREE.DirectionalLight(0xffc48a, .45); rim.position.set(10, 12, -40); scene.add(rim);
 
 function canvasTex(size, draw, rep) { const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); } return t; }
-const groundTex = canvasTex(1024, (x, S) => {
-  x.fillStyle = '#56693a'; x.fillRect(0, 0, S, S);
-  const px = v => (v + HALF) / BOARD * S;
-  for (let i = 0; i < 60; i++) { const g = x.createRadialGradient(0, 0, 0, 0, 0, 1); const cx = Math.random() * S, cy = Math.random() * S, r = 40 + Math.random() * 120;
-    x.fillStyle = `rgba(${70 + Math.random() * 40 | 0},${90 + Math.random() * 40 | 0},${40 + Math.random() * 20 | 0},.25)`; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); }
-  // pad
-  x.strokeStyle = 'rgba(120,96,62,.55)'; x.lineWidth = 34; x.lineCap = 'round'; x.beginPath(); x.moveTo(px(2), px(24)); x.bezierCurveTo(px(9), px(12), px(-2), px(6), px(-.5), px(3)); x.stroke();
-  x.beginPath(); x.moveTo(px(-.5), px(-3)); x.bezierCurveTo(px(-3), px(-9), px(6), px(-14), px(3), px(-24)); x.stroke();
-  // ruïnevloer
-  const rg = x.createRadialGradient(px(0), px(0), 10, px(0), px(0), 170); rg.addColorStop(0, 'rgba(138,118,84,.85)'); rg.addColorStop(1, 'rgba(138,118,84,0)'); x.fillStyle = rg; x.fillRect(0, 0, S, S);
-  // bosgrond
-  const wg = x.createRadialGradient(px(WOOD.x), px(WOOD.z), 10, px(WOOD.x), px(WOOD.z), WOOD.r / BOARD * S * 1.1); wg.addColorStop(0, 'rgba(52,44,26,.8)'); wg.addColorStop(1, 'rgba(52,44,26,0)'); x.fillStyle = wg; x.fillRect(0, 0, S, S);
-  for (let i = 0; i < 26000; i++) { const g = 80 + Math.random() * 70; x.fillStyle = `rgba(${g * .62 | 0},${g | 0},${g * .38 | 0},.55)`; const X = Math.random() * S, Y = Math.random() * S; x.fillRect(X, Y, 1.2, 2 + Math.random() * 3); }
-  for (let i = 0; i < 900; i++) { x.fillStyle = ['#e8dd8c', '#f1efe6', '#c9a0d6', '#e3b45a'][i % 4]; x.fillRect(Math.random() * S, Math.random() * S, 2, 2); }
-});
+/* the painted cloth of the battlefield: base colour, paths, paving, Difficult Terrain, grass and flowers */
+function paintGround(x, S, th) {
+  const px = v => (v + HALF) / BOARD * S, u = S / BOARD, R = Math.random;
+  x.fillStyle = th.ground; x.fillRect(0, 0, S, S);
+  const [bc, bv, ba] = th.blob;
+  for (let i = 0; i < 60; i++) { const cx = R() * S, cy = R() * S, r = 40 + R() * 120;
+    x.fillStyle = `rgba(${bc[0] + R() * bv[0] | 0},${bc[1] + R() * bv[1] | 0},${bc[2] + R() * bv[2] | 0},${ba})`; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); }
+  x.lineCap = 'round';
+  for (const p of th.paths || []) { x.strokeStyle = p.col; x.lineWidth = p.w * u; x.beginPath(); const q = p.pts.map(([a, b]) => [px(a), px(b)]); x.moveTo(...q[0]); x.bezierCurveTo(...q[1], ...q[2], ...q[3]); x.stroke(); }
+  for (const p of th.patches || []) { const g = x.createRadialGradient(px(p.x), px(p.z), 10, px(p.x), px(p.z), p.r * u); g.addColorStop(0, `rgba(${p.col},${p.a})`); g.addColorStop(1, `rgba(${p.col},0)`); x.fillStyle = g; x.fillRect(0, 0, S, S); }
+  for (const p of th.paving || []) {   // flagstones, cracked and worn
+    const st = .9 * u, w = p.len ? (p.dir === 'z' ? p.r : p.len / 2) : p.r, d = p.len ? (p.dir === 'z' ? p.len / 2 : p.r) : p.r;
+    for (let a = -w; a < w; a += .9) for (let b = -d; b < d; b += .9) {
+      const sx = p.x + a + ((Math.round(b / .9) % 2) ? .45 : 0), sz = p.z + b;
+      if (!p.len && Math.hypot(sx - p.x, sz - p.z) > p.r) continue; if (R() < .12) continue;
+      const v = 140 + R() * 40; x.fillStyle = `rgba(${v | 0},${v * .96 | 0},${v * .86 | 0},.75)`; x.fillRect(px(sx) + 1, px(sz) + 1, st - 2, st - 2);
+    }
+  }
+  for (const a of AREAS) {   // Difficult Terrain shows on the cloth too
+    const col = { wood: '52,44,26', marsh: '30,38,28', water: '44,74,86', rubble: '96,90,80' }[a.kind], k = a.kind === 'wood' ? 1.1 : 1.05;
+    const g = x.createRadialGradient(px(a.x), px(a.z), 2, px(a.x), px(a.z), a.r * u * k); g.addColorStop(0, `rgba(${col},.85)`); g.addColorStop(.75, `rgba(${col},.7)`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(0, 0, S, S);
+  }
+  const [bk, blo, bhi, bA] = th.blade;
+  for (let i = 0; i < (th.bladeN || 26000); i++) { const g = blo + R() * bhi; x.fillStyle = `rgba(${g * bk[0] | 0},${g * bk[1] | 0},${g * bk[2] | 0},${bA})`; const X = R() * S, Y = R() * S; if (areaAt(X / u - HALF, Y / u - HALF) && areaAt(X / u - HALF, Y / u - HALF).kind !== 'wood') continue; x.fillRect(X, Y, 1.2, 2 + R() * 3); }
+  const fl = th.flowers || []; for (let i = 0; fl.length && i < (th.flowerN || 900); i++) { x.fillStyle = fl[i % fl.length]; x.fillRect(R() * S, R() * S, 2, 2); }
+}
 const stoneTex = canvasTex(256, (x, S) => {
   x.fillStyle = '#8e887b'; x.fillRect(0, 0, S, S);
   for (let r = 0; r < 8; r++) for (let c = 0; c < 4; c++) { const off = r % 2 ? 32 : 0, v = 120 + Math.random() * 40;
@@ -79,49 +101,109 @@ const woodTex = canvasTex(512, (x, S) => {
 }, 3);
 
 const gGeo = new THREE.PlaneGeometry(BOARD, BOARD, 120, 120); gGeo.rotateX(-Math.PI / 2);
-{
-  const p = gGeo.attributes.position, cols = [];
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), h = heightAt(x, z); p.setY(i, h); const k = .92 + h * .06; cols.push(k, k, k * .97); }
-  gGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gGeo.computeVertexNormals();
-}
-const ground = new THREE.Mesh(gGeo, new THREE.MeshStandardMaterial({ map: groundTex, vertexColors: true, roughness: 1 })); ground.receiveShadow = true; scene.add(ground);
+gGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(gGeo.attributes.position.count * 3), 3));
+const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+const ground = new THREE.Mesh(gGeo, groundMat); ground.receiveShadow = true; scene.add(ground);
 scene.add(part(new THREE.BoxGeometry(BOARD + 1.6, 1, BOARD + 1.6), new THREE.MeshStandardMaterial({ map: woodTex, roughness: .6 }), 0, -.52, 0));
 { const t = part(new THREE.BoxGeometry(140, 2, 110), new THREE.MeshStandardMaterial({ map: woodTex, color: 0x9a8a7a, roughness: .7 }), 0, -2.05, 0); t.castShadow = false; scene.add(t); }
+const hemi = new THREE.HemisphereLight(0xeae4d2, 0x3a2c20, .55); scene.add(hemi);
 
 const losMeshes = [];
 const addLos = (o, label, pid) => { o.userData.label = label; o.userData.pid = pid; losMeshes.push(o); };
 const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: .9 });
-function wallMeshes(list, kind, pre) {
+const terrG = new THREE.Group(); scene.add(terrG);
+const tAdd = o => { terrG.add(o); return o; };
+function wallMeshes(list, kind, pre, th) {
   list.forEach(([x0, z0, x1, z1, h], i) => {
-    const pid = pre + i, long = (x1 - x0) > (z1 - z0), len = long ? x1 - x0 : z1 - z0, th = long ? z1 - z0 : x1 - x0, n = Math.max(1, Math.round(len / .45)), seg = len / n;
+    const pid = pre + i, long = (x1 - x0) > (z1 - z0), len = long ? x1 - x0 : z1 - z0, thick = long ? z1 - z0 : x1 - x0, n = Math.max(1, Math.round(len / .45)), seg = len / n;
     for (let j = 0; j < n; j++) {
       const hh = kind === 'ruin' ? h * (.72 + .28 * Math.sin(j * .9 + i * 2)) * (.82 + .18 * rnd()) : h * (.85 + .3 * rnd());
       const cx = long ? x0 + seg * (j + .5) : (x0 + x1) / 2, cz = long ? (z0 + z1) / 2 : z0 + seg * (j + .5);
-      const m = part(new THREE.BoxGeometry(long ? seg * .97 : th * 1.1, hh, long ? th * 1.1 : seg * .97), stoneMat, cx, heightAt(cx, cz) + hh / 2 - .05, cz);
-      m.rotation.y = (rnd() - .5) * .06; scene.add(m); addLos(m, kind, pid);
-      if (kind === 'ruin' && rnd() < .35) scene.add(part(new THREE.BoxGeometry(seg * .9, .06, th * 1.2), M(0x55703c, { roughness: 1 }), cx, heightAt(cx, cz) + hh - .02, cz));
+      // the blocks overlap a little: a hairline crack between two of them must not let a sight line through
+      const m = part(new THREE.BoxGeometry(long ? seg * 1.06 : thick * 1.1, hh, long ? thick * 1.1 : seg * 1.06), stoneMat, cx, heightAt(cx, cz) + hh / 2 - .05, cz);
+      m.rotation.y = (rnd() - .5) * .06; tAdd(m); addLos(m, kind, pid);
+      if (kind === 'ruin' && rnd() < .35) tAdd(part(new THREE.BoxGeometry(seg * .9, .06, thick * 1.2), M(th.moss, { roughness: 1 }), cx, heightAt(cx, cz) + hh - .02, cz));
     }
   });
 }
-wallMeshes(WALLS, 'ruin', 'w'); wallMeshes(LOWWALLS, 'low wall', 'l');
-for (let i = 0; i < 30; i++) { const a = rnd() * 6.28, x = Math.cos(a) * (3 + rnd() * 2.4), z = Math.sin(a) * (2.4 + rnd() * 2), s = .12 + rnd() * .22;
-  const r = part(new THREE.DodecahedronGeometry(s), stoneMat, x, heightAt(x, z) + s * .4, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); scene.add(r); }
-TREES.forEach(([x, z, kind], i) => {
-  const pid = 't' + i, y = heightAt(x, z);
-  const tr = part(new THREE.CylinderGeometry(.16, .3, 2.1, 8), M(0x4b3424, { roughness: 1 }), x, y + 1.05, z); scene.add(tr); addLos(tr, 'tree', pid);
-  if (kind === 0) [[1.5, 1.5, 1.6], [1.15, 1.35, 2.4], [.78, 1.15, 3.1], [.42, .8, 3.7]].forEach(([r, h, yy], k) => { const c = part(new THREE.ConeGeometry(r, h * 1.3, 9), M([0x2c4a2a, 0x33532f, 0x2a4226][(i + k) % 3], { flatShading: true, roughness: .9 }), x, y + yy + .3, z); c.rotation.y = rnd() * 3; scene.add(c); addLos(c, 'tree', pid); });
-  else for (let k = 0; k < 5; k++) { const r = .7 + rnd() * .5, a = k * 1.3; const b = part(new THREE.IcosahedronGeometry(r, 1), M([0x3c5a2a, 0x4a6a32, 0x35502a][k % 3], { flatShading: true, roughness: .9 }), x + Math.cos(a) * .6, y + 2.3 + rnd() * .9, z + Math.sin(a) * .6); scene.add(b); addLos(b, 'tree', pid); }
-});
-ROCKS.forEach(([x, z, r], i) => { const k = part(new THREE.DodecahedronGeometry(r, 1), stoneMat, x, heightAt(x, z) + r * .4, z); k.scale.set(1, .72, 1); k.rotation.y = rnd() * 3; scene.add(k); addLos(k, 'rock', 'r' + i); });
-{
-  const N = 1600, gm = new THREE.InstancedMesh(new THREE.ConeGeometry(.05, .26, 3), M(0x4d6a2e, { flatShading: true }), N), dd = new THREE.Object3D(); let n = 0;
-  for (let i = 0; i < N * 3 && n < N; i++) { const x = (rnd() - .5) * (BOARD - 1), z = (rnd() - .5) * (BOARD - 1); if (Math.hypot(x / 7, z / 6) < 1 || terrainBlock(x, z, .2, 1)) continue;
-    dd.position.set(x, heightAt(x, z) + .1, z); dd.rotation.set((rnd() - .5) * .5, rnd() * 3, (rnd() - .5) * .5); const s = .6 + rnd() * .9; dd.scale.set(s, s, s); dd.updateMatrix(); gm.setMatrixAt(n++, dd.matrix); }
-  gm.count = n; scene.add(gm);
-  const B = 70, bm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.32, 0), M(0x3f5a2c, { flatShading: true }), B); n = 0;
-  for (let i = 0; i < B * 5 && n < B; i++) { const a = rnd() * 6.28, d = WOOD.r * (.6 + rnd() * .5), x = WOOD.x + Math.cos(a) * d, z = WOOD.z + Math.sin(a) * d; if (terrainBlock(x, z, .3, 1) || Math.abs(x) > 23 || Math.abs(z) > 23) continue;
-    dd.position.set(x, heightAt(x, z) + .15, z); const s = .6 + rnd() * .8; dd.scale.set(s, s * .7, s); dd.rotation.set(0, rnd() * 3, 0); dd.updateMatrix(); bm.setMatrixAt(n++, dd.matrix); }
-  bm.count = n; bm.castShadow = true; scene.add(bm);
+function treeMeshes(th) {
+  TREES.forEach(([x, z, kind], i) => {
+    const pid = 't' + i, y = heightAt(x, z);
+    if (kind === 2) {   // a dead tree: bare grey trunk and crooked branches
+      const tm = M(0x4a443c, { roughness: 1, flatShading: true });
+      const tr = part(new THREE.CylinderGeometry(.1, .28, 2.6, 7), tm, x, y + 1.3, z); tr.rotation.z = (rnd() - .5) * .2; tAdd(tr); addLos(tr, 'tree', pid);
+      for (let k = 0; k < 4; k++) { const a = k * 1.7 + rnd(), L = .9 + rnd() * .7, b = part(new THREE.CylinderGeometry(.04, .09, L, 5), tm, x + Math.cos(a) * L * .35, y + 1.5 + k * .3, z + Math.sin(a) * L * .35);
+        b.rotation.set(Math.sin(a) * .9, 0, -Math.cos(a) * .9); tAdd(b); addLos(b, 'tree', pid); }
+      return;
+    }
+    const tr = part(new THREE.CylinderGeometry(.16, .3, 2.1, 8), M(th.trunk, { roughness: 1 }), x, y + 1.05, z); tAdd(tr); addLos(tr, 'tree', pid);
+    if (kind === 0 || kind === 3) [[1.5, 1.5, 1.6], [1.15, 1.35, 2.4], [.78, 1.15, 3.1], [.42, .8, 3.7]].forEach(([r, h, yy], k) => {
+      const c = part(new THREE.ConeGeometry(r, h * 1.3, 9), M(th.leaves[0][(i + k) % 3], { flatShading: true, roughness: .9 }), x, y + yy + .3, z); c.rotation.y = rnd() * 3; tAdd(c); addLos(c, 'tree', pid);
+      if (kind === 3) { const s = part(new THREE.ConeGeometry(r * .78, h * .55, 9), M(0xeef2f6, { flatShading: true, roughness: .8 }), x, y + yy + .3 + h * .42, z); s.rotation.y = c.rotation.y; tAdd(s); }
+    });
+    else for (let k = 0; k < 5; k++) { const r = .7 + rnd() * .5, a = k * 1.3; const b = part(new THREE.IcosahedronGeometry(r, 1), M(th.leaves[1][k % 3], { flatShading: true, roughness: .9 }), x + Math.cos(a) * .6, y + 2.3 + rnd() * .9, z + Math.sin(a) * .6); tAdd(b); addLos(b, 'tree', pid); }
+  });
+}
+function scatter(N, geo, mat, at, shadow) {   // many small things in one draw call; at() gives [x, y, z, scale] or null
+  const im = new THREE.InstancedMesh(geo, mat, N), dd = new THREE.Object3D(); let n = 0;
+  for (let i = 0; i < N * 5 && n < N; i++) { const p = at(); if (!p) continue;
+    dd.position.set(p[0], p[1], p[2]); dd.rotation.set((rnd() - .5) * (p[4] || 0), rnd() * 3, (rnd() - .5) * (p[4] || 0)); dd.scale.set(p[3], p[3] * (p[5] || 1), p[3]); dd.updateMatrix(); im.setMatrixAt(n++, dd.matrix); }
+  im.count = n; im.castShadow = !!shadow; im.receiveShadow = true; return tAdd(im);
+}
+/* build the chosen map: ground, walls, trees, rocks, water and dressing, and the light that suits it */
+function buildTerrain() {
+  const th = MAP.theme;
+  for (const c of [...terrG.children]) { terrG.remove(c); c.geometry && c.geometry.dispose(); if (c.userData.ownMat) c.material.dispose(); }
+  losMeshes.length = 0; seed = 7;
+  if (groundMat.map) groundMat.map.dispose();
+  groundMat.map = canvasTex(1024, (x, S) => paintGround(x, S, th)); groundMat.needsUpdate = true;
+  const p = gGeo.attributes.position, col = gGeo.attributes.color;
+  for (let i = 0; i < p.count; i++) { const h = heightAt(p.getX(i), p.getZ(i)); p.setY(i, h); const k = .92 + h * .06; col.setXYZ(i, k, k, k * .97); }
+  p.needsUpdate = col.needsUpdate = true; gGeo.computeVertexNormals(); gGeo.computeBoundingSphere(); gGeo.computeBoundingBox();
+  stoneMat.color.set(th.stone);
+  const L = th.light; hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2]; sun.color.set(L.sun[0]); sun.intensity = L.sun[1];
+  scene.background.set(L.fog[0]); scene.fog.color.set(L.fog[0]); scene.fog.near = L.fog[1]; scene.fog.far = L.fog[2];
+  wallMeshes(WALLS, 'ruin', 'w', th); wallMeshes(LOWWALLS, 'low wall', 'l', th);
+  for (const d of th.debris || []) for (let i = 0; i < d.n; i++) { const a = rnd() * 6.28, x = d.x + Math.cos(a) * (d.rx[0] + rnd() * (d.rx[1] - d.rx[0])), z = d.z + Math.sin(a) * (d.rz[0] + rnd() * (d.rz[1] - d.rz[0])), s = .12 + rnd() * .22;
+    if (terrainBlock(x, z, .1)) continue; const r = part(new THREE.DodecahedronGeometry(s), stoneMat, x, heightAt(x, z) + s * .4, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); tAdd(r); }
+  treeMeshes(th);
+  ROCKS.forEach(([x, z, r, tall], i) => { const k = part(new THREE.DodecahedronGeometry(r, 1), stoneMat, x, heightAt(x, z) + r * .4 * (tall ? tall / .72 : 1), z); k.scale.set(1, tall || .72, 1); k.rotation.y = rnd() * 3; tAdd(k); addLos(k, 'rock', 'r' + i);
+    if (th.snowCaps && r > 1.2) { const s = part(new THREE.DodecahedronGeometry(r * .72, 1), M(0xeef2f6, { roughness: .8 }), x, k.position.y + r * (tall || .72) * .78, z); s.scale.set(1, .4, 1); s.rotation.y = k.rotation.y; tAdd(s); } });
+  // water and marsh: a dark glossy skin over the pools, reeds round the edges
+  for (const a of AREAS) {
+    if (a.kind !== 'water' && a.kind !== 'marsh') continue;
+    const m = new THREE.Mesh(new THREE.CircleGeometry(a.r * .92, 28), M(a.kind === 'water' ? th.water || 0x2c5a6e : th.marsh || 0x1f2a22, { roughness: .12, metalness: .1, transparent: true, opacity: a.kind === 'water' ? .55 : .7, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.set(a.x, heightAt(a.x, a.z) + .03, a.z); m.receiveShadow = true; m.renderOrder = 1; tAdd(m);
+  }
+  const wet = AREAS.filter(a => a.kind === 'water' || a.kind === 'marsh');
+  if (wet.length) scatter(wet.length * 40, new THREE.ConeGeometry(.035, .7, 3), M(th.reeds || 0x6b8a3a, { flatShading: true }), () => {
+    const a = wet[Math.floor(rnd() * wet.length)], ang = rnd() * 6.28, d = a.r * (.55 + rnd() * .5), x = a.x + Math.cos(ang) * d, z = a.z + Math.sin(ang) * d;
+    return Math.abs(x) > 23.6 || Math.abs(z) > 23.6 || terrainBlock(x, z, .1, 1) ? null : [x, heightAt(x, z) + .3, z, .7 + rnd() * .7, .4]; });
+  if (th.wisps) wet.filter((a, i) => i % 2 === 0).forEach(a => { const w = new THREE.Mesh(new THREE.SphereGeometry(.09, 8, 6), M(0xd6f2c8, { emissive: 0x9fe8a0, emissiveIntensity: 1.6 })); w.position.set(a.x + (rnd() - .5) * a.r, heightAt(a.x, a.z) + .5 + rnd() * .4, a.z + (rnd() - .5) * a.r); tAdd(w); });
+  const rub = AREAS.filter(a => a.kind === 'rubble');
+  if (rub.length) scatter(rub.length * 34, new THREE.DodecahedronGeometry(.2, 0), stoneMat, () => {
+    const a = rub[Math.floor(rnd() * rub.length)], ang = rnd() * 6.28, d = a.r * Math.sqrt(rnd()) * .95, x = a.x + Math.cos(ang) * d, z = a.z + Math.sin(ang) * d;
+    return terrainBlock(x, z, .1, 1) ? null : [x, heightAt(x, z) + .05, z, .5 + rnd() * 1.1, 3, .6]; }, 1);
+  const bare = th.bare || [];
+  scatter(th.grassN, new THREE.ConeGeometry(.05, .26, 3), M(th.grass, { flatShading: true }), () => {
+    const x = (rnd() - .5) * (BOARD - 1), z = (rnd() - .5) * (BOARD - 1), a = areaAt(x, z);
+    if (bare.some(b => Math.hypot((x - b.x) / b.rx, (z - b.z) / b.rz) < 1) || terrainBlock(x, z, .2, 1) || (a && a.kind !== 'wood')) return null;
+    return [x, heightAt(x, z) + .1, z, .6 + rnd() * .9, .5]; });
+  const woods = AREAS.filter(a => a.kind === 'wood');
+  if (woods.length) scatter(woods.reduce((s, a) => s + Math.round(a.r * 13.5), 0), new THREE.IcosahedronGeometry(.32, 0), M(th.bush, { flatShading: true }), () => {
+    const a = woods[Math.floor(rnd() * woods.length)], ang = rnd() * 6.28, d = a.r * (.6 + rnd() * .5), x = a.x + Math.cos(ang) * d, z = a.z + Math.sin(ang) * d;
+    return terrainBlock(x, z, .3, 1) || Math.abs(x) > 23 || Math.abs(z) > 23 ? null : [x, heightAt(x, z) + .15, z, .6 + rnd() * .8, 0, .7]; }, 1);
+  terrG.updateMatrixWorld(true);   // sight lines are traced against these meshes, also before the table is drawn again
+}
+/* choose the battlefield: fills the terrain arrays and rebuilds the table */
+function setMap(key) {
+  const mp = (window.MAPS || {})[key] || window.MAPS.classic;
+  if (MAP === mp) return;
+  MAP = mp;
+  const fill = (arr, src) => { arr.length = 0; for (const s of src || []) arr.push(Array.isArray(s) ? s.slice() : Object.assign({}, s)); };
+  fill(HILLS, mp.hills); fill(WALLS, mp.walls); fill(LOWWALLS, mp.lowWalls); fill(AREAS, mp.areas); fill(TREES, mp.trees); fill(ROCKS, mp.rocks);
+  bucketAreas(); gridCache = null;
+  buildTerrain();
 }
 function terrainBlock(x, z, r, lowToo) {
   for (const w of WALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 'wall';
@@ -260,7 +342,9 @@ function sizeModel(m) {
   else { m.r = u.base / 50; m.height = u.look.height; }
 }
 function buildArmies(roster) {
-  G = { v: 3, turn: 0, phase: 'deploy', priority: null, chooser: null, active: 'good', roster, scen: roster.scenario, ctrl: roster.ctrl || { good: 'human', evil: 'human' },
+  // 'random' picks one of the battlefields; an unknown or missing map is the original table
+  setMap(roster.map === 'random' ? MAP_ORDER[Math.floor(Math.random() * MAP_ORDER.length)] : roster.map);
+  G = { v: 3, map: MAP.id, turn: 0, phase: 'deploy', priority: null, chooser: null, active: 'good', roster, scen: roster.scenario, ctrl: roster.ctrl || { good: 'human', evil: 'human' },
     maxTurns: roster.maxTurns || 0, models: [], sides: {}, fights: [], mv: null, cur: null, standFast: [], powers: [], fx: {}, log: [], over: null, passed: {}, dec: {}, ver: 1 };
   for (const side of ['good', 'evil']) {
     const r = roster.sides[side], A = ARMY[r.key];
@@ -300,6 +384,11 @@ function deployAuto() {
         // the front edge first, straight ahead of the warband's spot, then a little to either side or further back, clear of terrain
         const x = cx + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * .8, z = sg * (HALF - zoneDepth() + cap.r + .3 + row * 1.5);
         if (inZone(side, x, z, cap.r) && !blockedAt(x, z, cap, 1)) { ccx = x; ccz = z; break search; }
+      }
+      // a Captain whose spot is taken by a tree, rock or wall stands at the nearest clear spot instead
+      if (!big && (!inZone(side, ccx, ccz, cap.r) || blockedAt(ccx, ccz, cap, 1))) for (let t = 1; t < 400; t++) {
+        const rr = .45 * Math.sqrt(t), a = t * 2.39996, x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
+        if (inZone(side, x, z, cap.r) && !blockedAt(x, z, cap, 1)) { ccx = x; ccz = z; break; }
       }
       place(cap, ccx, ccz);
       let k = 0;
@@ -996,13 +1085,15 @@ const canSee = (a, b) => !(b.ringOn && a.side !== b.side && b.alive) && los(a, b
 /* ================= Path finding ================= */
 const GS = .5, GN = BOARD / GS;
 let gridCache = null;
+setMap('classic');   // the table shown behind the menus, until a game picks its own battlefield
 function needJump(m) { return !isCav(m) && !flag(m, 'fly') && m.height / 2 < LOWH; }
 function costMul(m, x, z) {
   const vine = G && G.powers.some(p => p.key === 'vines' && G.models[p.caster].side !== m.side && Math.hypot(x - p.x, z - p.z) <= 3.5 + m.r);
   if (flag(m, 'fly')) return 1;
-  const wood = inWood(x, z);
-  if (!wood) return vine ? (isCav(m) ? 4 : 2) : 1;
-  if (isCav(m) ? MOUNTS[m.mount.key].woodland : flag(m, 'woodland')) return vine ? 2 : 1;
+  const area = areaAt(x, z);
+  if (!area) return vine ? (isCav(m) ? 4 : 2) : 1;
+  // Woodland Creatures move through woods as open ground, but not through marsh, water or rubble
+  if (area.kind === 'wood' && (isCav(m) ? MOUNTS[m.mount.key].woodland : flag(m, 'woodland'))) return vine ? 2 : 1;
   if (isCav(m)) return MOUNTS[m.mount.key].mearas ? 2 : 4; return 2;
 }
 function buildGrid(m, mode) {
@@ -1817,7 +1908,7 @@ async function doCharge(m, e, forAI, pref) {
     if (threw && !m.alive) return afterAction();
     if (threw && !e.alive) { log(`${nm(e)} falls before the charge: ${nm(m)} may still move or charge another enemy.`, m.side); G.ver++; refresh(); return afterAction(); }
     if (threw && touching(m, e)) {
-      m.st.charged = 1; m.st.moved = .001; m.st.chargeTerrain = inWood(m.x, m.z);
+      m.st.charged = 1; m.st.moved = .001; m.st.chargeTerrain = inDifficult(m.x, m.z);
       m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); G.ver++;
       log(`${nm(e)} is dragged into base contact: the charge is made without ${nm(m)} taking a step.`, m.side);
       if (!U(m).powers || m.st.cast) finishActivation(m);
@@ -1827,7 +1918,7 @@ async function doCharge(m, e, forAI, pref) {
   }
   const whirl = [e, ...(spot.also || [])].filter(t => t.alive && G.sides[t.side].key === 'LA' && kwHas(t, 'Rivendell') && !isCav(t) && !engaged(t) && !t.st.whirled);
   undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), t: { id: e.id, rot: e.rot }, clean: !groups.length && !threw && !whirl.length });
-  m.x = spot.x; m.z = spot.z; m.st.moved = spot.cost || .001; m.st.charged = 1; m.st.chargeTerrain = inWood(m.x, m.z);
+  m.x = spot.x; m.z = spot.z; m.st.moved = spot.cost || .001; m.st.charged = 1; m.st.chargeTerrain = inDifficult(m.x, m.z);
   m.rot = Math.atan2(e.x - m.x, e.z - m.z); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); G.ver++;
   animPath(m, spot.pts);
   log(`${nm(m)} charges ${nm(e)}${spot.also && spot.also.length ? ' and ' + spot.also.map(nm).join(' and ') : ''} (${fmt(spot.cost)}).`, m.side);
@@ -3830,7 +3921,7 @@ function hover(e) {
       prevG.add(ghost(s, pt.x, pt.z, !bad));
       const jump = p.pts && needJump(s) && crossesLow(p.pts);
       const Wb = s.gear.missile && MISSILES[s.gear.missile], noShot = Wb && Wb.bow && !p.err && p.cost > S(s).mv / 2 + 1e-6;
-      tipShow(e, p.err ? p.err : `${fmt(p.cost)} / ${fmt(b)}${noShot ? ' · cannot shoot after this' : Wb && Wb.bow ? ' · can still shoot' : ''}${t ? ' · ' + t : ''}${jump ? ' · Jump Test' : ''}${p.pts && p.pts.some(q => inWood(q[0], q[1])) && costMul(s, s.x, s.z) !== 1 ? ' · woods count double' : ''}`, !!bad);
+      tipShow(e, p.err ? p.err : `${fmt(p.cost)} / ${fmt(b)}${noShot ? ' · cannot shoot after this' : Wb && Wb.bow ? ' · can still shoot' : ''}${t ? ' · ' + t : ''}${jump ? ' · Jump Test' : ''}${p.pts && (() => { const a = p.pts.map(q => areaAt(q[0], q[1])).find(a => a && costMul(s, a.x, a.z) !== 1); return a ? ` · ${a.kind === 'wood' ? 'woods count' : TERRAIN_NAME[a.kind] + ' counts'} double` : ''; })()}`, !!bad);
     }
   }
   if (G.phase === 'shoot' && !canShoot(s) && model && model.side !== s.side) {
@@ -3995,7 +4086,7 @@ window.startGame = (roster, opts = {}) => {
     WTUSE.start(mode, G.scen, ['good', 'evil'].filter(s => !isAI(s)).map(s => G.sides[s].key));
   }
   buildFigures(); $('hud').hidden = false;
-  log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name}, ${roster.limit} points.`);
+  log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name} on ${MAP.name}, ${roster.limit} points.`);
   tray('Deployment', [{ label: G.training ? 'The NPC trains against itself' : 'Adjust your deployment, then press Deployment done', side: 'n', dice: [] }]);
   const hs = humanSide() || 'good'; camera.position.set(0, 38, hs === 'evil' ? -37 : 37); controls.target.set(0, 0, hs === 'evil' ? -2 : 2);
   if (window.AI) AI.beginGame(G.ctrl, !!opts.training);
@@ -4010,7 +4101,7 @@ window.startGame = (roster, opts = {}) => {
 window.stopGame = () => { if (G) { G.onOver = null; G.phase = 'over'; } FAST = false; };
 window.resumeGame = () => { if (!G) return; $('hud').hidden = false; refresh(); if (G.phase === 'over') showOver(); };
 window.claude?.hot?.snapshot?.(() => (G && !busy && !G.duel && !G.training && !NET ? { G } : { G: null }));
-const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { G = d.G; G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; logHist = G.log.slice().reverse(); buildFigures(); setTimeout(() => window.setResume && window.setResume(true), 0); } };
+const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { G = d.G; setMap(G.map); G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; logHist = G.log.slice().reverse(); buildFigures(); setTimeout(() => window.setResume && window.setResume(true), 0); } };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 
 
@@ -4134,7 +4225,8 @@ function netHostMsg(m) {
 function netApply(m) {
   const ng = JSON.parse(m.g), og = G;
   G = ng;
-  if (!og || og.models.length !== ng.models.length || !Object.keys(objs).length) buildFigures();
+  const newMap = MAP.id !== ((window.MAPS || {})[G.map] ? G.map : 'classic'); setMap(G.map);
+  if (newMap || !og || og.models.length !== ng.models.length || !Object.keys(objs).length) buildFigures();
   else for (const n of ng.models) {
     const o = og.models[n.id];
     if ((o.mount && o.mount.key) !== (n.mount && n.mount.key) || o.uid !== n.uid) { sizeModel(n); refigure(n); continue; }
@@ -4200,7 +4292,7 @@ window.ENGINE = {
   get G() { return G; }, finishGame, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart,
   woundNeed, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
-  cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
+  cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
   costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
   unitWith, wound, knockDown, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, ursineFury, greatResilience, doCrush, bannerFor
