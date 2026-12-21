@@ -74,7 +74,7 @@ test('a tie with equal Fight and a roll-off of 1-3 goes to Evil', async ({ app }
 
 test('a model that cannot back away is Trapped and suffers two Strikes for each Attack', async ({ app }) => {
   const { page } = app;
-  await place(page, [[MT, 0, -22.5], [ORC, 0, -23.5]]);   // the Orc stands against the board edge
+  await place(page, [[MT, -22.79, -22.79], [ORC, -23.5, -23.5]]);   // the Orc stands in a corner of the board, the Warrior across the corner
   await dice(page, 6, 1, 1, 6);               // Good wins; one Attack = two Strikes: the first fails, the second wounds
   await fight(page);
   expect(await diceLeft(page)).toBe(0);
