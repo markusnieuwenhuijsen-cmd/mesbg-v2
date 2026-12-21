@@ -873,6 +873,22 @@ const UNITS = {
     rules: ['Cave Dweller', 'Mithril Crown'], flags: { caveDweller: 1, mithrilCrown: 1 },
     opts: [], look: { kind: 'goblin', style: 'groblog', height: 1 }
   },
+  ashrak: {
+    name: 'Ashrak', side: 'evil', hero: 1, unique: 1, pts: 60, base: 25, legacy: 1,
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 2, 5, 3, 4, 1, 2, 6, 6], mwf: [1, 4, 1],
+    melee: { type: '2h' }, gear: 'Armour, two-handed weapon', heroics: ['Heroic Channelling'],
+    rules: ['Cave Dweller', 'Death-touch', 'Spider-kin'], flags: { caveDweller: 1, deathTouch: 1, spiderKin: 1 },
+    powers: [['fury_spider', 0, 3], ['compel', 12, 4]],
+    opts: [], look: { kind: 'goblin', style: 'ashrak', height: .95 }
+  },
+  /* three Moria Goblin Warriors on one Warg: two with Orc bows, one with a shield */
+  warg_marauder: {
+    name: 'Warg Marauder', side: 'evil', pts: 35, base: 25, legacy: 1, cavalry: 'warg',
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Cavalry'], stats: [5, 2, 5, 3, 4, 1, 1, 8, 8], mwf: null,
+    melee: { type: 'hand' }, missile: 'orcbow', gear: 'Three Goblins (armour, hand weapons, two Orc bows, a shield) on a Warg',
+    rules: ['Warg Marauder', 'On the Hunt', 'Lethal Union'], flags: { marauder: 1 },
+    opts: [], look: { kind: 'goblin', height: .92 }
+  },
   dweller: {
     name: 'Dweller in the Dark', side: 'evil', pts: 80, base: 60, legacy: 1,
     kw: ['Spirit', 'Moria', 'Infantry', 'Monster'], stats: [8, 7, 4, 5, 5, 3, 3, 3, 8], mwf: null,
@@ -1105,13 +1121,13 @@ const ARMY = {
   MO: {
     naam: 'Moria', side: 'evil',
     heroes: { durburz: 'valour', dragon: 'valour', druzhag: 'fortitude', gob_cap: 'fortitude', bs_cap: 'fortitude', groblog: 'fortitude',
-              cave_drake: 'minor', gob_shaman: 'minor', bs_shaman: 'minor', watcher: 'independent' },
-    warriors: ['gob_w', 'prowler', 'cave_troll', 'gob_drum', 'bs_w', 'bs_drum', 'dweller'],
+              ashrak: 'fortitude', cave_drake: 'minor', gob_shaman: 'minor', bs_shaman: 'minor', watcher: 'independent' },
+    warriors: ['gob_w', 'prowler', 'cave_troll', 'gob_drum', 'bs_w', 'bs_drum', 'dweller', 'warg_marauder'],
     regels: [
       ['“We cannot get out, they are coming.”', 'Friendly Moria Goblins Engaged in Combat with an enemy that would be Trapped gain +1 Fight for that Combat.'],
       ['Skittering Warriors', 'Friendly Moria Goblins gain Mountain Dweller: they re-roll Jump Tests (this table has no rocky Difficult Terrain).'],
       ['Durbûrz’s Will', 'Once per game, at the start of his Activation, Durbûrz may give up his move: all friendly Moria Goblins gain +2 Move until the End Phase, and Moria Goblins within 6" of him automatically pass Courage Tests to charge a Terror model this turn.'],
-      ['Composition', 'A Dragon here is a Hero of Valour and may take up to two options. Ashrak and the Warg Marauder (Legacy) are not in War Table yet.']
+      ['Composition', 'A Dragon here is a Hero of Valour and may take up to two options. Ashrak and the Warg Marauder are Legacy models.']
     ]
   },
   DN: {
@@ -1208,6 +1224,11 @@ const RULE_TEXT = {
   'I am fire, I am death': ['Immune to fire-based attacks.', 1],
   'Colossal Frame': ['Enemies may shoot at him while he is Engaged in Combat, and then take no In The Way Test for the models he is fighting.', 1],
   'Desolator of the North': ['Smaug gains a free Will point at the start of each turn; it is lost if not spent that turn.', 1],
+  'Death-touch': ['Any model that Wounds Ashrak in Combat, or is Wounded by him in Combat, rolls a D6: on a 4+ it is Paralysed (as the Magical Power), even if Ashrak later has no Will left or is slain.', 1],
+  'Spider-kin': ['Only Spiders benefit from Ashrak’s Stand Fast and Heroic Actions. Within 3" of a friendly Spider he causes Terror.', 1],
+  'Warg Marauder': ['A Cavalry model of three Moria Goblins (each 1 Wound) on one Warg. While the Goblin with the shield lives, rider and Warg gain +1 Defence. It counts as one model for the Bow Limit. If the Warg is slain, the Goblins left dismount as separate Goblin Warriors.', 1],
+  'On the Hunt': ['In the Shoot Phase it shoots once with an Orc bow for every Goblin with a bow still on the Warg, even after a full move and even when Engaged in Combat.', 1],
+  'Lethal Union': ['While the Goblins ride the Warg it causes Terror and has +1 on Courage Tests. In a fight it gains +1 Attack for each Goblin after the first still riding, if it did not shoot this turn.', 1],
   'Cave Dweller': ['+1 on Jump Tests (the low walls); no penalty for fighting in the dark (no effect on this open table).', 1],
   'Hatred (Dwarf)': ['+1 To Wound when striking Dwarves.', 1],
   'Harbinger of Evil (18")': ['Enemy models within 18" suffer -1 on Courage Tests (not cumulative with similar rules).',1],
@@ -1355,6 +1376,7 @@ const POWERS = {
   tremor:      { naam: 'Tremor',              dur: 'i', self: 1, tekst: 'A line D3+3" long from the caster: every model under it (friend or foe, and everyone in their fights) suffers a Strength 4 hit and is knocked Prone.' },
   renew:       { naam: 'Renew',               dur: 'i', friend: 1, tekst: 'The target regains one Wound lost earlier in the battle.' },
   bruinen:     { naam: 'Wrath of Bruinen',    dur: 'i', self: 1, tekst: 'Every enemy within 3" of the caster suffers a Strength 2 hit and is knocked Prone (Cavalry are Knocked Flying: the rider also suffers a Strength 3 hit).' },
+  fury_spider: { naam: 'Fury (Spider)',      dur: 'e', self: 1, kw: 'Spider', tekst: 'Friendly Spiders within 6" of the caster automatically pass Courage Tests.' },
   fury_beast:  { naam: 'Fury (Beast)',        dur: 'e', self: 1, kw: 'Beast', tekst: 'Friendly Beasts within 6" of the caster automatically pass Courage Tests.' },
   enrage:      { naam: 'Enrage Beast',        dur: 't', friend: 1, beast: 1, tekst: 'A friendly Beast gains +2 Fight, Strength and Attacks and is Fearless until the End Phase, then suffers 1 Wound.' }
 };
@@ -1379,7 +1401,7 @@ const STATUS = {
     'Lothlórien (Tabletop Admiral game data 2026.12.18, Legacy included): Galadriel and the Mirror, Celeborn, Haldir, Rúmil, Orophin, the Stormcaller, captains, Galadhrim, Lothlórien Warriors, the Court Guard, Galadhrim Knights and Wood Elf Sentinels with their songs; Stalk Unseen for Elven cloaks, Unarmed, Lórien Guard, heavy armour and the powers Call Winds, Enchant Blades, Writhing Vines, Blessing of the Valar and Fog of Disarray.',
     'Depths of Moria (Tabletop Admiral game data 2026.12.18, Legacy included): the Balrog with Shadow and Flame, Flame of Udûn, Fiery Lash and a free Heroic Combat; the Watcher in the Water rising From the Deep with Grasping Tentacles (no water features yet); Goblin and Blackshield captains and shamans (Fury, Instill Fear, Collapse Rocks, Tremor); Goblin Warriors, Prowlers, Blackshields, Cave Trolls with chain, spear or hammer, and the Goblin and Blackshield Drums with their crews; Set Ablaze, Drums in the Deep and Dominion of the Balrog.',
     'The Last Alliance (Armies of The Lord of the Rings 2024, Erestor as Legacy): Elendil with Narsil and his free Heroic Combat, Gil-galad with Aiglos, Elrond with Hadhafang, Vilya, Foresight of the Eldar and the powers Renew and Wrath of Bruinen, Isildur and the Shards of Narsil, Erestor and his Noldorin Daggers, the captains, Warriors of Númenor and Rivendell Warriors; Lord of the West, 12″ Stand Fast for the High Kings, King’s Guard, the One Ring for Isildur (Invisible, Sauron’s Will), Heroic Challenge for every army, Whirl of Steel, “There were some who resisted” and Strength of Númenor.',
-    'Moria, Dragons of the North and Desolator of the North (Tabletop Admiral game data 2026.12.18, Legacy included): Durbûrz with Iron Fist, Callous Leadership and Durbûrz’s Will, Drúzhag the Beastcaller (Master of the Dark Wild, Fury (Beast)), Gróblog’s Mithril Crown, the Dweller in the Dark (Murderous Power); the Dragon with Breathe Fire, Fly, Superior Intellect, Tough Hide or Wyrm Magic and Survival Instinct; the Cave Drake with its Nest, Gaping Maw and Cornered Beast; the Dragon’s Hoard, Beast of Legend and Supreme Jealousy; Smaug with Breathe Fire, Immovable Object, Missing Scale, Colossal Frame and Unstoppable Momentum, his Gold Markers, Lust for Gold and Sheer Dominance; Skittering Warriors and “We cannot get out, they are coming.”',
+    'Moria, Dragons of the North and Desolator of the North (Tabletop Admiral game data 2026.12.18, Legacy included): Durbûrz with Iron Fist, Callous Leadership and Durbûrz’s Will, Drúzhag the Beastcaller (Master of the Dark Wild, Fury (Beast)), Gróblog’s Mithril Crown, the Dweller in the Dark (Murderous Power), Ashrak (Death-touch, Paralysis, Spider-kin) and the Warg Marauder (On the Hunt, Lethal Union, three Goblins who dismount when the Warg falls); the Dragon with Breathe Fire, Fly, Superior Intellect, Tough Hide or Wyrm Magic and Survival Instinct; the Cave Drake with its Nest, Gaping Maw and Cornered Beast; the Dragon’s Hoard, Beast of Legend and Supreme Jealousy; Smaug with Breathe Fire, Immovable Object, Missing Scale, Colossal Frame and Unstoppable Momentum, his Gold Markers, Lust for Gold and Sheer Dominance; Skittering Warriors and “We cannot get out, they are coming.”',
     'Lurtz’s Scouts and Uglúk’s Scouts (Tabletop Admiral game data 2026.12.18, Mauhúr as Legacy): Lurtz with Shield Throw, Sharpshooter and Oblivious to Pain, Uglúk with his whip, Head Taker and “Looks like meat’s back on the menu, boys!”, Mauhúr’s Unhinged Charge, Grishnákh’s maggot hole and Backstabbers, Snaga’s Cunning Mind and the Uruk-hai Drummer; Relentless March, the 66% Break Point, “Kill the others” with General Hunter, “Their pace has quickened”, “Get a fire going” and Animosity.',
     'Rivendell and Lindon (Tabletop Admiral game data 2026.12.18, Legacy included): Glorfindel on foot, on a horse or on Asfaloth (Hero of the Elves, Armour of Gondolin), Arwen, Lindir (Songs of Elbereth, Wise Counsel), Círdan (the Shipwright’s Power), the Rivendell Stormcaller, Bilbo the Ageing Hobbit with Sting, the Mithril Coat and the One Ring (Slip Away), Elladan and Elrohir on horseback, Rivendell Knights with lance and bow; Protection of Imladris, Defensive Stance, Invoke the Bruinen, “Tangado haid!” and the Power of the Noldor.',
     'The Beornings (Tabletop Admiral game data 2026.12.18): Beorn and Grimbeorn who change between Man and Bear with Skin-changer, Beorn the Bear’s Berserk, Crushing Strength, Leader of the Beornings, Beornings with hand-and-a-half axes or great bows, Burly, Followers of the Bear; Great Resilience, Natural Resistance and Ursine Fury.'

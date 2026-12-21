@@ -320,3 +320,109 @@ test.describe('Moria', () => {
     expect((await get(page, 13)).w).toBe(2);
   });
 });
+
+// 0 Captain, 1-2 bowmen, 3-4 Warriors | 5 Ashrak, 6-7 Goblins, 8 Warg Marauder
+const MO2 = { good: MOTW, evil: { key: 'MO', gen: 'Ashrak', warbands: [{ hero: 'ashrak', opts: [], f: [{ uid: 'gob_w', n: 2, opt: 'sh' }, { uid: 'warg_marauder', n: 1 }] }] } };
+const ASH = 5, MAR = 8;
+
+test.describe('Ashrak and the Warg Marauder (Moria, Legacy)', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: MO2 }); });
+
+  test('both are in the Moria list; the Marauder counts once for the Bow Limit', async ({ app }) => {
+    const c = await app.page.evaluate(() => WTB.check('evil', { evil: [{ hero: 'ashrak', opts: [], f: [{ uid: 'gob_w', opt: 'sh', n: 2 }, { uid: 'warg_marauder', n: 1 }] }] }, { evil: 'MO' }, 500));
+    expect(c.err).toEqual([]);
+    expect(c.pts).toBe(60 + 10 + 35);
+    expect(c.bows).toBe(1);
+  });
+
+  test('Warg Marauder: three Goblins, +1 Defence for the shield, Terror and extra Attacks (Lethal Union)', async ({ app }) => {
+    const r = await app.page.evaluate(id => {
+      const m = ENGINE.G.models[id], s = ENGINE.S(m);
+      const before = { w: m.w, d: s.d, mountD: ENGINE.partD(m, 'mount'), a: s.a, terror: ENGINE.terrorOf(m, ENGINE.G.models[0]) };
+      m.st.shot = 1; before.aShot = ENGINE.S(m).a;
+      return before;
+    }, MAR);
+    expect(r).toEqual({ w: 3, d: 5, mountD: 5, a: 3, terror: true, aShot: 1 });
+  });
+
+  test('On the Hunt: one shot per bow Goblin, after a full move and even in a fight', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[MAR, -12, 0], [MT, -12, 1.32]]);
+    const r = await page.evaluate(id => {
+      const G = ENGINE.G, m = G.models[id]; G.phase = 'shoot'; G.active = 'evil'; m.st.moved = 10;
+      const eng = ENGINE.engaged(m), first = ENGINE.canShoot(m); m.st.shots = 1; const second = ENGINE.canShoot(m); m.st.shots = 2; const third = ENGINE.canShoot(m);
+      return { eng, first, second, third };
+    }, MAR);
+    expect(r).toEqual({ eng: true, first: '', second: '', third: 'has already shot' });
+  });
+
+  test('a Wound kills one Goblin at a time; the NPC loses a bow Goblin first', async ({ app }) => {
+    const { page } = app;
+    const r = await page.evaluate(async id => {
+      const G = ENGINE.G, m = G.models[id]; G.ctrl.evil = 'ai';
+      await ENGINE.wound(m, 'rider', null, []); const one = { w: m.w, bows: m.gob.bows, sh: m.gob.sh, d: ENGINE.S(m).d };
+      await ENGINE.wound(m, 'rider', null, []); await ENGINE.wound(m, 'rider', null, []);
+      G.ctrl.evil = 'human'; return { one, alive: !!m.alive };
+    }, MAR);
+    expect(r).toEqual({ one: { w: 2, bows: 1, sh: 1, d: 5 }, alive: false });
+  });
+
+  test('the Warg slain: each Goblin left dismounts as a Goblin Warrior', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[MAR, -12, 0]]);
+    await dice(page, 6, 6, 6);
+    const r = await page.evaluate(async id => {
+      const G = ENGINE.G, n0 = G.models.length, start0 = G.sides.evil.start;
+      await ENGINE.marauderThrown(G.models[id], []);
+      const gobs = [id, ...G.models.slice(n0).map(m => m.id)].map(i => G.models[i]);
+      return { n: gobs.length, uids: gobs.map(m => m.uid), cav: gobs.some(m => ENGINE.isCav(m)), shields: gobs.filter(m => m.gear.shield).length, bows: gobs.filter(m => m.gear.missile === 'orcbow').length, start: G.sides.evil.start - start0, apart: ENGINE.edge(gobs[0], gobs[1]) >= -1e-6 };
+    }, MAR);
+    expect(r).toEqual({ n: 3, uids: ['gob_w', 'gob_w', 'gob_w'], cav: false, shields: 1, bows: 2, start: 2, apart: true });
+    expect(await diceLeft(page)).toBe(0);
+  });
+
+  test('Death-touch: a model Ashrak wounds in Combat is Paralysed on a 4+', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[ASH, 0, 0], [CAP, 0, 1.05]]);
+    await set(page, CAP, { F: 0, M: 0 });
+    await set(page, ASH, { M: 0 });
+    await dice(page, 6, 4);
+    await page.evaluate(async ({ a, c }) => { const G = ENGINE.G; G.phase = 'fight'; await ENGINE.woundRoll({ src: G.models[a], str: 3, tgt: G.models[c], strike: 1, groups: [], label: 't' }); }, { a: ASH, c: CAP });
+    expect(await diceLeft(page)).toBe(0);
+    const r = await page.evaluate(c => { const m = ENGINE.G.models[c]; ENGINE.G.phase = 'move'; return { w: m.w, para: !!m.paralysed, prone: !!m.prone, act: ENGINE.canActivate(m, true) }; }, CAP);
+    expect(r).toEqual({ w: 1, para: true, prone: true, act: 'is Paralysed' });
+  });
+
+  test('Death-touch: wounding Ashrak in Combat risks Paralysis too; a 3 is shrugged off', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[ASH, 0, 0], [MT, 0, 1.05]]);
+    await set(page, ASH, { F: 0, M: 0, W: 0 });
+    await dice(page, 6, 3);
+    await page.evaluate(async ({ a, c }) => { const G = ENGINE.G; G.phase = 'fight'; await ENGINE.woundRoll({ src: G.models[c], str: 3, tgt: G.models[a], strike: 1, groups: [], label: 't' }); }, { a: ASH, c: MT });
+    expect(await diceLeft(page)).toBe(0);
+    expect((await get(page, ASH)).w).toBe(1);
+    expect(await page.evaluate(c => !!ENGINE.G.models[c].paralysed, MT)).toBe(false);
+  });
+
+  test('Paralysed: no Duel dice or Fight; recovers on a 6, also rolled by a friend in base contact', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[MT, 0, 0], [MT2, 0, 1.05], [ASH, 2, 0]]);
+    const f = await page.evaluate(id => {
+      const G = ENGINE.G; ENGINE.paralyse(G.models[id]);
+      return ENGINE.topF({ f: { good: [id], evil: [5], sup: { good: [], evil: [] } } }, 'good');
+    }, MT);
+    expect(f).toBe(0);
+    await dice(page, 5, 5);
+    await page.evaluate(() => ENGINE.paralyseRecover());
+    expect(await page.evaluate(id => !!ENGINE.G.models[id].paralysed, MT)).toBe(true);
+    await dice(page, 2, 6);
+    await page.evaluate(() => ENGINE.paralyseRecover());
+    expect(await page.evaluate(id => !!ENGINE.G.models[id].paralysed, MT)).toBe(false);
+    expect(await diceLeft(page)).toBe(0);
+  });
+
+  test('Spider-kin: no Goblin benefits from Ashrak’s Heroic Actions, and without Spiders he causes no Terror', async ({ app }) => {
+    const r = await app.page.evaluate(() => { const G = ENGINE.G; return { hero: ENGINE.heroicFor(G.models[5], G.models[6]), self: ENGINE.heroicFor(G.models[5], G.models[5]), terror: ENGINE.terrorOf(G.models[5], G.models[0]) }; });
+    expect(r).toEqual({ hero: false, self: true, terror: false });
+  });
+});
