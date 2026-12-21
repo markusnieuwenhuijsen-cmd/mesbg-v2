@@ -522,6 +522,7 @@ async function activate(m, side, allowCharge, mayWait) {
     if (!mv.stay) await x.doMove(m, mv.x, mv.z, true);
     else if (await x.beginActivation(m)) { }
   }
+  if (m.alive && x.fireOK && x.fireOK(m)) await x.getFire(m);
   // a caster that found nothing worth casting before moving tries again from its new spot
   if (m.alive && x.U(m).powers && !m.st.cast && x.G.cur === m.id) await castFor(m, side);
   x.finishActivation(m);
@@ -533,6 +534,8 @@ async function shootPhase(side) {
   for (const m of x.alive(side)) {
     if (onEnemySupply(m, side)) continue; // shooting would spoil the burning
     for (let k = 0; k < 3; k++) {
+      // Lurtz may still throw his shield when the bow cannot shoot (say, after moving more than half)
+      if (x.canShoot(m) && x.shieldShootable && x.shieldShootable(m)) x.aimShield(m, true);
       if (x.canShoot(m)) break;
       let best = null;
       for (const e of x.alive(x.other(side))) {
@@ -545,6 +548,20 @@ async function shootPhase(side) {
         if (info.eng) v *= .45;
         if (info.inway.some(o => o.side === side)) v -= .3;
         if (!best || v > best.v) best = { e, v };
+      }
+      // Lurtz: the shield (6", S4, To Hit re-rolled, knocks a 25mm model Prone) instead of the bow, when it does more
+      if (x.shieldReady && x.shieldReady(m)) {
+        x.aimShield(m, true); let sb = null;
+        for (const e of x.alive(x.other(side))) {
+          if (x.edge(m, e) > 6) continue; const info = x.shotInfo(m, e); if (info.err) continue;
+          const { need, only6 } = x.shootNeed(m, e), p1 = only6 ? 1 / 6 : (7 - Math.min(6, need)) / 6, pHit = 1 - (1 - p1) * (1 - p1);
+          let v = pHit * .5 ** (info.l.pieces.length + info.inway.length) * (pW(4, x.partD(e, 'rider')) * value(e, side) / Math.max(1, e.w) + (x.isCav(e) ? 0 : .35 * value(e, side) / 4));
+          if (info.eng) v *= .45;
+          if (!sb || v > sb.v) sb = { e, v };
+        }
+        x.aimShield(m, false); const bowOK = !x.canShoot(m);
+        if (sb && (bowOK ? sb.v > (best ? best.v : 0) * 1.3 && sb.v > .15 : sb.v > .02)) { x.aimShield(m, true); best = sb; }
+        else if (!bowOK) best = null;
       }
       if (!best || best.v < .02) break;
       await x.doShoot(m, best.e); await pause();
@@ -563,6 +580,7 @@ function combatOptions(side, ours, theirs, f) {
     const t = x.U(m).melee.type;
     if (t === 'hah' && pWin > .62 && pW(strengthOf(m), foeD) < .5) out['two' + m.id] = true;
     if (t === 'gimli' && pW(x.S(m).s, foeD) <= 1 / 3) out['gim' + m.id] = '2h';
+    if (x.flag(m, 'unhinged') && m.st.charged && pWin >= .5) out['unh' + m.id] = true;
     if (t === 'twin') out['twin' + m.id] = pWin < .3 && bD >= aD + 2 ? 'parry' : pW(x.S(m).s, foeD) <= 1 / 3 && pWin > .55 ? 'hah' : 'three';
   }
   const canShield = ours.every(m => (m.gear.shield || x.U(m).shieldBase || m.gear.lightShield || m.gear.woodSpear || (x.flag(m, 'pikeShield') && m.gear.pike)) && !x.isCav(m));
@@ -686,14 +704,27 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       const val = pick.v * W(side, 'heroicUse') - cost * (.35 + .25 * W(side, 'mightKeep')) - (after < 1 ? .25 : 0) + noise(side) * .2;
       if (val > .25) dec[m.id] = pick.h;
     }
+    // a free Heroic Combat (Lurtz in his own army) is declared whenever nothing better was chosen
+    for (const { m, opts } of list) if (phase === 'fight' && !dec[m.id] && opts.includes('Heroic Combat') && x.heroicCost(m, 'Heroic Combat') === 0) dec[m.id] = 'Heroic Combat';
     return dec;
   },
   /* Drums in the Deep: beat them once fights are close (3+ Moria Goblins within 8" of an enemy), or late in the game */
   drumsDeep(side) { const x = E(), foes = x.alive(x.other(side)); return x.G.turn >= 8 || x.alive(side).filter(m => x.U(m).kw.includes('Moria Goblin') && foes.some(o => x.edge(m, o) <= 8)).length >= 3; },
+  /* Uglúk: slay an Orc Warrior when enough Uruk-hai are about to fight, or any Warrior when the army is Broken (Head Taker) */
+  ugluk(m, orcs, anyW, broken) {
+    const x = E(), en = x.alive(x.other(m.side));
+    const keen = x.alive(m.side).filter(o => x.U(o).kw.includes('Uruk-hai') && x.edge(o, m) <= 6 && (x.engaged(o) || en.some(e => x.edge(o, e) <= x.S(o).mv + 2))).length;
+    const cheap = l => l.slice().sort((a, b) => (a.gear.banner ? 1 : 0) - (b.gear.banner ? 1 : 0) || x.U(a).pts - x.U(b).pts)[0];
+    if (orcs.length && (keen >= 4 || (broken && keen >= 1))) return { k: 'meat', id: cheap(orcs).id };
+    if (broken && anyW.length) { const c = cheap(anyW.filter(o => x.U(o).kw.includes('Orc')).length ? anyW.filter(o => x.U(o).kw.includes('Orc')) : anyW); return { k: orcs.includes(c) ? 'meat' : 'head', id: c.id }; }
+    return null;
+  },
   forFrodo() { const x = E(), ar = x.alive('good').find(m => m.uid === 'aragorn'); if (!ar) return false; return x.alive('good').filter(m => x.engaged(m) && x.edge(ar, m) <= 6).length >= 3; },
   /* hurl a throwing weapon before charging, unless a friend stands in the way or the target is in a fight */
   throwOnCharge(m, e, info) {
     if (info.eng) return false;
+    // Lurtz keeps his shield for a charge on a Hero or a model worth knocking down
+    if (m.gear.missile === 'shieldthrow') { const x = E(); return x.isHero(e) || x.U(e).pts >= 20; }
     if (info.inway.some(o => o.side === m.side)) return false;
     return true;
   },

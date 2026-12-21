@@ -42,7 +42,7 @@ const LISTS = [
   ...[{"name": "The Spider Queen’s Brood", "side": "evil", "book": "legacy"}, {"name": "Far Harad", "side": "evil", "book": "legacy"}, {"name": "Ravagers of the Shire", "side": "evil", "book": "legacy"}, {"name": "Army of Dunland", "side": "evil", "book": "legacy"}, {"name": "Variags of Khand", "side": "evil", "book": "legacy"}, {"name": "Assault on Lothlorien", "side": "evil", "book": "legacy"}, {"name": "Fell Beings of Mirkwood", "side": "evil", "book": "legacy"}, {"name": "Expedition to the East", "side": "good", "book": "legacy"}, {"name": "Reclamation of Moria", "side": "good", "book": "legacy"}, {"name": "Fields of Celebrant", "side": "good", "book": "legacy"}, {"name": "Battle of Greenfields", "side": "good", "book": "legacy"}, {"name": "Grand Army of the South", "side": "evil", "book": "more"}, {"name": "Umbar", "side": "evil", "book": "more"}, {"name": "The Serpent Horde", "side": "evil", "book": "more"}, {"name": "Host of the Dragon Emperor", "side": "evil", "book": "more"}, {"name": "The Easterlings", "side": "evil", "book": "more"}, {"name": "Dragons of the North", "side": "evil", "book": "more"}, {"name": "Moria", "side": "evil", "book": "more"}, {"name": "Sharkey’s Rogues", "side": "evil", "book": "more"}, {"name": "Army of the Great Eye", "side": "evil", "book": "more"}, {"name": "Defenders of Erebor", "side": "good", "book": "more"}, {"name": "Army of Erebor", "side": "good", "book": "more"}, {"name": "Kingdom of Khazad-dum", "side": "good", "book": "more"}, {"name": "Army of Dale", "side": "good", "book": "more"}, {"name": "The Grief of Eomer", "side": "good", "book": "more"}, {"name": "The Fiefdoms", "side": "good", "book": "more"}, {"name": "Paths of the Druadan", "side": "good", "book": "more"}, {"name": "Fords of Isen", "side": "good", "book": "more"}, {"name": "The Beornings", "side": "good", "book": "more"}, {"name": "The Grey Company", "side": "good", "book": "more"}, {"name": "Battle of Bywater", "side": "good", "book": "more"}, {"name": "Arnor", "side": "good", "book": "more"}, {"name": "Battle of Fornost", "side": "good", "book": "more"}, {"name": "Arathorn’s Stand", "side": "good", "book": "more"}, {"name": "Host of the Witch-King", "side": "evil", "book": "more"}, {"name": "Shadows of Angmar", "side": "evil", "book": "more"}, {"name": "Buhrdur’s Horde", "side": "evil", "book": "more"}, {"name": "Wolf Pack of Angmar", "side": "evil", "book": "more"}, {"name": "Army of Carn Dum", "side": "evil", "book": "more"}]
 ];
 LISTS.forEach(l => { l.id = l.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); });
-const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH', lothlo_rien: 'LL', depths_of_moria: 'DM', the_last_alliance: 'LA' };
+const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH', lothlo_rien: 'LL', depths_of_moria: 'DM', the_last_alliance: 'LA', lurtz_s_scouts: 'LS', uglu_k_s_scouts: 'US' };
 // The Watcher's water rules wait until the table has water features
 
 /* Scenarios: To the Death! is playable, the rest will follow. */
@@ -72,6 +72,8 @@ const MISSILES = {
   urukbow: { naam: 'Uruk-hai bow',   r: 18, s: 3, bow: 1 },
   tspear:  { naam: 'Throwing spears',r: 8,  s: 3, thrown: 1 },
   tweapon: { naam: 'Throwing weapons',r: 6, s: 3, thrown: 1 },
+  whip:    { naam: 'Whip',           r: 2,  s: 1, thrown: 1 },
+  shieldthrow: { naam: 'Thrown shield', r: 6, s: 4, thrown: 1, shieldThrow: 1 },
   stones:  { naam: 'Throw Stones',   r: 8,  s: 1, stones: 1 },
   longbow: { naam: 'Longbow',        r: 24, s: 3, bow: 1 },
   crossbow:{ naam: 'Crossbow',       r: 24, s: 4, bow: 1, still: 1 },
@@ -427,7 +429,7 @@ const UNITS = {
     melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, spear',
     heroics: ['Heroic Channelling'], rules: [], flags: { furyKw: 'Orc' },
     powers: [['fury_orc', 0, 3], ['enrage', 6, 4], ['transfix', 12, 5]],
-    opts: [{ id: 'warg', naam: 'Warg', pts: 20, mount: 'warg' }], look: { kind: 'orc', style: 'shaman', height: 1.15 }
+    opts: [{ id: 'warg', naam: 'Warg', pts: 20, mount: 'warg', onlyIn: ['WH'] }], look: { kind: 'orc', style: 'shaman', height: 1.15 }
   },
   uruk_shaman: {
     name: 'Uruk-hai Shaman', side: 'evil', hero: 1, pts: 55, base: 25, spear: 1,
@@ -775,6 +777,51 @@ const UNITS = {
     kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 2, 5, 3, 5, 1, 1, 7, 8], mwf: null,
     melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, the Drum', rules: ['Cave Dweller', 'Hatred (Dwarf)', 'Run and Drum', 'Take up the Drum (Blackshield)'], flags: { caveDweller: 1, hatred: 'Dwarf', drummer: 1, runDrum: 1 },
     opts: [], look: { kind: 'goblin', style: 'blackshieldDrummer', height: .97 }
+  },
+  /* ===== Lurtz's Scouts and Uglúk's Scouts (Tabletop Admiral game data 2026.12.18, Mauhúr as Legacy) ===== */
+  lurtz: {
+    name: 'Lurtz, Uruk-hai Scout Captain', side: 'evil', hero: 1, unique: 1, pts: 100, base: 25,
+    kw: ['Uruk-hai', 'Isengard', 'Infantry'], stats: [6, 6, 3, 5, 6, 3, 3, 4, 5], mwf: [3, 3, 1],
+    melee: { type: 'hand' }, missile: 'urukbow', gear: 'Armour, hand weapon, Uruk-hai bow',
+    heroics: ['Heroic Challenge', 'Heroic March', 'Heroic Strength', 'Heroic Strike'],
+    rules: ['Sharpshooter', 'Find the Halflings', 'Shield Throw', 'Oblivious to Pain'], flags: { sharpshooter: 1, shieldThrow: 1, oblivious: 1 },
+    opts: [{ id: 'sh', naam: 'Shield', pts: 0, shield: 1 }], look: { kind: 'uruk', style: 'lurtz', height: 1.4 }
+  },
+  ugluk: {
+    name: 'Uglúk, Uruk-hai Scout Captain', side: 'evil', hero: 1, unique: 1, pts: 75, base: 25,
+    kw: ['Uruk-hai', 'Isengard', 'Infantry'], stats: [6, 5, 4, 5, 5, 2, 2, 6, 6], mwf: [3, 1, 1],
+    melee: { type: 'hand' }, missile: 'whip', gear: 'Armour, hand weapon, whip',
+    heroics: ['Heroic March', 'Heroic Strength', 'Heroic Strike'],
+    rules: ['Head Taker', '“Looks like meat’s back on the menu, boys!”'], flags: { headTaker: 1, meatMenu: 1 },
+    opts: [], look: { kind: 'uruk', style: 'ugluk', height: 1.38 }
+  },
+  mauhur: {
+    name: 'Mauhúr', side: 'evil', hero: 1, unique: 1, pts: 65, base: 25, legacy: 1,
+    kw: ['Uruk-hai', 'Isengard', 'Infantry'], stats: [8, 5, 3, 5, 5, 3, 2, 6, 6], mwf: [2, 1, 1],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapons',
+    heroics: ['Heroic March', 'Heroic Strength'], rules: ['Unhinged Charge'], flags: { unhinged: 1 },
+    opts: [], look: { kind: 'uruk', style: 'mauhur', height: 1.36 }
+  },
+  grishnakh: {
+    name: 'Grishnákh, Orc Captain', side: 'evil', hero: 1, unique: 1, pts: 55, base: 25,
+    kw: ['Orc', 'Isengard', 'Infantry'], stats: [6, 4, 5, 4, 5, 2, 2, 7, 5], mwf: [2, 2, 1],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon',
+    heroics: ['Heroic Strike'], rules: ['Backstabbers', '“Let’s put a maggot hole in your belly”'], flags: { backstab: 1, maggotHole: 1 },
+    opts: [], look: { kind: 'orc', style: 'grishnakh', height: 1.12 }
+  },
+  snaga: {
+    name: 'Snaga, Orc Captain', side: 'evil', hero: 1, unique: 1, pts: 50, base: 25,
+    kw: ['Orc', 'Isengard', 'Infantry'], stats: [6, 4, 4, 4, 5, 2, 2, 7, 6], mwf: [2, 1, 1],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon',
+    heroics: ['Heroic Challenge'], rules: ['Cunning Mind'], flags: { cunningMind: 1 },
+    opts: [], look: { kind: 'orc', style: 'snaga', height: 1.1 }
+  },
+  uruk_drummer: {
+    name: 'Uruk-hai Drummer', side: 'evil', hero: 1, pts: 35, base: 25, drum: 1,
+    kw: ['Uruk-hai', 'Isengard', 'Infantry'], stats: [6, 4, 4, 4, 5, 1, 1, 6, 7], mwf: [0, 0, 1],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon, war drum (Uruk-hai)',
+    heroics: [], rules: ['War drum (Uruk-hai)'], flags: { drumKw: 'Uruk-hai' },
+    opts: [], look: { kind: 'uruk', style: 'drummer', height: 1.32 }
   }
 };
 
@@ -814,6 +861,28 @@ const ARMY = {
       ['“There were some who resisted”', 'Friendly models may re-roll 1s on Courage Tests.'],
       ['Strength of Númenor', 'While supporting or supported by a friendly Rivendell model, friendly Númenor models re-roll natural 1s To Wound when making Strikes.'],
       ['Composition', 'The army must include a unique Númenor Hero (Elendil or Isildur) and a unique Rivendell Hero. Warriors of Númenor may only join Númenor Heroes, Rivendell Warriors only Rivendell Heroes. Rivendell Warriors with Gil-galad may become King’s Guard.']
+    ]
+  },
+  LS: {
+    naam: 'Lurtz’s Scouts', side: 'evil',
+    heroes: { lurtz: 'valour', ugluk: 'fortitude', mauhur: 'fortitude', scout_cap: 'fortitude', uruk_shaman: 'minor', uruk_drummer: 'independent' },
+    warriors: ['uruk_scout'],
+    regels: [
+      ['Relentless March', 'Friendly models have a Move of 8" and the Woodland Creature special rule.'],
+      ['“You do not know pain, you do not know fear”', 'The army’s Break Point is 66% rather than 50%: it is Broken once more than two thirds of its models are lost.'],
+      ['“Kill the others”', 'Lurtz gains General Hunter (he regains a Might point spent earlier when he slays the enemy General in a fight) and may declare a Heroic Combat every turn for free.'],
+      ['Composition', 'The army must include Lurtz, who is always its General.']
+    ]
+  },
+  US: {
+    naam: 'Uglúk’s Scouts', side: 'evil',
+    heroes: { ugluk: 'valour', mauhur: 'fortitude', scout_cap: 'fortitude', grishnakh: 'fortitude', snaga: 'fortitude', orc_cap: 'fortitude', uruk_shaman: 'minor', orc_shaman: 'minor', uruk_drummer: 'independent' },
+    warriors: ['uruk_scout', 'orc_w'],
+    regels: [
+      ['“Their pace has quickened”', 'Friendly Uruk-hai models have a Move of 8" and the Woodland Creature special rule.'],
+      ['“Get a fire going”', 'Once per game, in a scenario with Objective Markers (here: Domination), Uglúk may choose an Objective Marker in base contact during his Move. While he is alive and on the battlefield, friendly models within range of it gain Dominant (2).'],
+      ['Animosity', 'Friendly Orc models gain +1 To Wound in their Strikes if a friendly Uruk-hai model is Engaged in the same fight, and friendly Uruk-hai gain +1 To Wound if a friendly Orc model is Engaged in the same fight.'],
+      ['Composition', 'The army must include Uglúk, who is always its General. Orc Warriors may only join the warband of an Orc Hero, Uruk-hai Warriors only that of an Uruk-hai Hero.']
     ]
   },
   DM: {
@@ -954,7 +1023,16 @@ const RULE_TEXT = {
   'Hatred (Man)': ['+1 To Wound against Man models.', 1],
   'Oblivious to Pain': ['Each time it suffers a Wound, roll a D6: on a natural 6 the Wound is ignored.', 1],
   'Throw Stones (12", S8)': ['If it did not move it may throw a boulder (12", S8).', 1],
-  'War drum (Isengard)': ['A free Heroic March every Move Phase: At the Double for Isengard models within 12".', 1]
+  'War drum (Isengard)': ['A free Heroic March every Move Phase: At the Double for Isengard models within 12".', 1],
+  'War drum (Uruk-hai)': ['A free Heroic March every Move Phase, without Might: At the Double reaches 12" and only Uruk-hai models benefit. He leads no warband of his own.', 1],
+  'Find the Halflings': ['In scenarios with Maelstrom of Battle, Lurtz chooses where his warband arrives (no scenario on this table uses Maelstrom of Battle yet).', 1],
+  'Shield Throw': ['If he carries a shield: once per game he may throw it (6", S4, the To Hit roll may be re-rolled); a model on a 25mm base that is hit is knocked Prone. He keeps the +1 Defence of the shield afterwards.', 1],
+  'Head Taker': ['While his army is Broken, at the start of his Activation he may slay a friendly Warrior within 2" instead of taking his Courage Test: he passes it, and his Stand Fast! reaches 12" and holds Heroes and Warriors alike.', 1],
+  '“Looks like meat’s back on the menu, boys!”': ['At the start of his Activation Uglúk may slay a friendly Orc Warrior within 2": friendly Uruk-hai within 6" become Fearless and gain +1 To Wound in their Strikes until the end of the turn. In a turn his army is Broken this also counts as Head Taker.', 1],
+  'Unhinged Charge': ['At the start of a fight in which he charged, Mauhúr may take -1 on his Duel dice; if his side then wins, he re-rolls failed To Wound rolls.', 1],
+  '“Let’s put a maggot hole in your belly”': ['If Grishnákh wins a Duel with no friend in the fight (supporters included), he picks one enemy on a 25mm base from the fight: on a 4+ it is knocked Prone before the Strikes.', 1],
+  'Cunning Mind': ['When he gains from another friendly Hero’s Heroic Action (here: being moved by a Heroic Move or March, or by a successful Heroic Combat), a 5+ gives back a spent Might point. He may ignore a friend’s Heroic March or Move and act as normal (charging does that).', 1],
+  'General Hunter': ['If he slays the enemy General in a fight, he regains a Might point spent earlier.', 1]
 };
 
 /* Magical powers (own summaries). dur: i = instant, t = until end of turn, e = until the caster has 0 Will. */

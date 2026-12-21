@@ -157,6 +157,13 @@ const STYLES = {
   frida:         { skin: 0xdcae8a, body: 'metal', tabard: 0x7a2e22, legs: 0x4a3a2a, boots: 0x3a2a1c, helm: 'none', hair: 0xa8642c, longHair: 1, braid: 1, fur: 0x8a7458, cape: 0x5a2a1e },
   gorulf:        { skin: 0xd09a74, body: 'metal', tabard: 0x5a3020, legs: 0x3e3022, boots: 0x2e2419, helm: 'none', hair: 0x2a1c12, beard: .2, bald: 1, fur: 0x5a4a3a, furCollar: 1, bareArms: 1, woad: 0x2f5a8a, straps: 1 },
   thrydan:       { skin: 0xd6a47e, body: 'metal', tabard: 0x4e2a1c, legs: 0x3e3022, boots: 0x2e2419, helm: 'none', hair: 0x1e140c, beard: .17, longHair: 1, fur: 0x8d8a84, furCollar: 1, cape: 0x6e6b66, pauldron: 1 },
+  /* Lurtz's and Uglúk's Scouts */
+  lurtz:         { skin: 0x34241c, body: 'dark', tabard: 0x161210, legs: 0x1a1613, boots: 0x100d0b, helm: 'none', hair: 0x0d0b0a, hunch: .06, orc: 1, handFace: 1, pauldron: 1, plates: 1, bareArms: 1, ironArms: 1, straps: 1, strips: 1 },
+  ugluk:         { skin: 0x3d2a21, body: 'dark', tabard: 0x221a15, legs: 0x1e1915, boots: 0x120f0d, helm: 'uruk', hair: 0x0d0b0a, hunch: .1, orc: 1, plates: 1, pauldron: 1, cape: 0x2a1f18, lining: 0x3a2a1e, ironArms: 1, bareArms: 1, strips: 1 },
+  mauhur:        { skin: 0x3a2820, body: 'skin', tabard: 0x2a1d16, legs: 0x1e1915, boots: 0x120f0d, helm: 'none', hair: 0x0d0b0a, hunch: .14, orc: 1, bareArms: 1, handFace: 1, wild: 1, longHair: 1, straps: 1, plates: 1, fur: 0x2e261e, furCollar: 1 },
+  urukDrummer:   { skin: 0x3d2a21, body: 0x2c231d, tabard: 0x1c1714, legs: 0x1e1915, boots: 0x120f0d, helm: 'none', hair: 0x0d0b0a, hunch: .12, orc: 1, bareArms: 1, straps: 1, handFace: 1, longHair: 1, ironArms: 1, strips: 1 },
+  grishnakh:     { skin: 0x8c9177, body: 'dark', tabard: 0x2b2520, legs: 0x241f1b, boots: 0x141110, helm: 'none', hair: 0x101010, hunch: .46, orc: 1, rags: 0x3a3028, bareArms: 1, straps: 1, pauldron: 1 },
+  snaga:         { skin: 0x6f7a4c, body: 'dark', tabard: 0x3a2418, legs: 0x2d261f, boots: 0x1b1714, helm: 'orc', hair: 0x111111, hunch: .32, orc: 1, rags: 0x3a2418, pauldron: 1, straps: 1, cape: 0x2a1c14 },
   vrasku:        { skin: 0x3d2a21, body: 'dark', tabard: 0x1c1714, legs: 0x1e1915, boots: 0x120f0d, helm: 'uruk', hair: 0x0d0b0a, hunch: .1, orc: 1, plates: 1, pauldron: 1, cape: 0x221c18, straps: 1, ironArms: 1, bareArms: 1, strips: 1 },
   goblin:        { skin: 0x8b8f78, body: 'dark', tabard: 0x2e2620, legs: 0x26211c, boots: 0x161311, helm: 'orc', hair: 0x101010, hunch: .42, orc: 1, rags: 0x332a22, bareArms: 1, straps: 1, spad: 1 },
   goblinCaptain: { skin: 0x8b8f78, body: 'dark', tabard: 0x3e1c16, legs: 0x26211c, boots: 0x161311, helm: 'orcCrest', hair: 0x101010, hunch: .34, orc: 1, pauldron: 1, rags: 0x3e1c16, cape: 0x24180f },
@@ -828,6 +835,11 @@ function arm(g, gear) {
     geo.computeVertexNormals();
     b.add(part(geo, new THREE.MeshStandardMaterial({ map: bannerTex(gear.bannerKind), side: THREE.DoubleSide, roughness: .9 }), -.27, 1.6, 0, 0, .25, 0));
   }
+  if (gear.whip) { // a coiled leather whip at the hip, its lash hanging down
+    const lea = M(0x2a1c12, { roughness: .9 });
+    for (let i = 0; i < 3; i++) up.add(part(G3.tor(.07 - i * .006, .009), lea, -.2, -.12 - i * .012, .05, Math.PI / 2 + .3, 0, .2));
+    up.add(part(G3.cyl(.006, .004, .4, 4), lea, -.24, -.32, .06, 0, 0, .15));
+  }
   if (gear.horn) { const h = part(G3.cone(.06, .34, 10), M(0xe8dcbc), .22, .05, -.04, 0, 0, 1.3); up.add(h); up.add(part(G3.tor(.05, .012), GOLD(), .1, .08, -.04, 0, Math.PI / 2)); }
   // a fighting stance: a blade held ready, leaning forward and out, each model a little different
   if ((gear.sword || gear.blade || gear.axe || gear.club || gear.dualAxe) && !gear.staff && !gear.banner && !gear.spear && !gear.pike && !gear.twoH) {
@@ -1170,9 +1182,9 @@ function buildFigure(m) {
     case 'dwarf': st = STYLES.dwarf; opts.scale = .76; opts.wide = 1.32; break;
     case 'hobbit': st = look.style === 'rohan' ? STYLES.hobbitRohan : STYLES.hobbitGondor; opts.scale = .68; break;
     case 'wizard': st = { skin: 0xdcc0a0, robe: look.robe, hair: 0xeeeeea, helm: 'none', beard: look.tall ? .2 : .17, longHair: 1, sash: look.tall ? 0x9a948a : 0xcfc9b8, cape: look.tall ? 0xdedbd2 : 0xe2dfd6, lining: look.tall ? 0x9a948a : 0xcfc9b8 }; opts.scale = look.tall ? 1.06 : 1; break;
-    case 'orc': st = look.style === 'captain' ? STYLES.orcCaptain : look.style === 'shaman' ? STYLES.orcShaman : STYLES.orcWarrior; opts.scale = .88; opts.wide = .95; break;
+    case 'orc': st = look.style === 'captain' ? STYLES.orcCaptain : look.style === 'shaman' ? STYLES.orcShaman : STYLES[look.style] || STYLES.orcWarrior; opts.scale = .88; opts.wide = .95; break;
     case 'goblin': st = STYLES[{ captain: 'goblinCaptain', shaman: 'goblinShaman', blackshieldDrummer: 'blackshield' }[look.style] || look.style] || STYLES.goblin; opts.scale = .8; opts.wide = .9; break;
-    case 'uruk': st = { captain: STYLES.urukCaptain, vrasku: STYLES.vrasku, shaman: STYLES.urukShaman, feral: STYLES.feral }[look.style] || STYLES.urukScout; opts.scale = 1.06; opts.wide = 1.2; break;
+    case 'uruk': st = { captain: STYLES.urukCaptain, vrasku: STYLES.vrasku, shaman: STYLES.urukShaman, feral: STYLES.feral, lurtz: STYLES.lurtz, ugluk: STYLES.ugluk, mauhur: STYLES.mauhur, drummer: STYLES.urukDrummer }[look.style] || STYLES.urukScout; opts.scale = look.style === 'lurtz' ? 1.1 : 1.06; opts.wide = 1.2; break;
   }
   gear.pose = m.id;
   if (look.kind === 'wizard') gear.staff = look.staff;
@@ -1180,7 +1192,7 @@ function buildFigure(m) {
   if (u.melee.anduril || u.melee.glamdring || u.melee.narsil) { gear.sword = 1; gear.gold = 1; }
   else if (mel === 'twin') gear.twin = 1;
   else if (look.style === 'gorulf') gear.dualAxe = 1;
-  else if (look.style === 'feral') { gear.blade = 1; gear.bigBlade = 1; gear.dualBlade = 1; }
+  else if (look.style === 'feral' || look.style === 'mauhur') { gear.blade = 1; gear.bigBlade = 1; gear.dualBlade = 1; }
   else if (mel === '2h' || og.twoH || (mel === 'hah' && /dunlendingChief|thrydan/.test(look.style || ''))) { gear.twoH = 1; gear.orcish = look.kind === 'uruk' || look.kind === 'orc' || look.kind === 'goblin'; }
   else if (look.kind === 'dwarf') gear.axe = 1;
   else if (look.style === 'dunlandChief' || (look.style === 'captain' && look.kind === 'orc')) gear.axe = 1;
@@ -1199,6 +1211,7 @@ function buildFigure(m) {
   if (og.missile === 'tspear') gear.tspear = 1;
   if (og.brand) { gear.brand = 1; delete gear.sword; delete gear.blade; delete gear.club; }
   if (og.horn) gear.horn = 1;
+  if (og.missile === 'whip') gear.whip = 1;
   if (og.banner) {
     gear.banner = 1;
     gear.bannerKind = m.side === 'good' ? (look.kind === 'elf' ? (RIV.test(look.style || '') ? 'rivendell' : 'lorien') : /rohan/.test(look.style || '') ? 'rohan' : /dolAmroth/.test(look.style || '') ? 'dolamroth' : 'gondor') : look.kind === 'uruk' ? 'uruk' : /dun/.test(look.style || '') ? 'dunland' : look.kind === 'goblin' ? 'moria' : 'orc';
@@ -1226,6 +1239,13 @@ function buildFigure(m) {
       if (og.pippin) { const p = humanoid(STYLES.hobbitGondor, { scale: .6, seated: 1 }); p.position.set(0, .86, .3); body.add(p); }
     } else {
       const h = humanoid(st, opts); arm(h, gear); body.add(h);
+      if (u.drum) { // the Uruk-hai war drum, slung from the shoulders and beaten with a heavy stick
+        const hide = M(0xb39f7c, { map: leatherTex(), roughness: .9 }), wood = M(0x3a2618, { roughness: .8 }), iron = DARKMETAL();
+        const d = new THREE.Group(); d.position.set(0, .82, .28); h.add(d);
+        d.add(part(G3.cyl(.24, .24, .3, 16), wood, 0, 0, 0, Math.PI / 2)); d.add(part(G3.cyl(.25, .25, .02, 16), hide, 0, 0, .16, Math.PI / 2));
+        for (const z of [-.1, .1]) d.add(part(G3.tor(.245, .013), iron, 0, 0, z));
+        const hand = handMark(2.4); hand.position.set(0, -.05, .175); d.add(hand);
+      }
       if (m.drumOf != null && m.crewRole === 'bearer' && UNITS[m.uid].flags.runDrum) {
         const hide = M(0xb9a682, { map: leatherTex(), roughness: .9 }), wood = M(0x3a2618, { roughness: .8 }), iron = DARKMETAL();
         const d = new THREE.Group(); d.position.set(0, .78, -.3); d.rotation.x = .15; h.add(d);
