@@ -181,6 +181,7 @@ const flag = (m, f) => U(m).flags[f] || (f === 'resistMagic' && armyOf(m) && arm
 function armyResist(m) {
   const key = armyOf(m), near = (o, r) => o.alive && o !== m && o.side === m.side && edge(o, m) <= r;
   if (key === 'LL' && U(m).kw.includes('Lothlórien')) return true;
+  if (key === 'BE') return true; // Natural Resistance (The Beornings)
   if (key === 'LIN' && G.models.some(o => o.uid === 'gilgalad' && near(o, 6))) return true;
   return U(m).kw.includes('Rivendell') && G.models.some(o => U(o).flags.songs && near(o, 3));
 }
@@ -230,6 +231,7 @@ function makeModel(side, uid, wb, gearOpts, extra = {}) {
     for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril']) if (o[k]) gear[k] = 1;
     if (o.armour) gear.armour = o.armour;
     if (o.noPike) gear.noPike = 1;
+    if (o.noHah) gear.noHah = 1;
     if (o.noShield) extra.noShield = 1;
     if (o.missile) gear.missile = o.missile;
   }
@@ -1185,8 +1187,10 @@ function courageAuto(m, why) {
   if (G.passed[m.id + why]) return 'already passed this turn';
   return '';
 }
-function courageBonus(m) {
+function courageBonus(m, why) {
   const side = m.side; let bonus = 0;
+  // Ursine Fury: this turn a charge on a Terror model costs -1 on the Courage Test
+  if (why === 'terror' && G.sides[other(side)] && G.sides[other(side)].ursine === G.turn) bonus--;
   if (alive(side).some(o => o.gear.horn && edge(o, m) <= 24)) bonus++;
   if (side === 'evil' && G.sides.evil.key === 'WH' && sarumanSees(m)) bonus++;
   if (G.sides[side].key === 'RIV') bonus++; // Protection of Imladris
@@ -1202,7 +1206,7 @@ async function courage(m, why, groups, opt = {}) {
   const side = m.side;
   const autoWhy = opt.resolve ? 'Heroic Resolve' : courageAuto(m, why);
   if (autoWhy) { groups.push({ label: `Courage ${nm(m)}: ${autoWhy}`, side, dice: [], ok: true, res: 'passed' }); return true; }
-  const bonus = courageBonus(m);
+  const bonus = courageBonus(m, why);
   const r = [d6(), d6()]; let reroll = '';
   if (G.sides[side].key === 'LA' && r.includes(1)) { for (let i = 0; i < 2; i++) if (r[i] === 1) r[i] = d6(); reroll = ', 1s re-rolled'; }
   let tot = r[0] + r[1] + bonus; const need = S(m).c; let used = '';
@@ -1275,6 +1279,7 @@ async function wound(t, part, src, groups, opt = {}) {
       }
     }
   }
+  if (greatResilience(t, groups)) return;
   while (t.F > 0) {
     t.F--; let f = d6(); if (flag(t, 'narya') && f < 4) f = d6();
     if (f < 4 && (flag(t, 'nenya') || flag(t, 'vilya'))) { groups.push({ label: `${flag(t, 'vilya') ? 'Vilya' : 'Nenya'}: ${nm(t)} re-rolls Fate`, side: t.side, dice: [f] }); f = d6(); }
@@ -1311,6 +1316,13 @@ function hoardRoll(src, groups) {
   if (r !== 6) return;
   src.gold = (src.gold || 0) + 1; G.ver++;
   log(`The Dragon’s Hoard: ${nm(src)} claims gold from the fallen (${src.gold} gold).`, src.side);
+}
+/* Great Resilience (The Beornings): a Wound on a friendly Bear model is ignored on a natural 6 */
+function greatResilience(t, groups) {
+  if (!kwHas(t, 'Bear') || armyOf(t) !== 'BE') return false;
+  const r = d6(); groups.push({ label: `Great Resilience ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'ignored' : 'wounded' });
+  if (r === 6) log(`Great Resilience: ${nm(t)} shrugs off the Wound.`, t.side);
+  return r === 6;
 }
 async function thrown(t, groups) {
   const r = d6(); t.mount = null; sizeModel(t); refigure(t);
@@ -1565,8 +1577,19 @@ async function invokeBruinen() {
     tray('Invoke the Bruinen', groups); G.ver++; refresh();
   }
 }
+/* Ursine Fury (The Beornings): before Heroic Actions, a D6 per friendly Bear model; any natural 6 makes charging Terror models harder this turn */
+async function ursineFury() {
+  for (const s of ['good', 'evil']) {
+    if (G.sides[s].key !== 'BE') continue;
+    const bears = alive(s).filter(m => kwHas(m, 'Bear')); if (!bears.length) continue;
+    const dice = bears.map(() => d6()), ok = dice.includes(6);
+    tray('Ursine Fury', [{ label: `Ursine Fury: ${bears.map(b => nm(b)).join(', ')}`, side: s, dice, ok, res: ok ? 'a 6: -1 to charge Terror' : 'no 6' }]);
+    if (ok) { G.sides[s].ursine = G.turn; log('Ursine Fury: this turn enemy models suffer -1 on Courage Tests to charge a model with Terror.', s); }
+  }
+}
 async function startMovePhase() {
   G.phase = 'move'; G.mv = { sub: 'normal', queue: [], hero: null }; G.active = G.priority; refresh();
+  await ursineFury();
   await drumsInTheDeep();
   await invokeBruinen();
   const dec = await declareHeroics('move'); G.dec = dec;
@@ -1603,7 +1626,7 @@ async function beginActivation(m, charging) {
     else if (m.fx.hresolve) pass = await courage(m, 'broken', groups, { resolve: 1 });
     else if (m.general && m.tier === 'legend' && !sd.lastStand) { sd.lastStand = 1; groups.push({ label: `Last Stand ${nm(m)}`, side: m.side, dice: [], ok: true, res: 'stands firm' }); pass = true; }
     else {
-      const sf = G.standFast.find(s => { const h = G.models[s.id]; return h.alive && h !== m && edge(h, m) <= s.r && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); });
+      const sf = G.standFast.find(s => { const h = G.models[s.id]; return h.alive && h !== m && heroicFor(h, m) && edge(h, m) <= s.r && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); });
       if (sf) { groups.push({ label: `Stand Fast from ${nm(G.models[sf.id])}`, side: m.side, dice: [], ok: true, res: 'stays' }); pass = true; }
       else pass = await courage(m, 'broken', groups);
     }
@@ -1614,13 +1637,13 @@ async function beginActivation(m, charging) {
   m.st.act = 1; G.cur = m.id;
   if (m.ringOn && !m.st.ringWill) { m.st.ringWill = 1; if (!await sauronsWill(m)) return false; }
   if (G.mv.sub === 'heroic' && G.mv.hero === m.id) {
-    for (const o of alive(m.side)) if (!m.ringOn && o !== m && edge(o, m) <= 6 && !engaged(o) && !o.st.act && (!flag(m, 'windlord') || flag(o, 'eagle') || flag(o, 'wizard'))) o.st.withMe = m.id;
+    for (const o of alive(m.side)) if (!m.ringOn && o !== m && edge(o, m) <= 6 && !engaged(o) && !o.st.act && heroicFor(m, o) && (!flag(m, 'windlord') || flag(o, 'eagle') || flag(o, 'wizard'))) o.st.withMe = m.id;
     log(`${nm(m)} calls: With Me!`, m.side);
   }
   if ((m.fx.hmarch || (m.gear.drum && !charging && G.mv.sub !== 'heroic')) && !m.st.marched) {
     const drum = !m.fx.hmarch && m.gear.drum, rng = drum ? 12 : 6;
     m.st.marched = 1; m.st.atDouble = m.id;
-    for (const o of alive(m.side)) if (!m.ringOn && o !== m && edge(o, m) <= rng && !engaged(o) && !o.st.act && (!drum || kwHas(o, flag(m, 'drumKw') || 'Isengard'))) o.st.atDouble = m.id;
+    for (const o of alive(m.side)) if (!m.ringOn && o !== m && edge(o, m) <= rng && !engaged(o) && !o.st.act && (drum || heroicFor(m, o)) && (!drum || kwHas(o, flag(m, 'drumKw') || 'Isengard'))) o.st.atDouble = m.id;
     log(drum ? `${nm(m)} beats the war drum: At the Double!` : `${nm(m)} calls: At the Double!`, m.side);
   }
   if (flag(m, 'cunningMind') && ((m.st.atDouble != null && m.st.atDouble !== m.id) || (G.mv.sub === 'heroic' && m.st.withMe != null && G.mv.hero !== m.id))) await cunningMind(m, 'moves with a friend’s Heroic Action');
@@ -1663,6 +1686,14 @@ async function uglukStart(m) {
   if (broken) { m.st.headTaker = 1; log(`Head Taker: ${nm(m)} needs no Courage Test this turn.`, m.side); }
   refresh();
 }
+/* Leader of the Beornings (Grimbeorn) and Berserk (Beorn the Bear): who may gain from Hero h's Heroic Actions and Stand Fast! */
+function heroicFor(h, o) {
+  if (h === o) return true;
+  if (flag(h, 'berserk') && !kwHas(o, 'Beorning')) return false;
+  if (flag(h, 'beorningLeader') && !kwHas(o, 'Beorning') && !kwHas(o, 'Bear')) return false;
+  if (flag(o, 'berserk') && !kwHas(h, 'Bear')) return false;
+  return true;
+}
 function finishActivation(m) { if (!m) return; if (m.st.act === 1) m.st.act = 2; if (G.cur === m.id) G.cur = null; }
 function canActivate(m, forAI) {
   if (G.phase !== 'move' || !m.alive || m.side !== G.active || (busy && !forAI)) return 'not their turn';
@@ -1679,7 +1710,7 @@ function moveBudget(m) {
   let mv = S(m).mv;
   if (m.st.atDouble != null || m.fx.hmarch || drumBonus(m)) mv += isCav(m) || flag(m, 'fly') ? 5 : 3;
   if (m.st.stood) mv -= Math.ceil(S(m).mv / 2);
-  if (carrying(m)) mv = Math.floor(mv / 2);
+  if (carrying(m) && !flag(m, 'burly')) mv = Math.floor(mv / 2);
   return mv;
 }
 function endTether(m, x, z) {
@@ -1697,6 +1728,8 @@ async function doMove(m, x, z, forAI, quiet) {
   if (mc) { if (forAI || isAI(m.side)) return doCharge(m, mc, forAI); return flash(`${nm(m)} accepted a Heroic Challenge and must charge ${nm(mc)}.`); }
   const lust = lustTargets(m);
   if (lust.length) { if (forAI || isAI(m.side)) return doCharge(m, lust[0], forAI); return flash(`Lust for Gold: ${nm(m)} must charge ${lust.map(nm).join(' or ')}, who carr${lust.length > 1 ? 'y' : 'ies'} his gold.`); }
+  const bz = berserkTarget(m);
+  if (bz) { if (forAI || isAI(m.side)) return doCharge(m, bz, forAI); return flash(`${nm(m)} is Berserk: he can charge an enemy, so he must.`); }
   const p = findPath(m, x, z, 'move');
   if (p.err) return flash('Cannot go there: ' + p.err);
   if (p.cost > moveBudget(m) + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(moveBudget(m))}.`);
@@ -1842,6 +1875,58 @@ function mustCharge(m) {
   const f = G.models[c.by === m.id ? c.tgt : c.by];
   if (touching(m, f) || f.ringOn || !canSee(m, f)) return null;
   return chargeSpot(m, f) ? f : null;
+}
+/* ---------- Skin-changer (Beorn and Grimbeorn, Tabletop Admiral) ----------
+   At the start of his Activation the model may change form: the other form is placed in base contact
+   with him (not if there is no room), then he carries on with his Activation and may still charge.
+   Wounds, Might, Will and Fate stay the same: it is one model object whose profile (uid) changes. */
+const formName = uid => UNITS[uid].kw.includes('Bear') ? 'Bear' : 'Man';
+function canChangeForm(m) {
+  if (!flag(m, 'skinChanger') || !m.alive || !G || G.phase !== 'move' || m.side !== G.active || !U(m).form) return false;
+  if (m.st.formed || m.st.moved || m.st.cast || m.st.sang || m.st.shots || engaged(m)) return false;
+  if (G.cur !== m.id && canActivate(m, true)) return false;
+  if (G.cur === m.id && m.st.act !== 1) return false;
+  if (berserkTarget(m)) return false; // Berserk: he must charge instead
+  return !!formSpot(m, U(m).form);
+}
+/* where the new form goes: in base contact with the old one, on open ground, not touching an enemy; towards pref (or the nearest enemy) if possible */
+function formSpot(m, nu, pref) {
+  const r2 = UNITS[nu].base / 50, probe = { r: r2 }, R = m.r + r2 + .01;
+  const foe = pref || alive(other(m.side)).filter(e => !e.ringOn).sort((a, b) => cdist(a, m) - cdist(b, m))[0];
+  const a0 = foe ? Math.atan2(foe.x - m.x, foe.z - m.z) : m.rot;
+  for (let k = 0; k < 32; k++) {
+    const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 16, x = m.x + Math.sin(a) * R, z = m.z + Math.cos(a) * R;
+    if (blockedAt(x, z, probe, 1)) continue;
+    if (alive(other(m.side)).some(e => Math.hypot(e.x - x, e.z - z) - e.r - r2 <= .06)) continue;
+    return { x, z };
+  }
+  return null;
+}
+async function changeForm(m, pref) {
+  if (!canChangeForm(m)) return false;
+  const nu = U(m).form, spot = formSpot(m, nu, pref);
+  if (!spot) { flash(`${nm(m)}: there is no room to place the ${formName(nu)}.`); return false; }
+  if (!await beginActivation(m)) return false;
+  if (!m.alive) return false;
+  const was = nm(m), x0 = m.x, z0 = m.z;
+  m.uid = nu; m.x = spot.x; m.z = spot.z; m.st.formed = 1;
+  m.rot = Math.atan2(spot.x - x0, spot.z - z0);
+  if (UNITS[nu].missile) m.gear.missile = UNITS[nu].missile; else delete m.gear.missile;
+  sizeModel(m); refigure(m); undo.length = 0; G.ver++;
+  log(`Skin-changer: ${was} becomes ${nm(m)}.`, m.side);
+  refresh();
+  return true;
+}
+/* Berserk (Beorn the Bear): if at the start of his Activation he can charge an enemy, he must */
+function berserkTarget(m) {
+  if (!flag(m, 'berserk') || !m.alive || m.st.formed || m.st.moved || m.prone || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || m.st.noMove) return null;
+  let best = null;
+  for (const e of alive(other(m.side))) {
+    if (e.ringOn || edge(m, e) > moveBudget(m) + .2 || !canSee(m, e)) continue;
+    const sp = chargeSpot(m, e); if (!sp || endTether(m, sp.x, sp.z)) continue;
+    if (!best || sp.cost < best.c) best = { e, c: sp.cost };
+  }
+  return best ? best.e : null;
 }
 /* ---------- The One Ring (Isildur) ---------- */
 const onlyVsInvisible = o => { const foes = alive(other(o.side)).filter(e => touching(e, o)); return foes.length > 0 && foes.every(e => e.ringOn); };
@@ -2187,7 +2272,7 @@ async function resist(caster, t, best, groups, key) {
   let free = 0;
   if (flag(t, 'resistMagic') || t.fx.pippin) free++;
   if (G.powers.some(p => p.key === 'fortify' && p.target === t.id)) free++;
-  if (alive(t.side).some(o => o.fx.hresolve && edge(o, t) <= 6)) free++;
+  if (alive(t.side).some(o => o.fx.hresolve && edge(o, t) <= 6 && heroicFor(o, t))) free++;
   let paid = 0;
   if (isHero(t) && will(t) > 0) {
     if (isAI(t.side)) paid = window.AI ? Math.min(will(t), AI.resist(t, caster, key, best, free)) : 0;
@@ -2534,7 +2619,7 @@ function pairCombats() {
     alive(m.side).filter(o => o !== m && flag(o, 'shieldwall') && hasShield(o) && !o.prone && !isCav(o) && touching(o, m)).length >= 2 ? 1 : 0;
   G.ver++;
 }
-const mType = m => m.gear && m.gear.hammer ? 'hah' : U(m).melee.type === 'twin' && isCav(m) ? 'hand' : U(m).melee.type; // Twin Elven Blades only on foot
+const mType = m => m.gear && m.gear.hammer ? 'hah' : m.gear && m.gear.noHah ? 'hand' : U(m).melee.type === 'twin' && isCav(m) ? 'hand' : U(m).melee.type; // Twin Elven Blades only on foot
 const hasShield = m => !!(m.gear.shield || (U(m).shieldBase && !m.noShield));
 /* Shield Throw (Lurtz): once per game, while he still carries his shield */
 const shieldReady = m => !!(flag(m, 'shieldThrow') && m.gear.shield && !m.gear.shieldThrown);
@@ -2554,6 +2639,8 @@ function bannerFor(f, side) {
   if (ids.some(i => mGoblin(G.models[i])) && (drumsDeep(side) || liveProps().some(o => o.kind === 'drum' && o.owner === side && drumPlaying(o) && ids.some(i => mGoblin(G.models[i]) && Math.hypot(G.models[i].x - o.x, G.models[i].z - o.z) <= 18 + G.models[i].r)))) return true;
   const imr = alive(side).find(b => flag(b, 'dolAmrothBanner') && !b.prone);
   if (imr && ids.some(i => { const o = G.models[i]; return o !== imr && kwHas(o, 'Dol Amroth') && edge(imr, o) <= 6 && canSee(o, imr); })) return true;
+  // Followers of the Bear: a Beorning treats a friendly Bear model as a banner
+  if (alive(side).some(b => kwHas(b, 'Bear') && !b.prone && ids.some(i => { const o = G.models[i]; return o !== b && flag(o, 'bearFollower') && edge(b, o) <= 3 && canSee(o, b); }))) return true;
   return alive(side).some(b => !b.prone && (b.gear.banner || flag(b, 'bannerRange')) && ids.some(i => { const o = G.models[i], rng = flag(b, 'bannerRange') || 3; return edge(b, o) <= rng && (b === o || canSee(o, b)); }));
 }
 const readied = foes => foes.some(o => flag(o, 'readied') || alive(o.side).some(r => flag(r, 'readied') && !engaged(r) && touching(r, o)));
@@ -2610,7 +2697,8 @@ function openCombat(f) {
       let h = '';
       for (const m of ms(side)) {
         const t = mType(m);
-        if (t === 'hah') h += `<label title="-1 on the Duel roll, +1 To Wound"><input type="checkbox" name="two${m.id}"> ${esc(fnames[m.id])}: two-handed</label>`;
+        if (t === 'hah') h += flag(m, 'burly') ? `<label title="Burly: no -1 on the Duel roll; +1 To Wound"><input type="checkbox" name="two${m.id}" checked> ${esc(fnames[m.id])}: two-handed (Burly)</label>`
+          : `<label title="-1 on the Duel roll, +1 To Wound"><input type="checkbox" name="two${m.id}"> ${esc(fnames[m.id])}: two-handed</label>`;
         if (t === 'gimli') h += `<label><select name="gim${m.id}"><option value="axes">Two axes: 3 Attacks</option><option value="2h">Two-handed axe: +1 To Wound</option></select></label>`;
         if (flag(m, 'unhinged') && m.st.charged && !m.fx.transfix) h += `<label title="-1 on his Duel dice; if his side wins he re-rolls failed To Wound rolls"><input type="checkbox" name="unh${m.id}"> ${esc(fnames[m.id])}: Unhinged Charge</label>`;
         if (t === 'twin') h += `<label>${esc(fnames[m.id])} <select name="twin${m.id}"><option value="three">Twin blades: 3 Attacks</option><option value="hah">Hand-and-a-half: -1 Duel, +1 To Wound</option><option value="parry">Parry (counts as Shielding)</option></select></label>`;
@@ -2650,7 +2738,7 @@ function openCombat(f) {
         if (ms(other(side)).some(t => touching(m, t) && chalFoe(m, t))) a++;
         if (shielding[side]) a *= 2;
         const twoH = use2h(m.id); D.use2h[m.id] = twoH;
-        const pen = twoH && !U(m).melee.masterForged && mType(m) !== 'gimli' ? 1 : 0, bpen = (m.gear.banner ? 1 : 0) + (U(m).melee.unarmed ? 1 : 0) + (D.unh[m.id] ? 1 : 0);
+        const pen = twoH && !U(m).melee.masterForged && mType(m) !== 'gimli' && !flag(m, 'burly') ? 1 : 0, bpen = (m.gear.banner ? 1 : 0) + (U(m).melee.unarmed ? 1 : 0) + (D.unh[m.id] ? 1 : 0);
         for (let i = 0; i < a; i++) { const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: pen + bpen, v: nat === 6 && pen && !U(m).melee.unarmed ? 6 : Math.max(1, nat - pen - bpen) }); }
       }
       for (const id of f.sup[side]) { const m = G.models[id]; if (!m.alive || shielding[side]) continue; const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: m.gear.banner ? 1 : 0, v: Math.max(1, nat - (m.gear.banner ? 1 : 0)), sup: 1 }); }
@@ -2781,9 +2869,10 @@ async function resolveDuel() {
     if (losers.some(l => l.alive && flag(l, 'gondolin') && touching(w, l))) { notes.push(`Armour of Gondolin: ${nm(w)} cannot use a Brutal Power Attack.`); continue; }
     const inHc = !!(f.hc && f.hc.includes(w.id)), hurlable = losers.filter(l => S(l).s < S(w).s && !flag(l, 'immovable'));
     const tg0 = losers.filter(l => touching(w, l)), rendable = (tg0.length ? tg0 : losers).filter(l => !l.gear.mithril), mawable = flag(w, 'maw') ? losers.filter(l => !isCav(l) && U(l).base === 25) : [];
-    const opts = (rendable.length ? ['rend'] : []).concat(inHc ? [] : ['barge']).concat(!inHc && hurlable.length ? ['hurl'] : []).concat(mawable.length ? ['maw'] : []).concat(flag(w, 'momentum') && tg0.length ? ['momentum'] : []);
+    const crushable = tg0.length ? tg0 : losers;
+    const opts = (rendable.length ? ['rend'] : []).concat(flag(w, 'crushing') ? ['crush'] : []).concat(inHc ? [] : ['barge']).concat(!inHc && hurlable.length ? ['hurl'] : []).concat(mawable.length ? ['maw'] : []).concat(flag(w, 'momentum') && tg0.length ? ['momentum'] : []);
     if (!opts.length) continue;
-    const ch = isAI(w.side) ? (window.AI && AI.bpa ? AI.bpa(w, rendable, opts, hurlable, f.sup[lose].map(i => G.models[i]).filter(m => m.alive), mawable) : null) : await askBpa(w, rendable, opts, hurlable, mawable);
+    const ch = isAI(w.side) ? (window.AI && AI.bpa ? AI.bpa(w, rendable, opts, hurlable, f.sup[lose].map(i => G.models[i]).filter(m => m.alive), mawable) : null) : await askBpa(w, rendable, opts, hurlable, mawable, crushable);
     if (!ch) continue;
     w.st.bpa = 1; bpa[w.id] = ch;
     if (ch.k === 'barge' || ch.k === 'hurl') ender = w;
@@ -2904,6 +2993,7 @@ async function resolveDuel() {
 /* Brutal Power Attacks that replace a model's Strikes without ending the fight: Rend, Gaping Maw, Unstoppable Momentum */
 async function doBpaStrike(w, ch, groups, notes) {
   if (ch.k === 'rend') return doRend(w, ch.t, groups);
+  if (ch.k === 'crush') return doCrush(w, ch.t, groups);
   if (ch.k === 'maw') return doMaw(w, ch.t, groups, notes);
   if (ch.k === 'momentum') return doMomentum(w, groups, notes);
 }
@@ -3028,6 +3118,7 @@ const BPA_TXT = {
   barge: () => `<b>Barge</b> – every enemy in the fight, supporters too, is pushed back 3″; whoever cannot go the full 3″ is knocked Prone. Then a free move of D3+3″, and it may charge again. The fight ends.`,
   maw: () => `<b>Gaping Maw</b> – instead of Strikes, one enemy on a 25mm base suffers a Wound on a 2+; if it is not prevented the enemy is swallowed whole and the Drake regains a Wound.`,
   momentum: () => `<b>Unstoppable Momentum</b> – instead of Strikes, a Strength 9 hit on every enemy he is Engaged with.`,
+  crush: m => `<b>Crushing Strength</b> – one enemy in the fight suffers a Strength 10 hit, and another each time the To Wound roll succeeds, until one fails or it is slain.`,
   hurl: m => `<b>Hurl</b> – throw one weaker enemy D3″ + the Strength difference at another enemy (Intelligence ${S(m).i}+ to choose the target). Two S6 hits on the thrown model, one on the one it lands on. The fight ends.`
 };
 function whoBtns(list, extra) { return list.map(m => `<button class="who" data-mid="${m.id}" data-v="${m.id}">${esc(nm(m))}${extra ? ' · ' + esc(extra(m)) : ''}</button>`).join(''); }
@@ -3049,14 +3140,14 @@ async function askStrikes(list, trapped, autoPick, side) {
   for (const { m } of list) if (r.vals && r.vals['s' + m.id] != null && r.vals['s' + m.id] !== '') out[m.id] = +r.vals['s' + m.id];
   return out;
 }
-async function askBpa(w, rendable, opts, hurlable, mawable = []) {
+async function askBpa(w, rendable, opts, hurlable, mawable = [], crushable = rendable) {
   const r = await ask(`<h3>${esc(nm(w))} wins</h3><p>Strike as normal, or use a Brutal Power Attack (one per turn)?</p>${opts.map(k => `<p class="muted">${BPA_TXT[k](w)}</p>`).join('')}
-    ${f_hcNote(w, opts)}<div class="btnrow"><button class="seal" data-v="s">Strikes</button>${opts.map(k => `<button data-v="${k}">${{ maw: 'Gaping Maw', momentum: 'Unstoppable Momentum' }[k] || k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`, w.side);
+    ${f_hcNote(w, opts)}<div class="btnrow"><button class="seal" data-v="s">Strikes</button>${opts.map(k => `<button data-v="${k}">${{ maw: 'Gaping Maw', momentum: 'Unstoppable Momentum', crush: 'Crushing Strength' }[k] || k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`, w.side);
   if (r.v === 's') return null;
   if (r.v === 'barge' || r.v === 'momentum') return { k: r.v };
-  const pool = (r.v === 'rend' ? rendable : r.v === 'maw' ? mawable : hurlable).filter(m => m.alive);
+  const pool = (r.v === 'rend' ? rendable : r.v === 'crush' ? crushable : r.v === 'maw' ? mawable : hurlable).filter(m => m.alive);
   if (pool.length === 1) return { k: r.v, t: pool[0] };
-  const q = await ask(`<h3>${r.v === 'rend' ? 'Rend' : r.v === 'maw' ? 'Gaping Maw' : 'Hurl'}: which enemy?</h3><p class="muted">${r.v === 'rend' ? 'The To Wound rolls use its Strength.' : r.v === 'maw' ? 'Only models on a 25mm base can be swallowed.' : 'Only models with a lower Strength than ' + esc(nm(w)) + ' can be thrown.'}</p><div class="btnrow col">${whoBtns(pool, m => 'S' + S(m).s + ' · ' + m.w + 'W')}</div>`, w.side);
+  const q = await ask(`<h3>${{ rend: 'Rend', crush: 'Crushing Strength', maw: 'Gaping Maw', hurl: 'Hurl' }[r.v]}: which enemy?</h3><p class="muted">${r.v === 'rend' ? 'The To Wound rolls use its Strength.' : r.v === 'crush' ? 'Strength 10 hits until a To Wound roll fails.' : r.v === 'maw' ? 'Only models on a 25mm base can be swallowed.' : 'Only models with a lower Strength than ' + esc(nm(w)) + ' can be thrown.'}</p><div class="btnrow col">${whoBtns(pool, m => 'S' + S(m).s + ' · ' + m.w + 'W')}</div>`, w.side);
   return { k: r.v, t: G.models[+q.v] };
 }
 function f_hcNote(w, opts) { return opts.includes('barge') ? '' : `<p class="muted">${esc(nm(w))} fought a Heroic Combat this turn, so it cannot Barge or Hurl.</p>`; }
@@ -3066,6 +3157,13 @@ async function doRend(w, t, groups) {
   const part = isCav(t) ? (U(t).stats[3] <= MOUNTS[t.mount.key].s ? 'rider' : 'mount') : 'rider';
   log(`${nm(w)} Rends ${nm(t)}.`, w.side);
   for (let i = 0; i < attacks && t.alive && (part === 'rider' || isCav(t)); i++) await woundRoll({ src: w, str: S(w).s, tgt: t, part, useStr: 1, groups, label: `${nm(w)} Rend → ${part === 'mount' ? MOUNTS[t.mount.key].naam : nm(t)}` });
+}
+/* Crushing Strength (Beorn and Grimbeorn in Bear form): S10 hits until a To Wound roll fails or the model is slain */
+async function doCrush(w, t, groups) {
+  if (!t || !t.alive) return;
+  log(`${nm(w)} uses Crushing Strength on ${nm(t)}.`, w.side);
+  let n = 0;
+  for (; n < 50 && t.alive; n++) if (!await woundRoll({ src: w, str: 10, tgt: t, part: 'rider', groups, label: `${nm(w)} Crushing Strength S10 → ${nm(t)}` })) break;
 }
 function pushOut(m, fromX, fromZ, dist) {
   let dx = m.x - fromX, dz = m.z - fromZ, L = Math.hypot(dx, dz); if (L < .01) { dx = 0; dz = 1; L = 1; }
@@ -3410,6 +3508,7 @@ function renderCard() {
     if (canWill(m)) acts.push(`<button data-act="will" title="Once per game, instead of moving: every Moria Goblin gains +2 Move this turn, and those within 6″ of him pass Courage Tests to charge a Terror model.">Durbûrz’s Will</button>`);
     if (canRing(m) && !m.ringOn) acts.push(`<button data-act="ringOn" title="He becomes Invisible. At the start of each later Activation, Sauron’s Will: on a 1-2 the enemy moves him.">Put on the Ring</button>`);
     if (canRing(m) && m.ringOn && !m.st.ringStuck) acts.push(`<button data-act="ringOff" title="Needs a Courage Test.">Take off the Ring</button>`);
+    if (canChangeForm(m)) acts.push(`<button data-act="form" class="seal" title="Skin-changer: the ${formName(U(m).form)} is placed in base contact; Wounds, Might, Will and Fate stay the same. He then carries on with his Activation.">Change into a ${formName(U(m).form)}</button>`);
     if (fireOK(m)) acts.push(`<button data-act="fire" class="seal" title="Once per game: while Uglúk lives, friendly models within 3″ of this objective count as two (Dominant (2)).">Get a fire going</button>`);
     if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
     if (groupable(m)) {
@@ -3455,7 +3554,8 @@ async function cardAct(act, m) {
   if (act === 'will') await durburzWill(m);
   if (act === 'ringOff') await ringOff(m);
   if (act === 'carry') { m.st.carry = m.st.carry ? 0 : 1; G.ver++; refresh(); }
-  if (act === 'done') { finishActivation(m); afterAction(); }
+  if (act === 'done') { if (berserkTarget(m)) return flash(`${nm(m)} is Berserk: he can charge an enemy, so he must.`); finishActivation(m); afterAction(); }
+  if (act === 'form') await changeForm(m);
   if (act === 'formation') selectFormation(m);
   if (act === 'ungroup') { clearGroup(); refresh(); }
 }
@@ -4037,7 +4137,7 @@ function netApply(m) {
   if (!og || og.models.length !== ng.models.length || !Object.keys(objs).length) buildFigures();
   else for (const n of ng.models) {
     const o = og.models[n.id];
-    if ((o.mount && o.mount.key) !== (n.mount && n.mount.key)) { sizeModel(n); refigure(n); continue; }
+    if ((o.mount && o.mount.key) !== (n.mount && n.mount.key) || o.uid !== n.uid) { sizeModel(n); refigure(n); continue; }
     if (o.alive && !n.alive) { visKill(n); continue; }
     if (!o.alive && n.alive) { refigure(n); continue; }
     if (!n.alive) continue;
@@ -4103,6 +4203,6 @@ window.ENGINE = {
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
   costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
-  unitWith, wound, knockDown, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel
+  unitWith, wound, knockDown, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, ursineFury, greatResilience, doCrush, bannerFor
 };
 }
