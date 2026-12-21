@@ -182,6 +182,16 @@ const STYLES = {
   lorien:        { skin: 0xecd2b4, body: 0x5d6448, tabard: 0x56604a, legs: 0x3d3c30, boots: 0x4a3a28, helm: 'none', hair: 0xdcc07e, longHair: 1, elf: 1, cape: 0x7c846e, lining: 0x5b6250, leafBrooch: 1, bracers: 1 },
   lorienCaptain: { skin: 0xecd2b4, body: 0x56604a, tabard: 0x4e5842, legs: 0x3a392e, boots: 0x4a3a28, helm: 'none', hair: 0xe2c78a, longHair: 1, elf: 1, cape: 0x7c846e, capeTrim: 0xc9cbb8, lining: 0x5b6250, leafBrooch: 1, bracers: 1, circlet: 1 },
   sentinel:      { skin: 0xe8cfae, body: 0x5c4a33, tabard: 0x3f5a2f, legs: 0x463827, boots: 0x4a3622, helm: 'none', hair: 0x8a4a2a, longHair: 1, elf: 1, cape: 0x4c5a35, lining: 0x6a5a3a, leafBrooch: 1, bracers: 1 },
+  /* The Last Alliance: Númenóreans in tall silver helms and midnight blue, Noldor of Rivendell in gilded plate and wine red */
+  numenor:       { skin: 0xd9a582, body: 'metal', tabard: 0x1b2030, trim: 0xb9bec4, legs: 0x23262e, boots: 0x2a2018, helm: 'numenor', helmMetal: 'silver', hair: 0x2c2018, pauldron: 1 },
+  numenorCaptain: { skin: 0xd9a582, body: 'metal', tabard: 0x171b29, emblem: 0xf2f0ea, trim: 0xc4c8cc, legs: 0x1f222a, boots: 0x2a2018, helm: 'numenorCrest', helmMetal: 'silver', hair: 0x2c2018, cape: 0x171b29, capeTrim: 0xb0b5ba, lining: 0x2a3552, pauldron: 1 },
+  elendil:       { skin: 0xd6a080, body: 'metal', tabard: 0x12151f, emblem: 0xf2f0ea, trim: 0xdcdfe2, legs: 0x1d2028, boots: 0x2a2018, helm: 'numenorCrest', helmMetal: 'silver', hair: 0x7a7068, beard: .12, cape: 0x141827, capeTrim: 0xdcdfe2, lining: 0x2c3e72, pauldron: 1, gilt: 1 },
+  isildur:       { skin: 0xd9a582, body: 'metal', tabard: 0x2a1518, emblem: 0xf2f0ea, trim: 0xb9bec4, legs: 0x221d20, boots: 0x2a2018, helm: 'none', hair: 0x1e1610, longHair: 1, beard: .05, cape: 0x3a1a1c, capeTrim: 0xb0b5ba, lining: 0x22252b, pauldron: 1 },
+  rivendell:     { skin: 0xecd2b4, body: 'elfgold', tabard: 0x5a1e2a, trim: 0xc9a24e, legs: 0x2a2230, boots: 0x4a3a2a, helm: 'rivendell', hair: 0x2a2018, elf: 1, cape: 0x4a1a26, lining: 0x7a3a3a },
+  rivendellCaptain: { skin: 0xecd2b4, body: 'elfgold', tabard: 0x521a26, trim: 0xd6ad52, legs: 0x2a2230, boots: 0x4a3a2a, helm: 'rivendellCrest', hair: 0x2a2018, elf: 1, cape: 0x4a1a26, capeTrim: 0xd6ad52, lining: 0x7a3a3a, pauldron: 1 },
+  gilgalad:      { skin: 0xf0d8bc, body: 'elfgold', tabard: 0x24396a, trim: 0xd6ad52, legs: 0x22283e, boots: 0x4a3a2a, helm: 'none', hair: 0x1a1410, longHair: 1, elf: 1, circlet: 'gold', cape: 0xece8de, capeTrim: 0xd6ad52, lining: 0x24396a, pauldron: 1 },
+  elrond:        { skin: 0xecd2b4, body: 'elfgold', tabard: 0x4a2a4e, trim: 0xd6ad52, legs: 0x2a2230, boots: 0x4a3a2a, helm: 'none', hair: 0x1e1610, longHair: 1, elf: 1, circlet: 1, cape: 0x3a2240, capeTrim: 0xd6ad52, lining: 0x6a4a70, pauldron: 1 },
+  erestor:       { skin: 0xecd2b4, body: 'elfgold', tabard: 0x3a2a24, trim: 0xb8975c, legs: 0x2a2620, boots: 0x4a3a2a, helm: 'none', hair: 0x2a1c12, longHair: 1, elf: 1, cape: 0x2e3a30, lining: 0x5a4a3a, leafBrooch: 1 },
   elf:           { skin: 0xead0b0, body: 0x4b5a3a, tabard: 0x63704a, legs: 0x3d3a2d, boots: 0x4a3a28, helm: 'none', hair: 0xe8d48e, longHair: 1, elf: 1 },
   dwarf:         { skin: 0xd09b78, body: 'metal', tabard: 0x5b3a26, legs: 0x3a2a1e, boots: 0x2c2016, helm: 'dwarf', hair: 0x7a3d1c, beard: .24, pauldron: 1 },
   hobbitRohan:   { skin: 0xe3b38f, body: 'metal', tabard: 0x2f5d32, legs: 0x5a4632, helm: 'rohan', hair: 0x6b4423, feet: 1 },
@@ -200,9 +210,15 @@ const BTEX = {};
 function bannerTex(kind) {
   if (BTEX[kind]) return BTEX[kind];
   const c = document.createElement('canvas'); c.width = 128; c.height = 192; const x = c.getContext('2d');
-  const field = { lorien: '#26364a', dolamroth: '#2b4f8a', gondor: '#15181d', rohan: '#2f5d32', uruk: '#18151300', orc: '#5a1f17', moria: '#231c18', dunland: '#6a2a1e' }[kind] || '#333';
+  const field = { rivendell: '#5a1e2a', lorien: '#26364a', dolamroth: '#2b4f8a', gondor: '#15181d', rohan: '#2f5d32', uruk: '#18151300', orc: '#5a1f17', moria: '#231c18', dunland: '#6a2a1e' }[kind] || '#333';
   x.fillStyle = kind === 'uruk' ? '#191614' : field; x.fillRect(0, 0, 128, 192);
   x.strokeStyle = kind === 'rohan' || kind === 'lorien' ? '#d8b04a' : '#cfc7b2'; x.lineWidth = 4; x.strokeRect(6, 6, 116, 180);
+  if (kind === 'rivendell') { // a golden eight-pointed star of the Noldor with long rays, beneath a crescent
+    x.strokeStyle = '#d6ad52'; x.lineWidth = 2; x.strokeRect(12, 12, 104, 168);
+    x.fillStyle = '#d6ad52'; star(x, 64, 92, 40, 8, .22); x.fillStyle = '#5a1e2a'; x.beginPath(); x.arc(64, 92, 9, 0, 7); x.fill(); x.fillStyle = '#efe6cc'; x.beginPath(); x.arc(64, 92, 5, 0, 7); x.fill();
+    x.fillStyle = '#efe6cc'; x.beginPath(); x.arc(64, 34, 12, 0, Math.PI); x.arc(64, 30, 10, Math.PI, 0, true); x.fill();
+    const rt = new THREE.CanvasTexture(c); rt.encoding = THREE.sRGBEncoding; BTEX[kind] = rt; return rt;
+  }
   if (kind === 'lorien') { // a golden mallorn leaf beneath a white star
     x.fillStyle = '#d4b867'; x.beginPath(); x.moveTo(64, 50); x.quadraticCurveTo(100, 96, 64, 150); x.quadraticCurveTo(28, 96, 64, 50); x.fill();
     x.strokeStyle = '#26364a'; x.lineWidth = 3; x.beginPath(); x.moveTo(64, 56); x.lineTo(64, 146); x.stroke(); for (let i = 0; i < 4; i++) { x.beginPath(); x.moveTo(64, 80 + i * 16); x.lineTo(80, 70 + i * 16); x.moveTo(64, 80 + i * 16); x.lineTo(48, 70 + i * 16); x.stroke(); }
@@ -267,6 +283,7 @@ const hex = c => '#' + c.toString(16).padStart(6, '0');
 /* shield faces */
 function shieldTex(kind) {
   return ctex('shield-' + kind, 256, 320, (x, w, h) => {
+    if (kind === 'rivendell') { x.fillStyle = '#5a1e2a'; x.fillRect(0, 0, w, h); x.fillStyle = '#d6ad52'; star(x, w / 2, h / 2, 92, 8, .2); x.fillStyle = '#5a1e2a'; x.beginPath(); x.arc(w / 2, h / 2, 20, 0, 7); x.fill(); x.fillStyle = '#e9dfc2'; x.beginPath(); x.arc(w / 2, h / 2, 11, 0, 7); x.fill(); grime(x, w, h, 40, .08); return; }
     if (kind === 'lorien') { x.fillStyle = '#2b3846'; x.fillRect(0, 0, w, h); x.strokeStyle = '#c9b07a'; x.fillStyle = '#c9b07a'; x.lineWidth = 5; x.beginPath(); x.moveTo(w / 2, h * .18); x.quadraticCurveTo(w * .72, h * .5, w / 2, h * .82); x.quadraticCurveTo(w * .28, h * .5, w / 2, h * .18); x.stroke(); x.lineWidth = 3; x.beginPath(); x.moveTo(w / 2, h * .2); x.lineTo(w / 2, h * .8); x.stroke(); for (let i = 1; i < 5; i++) { const y = h * (.25 + i * .1); x.beginPath(); x.moveTo(w / 2, y); x.lineTo(w / 2 + 26 - i * 3, y - 18); x.moveTo(w / 2, y); x.lineTo(w / 2 - 26 + i * 3, y - 18); x.stroke(); } grime(x, w, h, 40, .08); return; }
     const f = { gondor: '#17191d', dolamroth: '#2b4f8a', uruk: '#1b1816', rohan: '#2f5d32', orc: '#4a3a2c', moria: '#2c2724', blackshield: '#100f0e', plain: '#6a5236', round: '#7a2e22', light: '#7a6444' }[kind] || '#333';
     x.fillStyle = f; x.fillRect(0, 0, w, h);
@@ -546,6 +563,35 @@ function humanoid(st, o = {}) {
       head.add(part(slab(ck, .008, .002), gm, s * .113, .0, .01, 0, s > 0 ? Math.PI / 2 + .25 : -Math.PI / 2 - .25, 0));
     }
     if (hm === 'galadhrimCrest') { const fl = part(G3.box(.012, .045, .18), CLOTH(0x2c3743), 0, .33, -.08, -.7); head.add(fl); }
+  } else if (hm === 'numenor' || hm === 'numenorCrest') {
+    // the high helm of Númenor: a tall silver bowl drawn up to a spike, a ridge from brow to crown and great swept wings
+    const sm = SILVER(), tall = hm === 'numenorCrest' ? .36 : .33;
+    head.add(part(G3.lathe([[.128, -.04], [.13, .03], [.126, .1], [.114, .16], [.096, .21], [.074, .25], [.052, .28], [.032, .305], [.014, tall - .01], [0, tall]], 20), sm, 0, .02, 0));
+    head.add(part(G3.box(.01, .2, .055), sm, 0, .17, -.01));
+    head.add(part(G3.tor(.127, .013), sm, 0, -.005, 0, Math.PI / 2));
+    head.add(part(G3.box(.02, .1, .02), sm, 0, .03, .124));
+    for (const s of [-1, 1]) {
+      head.add(part(G3.box(.012, .14, .11), sm, s * .114, -.035, .035, 0, -s * .22, s * .06));
+      const wing = new THREE.Group(); wing.position.set(s * .12, .14, -.03); wing.rotation.set(0, s * -.1, s * -.12); head.add(wing);
+      for (let i = 0; i < 6; i++) {
+        const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(.04, .1 + i * .02, -.05 - i * .025, .24 + i * .02); sh.quadraticCurveTo(-.03, .07, 0, 0);
+        wing.add(part(slab(sh, .006, .002), sm, 0, -i * .016, -i * .03, 0, -Math.PI / 2, 0));
+      }
+    }
+    if (hm === 'numenorCrest') head.add(part(G3.sph(.026, 10, 8), sm, 0, tall + .03, 0));
+  } else if (hm === 'rivendell' || hm === 'rivendellCrest') {
+    // the gilded helm of the Noldor: a smooth bowl swept back into a tall leaf-blade crest, with curved cheek guards
+    const gm = ELVGOLD();
+    const hl = part(G3.lathe([[.124, -.04], [.126, .04], [.118, .1], [.098, .15], [.07, .19], [.04, .215], [0, .225]], 18), gm, 0, .02, -.005); hl.scale.z = 1.1; head.add(hl);
+    const crest = new THREE.Shape(); crest.moveTo(-.05, 0); crest.quadraticCurveTo(.06, .1, .2, .34); crest.quadraticCurveTo(.14, .14, .1, 0); crest.closePath();
+    const cr = part(slab(crest, .01, .002), gm, 0, .12, -.04, 0, Math.PI / 2, 0); cr.rotation.x = .25; head.add(cr);
+    head.add(part(G3.tor(.124, .01), gm, 0, -.005, -.005, Math.PI / 2));
+    head.add(part(G3.box(.016, .07, .016), gm, 0, .03, .125));
+    for (const s of [-1, 1]) {
+      const ck = new THREE.Shape(); ck.moveTo(0, .06); ck.quadraticCurveTo(.08, .03, .07, -.09); ck.quadraticCurveTo(.03, -.06, 0, -.11); ck.closePath();
+      head.add(part(slab(ck, .008, .002), gm, s * .114, -.005, .02, 0, s > 0 ? Math.PI / 2 + .3 : -Math.PI / 2 - .3, 0));
+    }
+    if (hm === 'rivendellCrest') head.add(part(G3.box(.012, .05, .22), CLOTH(0x5a1e2a), 0, .3, -.16, -.9));
   } else if (hm === 'rohan' || hm === 'rohanCrest') {
     head.add(part(G3.sph(.125, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), METAL(), 0, .05, 0));
     head.add(part(G3.cone(.035, .1, 8), GOLD(), 0, .2, 0));
@@ -587,7 +633,7 @@ function humanoid(st, o = {}) {
     for (const s of [-1, 1]) head.add(part(G3.cone(.034, .26, 6), M(0xe3d6b8), s * .13, .2, 0, 0, 0, -s * .7));
     head.add(part(G3.tor(.11, .02), LEATHER(), 0, .08, 0, Math.PI / 2));
   }
-  if (st.circlet) head.add(part(G3.tor(.112, .01), SILVER(), 0, .09, 0, Math.PI / 2 - .1));
+  if (st.circlet) head.add(part(G3.tor(.112, .01), st.circlet === 'gold' ? GOLD() : SILVER(), 0, .09, 0, Math.PI / 2 - .1));
   if (st.crown) { // a winged circlet with a blue stone
     head.add(part(G3.tor(.112, .012), SILVER(), 0, .095, 0, Math.PI / 2 - .12));
     const gem = part(new THREE.OctahedronGeometry(.018), M(0x1f3f8a, { metalness: .3, roughness: .15 }), 0, .1, .118); gem.scale.y = 1.3; head.add(gem);
@@ -746,11 +792,11 @@ function arm(g, gear) {
   if (gear.tspear) for (let k = 0; k < 3; k++) up.add(part(G3.cyl(.011, .011, .72, 4), M(0x6a5038), -.1 + k * .04, .2, -.18, .15, 0, .2));
   if (gear.shield) {
     const t = gear.shield, sh = new THREE.Group(); off.add(sh); sh.position.z = .05;
-    if (t === 'lorien') {
+    if (t === 'lorien' || t === 'rivendell') {
       // a slender Elven shield, pointed at both ends, with a gilded rim and a leaf on its face
       const k = new THREE.Shape(); k.moveTo(0, .3); k.quadraticCurveTo(.2, .12, .15, -.08); k.quadraticCurveTo(.1, -.22, 0, -.3); k.quadraticCurveTo(-.1, -.22, -.15, -.08); k.quadraticCurveTo(-.2, .12, 0, .3);
       const back = part(slab(k, .02, .004), ELVGOLD(), 0, 0, -.004); back.scale.set(1.07, 1.05, 1); sh.add(back);
-      sh.add(part(slab(k, .026, .002), TEXM(shieldTex('lorien'), { roughness: .7 }), 0, 0, .006));
+      sh.add(part(slab(k, .026, .002), TEXM(shieldTex(t), { roughness: .7 }), 0, 0, .006));
       sh.add(part(G3.box(.012, .5, .012), ELVGOLD(), 0, 0, .024));
     } else if (t === 'gondor' || t === 'dolamroth' || t === 'uruk') {
       // a kite shield (tall and square-topped for the Uruk-hai) with a metal rim and rivets
@@ -1108,6 +1154,7 @@ function watcher() {
   g.add(tent(.1, 1.2, 1.4, 5, .1)); g.add(tent(-.5, 1.1, 1.2, 6, .09));
   return g;
 }
+const RIV = /rivendell|gilgalad|elrond|erestor/i;
 /* Bouwt een figuur voor een model in het spel. */
 function buildFigure(m) {
   const u = UNITS[m.uid], look = u.look, team = m.side === 'good' ? 0x2a5aa8 : 0x9c2a1e;
@@ -1130,7 +1177,7 @@ function buildFigure(m) {
   gear.pose = m.id;
   if (look.kind === 'wizard') gear.staff = look.staff;
   const mel = u.melee.type;
-  if (u.melee.anduril || u.melee.glamdring) { gear.sword = 1; gear.gold = 1; }
+  if (u.melee.anduril || u.melee.glamdring || u.melee.narsil) { gear.sword = 1; gear.gold = 1; }
   else if (mel === 'twin') gear.twin = 1;
   else if (look.style === 'gorulf') gear.dualAxe = 1;
   else if (look.style === 'feral') { gear.blade = 1; gear.bigBlade = 1; gear.dualBlade = 1; }
@@ -1146,7 +1193,7 @@ function buildFigure(m) {
   if (look.kind === 'elf') { gear.elvish = 1; gear.gilded = st.body === 'elfgold'; gear.bowCol = 0xb89a6a; gear.fletch = 0xd8d2c0; }
   if (og.pike) gear.pike = 1;
   if (look.style === 'dunland' || look.style === 'dunlandChief') gear.crude = 1;
-  if (og.spear) { delete gear.sword; delete gear.blade; delete gear.club; gear.spear = 1; }
+  if (og.spear || og.lance) { delete gear.sword; delete gear.blade; delete gear.club; gear.spear = 1; }
   if (og.missile === 'crossbow') gear.crossbow = 1;
   else if (og.missile && MISSILES[og.missile].bow) { gear.bow = 1; if (look.kind === 'orc' || look.kind === 'uruk' || look.kind === 'goblin') { gear.bowCol = 0x3a2a1e; gear.fletch = 0x2a2420; } }
   if (og.missile === 'tspear') gear.tspear = 1;
@@ -1154,10 +1201,10 @@ function buildFigure(m) {
   if (og.horn) gear.horn = 1;
   if (og.banner) {
     gear.banner = 1;
-    gear.bannerKind = m.side === 'good' ? (look.kind === 'elf' ? 'lorien' : /rohan/.test(look.style || '') ? 'rohan' : /dolAmroth/.test(look.style || '') ? 'dolamroth' : 'gondor') : look.kind === 'uruk' ? 'uruk' : /dun/.test(look.style || '') ? 'dunland' : look.kind === 'goblin' ? 'moria' : 'orc';
+    gear.bannerKind = m.side === 'good' ? (look.kind === 'elf' ? (RIV.test(look.style || '') ? 'rivendell' : 'lorien') : /rohan/.test(look.style || '') ? 'rohan' : /dolAmroth/.test(look.style || '') ? 'dolamroth' : 'gondor') : look.kind === 'uruk' ? 'uruk' : /dun/.test(look.style || '') ? 'dunland' : look.kind === 'goblin' ? 'moria' : 'orc';
   }
-  if (og.shield || (u.shieldBase && !m.noShield)) gear.shield = { gondor: 'gondor', gondorCaptain: 'gondor', rohan: 'rohan', rohanCaptain: 'rohan', rohanLord: 'rohan', dolAmroth: 'dolamroth', dolAmrothCaptain: 'dolamroth', dolAmrothLord: 'dolamroth', frida: 'round' }[look.style]
-    || (look.kind === 'elf' ? 'lorien' : look.kind === 'goblin' ? (/blackshield/.test(look.style || '') ? 'blackshield' : 'moria') : look.kind === 'orc' ? 'orc' : look.kind === 'uruk' ? 'uruk' : look.kind === 'hobbit' ? (look.style === 'rohan' ? 'rohan' : 'gondor') : 'plain');
+  if (og.shield || (u.shieldBase && !m.noShield)) gear.shield = { gondor: 'gondor', gondorCaptain: 'gondor', rohan: 'rohan', rohanCaptain: 'rohan', rohanLord: 'rohan', dolAmroth: 'dolamroth', dolAmrothCaptain: 'dolamroth', dolAmrothLord: 'dolamroth', frida: 'round', numenor: 'gondor', numenorCaptain: 'gondor', elendil: 'gondor', isildur: 'gondor' }[look.style]
+    || (look.kind === 'elf' ? (RIV.test(look.style || '') ? 'rivendell' : 'lorien') : look.kind === 'goblin' ? (/blackshield/.test(look.style || '') ? 'blackshield' : 'moria') : look.kind === 'orc' ? 'orc' : look.kind === 'uruk' ? 'uruk' : look.kind === 'hobbit' ? (look.style === 'rohan' ? 'rohan' : 'gondor') : 'plain');
   if (og.lightShield) gear.shield = 'light';
 
   if (look.kind === 'eagle') body.add(eagle(look.size));

@@ -42,7 +42,7 @@ const LISTS = [
   ...[{"name": "The Spider Queen’s Brood", "side": "evil", "book": "legacy"}, {"name": "Far Harad", "side": "evil", "book": "legacy"}, {"name": "Ravagers of the Shire", "side": "evil", "book": "legacy"}, {"name": "Army of Dunland", "side": "evil", "book": "legacy"}, {"name": "Variags of Khand", "side": "evil", "book": "legacy"}, {"name": "Assault on Lothlorien", "side": "evil", "book": "legacy"}, {"name": "Fell Beings of Mirkwood", "side": "evil", "book": "legacy"}, {"name": "Expedition to the East", "side": "good", "book": "legacy"}, {"name": "Reclamation of Moria", "side": "good", "book": "legacy"}, {"name": "Fields of Celebrant", "side": "good", "book": "legacy"}, {"name": "Battle of Greenfields", "side": "good", "book": "legacy"}, {"name": "Grand Army of the South", "side": "evil", "book": "more"}, {"name": "Umbar", "side": "evil", "book": "more"}, {"name": "The Serpent Horde", "side": "evil", "book": "more"}, {"name": "Host of the Dragon Emperor", "side": "evil", "book": "more"}, {"name": "The Easterlings", "side": "evil", "book": "more"}, {"name": "Dragons of the North", "side": "evil", "book": "more"}, {"name": "Moria", "side": "evil", "book": "more"}, {"name": "Sharkey’s Rogues", "side": "evil", "book": "more"}, {"name": "Army of the Great Eye", "side": "evil", "book": "more"}, {"name": "Defenders of Erebor", "side": "good", "book": "more"}, {"name": "Army of Erebor", "side": "good", "book": "more"}, {"name": "Kingdom of Khazad-dum", "side": "good", "book": "more"}, {"name": "Army of Dale", "side": "good", "book": "more"}, {"name": "The Grief of Eomer", "side": "good", "book": "more"}, {"name": "The Fiefdoms", "side": "good", "book": "more"}, {"name": "Paths of the Druadan", "side": "good", "book": "more"}, {"name": "Fords of Isen", "side": "good", "book": "more"}, {"name": "The Beornings", "side": "good", "book": "more"}, {"name": "The Grey Company", "side": "good", "book": "more"}, {"name": "Battle of Bywater", "side": "good", "book": "more"}, {"name": "Arnor", "side": "good", "book": "more"}, {"name": "Battle of Fornost", "side": "good", "book": "more"}, {"name": "Arathorn’s Stand", "side": "good", "book": "more"}, {"name": "Host of the Witch-King", "side": "evil", "book": "more"}, {"name": "Shadows of Angmar", "side": "evil", "book": "more"}, {"name": "Buhrdur’s Horde", "side": "evil", "book": "more"}, {"name": "Wolf Pack of Angmar", "side": "evil", "book": "more"}, {"name": "Army of Carn Dum", "side": "evil", "book": "more"}]
 ];
 LISTS.forEach(l => { l.id = l.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); });
-const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH', lothlo_rien: 'LL', depths_of_moria: 'DM' };
+const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH', lothlo_rien: 'LL', depths_of_moria: 'DM', the_last_alliance: 'LA' };
 // The Watcher's water rules wait until the table has water features
 
 /* Scenarios: To the Death! is playable, the rest will follow. */
@@ -585,6 +585,92 @@ const UNITS = {
     melee: { type: 'hand', elven: 1 }, gear: 'Elven hand weapon, Elf bow, Elven cloak', rules: ['Woodland Creature', 'Enchanting Song'], flags: { woodland: 1, song: 1 },
     opts: [], look: { kind: 'elf', style: 'sentinel', height: 1.33 }
   },
+  /* ===== The Last Alliance (Armies of The Lord of the Rings 2024, checked against MESBG Army Tracker V7 and mesbgarmybook.com; Tabletop Admiral could not be reached) ===== */
+  elendil: {
+    name: 'Elendil, High King of Gondor and Arnor', side: 'good', hero: 1, unique: 1, pts: 175, base: 25,
+    kw: ['Man', 'Númenor', 'Infantry'], stats: [6, 8, 4, 5, 7, 3, 3, 4, 4], mwf: [3, 3, 1],
+    melee: { type: '2h', masterForged: 1, narsil: 1 }, gear: 'Heavy armour, Narsil',
+    heroics: ['Heroic Challenge', 'Heroic Strength', 'Heroic Strike'],
+    rules: ['Resistant to Magic', 'High King of Gondor and Arnor', 'Narsil'],
+    flags: { resistMagic: 1, standFast: 12, narsil: 1 },
+    opts: [], look: { kind: 'man', style: 'elendil', height: 1.42 }
+  },
+  gilgalad: {
+    name: 'Gil-galad, High King of the Elves', side: 'good', hero: 1, unique: 1, pts: 175, base: 25, spear: 1,
+    kw: ['Elf', 'Rivendell', 'Infantry'], stats: [6, 9, 3, 4, 7, 3, 3, 3, 4], mwf: [3, 3, 1],
+    melee: { type: 'hand', elven: 1, aiglos: 1 }, gear: 'Heavy armour, Aiglos',
+    heroics: ['Heroic Challenge', 'Heroic Resolve', 'Heroic Strength'],
+    rules: ['Terror', 'Woodland Creature', 'High King of the Elves', 'Lord of the West', 'Aiglos'],
+    flags: { terror: 1, woodland: 1, standFast: 12, standFastKw: 'Elf', lordWest: 1 },
+    opts: [], look: { kind: 'elf', style: 'gilgalad', height: 1.42 }
+  },
+  elrond: {
+    name: 'Elrond, Master of Rivendell', side: 'good', hero: 1, unique: 1, pts: 170, base: 25,
+    kw: ['Elf', 'Rivendell', 'Infantry'], stats: [6, 7, 3, 4, 7, 3, 3, 3, 3], mwf: [3, 3, 3],
+    melee: { type: 'hah', elven: 1, hadhafang: 1 }, gear: 'Heavy armour, Hadhafang, Vilya',
+    heroics: ['Heroic Channelling', 'Heroic Defence', 'Heroic Resolve', 'Heroic Strike'],
+    rules: ['Expert Rider', 'Terror', 'Woodland Creature', 'Foresight of the Eldar', 'Lord of the West', 'Hadhafang', 'Vilya'],
+    flags: { expertRider: 1, terror: 1, woodland: 1, foresight: 1, lordWest: 1, vilya: 1 },
+    powers: [['renew', 12, 3], ['bruinen', 0, 4]],
+    opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse' }],
+    look: { kind: 'elf', style: 'elrond', height: 1.4 }
+  },
+  isildur: {
+    name: 'Isildur, Prince of Númenor', side: 'good', hero: 1, unique: 1, pts: 130, base: 25,
+    kw: ['Man', 'Númenor', 'Infantry'], stats: [6, 7, 4, 5, 7, 3, 3, 4, 5], mwf: [3, 2, 2],
+    melee: { type: 'hah' }, gear: 'Heavy armour, hand-and-a-half sword',
+    heroics: ['Heroic Challenge', 'Heroic Strength', 'Heroic Strike'],
+    rules: ['Resistant to Magic', 'The Shards of Narsil', 'The One Ring'],
+    flags: { resistMagic: 1, shards: 1 },
+    opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse' }, { id: 'ring', naam: 'The One Ring', pts: 0, ring: 1 }],
+    look: { kind: 'man', style: 'isildur', height: 1.38 }
+  },
+  erestor: {
+    name: 'Erestor, Chief Counsellor of Elrond', side: 'good', hero: 1, unique: 1, pts: 85, base: 25, legacy: 1, missile: 'tweapon',
+    kw: ['Elf', 'Rivendell', 'Infantry'], stats: [6, 6, 3, 4, 7, 2, 2, 4, 5], mwf: [2, 2, 2],
+    melee: { type: 'hand', elven: 1, noldorin: 1 }, gear: 'Heavy armour, Noldorin daggers (Elven hand weapons that can be thrown)',
+    heroics: ['Heroic Strike'], rules: ['Terror', 'Woodland Creature', 'Noldorin Daggers'],
+    flags: { terror: 1, woodland: 1, noldorin: 1 },
+    opts: [], look: { kind: 'elf', style: 'erestor', height: 1.37 }
+  },
+  cap_num: {
+    name: 'Captain of Númenor', side: 'good', hero: 1, pts: 70, base: 25, shieldBase: 1,
+    kw: ['Man', 'Númenor', 'Infantry'], stats: [6, 6, 4, 5, 6, 2, 2, 6, 6], mwf: [2, 1, 1],
+    melee: { type: 'hand' }, gear: 'Armour, shield, hand weapon (shield counted in Defence)',
+    heroics: ['Heroic March'], rules: [], flags: {},
+    opts: [], look: { kind: 'man', style: 'numenorCaptain', height: 1.34 }
+  },
+  riv_cap: {
+    name: 'Rivendell Captain', side: 'good', hero: 1, pts: 70, base: 25,
+    kw: ['Elf', 'Rivendell', 'Infantry'], stats: [6, 6, 3, 4, 6, 2, 2, 4, 4], mwf: [2, 1, 1],
+    melee: { type: 'hah', elven: 1 }, gear: 'Heavy armour, Elven-made hand-and-a-half weapon',
+    heroics: ['Heroic March'], rules: ['Expert Rider', 'Woodland Creature'], flags: { expertRider: 1, woodland: 1 },
+    opts: [{ id: 'horse', naam: 'Horse, Elf bow and Elven lance', pts: 30, mount: 'horse', missile: 'elfbow', lance: 1 },
+           { id: 'sh', naam: 'Shield', pts: 5, shield: 1 }],
+    look: { kind: 'elf', style: 'rivendellCaptain', height: 1.36 }
+  },
+  riv_w: {
+    name: 'Rivendell Warrior', side: 'good', pts: 9, base: 25,
+    kw: ['Elf', 'Rivendell', 'Infantry'], stats: [6, 5, 3, 3, 5, 1, 1, 5, 5], mwf: null,
+    melee: { type: 'hah', elven: 1 }, gear: 'Heavy armour, Elven-made hand-and-a-half weapon', rules: ['Woodland Creature', 'King’s Guard'], flags: { woodland: 1 },
+    opts: [{ id: 'banner', naam: 'Banner', pts: 25, banner: 1 },
+           { id: 'bow', naam: 'Elf bow', pts: 2, missile: 'elfbow' },
+           { id: 'shsp', naam: 'Shield and Elven spear', pts: 2, shield: 1, spear: 1 },
+           { id: 'sh', naam: 'Shield', pts: 1, shield: 1 },
+           { id: 'kg', naam: 'King’s Guard', pts: 1, kingsGuard: 1, onlyWith: ['gilgalad'] },
+           { id: 'kgsh', naam: 'King’s Guard with shield', pts: 2, kingsGuard: 1, shield: 1, onlyWith: ['gilgalad'] },
+           { id: 'kgshsp', naam: 'King’s Guard with shield and Elven spear', pts: 3, kingsGuard: 1, shield: 1, spear: 1, onlyWith: ['gilgalad'] }],
+    look: { kind: 'elf', style: 'rivendell', height: 1.35 }
+  },
+  num_w: {
+    name: 'Warrior of Númenor', side: 'good', pts: 9, base: 25, must: 1,
+    kw: ['Man', 'Númenor', 'Infantry'], stats: [6, 5, 4, 4, 4, 1, 1, 7, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon', rules: [], flags: {},
+    opts: [{ id: 'shsp', naam: 'Shield and spear', pts: 2, shield: 1, spear: 1 },
+           { id: 'bow', naam: 'Longbow', pts: 1, missile: 'longbow' },
+           { id: 'sh', naam: 'Shield', pts: 1, shield: 1 }],
+    look: { kind: 'man', style: 'numenor', height: 1.33 }
+  },
   /* ===== Depths of Moria (Tabletop Admiral game data 2026.12.18, Legacy included) ===== */
   balrog: {
     name: 'The Balrog', side: 'evil', hero: 1, unique: 1, pts: 350, base: 60,
@@ -720,6 +806,17 @@ const ARMY = {
       ['Lórien Guard', 'Galadhrim Warriors in the Warband of Galadriel or Celeborn may become Lórien Guard (+1 point): they re-roll To Wound rolls of a natural 1.']
     ]
   },
+  LA: {
+    naam: 'The Last Alliance', side: 'good',
+    heroes: { elendil: 'legend', gilgalad: 'legend', elrond: 'valour', isildur: 'valour', erestor: 'fortitude', cap_num: 'fortitude', riv_cap: 'fortitude' },
+    warriors: ['num_w', 'riv_w'],
+    regels: [
+      ['Whirl of Steel', 'When a friendly Rivendell Infantry model that is not Engaged is charged, roll a D6: on a 6 the charger suffers a Wound (a Cavalry charger: 1-3 the Mount, 4+ the rider).'],
+      ['“There were some who resisted”', 'Friendly models may re-roll 1s on Courage Tests.'],
+      ['Strength of Númenor', 'While supporting or supported by a friendly Rivendell model, friendly Númenor models re-roll natural 1s To Wound when making Strikes.'],
+      ['Composition', 'The army must include a unique Númenor Hero (Elendil or Isildur) and a unique Rivendell Hero. Warriors of Númenor may only join Númenor Heroes, Rivendell Warriors only Rivendell Heroes. Rivendell Warriors with Gil-galad may become King’s Guard.']
+    ]
+  },
   DM: {
     naam: 'Depths of Moria', side: 'evil',
     heroes: { balrog: 'legend', watcher: 'independent', gob_cap: 'fortitude', bs_cap: 'fortitude', gob_shaman: 'minor', bs_shaman: 'minor' },
@@ -747,6 +844,18 @@ const ARMY = {
 
 /* Short explanation per special rule for the model card. Second value: handled by the engine (1) or not yet (0). */
 const RULE_TEXT = {
+  'High King of Gondor and Arnor': ['Elendil’s Stand Fast! reaches 12" instead of 6".', 1],
+  'The One Ring': ['If taken: during his Activation Isildur may put it on and becomes Invisible (he cannot be seen, shot or targeted by powers; a charger must pass an Intelligence Test at -1 per full inch; he has no Control Zone, gives no Stand Fast!, friends gain nothing from his Heroic Actions; fighting alone he halves the Fight of his foes). A mounted Isildur loses his horse. At the start of each later Activation, Sauron’s Will: on a 1-2 the enemy moves him (here: into the nearest enemy). Taking it off needs a Courage Test. If he is the last model of his army while wearing it, he is lost.', 1],
+  'King’s Guard': ['A Rivendell Warrior in Gil-galad’s warband may become King’s Guard (+1 point): Fight 6.', 1],
+  'High King of the Elves': ['Gil-galad’s Stand Fast! reaches 12", and friendly Elf Heroes benefit from it too.', 1],
+  'Lord of the West': ['Once per fight he may re-roll one of his Duel dice and one failed To Wound roll.', 1],
+  'Foresight of the Eldar': ['At the start of the battle roll a D6: that many Foresight points. Each point spent adds 1 to your Priority roll (to at most 6).', 1],
+  'The Shards of Narsil': ['With Elendil in the army: where Elendil falls, Narsil is left on the ground. Once Isildur moves into contact with it he gains +1 To Wound with Strikes for the rest of the game.', 1],
+  'Narsil': ['Master-forged two-handed weapon (no -1 on the Duel roll). Elendil may declare a Heroic Combat each Fight Phase without spending Might.', 1],
+  'Aiglos': ['Elven spear: +1 To Wound when making Strikes.', 1],
+  'Hadhafang': ['Elven hand-and-a-half weapon: +1 To Wound when making Strikes against Spirit models.', 1],
+  'Vilya': ['Elrond may re-roll failed Fate rolls.', 1],
+  'Noldorin Daggers': ['Elven hand weapons that can also be thrown (6", S3). Re-roll To Wound rolls of 1 with them, in Strikes and when thrown.', 1],
   'Horse Lord': ['A Wound on his Mount is ignored on a natural 6.', 1],
   'Cave Dweller': ['+1 on Jump, Leap and Climb Tests and no penalty for fighting in the dark (no effect on this open table).', 1],
   'Hatred (Dwarf)': ['+1 To Wound when striking Dwarves.', 1],
@@ -876,6 +985,8 @@ const POWERS = {
   instill:     { naam: 'Instill Fear',        dur: 't', self: 1, tekst: 'Enemy models within 6" of the caster are Fearful until the End Phase.' },
   collapse:    { naam: 'Collapse Rocks',      dur: 'i', enemy: 1, tekst: 'An enemy in a ruin or among rocks suffers one Strength 7 hit and is knocked Prone (a rider is Knocked Flying).' },
   tremor:      { naam: 'Tremor',              dur: 'i', self: 1, tekst: 'A line D3+3" long from the caster: every model under it (friend or foe, and everyone in their fights) suffers a Strength 4 hit and is knocked Prone.' },
+  renew:       { naam: 'Renew',               dur: 'i', friend: 1, tekst: 'The target regains one Wound lost earlier in the battle.' },
+  bruinen:     { naam: 'Wrath of Bruinen',    dur: 'i', self: 1, tekst: 'Every enemy within 3" of the caster suffers a Strength 2 hit and is knocked Prone (a rider is thrown from the saddle).' },
   enrage:      { naam: 'Enrage Beast',        dur: 't', friend: 1, beast: 1, tekst: 'A friendly Beast gains +2 Fight, Strength and Attacks and is Fearless until the End Phase, then suffers 1 Wound.' }
 };
 
@@ -897,10 +1008,11 @@ const STATUS = {
     'All heroes and warriors of Men of the West and the Army of the White Hand, Legacy models included, checked against Tabletop Admiral (game data 2026.12.10): Dol Amroth, Elladan and Elrohir, Beregond, the Dunlendings, Vraskû, the Shamans, Feral Uruk-hai and the Isengard Troll.',
     'Twin Elven Blades, pikes in two ranks, Mighty Blow, Oblivious to Pain, Expert Shot, crossbows, war drum, Fury, Bladewrath and Enrage Beast.',
     'Lothlórien (Tabletop Admiral game data 2026.12.18, Legacy included): Galadriel and the Mirror, Celeborn, Haldir, Rúmil, Orophin, the Stormcaller, captains, Galadhrim, Lothlórien Warriors, the Court Guard, Galadhrim Knights and Wood Elf Sentinels with their songs; Stalk Unseen for Elven cloaks, Unarmed, Lórien Guard, heavy armour and the powers Call Winds, Enchant Blades, Writhing Vines, Blessing of the Valar and Fog of Disarray.',
-    'Depths of Moria (Tabletop Admiral game data 2026.12.18, Legacy included): the Balrog with Shadow and Flame, Flame of Udûn, Fiery Lash and a free Heroic Combat; the Watcher in the Water rising From the Deep with Grasping Tentacles (no water features yet); Goblin and Blackshield captains and shamans (Fury, Instill Fear, Collapse Rocks, Tremor); Goblin Warriors, Prowlers, Blackshields, Cave Trolls with chain, spear or hammer, and the Goblin and Blackshield Drums with their crews; Set Ablaze, Drums in the Deep and Dominion of the Balrog.'
+    'Depths of Moria (Tabletop Admiral game data 2026.12.18, Legacy included): the Balrog with Shadow and Flame, Flame of Udûn, Fiery Lash and a free Heroic Combat; the Watcher in the Water rising From the Deep with Grasping Tentacles (no water features yet); Goblin and Blackshield captains and shamans (Fury, Instill Fear, Collapse Rocks, Tremor); Goblin Warriors, Prowlers, Blackshields, Cave Trolls with chain, spear or hammer, and the Goblin and Blackshield Drums with their crews; Set Ablaze, Drums in the Deep and Dominion of the Balrog.',
+    'The Last Alliance (Armies of The Lord of the Rings 2024, Erestor as Legacy): Elendil with Narsil and his free Heroic Combat, Gil-galad with Aiglos, Elrond with Hadhafang, Vilya, Foresight of the Eldar and the powers Renew and Wrath of Bruinen, Isildur and the Shards of Narsil, Erestor and his Noldorin Daggers, the captains, Warriors of Númenor and Rivendell Warriors; Lord of the West, 12″ Stand Fast for the High Kings, King’s Guard, the One Ring for Isildur (Invisible, Sauron’s Will), Heroic Challenge for every army, Whirl of Steel, “There were some who resisted” and Strength of Númenor.'
   ],
   later: [
-    'Heroic Challenge and Heroic Shoot (Loose).',
+    'Heroic Shoot (Loose); moving through models while Invisible; the enemy player steering a Ringbearer by hand under Sauron’s Will.',
     'Large Target, and the free Strike of a Monster against the supporters of a model it slays.',
     'Defended positions (barriers, doorways), climbing, Make Way.',
     'Throwing weapons during a charge, dismounting.',

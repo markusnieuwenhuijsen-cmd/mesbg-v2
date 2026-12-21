@@ -16,6 +16,10 @@ const PRESETS = {
     { hero: 'haldir', opts: ['bow'], f: [['gal_w', 'shsp', 4], ['gal_w', 'bow', 2], ['gal_w', 'banner', 1]] },
     { hero: 'lor_cap', opts: [], f: [['lor_w', 'wsp', 4], ['lor_w', 'bow', 2], ['lor_w', 'throw', 1]] }
   ],
+  LA: [
+    { hero: 'elendil', opts: [], f: [['num_w', 'shsp', 6], ['num_w', 'bow', 2]] },
+    { hero: 'elrond', opts: [], f: [['riv_w', 'shsp', 4], ['riv_w', 'bow', 2]] }
+  ],
   DM: [
     { hero: 'balrog', opts: [], f: [['gob_w', 'sh', 6], ['gob_w', 'sp', 4], ['gob_w', null, 3]] },
     { hero: 'gob_shaman', opts: [], f: [['gob_w', 'bow', 2], ['gob_w', 'sh', 1], ['gob_w', null, 3]] }
@@ -125,6 +129,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (key === 'MOTW' && f.uid === 'great_eagle' && w.hero !== 'gwaihir') err.push('Great Eagles may only join Gwaihir’s warband.');
       if (o && o.onlyWith && !o.onlyWith.includes(w.hero)) err.push(`${o.naam} is only possible in the warband of ${o.onlyWith.map(h => UNITS[h].name.split(',')[0]).join(' or ')}.`);
       if (key === 'MOTW' && w.hero === 'gwaihir' && f.uid !== 'great_eagle') err.push('Gwaihir may only take Great Eagles.');
+      if (key === 'LA' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of a ${kwOf(f.uid)} Hero.`);
     }
   });
   const bowLimit = Math.ceil(warriors / 3), thrLimit = Math.ceil(warriors / 3);
@@ -133,6 +138,11 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   if (pts > limit) err.push(`${pts} points is more than the limit of ${limit}.`);
   if (!wbs.length) err.push('Add at least one warband.');
   if (key === 'MOTW') { if (!wbs.some(w => w.hero === 'aragorn')) err.push('Men of the West must include Aragorn, King Elessar.'); if (cav && eagles) err.push('Cavalry and Eagles cannot be combined in this army.'); }
+  if (key === 'LA') {
+    const uq = k => wbs.some(w => UNITS[w.hero].unique && UNITS[w.hero].kw.includes(k));
+    if (!uq('Númenor')) err.push('The Last Alliance must include Elendil or Isildur.');
+    if (!uq('Rivendell')) err.push('The Last Alliance must include a unique Rivendell Hero (Gil-galad, Elrond or Erestor).');
+  }
   if (key === 'WH' && wbs.some(w => w.hero === 'grima') && !wbs.some(w => w.hero === 'saruman')) warn.push('Without Saruman, Gríma would join the enemy army (not yet in the engine).');
   let gen = null;
   if (key === 'MOTW') gen = wbs.find(w => w.hero === 'aragorn');
@@ -181,7 +191,8 @@ function drawSide(side) {
 }
 const gearChoices = uid => { const fu = UNITS[uid]; return (fu.must ? [] : [{ id: '', naam: fu.opts.length ? 'No extra gear' : 'Standard', pts: 0 }]).concat(fu.opts); };
 const gearSelect = (uid, cur, attrs) => `<select ${attrs} aria-label="Gear">${gearChoices(uid).map(o => `<option value="${o.id}" ${o.id === cur ? 'selected' : ''}>${esc(o.naam)}${o.pts ? ` (+${o.pts} pts)` : ''}</option>`).join('')}</select>`;
-const unitLegal = (key, hero, uid) => !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+const kwOf = uid => UNITS[uid].kw.includes('Númenor') ? 'Númenor' : UNITS[uid].kw.includes('Rivendell') ? 'Rivendell' : '';
+const unitLegal = (key, hero, uid) => key === 'LA' ? kwOf(uid) === kwOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 function wbHTML(side, w, i) {
   const key = R.lists[side], A = ARMY[key], u = UNITS[w.hero], tier = A.heroes[w.hero];
   const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = TIERS[tier].max;
