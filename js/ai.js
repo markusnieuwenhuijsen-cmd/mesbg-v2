@@ -233,10 +233,12 @@ function posValue(m, x0, z0, side, cost) {
     v -= Math.abs(dN - 10) * .1 * W(side, 'magic');
     if (dN <= 12) v += .6 * W(side, 'magic');
     if (dH <= 17) v += .5 * W(side, 'magic');
-  } else if (Wm && Wm.bow) {
+  } else if (Wm && Wm.bow && (side !== 'good' || en.some(e => !x.engaged(e)))) {
+    // Good may never shoot into a fight: once every enemy is locked in combat, a Good archer joins the fighting instead
+    const marks = side === 'good' ? en.filter(e => !x.engaged(e)) : en, dB = Math.min(...marks.map(ed));
     const ideal = Wm.r * .8;
-    v -= Math.abs(dN - ideal) * .06 * W(side, 'advance');
-    if (cost <= x.S(m).mv / 2 + 1e-6) v += W(side, 'shootHold') * (en.some(e => ed(e) <= Wm.r) ? .8 : .2);
+    v -= Math.abs(dB - ideal) * .06 * W(side, 'advance');
+    if (cost <= x.S(m).mv / 2 + 1e-6) v += W(side, 'shootHold') * (marks.some(e => ed(e) <= Wm.r) ? .8 : .2);
   } else v -= dN * .09 * W(side, 'advance') * stance(side) + (dN > 12 ? (dN - 12) * .05 : 0);
   // threat of being charged next
   let threat = 0;
@@ -244,7 +246,7 @@ function posValue(m, x0, z0, side, cost) {
   const near = fr.filter(o => Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 1.2).length;
   // cohesion counts only friends that have already taken their place this turn, so the line advances together instead of waiting for the slowest
   const placed = fr.filter(o => (o.st.moved || o.st.act === 2 || x.engaged(o) || x.G.phase !== 'move') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 1.2).length;
-  const threats = [];
+  const threats = [], att = [];
   for (const e of en) {
     if (x.engaged(e)) continue;
     const reach = x.S(e).mv + (x.isHero(e) && e.M > 0 ? 3 : 0) + .5;
@@ -252,11 +254,24 @@ function posValue(m, x0, z0, side, cost) {
     const pThem = duelWin(attacksOf(e, true, [m]), x.S(e).f, myA + near * .7, myF);
     const loss = pThem * attacksOf(e, true, [m]) * pW(strengthOf(e), defOf(m)) * value(m, side) / Math.max(1, m.w);
     const gain = (1 - pThem) * (myA + near * .5) * pW(strengthOf(m), x.partD(e, 'rider')) * value(e, side) / Math.max(1, e.w);
-    threats.push(loss - gain);
+    threats.push(loss - gain); att.push(e);
   }
-  // only the two worst attackers can realistically reach one model; a stronger army fears them less
-  threats.sort((a, b) => b - a); threat = (threats[0] || 0) + (threats[1] || 0) * .6;
-  v -= W(side, 'threat') * threat * .5 / stance(side);
+  // Moving first (with Priority), every enemy in reach WILL charge after us this turn, and a human player
+  // gangs up to three on one: their Duel dice add up and a lone model is soon Trapped. Moving second, the
+  // enemy has already moved and can only come next turn, when we may well move first ourselves.
+  // A stronger army fears them less.
+  threats.sort((a, b) => b - a);
+  const first = x.G.phase === 'move' && x.G.priority === side;
+  if (first && att.length > 1) {
+    const gang = att.map(e => ({ e, hit: attacksOf(e, true, [m]) * pW(strengthOf(e), defOf(m)) })).sort((a, b) => b.hit - a.hit).slice(0, 3);
+    const dice = gang.reduce((s2, g) => s2 + attacksOf(g.e, true, [m]), 0), fT = Math.max(...gang.map(g => x.S(g.e).f));
+    const pThem = duelWin(dice, fT, Math.round(myA + near * .7), myF), hits = gang.reduce((s2, g) => s2 + g.hit, 0);
+    const loss = pThem * hits * (1 + .5 * (gang.length - 1)) * value(m, side) / Math.max(1, m.w);   // ganged models are often Trapped: double Strikes
+    const weakest = gang.reduce((a, g) => (value(g.e, side) / Math.max(1, g.e.w) < value(a.e, side) / Math.max(1, a.e.w) ? g : a));
+    const gain = (1 - pThem) * (myA + near * .5) * pW(strengthOf(m), x.partD(weakest.e, 'rider')) * value(weakest.e, side) / Math.max(1, weakest.e.w);
+    threat = Math.max(threats[0], loss - gain);
+  } else threat = (threats[0] || 0) + (threats[1] || 0) * .6;
+  v -= W(side, 'threat') * threat * (first ? .85 : .3) / stance(side);
   v += W(side, 'cohesion') * Math.min(3, placed) * .25;
   if ((m.gear.spear || (x.flag(m, 'spearMastery') && m.gear.missile === 'tspear')) && fr.some(o => x.engaged(o) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1)) v += W(side, 'support') * 1.4;
   if (!x.isHero(m)) { const cap = fr.find(o => o.captain && o.wb === m.wb); if (cap && Math.hypot(cap.x - x0, cap.z - z0) - cap.r - m.r <= 6) v += W(side, 'leader') * .35; }
@@ -328,24 +343,40 @@ function bestMove(m, side) {
   // friends that have not moved yet this turn and stand close enough to be in the way
   const waiting = x.alive(side).filter(o => o !== m && !o.st.moved && o.st.act !== 2 && !x.engaged(o) && x.edge(o, m) <= budget + 1);
   const inWay = (cx, cz) => waiting.some(o => Math.hypot(cx - o.x, cz - o.z) < o.r + m.r - .02);
-  let held = 0; // a better spot was out of reach only because friends that still have to move were in the way
+  let terrainHit = 0, held = 0; // a better spot was out of reach only because friends that still have to move were in the way
   const list = [];
   for (const [cx, cz, tag] of candidates(m, side)) {
     if (tag === 'stay') continue;
     const d = Math.hypot(cx - m.x, cz - m.z); if (d < .3 || d > budget + 1e-6) continue;
     if (x.endTether(m, cx, cz)) continue;
-    if (x.blockedAt(cx, cz, m)) {
+    const bk = x.blockedAt(cx, cz, m);
+    if (bk) {
+      if (bk !== 'another model') terrainHit = 1;
       if (inWay(cx, cz) && !x.blockedAt(cx, cz, m, 0, waiting.find(o => Math.hypot(cx - o.x, cz - o.z) < o.r + m.r - .02)) && posValue(m, cx, cz, side, d) > stay.v) held = 1;
       continue;
     }
     list.push({ x: cx, z: cz, v: posValue(m, cx, cz, side, d) + noise(side) * .2 });
   }
   list.sort((a, b) => b.v - a.v);
-  let tries = 0;
+  let tries = 0, missed = 0;
   for (const c of list) {
     if (c.v <= stay.v || tries >= 8) break;
     tries++;
-    const p = x.findPath(m, c.x, c.z, 'move'); if (p.err) { if (waiting.length) held = 1; continue; }
+    const p = x.findPath(m, c.x, c.z, 'move');
+    if (p.err) {
+      if (waiting.length) held = 1;
+      missed = 1;
+      // no route found (a model deep in a wood, say): try part of the way in a straight line, so it is never stuck there
+      for (const k of [.66, .5, .33, .2]) {
+        const px = m.x + (c.x - m.x) * k, pz = m.z + (c.z - m.z) * k;
+        if (x.blockedAt(px, pz, m) || x.endTether(m, px, pz)) continue;
+        const q = x.findPath(m, px, pz, 'move'); if (q.err || q.cost > budget + 1e-6) continue;
+        const v2 = posValue(m, px, pz, side, q.cost);
+        if (v2 > stay.v) return { x: px, z: pz, v: v2 };
+        break;
+      }
+      continue;
+    }
     if (p.cost > budget + 1e-6) {
       // difficult terrain on the way: go as far along that route as the Move allows
       const cut = along(p.pts, budget / p.cost * .97); if (!cut) continue;
@@ -357,6 +388,18 @@ function bestMove(m, side) {
     }
     const v = posValue(m, c.x, c.z, side, p.cost);
     if (v > stay.v) return c;
+  }
+  // nothing found among the usual spots (boxed in by trees or rocks, say): try short straight steps all round
+  if (budget > 0 && (missed || (terrainHit && !list.some(c => c.v > stay.v)))) {
+    let pick = null;
+    for (let a = 0; a < 16; a++) for (const d of [budget, budget * .66, budget / 2, budget / 3, 1]) {
+      const px = m.x + Math.sin(a * Math.PI / 8) * d, pz = m.z + Math.cos(a * Math.PI / 8) * d;
+      if (Math.abs(px) > x.HALF - m.r || Math.abs(pz) > x.HALF - m.r || x.blockedAt(px, pz, m) || x.endTether(m, px, pz)) continue;
+      const v0 = posValue(m, px, pz, side, d); if (v0 <= stay.v + .05 || (pick && v0 <= pick.v)) continue;
+      const q = x.findPath(m, px, pz, 'move'); if (q.err || q.cost > budget + 1e-6) continue;
+      pick = { x: px, z: pz, v: posValue(m, px, pz, side, q.cost) };
+    }
+    if (pick && pick.v > stay.v) { if (held) pick.held = 1; return pick; }
   }
   if (held) stay.held = 1;
   return stay;
@@ -658,9 +701,31 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     for (const id of ids) {
       const m = x.G.models[id]; if (!m.alive || !x.G.hcMove) continue;
       let best = null;
-      for (const e of x.alive(x.other(m.side))) { if (x.edge(m, e) > x.hcMv(m)) continue; if (!x.canSee(m, e)) continue; const s = x.chargeSpot(m, e); if (!s) continue; const v = chargeValue(m, e, m.side); if (!best || v > best.v) best = { e, v }; }
+      // an enemy whose fight is already over this turn is no use: it would not be fought again
+      const over = new Set(x.G.fights.filter(f => f.done).flatMap(f => f.good.concat(f.evil)));
+      for (const e of x.alive(x.other(m.side))) { if (over.has(e.id) || x.edge(m, e) > x.hcMv(m)) continue; if (!x.canSee(m, e)) continue; const s = x.chargeSpot(m, e); if (!s) continue; const v = chargeValue(m, e, m.side); if (!best || v > best.v) best = { e, v }; }
       if (best && best.v > 0) await x.hcMoveTo(m, 0, 0, best.e);
     }
+  },
+  /* Strikes after a won Duel: each striker in turn picks the target where its Strikes add the most to the
+     chance of slaying something worth having, counting what the strikers before it will already do. */
+  strikeAim(list, trapped, side) {
+    const x = E(), dealt = {}, out = {};
+    const exp = (m, t) => { const n = trapped.has(t.id) ? 2 : 1; return attacksOf(m, false, [t]) * n * pW(strengthOf(m), x.partD(t, 'rider')); };
+    // chance to slay: at least t.w Wounds from Poisson-spread Strikes; Fate saves some
+    const killP = (t, lam) => { lam *= (t.F || 0) > 0 ? .6 : 1; let p = 0, term = Math.exp(-lam); for (let i = 0; i < Math.max(1, t.w); i++) { p += term; term *= lam / (i + 1); } return 1 - p; };
+    const order = list.slice().sort((a, b) => Math.max(...b.tg.map(t => exp(b.m, t))) - Math.max(...a.tg.map(t => exp(a.m, t))));
+    for (const { m, tg } of order) {
+      let best = null;
+      for (const t of tg) {
+        const before = dealt[t.id] || 0, add = exp(m, t);
+        const v = (killP(t, before + add) - killP(t, before)) * value(t, side);
+        if (!best || v > best.v) best = { t, v, add };
+      }
+      if (!best) continue;
+      out[m.id] = best.t.id; dealt[best.t.id] = (dealt[best.t.id] || 0) + best.add;
+    }
+    return out;
   },
   bpa(w, rendable, opts, hurlable, sups, mawable = []) {
     const x = E(), sw = x.S(w).s, a = x.S(w).a + (x.flag(w, 'monstrousCharge') && w.st.charged ? 1 : 0);
@@ -733,7 +798,8 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       const en = x.alive(x.other(side)), dN = en.length ? Math.min(...en.map(e => x.edge(m, e))) : 99;
       if (phase === 'move') {
         if (G.sides[side].broken) score('Heroic Resolve', 2);
-        if (dN > x.S(m).mv + 4) score('Heroic March', 1.1);
+        // Might wins fights: march only while the enemy is still two moves away and a Might point is left for the fighting
+        if (dN > x.S(m).mv * 2 + 2 && x.might(m) >= 2) score('Heroic March', 1.1);
         if (G.priority !== side && dN <= x.moveBudget(m) + 1) score('Heroic Move', 1.3);
         if (x.U(m).powers && x.will(m) >= 1 && dN <= 14) score('Heroic Channelling', .9 * W(side, 'magic'));
       } else if (phase === 'shoot') {
