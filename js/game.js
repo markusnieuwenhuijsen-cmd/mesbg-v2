@@ -158,12 +158,17 @@ const nm = m => U(m).name;
 const isHero = m => !!U(m).hero;
 const isCav = m => !!(m.mount && m.mount.alive);
 const isMonster = m => !!U(m).flags.monster;
-const flag = (m, f) => U(m).flags[f] || (f === 'resistMagic' && G && G.sides && G.sides[m.side] && G.sides[m.side].key === 'LL' && U(m).kw.includes('Lothlórien') ? 1 : undefined);
+const armyOf = m => G && G.sides && G.sides[m.side] ? G.sides[m.side].key : null;
+const flag = (m, f) => U(m).flags[f] || (f === 'resistMagic' && armyOf(m) === 'LL' && U(m).kw.includes('Lothlórien') ? 1
+  : f === 'woodland' && scoutMarch(m) ? 1
+  : f === 'generalHunter' && m.uid === 'lurtz' && armyOf(m) === 'LS' ? 1 : undefined);
+/* Relentless March (Lurtz's Scouts: every model) and "Their pace has quickened" (Uglúk's Scouts: Uruk-hai): Move 8" and Woodland Creature */
+const scoutMarch = m => armyOf(m) === 'LS' || (armyOf(m) === 'US' && U(m).kw.includes('Uruk-hai'));
 const kwHas = (m, k) => U(m).kw.includes(k);
 
 function S(m) {
   const u = U(m); let [mv, f, sh, s, d, a, w, c, i] = u.stats;
-  if (m.gear.shield && !u.shieldBase) d += 1;
+  if ((m.gear.shield || m.gear.shieldThrown) && !u.shieldBase) d += 1;
   if (u.shieldBase && m.noShield) d -= 1;
   if (m.gear.armour) d += m.gear.armour === 2 ? 2 : 1;
   if (u.flags.pride && G.models.some(o => o.alive && o.uid === 'imrahil' && o.side === m.side && edge(o, m) <= 3)) f += 1;
@@ -171,6 +176,7 @@ function S(m) {
   if (m.fx.enrage) { f += 2; s += 2; a += 2; }
   if (u.kw.includes('Moria Goblin') && G && G.sides && isDM(m.side) && G.models.some(b => b.alive && b.side === m.side && u !== U(b) && U(b).flags.goblinMastery && edge(b, m) <= 6)) f += 1;
   if (u.flags.manyTentacles && m.w <= 3) a = Math.min(a, 3);
+  if (scoutMarch(m)) mv = Math.max(mv, 8);
   if (isCav(m)) { const mk = MOUNTS[m.mount.key]; mv = mk.mv; f = Math.max(f, mk.f); s = Math.max(s, mk.s); a = Math.max(a, mk.a); }
   if (m.fx.forFrodo) f += 1;
   if (m.gear.kingsGuard) f = Math.max(f, 6);
@@ -198,6 +204,7 @@ function makeModel(side, uid, wb, gearOpts, extra = {}) {
   }
   if (u.missile && !gear.missile) gear.missile = u.missile;
   if (u.spear) gear.spear = 1;
+  if (u.drum) gear.drum = 1;
   if (u.pike && !gear.noPike) { gear.spear = 1; gear.pike = 1; }
   if (u.cloak) gear.cloak = 1;
   if (u.cavalry) mount = { key: u.cavalry, w: 1, alive: 1, F: 0 };
@@ -305,8 +312,29 @@ function dominance(m) {
   let d = 1;
   for (const r of U(m).rules || []) { const k = /^Dominant \((\d+)\)/.exec(r); if (k) d = Math.max(d, +k[1]); }
   const tw = flag(m, 'twin'); if (tw && alive(m.side).some(o => o.uid === tw && edge(o, m) <= 3)) d = Math.max(d, 2);
+  const fire = fireObj(m.side); if (fire && Math.hypot(m.x - fire.x, m.z - fire.z) - m.r - fire.r <= 3 + 1e-6) d = Math.max(d, 2);
   if (G.sides[m.side].key === 'MOTW' && !isCav(m) && !isMonster(m) && !flag(m, 'fly') && alive(m.side).some(o => o !== m && isHero(o) && edge(o, m) <= 3)) d = Math.max(d, 2);
   return d;
+}
+/* "Get a fire going": the Objective Marker Uglúk chose, while he is alive and on the battlefield */
+function fireObj(side) {
+  const sd = G.sides[side]; if (!sd || sd.fire == null) return null;
+  if (!alive(side).some(o => o.uid === 'ugluk')) return null;
+  return (G.obj || []).find(o => o.id === sd.fire && o.kind === 'obj') || null;
+}
+function fireOK(m) {
+  if (!m || !m.alive || m.uid !== 'ugluk' || armyOf(m) !== 'US' || G.scen !== 'domination' || G.sides[m.side].fire != null) return null;
+  if (G.phase !== 'move' || m.side !== G.active || engaged(m) || m.fx.transfix) return null;
+  if (m.st.act === 2 && !m.st.moved) return null;
+  if (m.st.act !== 2 && G.cur !== m.id && canActivate(m, true)) return null;
+  return objLive().find(o => o.kind === 'obj' && onObj(m, o)) || null;
+}
+async function getFire(m) {
+  const o = fireOK(m); if (!o) return false;
+  if (m.st.act !== 2 && G.cur !== m.id && !await beginActivation(m)) return false;
+  G.sides[m.side].fire = o.id; G.ver++;
+  log(`“Get a fire going”: ${nm(m)} claims an objective. While he lives, friendly models within 3″ of it count as two (Dominant (2)).`, m.side);
+  refresh(); return true;
 }
 const objCount = (o, side, dist) => nearObj(o, side, dist).reduce((n, m) => n + dominance(m), 0);
 const onObj = (m, o) => Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= .12;
@@ -958,6 +986,7 @@ function sarumanSees(m) { const s = alive('evil').find(o => o.uid === 'saruman')
 function courageAuto(m, why) {
   const side = m.side;
   if (flag(m, 'fearless') || m.fx.enrage) return 'Fearless';
+  if (m.fx.meat) return 'Fearless (meat’s back on the menu)';
   if (m.st.ringDrag && why === 'terror') return 'Sauron’s Will';
   if (m.fx.hymn) return 'Hymn of Elbereth';
   if (mGoblin(m) && alive(side).some(b => flag(b, 'goblinMastery') && edge(b, m) <= 6)) return 'Goblin Mastery';
@@ -1053,6 +1082,7 @@ async function wound(t, part, src, groups) {
   if (t.w <= 0) {
     if (src) src.kills++;
     if (src && src.alive && chalFoe(src, t) && src.M < (U(src).mwf || [0])[0]) { src.M++; log(`${nm(src)} wins the Heroic Challenge and regains a Might point.`, src.side); }
+    if (src && src.alive && t.general && G.phase === 'fight' && flag(src, 'generalHunter') && src.M < (U(src).mwf || [0])[0]) { src.M++; log(`General Hunter: ${nm(src)} slays the enemy General and regains a Might point.`, src.side); }
     kill(t);
   } else log(`${nm(t)} is wounded (${t.w} left).`, t.side);
 }
@@ -1157,7 +1187,8 @@ async function foresight(g, e) {
 }
 function brokenNow(s) {
   if (isDM(s)) { const b = balrogOf(s); if (b) { if (!b.alive) return true; if (b.w >= 6) return false; } }
-  return casualties(s) > G.sides[s].start / 2;
+  // "You do not know pain, you do not know fear": Lurtz's Scouts break at 66% instead of 50%
+  return casualties(s) > G.sides[s].start * (G.sides[s].key === 'LS' ? .66 : .5);
 }
 function casualties(s) { return G.models.filter(m => m.side === s && !m.alive && !m.reserve).length + G.models.filter(m => m.side === s && m.fx.pippin && (!m.alive || !isCav(m))).length; }
 
@@ -1176,7 +1207,7 @@ const HEROIC_TXT = {
   'Heroic Defence': 'He is only wounded on a natural 6 this Fight phase.',
   'Heroic Challenge': 'Names an enemy Hero of the same or a higher tier within 6″: +1 Attack and +1 To Wound against him while they fight, and 1 Might back for slaying him. If he accepts, he gets the same, and both must charge each other until one falls.'
 };
-const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil'));
+const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil') || (m.uid === 'lurtz' && armyOf(m) === 'LS'));
 function heroicCost(m, h) { if (h === 'Heroic Combat' && freeCombat(m)) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
 function canDeclare(m, h, phase) {
   if (!m.alive || !isHero(m) || m.fx.transfix || m.st.knocked) return false;
@@ -1280,9 +1311,11 @@ async function beginActivation(m, charging) {
   if (G.cur != null) finishActivation(G.models[G.cur]);
   if (m.st.act === 2) { flash(`${nm(m)} has already activated.`); return false; }
   const groups = [];
+  if ((flag(m, 'meatMenu') || flag(m, 'headTaker')) && !m.st.uglukAsked) { m.st.uglukAsked = 1; await uglukStart(m); if (!m.alive) return false; }
   if (G.sides[m.side].broken && !engaged(m)) {
     let pass = false; const sd = G.sides[m.side];
-    if (m.fx.hresolve) pass = await courage(m, 'broken', groups, { resolve: 1 });
+    if (m.st.headTaker) { groups.push({ label: `Head Taker ${nm(m)}`, side: m.side, dice: [], ok: true, res: 'passes' }); pass = true; }
+    else if (m.fx.hresolve) pass = await courage(m, 'broken', groups, { resolve: 1 });
     else if (m.general && m.tier === 'legend' && !sd.lastStand) { sd.lastStand = 1; groups.push({ label: `Last Stand ${nm(m)}`, side: m.side, dice: [], ok: true, res: 'stands firm' }); pass = true; }
     else {
       const sf = G.standFast.find(s => { const h = G.models[s.id]; return h.alive && h !== m && edge(h, m) <= s.r && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); });
@@ -1291,7 +1324,7 @@ async function beginActivation(m, charging) {
     }
     tray('Broken army', groups, true);
     if (!pass) { m.st.act = 2; kill(m, 'flees the battle'); refresh(); return false; }
-    if (isHero(m) && !m.ringOn) { G.standFast.push({ id: m.id, r: flag(m, 'curunir') ? 12 : flag(m, 'standFast') || 6, heroes: flag(m, 'curunir') ? true : flag(m, 'standFastKw') || false, windlord: !!flag(m, 'windlord') }); log(`${nm(m)} calls: Stand Fast!`, m.side); }
+    if (isHero(m) && !m.ringOn) { G.standFast.push({ id: m.id, r: flag(m, 'curunir') || m.st.headTaker ? 12 : flag(m, 'standFast') || 6, heroes: flag(m, 'curunir') || m.st.headTaker ? true : flag(m, 'standFastKw') || false, windlord: !!flag(m, 'windlord') }); log(`${nm(m)} calls: Stand Fast!${m.st.headTaker ? ' (12″, Heroes and Warriors alike)' : ''}`, m.side); }
   }
   m.st.act = 1; G.cur = m.id;
   if (m.ringOn && !m.st.ringWill) { m.st.ringWill = 1; if (!await sauronsWill(m)) return false; }
@@ -1302,10 +1335,48 @@ async function beginActivation(m, charging) {
   if ((m.fx.hmarch || (m.gear.drum && !charging && G.mv.sub !== 'heroic')) && !m.st.marched) {
     const drum = !m.fx.hmarch && m.gear.drum, rng = drum ? 12 : 6;
     m.st.marched = 1; m.st.atDouble = m.id;
-    for (const o of alive(m.side)) if (!m.ringOn && o !== m && edge(o, m) <= rng && !engaged(o) && !o.st.act && (!drum || kwHas(o, 'Isengard'))) o.st.atDouble = m.id;
+    for (const o of alive(m.side)) if (!m.ringOn && o !== m && edge(o, m) <= rng && !engaged(o) && !o.st.act && (!drum || kwHas(o, flag(m, 'drumKw') || 'Isengard'))) o.st.atDouble = m.id;
     log(drum ? `${nm(m)} beats the war drum: At the Double!` : `${nm(m)} calls: At the Double!`, m.side);
   }
+  if (flag(m, 'cunningMind') && ((m.st.atDouble != null && m.st.atDouble !== m.id) || (G.mv.sub === 'heroic' && m.st.withMe != null && G.mv.hero !== m.id))) await cunningMind(m, 'moves with a friend’s Heroic Action');
   return true;
+}
+/* Cunning Mind (Snaga): gaining from another Hero's Heroic Action gives back a spent Might point on a 5+ */
+async function cunningMind(m, why) {
+  if (m.st.cunning || !m.alive) return; m.st.cunning = 1;
+  const max = (U(m).mwf || [0])[0]; if (m.M >= max) return;
+  const r = d6(), ok = r >= 5;
+  tray('Cunning Mind', [{ label: `${nm(m)} ${why} (5+)`, side: m.side, dice: [r], ok, res: ok ? 'regains a Might point' : 'nothing' }]);
+  if (ok) { m.M++; log(`Cunning Mind: ${nm(m)} regains a Might point.`, m.side); }
+}
+/* Uglúk at the start of his Activation: "Looks like meat's back on the menu, boys!" and Head Taker */
+async function uglukStart(m) {
+  const sd = G.sides[m.side], broken = !!sd.broken && !engaged(m) && flag(m, 'headTaker');
+  const near = alive(m.side).filter(o => o !== m && !isHero(o) && edge(o, m) <= 2);
+  const orcs = flag(m, 'meatMenu') ? near.filter(o => kwHas(o, 'Orc')) : [];
+  const anyW = broken ? near : [];
+  if (!orcs.length && !anyW.length) return;
+  let ch;
+  if (isAI(m.side)) ch = window.AI && AI.ugluk ? AI.ugluk(m, orcs, anyW, broken) : null;
+  else {
+    const r = await ask(`<h3>${esc(nm(m).split(',')[0])} looks around</h3>
+      ${orcs.length ? `<p><b>“Looks like meat’s back on the menu, boys!”</b> Slay a friendly Orc Warrior within 2″: friendly Uruk-hai within 6″ become Fearless and gain +1 To Wound until the end of the turn${broken ? ' (and it counts as Head Taker)' : ''}.</p>` : ''}
+      ${anyW.length ? `<p><b>Head Taker</b> Your army is Broken. Slay a friendly Warrior within 2″ instead of taking his Courage Test: he passes it, and his Stand Fast! reaches 12″ and holds Heroes and Warriors alike.</p>` : ''}
+      <div class="btnrow">${orcs.length ? '<button class="seal" data-v="meat">Meat’s back on the menu</button>' : ''}${anyW.length ? '<button data-v="head">Head Taker</button>' : ''}<button data-v="n">Neither</button></div>`, m.side);
+    if (r.v === 'n') return;
+    const pool = r.v === 'meat' ? orcs : anyW;
+    const v = pool.length === 1 ? pool[0] : G.models[+(await ask(`<h3>Which Warrior?</h3><div class="btnrow col">${whoBtns(pool)}</div>`, m.side)).v];
+    ch = { k: r.v, id: v.id };
+  }
+  if (!ch) return;
+  const v = G.models[ch.id]; if (!v || !v.alive) return;
+  kill(v, `is slain by ${nm(m).split(',')[0]}`);
+  if (ch.k === 'meat') {
+    for (const o of alive(m.side)) if (kwHas(o, 'Uruk-hai') && edge(o, m) <= 6) o.fx.meat = 1;
+    log('“Looks like meat’s back on the menu, boys!” Friendly Uruk-hai within 6″ are Fearless and gain +1 To Wound until the end of the turn.', m.side);
+  }
+  if (broken) { m.st.headTaker = 1; log(`Head Taker: ${nm(m)} needs no Courage Test this turn.`, m.side); }
+  refresh();
 }
 function finishActivation(m) { if (!m) return; if (m.st.act === 1) m.st.act = 2; if (G.cur === m.id) G.cur = null; }
 function canActivate(m, forAI) {
@@ -1375,6 +1446,7 @@ async function doCharge(m, e, forAI, pref) {
   if (m.st.moved) return flash(`${nm(m)} has already moved.`);
   if (m.prone) return flash(`${nm(m)} is Prone and cannot charge.`);
   if (m.arrived === G.turn) return flash(`${nm(m)} has just risen From the Deep and cannot charge this turn.`);
+  if (m.st.atDouble != null && m.st.atDouble !== m.id && flag(m, 'cunningMind') && !m.st.act) { m.st.atDouble = null; log(`Cunning Mind: ${nm(m)} ignores the Heroic March and acts as normal.`, m.side); }
   if (m.st.atDouble != null) return flash('No charging while At the Double.');
   const mc = mustCharge(m);
   if (mc && mc !== e) { if (forAI || isAI(m.side)) e = mc; else return flash(`${nm(m)} accepted a Heroic Challenge and must charge ${nm(mc)}.`); }
@@ -1400,9 +1472,9 @@ async function doCharge(m, e, forAI, pref) {
   }
   // a throwing weapon may be hurled at the model about to be charged, instead of in the Shoot Phase
   let threw = false;
-  const tKey = flag(m, 'trollChain') ? 'chain' : m.gear.missile, TW = tKey && MISSILES[tKey];
+  const tKey = flag(m, 'trollChain') ? 'chain' : shieldReady(m) && !(m.gear.missile && MISSILES[m.gear.missile].thrown) ? 'shieldthrow' : m.gear.missile, TW = tKey && MISSILES[tKey];
   if (TW && TW.thrown && !engaged(m) && !m.st.shots && !m.st.threw) {
-    const keep = m.gear.missile; m.gear.missile = tKey;
+    const keep = m.gear.missile; m.gear.missile = tKey; if (tKey === 'shieldthrow') m.gear.missileKeep = keep;
     const info = shotInfo(m, e);
     if (!info.err) {
       let go;
@@ -1416,6 +1488,7 @@ async function doCharge(m, e, forAI, pref) {
       }
     }
     if (!flag(m, 'trollChain')) m.gear.missile = keep;
+    delete m.gear.missileKeep;
     if (threw && !m.alive) return afterAction();
     if (threw && !e.alive) { log(`${nm(e)} falls before the charge: ${nm(m)} may still move or charge another enemy.`, m.side); G.ver++; refresh(); return afterAction(); }
     if (threw && touching(m, e)) {
@@ -2010,6 +2083,7 @@ async function doShoot(m, e, opt = {}) {
   const { need, only6, movePen } = shootNeed(m, e);
   arrowFx(m, e);
   let h = d6();
+  if (W.shieldThrow && h < need && h < 6 && !only6) { groups.push({ label: `Shield Throw: ${nm(m)} re-rolls the To Hit roll`, side: m.side, dice: [h] }); h = d6(); }
   if (h === 1 && G.sides[m.side].key === 'LL' && kwHas(m, 'Lothlórien') && los(e, m).stalk) { groups.push({ label: `${nm(m)} shoots from hiding: re-roll the 1`, side: m.side, dice: [1] }); h = d6(); }
   const nat = h;
   if (!only6 && h < need && h < 6) h = await askMight(m, h, Math.min(6, need), 'To Hit roll');
@@ -2048,7 +2122,9 @@ async function doShoot(m, e, opt = {}) {
     log(`${nm(m)} hits ${nm(tgt)}${tgt !== e ? ' (in the way)' : ''}${partTxt}.`, m.side);
     await woundRoll({ src: m, str: W.s, tgt, part, mod, natReroll: !!(U(m).melee.noldorin && W.thrown), groups, label: `Wound S${W.s} → ${part === 'mount' ? MOUNTS[tgt.mount.key].naam : nm(tgt)}` });
     if (W.drag && tgt.alive && !(W.fire && flag(tgt, 'fireImmune'))) dragTo(tgt, m);
+    if (W.shieldThrow && tgt.alive && !tgt.prone && !isCav(tgt) && U(tgt).base === 25) { knockDown(tgt); groups.push({ label: `${nm(tgt)} is knocked Prone by the shield`, side: m.side, dice: [] }); log(`${nm(tgt)} is knocked Prone by the shield.`, m.side); }
   } else if (!hit) log(`${nm(m)} misses.`, m.side);
+  if (W.shieldThrow) { m.gear.shield = 0; m.gear.shieldThrown = 1; m.gear.missile = m.gear.missileKeep; delete m.gear.missileKeep; refigure(m); log(`${nm(m)} has thrown his shield (his Defence stays the same).`, m.side); }
   tray(opt.charge ? 'Thrown before the charge' : 'Shooting', groups);
   busy = false; if (!opt.charge) afterAction();
   return true;
@@ -2065,7 +2141,9 @@ async function nextShoot() { if (G.active === G.priority) { G.active = other(G.p
 
 /* ---------- fight phase ---------- */
 async function startFightPhase() {
-  G.phase = 'fight'; G.cur = null; G.active = G.priority; refresh();
+  G.phase = 'fight'; G.cur = null; G.active = G.priority;
+  for (const m of G.models) if (m.gear.missile === 'shieldthrow') aimShield(m, false);   // a shield that was aimed but not thrown
+  refresh();
   pairCombats();
   const dec = await declareHeroics('fight');
   for (const [id, h] of Object.entries(dec)) {
@@ -2129,6 +2207,18 @@ function pairCombats() {
 }
 const mType = m => m.gear && m.gear.hammer ? 'hah' : U(m).melee.type;
 const hasShield = m => !!(m.gear.shield || (U(m).shieldBase && !m.noShield));
+/* Shield Throw (Lurtz): once per game, while he still carries his shield */
+const shieldReady = m => !!(flag(m, 'shieldThrow') && m.gear.shield && !m.gear.shieldThrown);
+function shieldShootable(m) {
+  if (m.gear.missile === 'shieldthrow') return !canShoot(m);
+  if (!shieldReady(m)) return false;
+  const k = m.gear.missile; m.gear.missile = 'shieldthrow'; const ok = !canShoot(m); m.gear.missile = k; return ok;
+}
+function aimShield(m, on) {
+  if (on && shieldReady(m) && m.gear.missile !== 'shieldthrow') { m.gear.missileKeep = m.gear.missile; m.gear.missile = 'shieldthrow'; }
+  if (!on && m.gear.missile === 'shieldthrow') { m.gear.missile = m.gear.missileKeep; delete m.gear.missileKeep; }
+  G.ver++;
+}
 const canShieldWith = m => hasShield(m) || m.gear.woodSpear || (flag(m, 'pikeShield') && m.gear.pike);
 function bannerFor(f, side) {
   const ids = f[side].concat(f.sup[side]);
@@ -2193,6 +2283,7 @@ function openCombat(f) {
         const t = mType(m);
         if (t === 'hah') h += `<label title="-1 on the Duel roll, +1 To Wound"><input type="checkbox" name="two${m.id}"> ${esc(fnames[m.id])}: two-handed</label>`;
         if (t === 'gimli') h += `<label><select name="gim${m.id}"><option value="axes">Two axes: 3 Attacks</option><option value="2h">Two-handed axe: +1 To Wound</option></select></label>`;
+        if (flag(m, 'unhinged') && m.st.charged && !m.fx.transfix) h += `<label title="-1 on his Duel dice; if his side wins he re-rolls failed To Wound rolls"><input type="checkbox" name="unh${m.id}"> ${esc(fnames[m.id])}: Unhinged Charge</label>`;
         if (t === 'twin') h += `<label>${esc(fnames[m.id])} <select name="twin${m.id}"><option value="three">Twin blades: 3 Attacks</option><option value="hah">Hand-and-a-half: -1 Duel, +1 To Wound</option><option value="parry">Parry (counts as Shielding)</option></select></label>`;
       }
       if (ms(side).length && !ms(side).every(m => mType(m) === 'twin') && ms(side).every(m => (canShieldWith(m) || m.gear.lightShield || mType(m) === 'twin') && !isCav(m))) h += `<label><input type="checkbox" name="shield_${side}"> Shielding <small>(double dice, no Strikes)</small>${f.sup[side].length ? ' (your supporters then cannot help)' : ''}</label>`;
@@ -2216,7 +2307,8 @@ function openCombat(f) {
     const twinOf = id => vals['twin' + id] || 'three';
     const shielding = { good: !!vals.shield_good, evil: !!vals.shield_evil };
     for (const side of ['good', 'evil']) { const tw = ms(side).filter(m => mType(m) === 'twin'); if (tw.length && tw.length === ms(side).length && tw.every(m => twinOf(m.id) === 'parry')) shielding[side] = true; }
-    const D = { f, dice: { good: [], evil: [] }, use2h: {}, shielding, notes: [], done, twin: {} };
+    const D = { f, dice: { good: [], evil: [] }, use2h: {}, shielding, notes: [], done, twin: {}, unh: {} };
+    for (const side of ['good', 'evil']) for (const m of ms(side)) if (vals['unh' + m.id] && flag(m, 'unhinged') && m.st.charged && !m.fx.transfix) { D.unh[m.id] = 1; D.notes.push(`Unhinged Charge: ${nm(m)} takes -1 on his Duel dice.`); log(`${nm(m)} declares an Unhinged Charge.`, side); }
     for (const side of ['good', 'evil']) for (const m of ms(side)) if (mType(m) === 'twin') D.twin[m.id] = twinOf(m.id);
     for (const side of ['good', 'evil']) {
       for (const m of ms(side)) {
@@ -2228,7 +2320,7 @@ function openCombat(f) {
         if (ms(other(side)).some(t => touching(m, t) && chalFoe(m, t))) a++;
         if (shielding[side]) a *= 2;
         const twoH = use2h(m.id); D.use2h[m.id] = twoH;
-        const pen = twoH && !U(m).melee.masterForged && mType(m) !== 'gimli' ? 1 : 0, bpen = (m.gear.banner ? 1 : 0) + (U(m).melee.unarmed ? 1 : 0);
+        const pen = twoH && !U(m).melee.masterForged && mType(m) !== 'gimli' ? 1 : 0, bpen = (m.gear.banner ? 1 : 0) + (U(m).melee.unarmed ? 1 : 0) + (D.unh[m.id] ? 1 : 0);
         for (let i = 0; i < a; i++) { const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: pen + bpen, v: nat === 6 && pen && !U(m).melee.unarmed ? 6 : Math.max(1, nat - pen - bpen) }); }
       }
       for (const id of f.sup[side]) { const m = G.models[id]; if (!m.alive || shielding[side]) continue; const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: m.gear.banner ? 1 : 0, v: Math.max(1, nat - (m.gear.banner ? 1 : 0)), sup: 1 }); }
@@ -2383,6 +2475,21 @@ async function resolveDuel() {
   if (cav) for (const l of losers) if (!isMonster(l) && S(l).s < 6 && !l.prone && kwHas(l, 'Infantry')) { knockDown(l); trapped.add(l.id); notes.push(`${nm(l)} is knocked Prone by ${nm(cav)}'s charge (Knock to the Ground, Rules Manual p.73): Strikes against it are doubled.`); }
   const mc = winners.find(m => flag(m, 'monstrousCharge') && m.st.charged);
   if (mc) for (const l of losers) if (S(l).s < S(mc).s && !l.prone) { knockDown(l); trapped.add(l.id); notes.push(`${nm(l)} is knocked to the ground by ${nm(mc)} (Monstrous Charge).`); }
+  // "Let's put a maggot hole in your belly": Grishnákh alone (no supporters) knocks one 25mm enemy Prone on a 4+
+  const gri = winners.find(w => flag(w, 'maggotHole') && w.alive && !w.prone && !w.fx.transfix && !w.st.knocked);
+  if (gri && winners.length === 1 && !f.sup[win].some(i => G.models[i].alive) && !D.shielding[win]) {
+    const pool = losers.filter(l => l.alive && !l.prone && !isCav(l) && U(l).base === 25);
+    if (pool.length) {
+      let t = pool[0];
+      if (pool.length > 1) {
+        if (isAI(win)) t = pool.slice().sort((a, b) => (isHero(b) - isHero(a)) || (b.w - a.w) || (S(b).f - S(a).f))[0];
+        else t = G.models[+(await ask(`<h3>A maggot hole in your belly</h3><p>Which enemy does ${esc(nm(gri).split(',')[0])} try to knock down (4+)?</p><div class="btnrow col">${whoBtns(pool)}</div>`, win)).v] || t;
+      }
+      const r = d6(), ok = r >= 4;
+      groups.push({ label: `“Let’s put a maggot hole in your belly”: ${nm(t)} (4+)`, side: win, dice: [r], ok, res: ok ? 'knocked Prone' : 'stays up' });
+      if (ok) { knockDown(t); trapped.add(t.id); notes.push(`${nm(gri)} knocks ${nm(t)} to the ground: Strikes against it are doubled.`); log(`${nm(gri)} knocks ${nm(t)} to the ground.`, win); }
+    }
+  }
   // the winning player chooses whom each model strikes
   const aim = {}, autoPick = (tg) => tg.filter(x => x.alive).sort((a, b) => (trapped.has(b.id) - trapped.has(a.id)) || (a.w - b.w))[0];
   if (!isAI(win) && !D.shielding[win]) {
@@ -2428,27 +2535,35 @@ async function resolveDuel() {
         let m2 = mod;
         if (U(w).flags.hatred && kwHas(t, U(w).flags.hatred)) m2++;
         if (flag(w, 'countGimli') && alive('good').some(o => o.uid === 'legolas') && w.kills < (G.models.find(o => o.uid === 'legolas') || { kills: 0 }).kills) m2++;
-        m2 += lorienMod(w) + allianceMod(w, t) + (chalFoe(w, t) ? 1 : 0);
+        m2 += lorienMod(w) + allianceMod(w, t) + (chalFoe(w, t) ? 1 : 0) + scoutsMod(w, f);
         if (flag(w, 'backstab') && trapped.has(t.id)) m2++;
         const vsMount = part === 'mount';
-        await woundRoll({ src: w, str, tgt: t, part, mod: m2, once: lordWest(D, w), natReroll: natReroll || !!w.gear.lorienGuard || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe), strike: 1, anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, groups, label: `${nm(w)} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}` });
+        await woundRoll({ src: w, str, tgt: t, part, mod: m2, once: lordWest(D, w), natReroll: natReroll || !!w.gear.lorienGuard || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]), strike: 1, anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, groups, label: `${nm(w)} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}` });
       }
     }
   }
   for (const id of f.sup[win]) {
     const s = G.models[id]; if (!s.alive || D.shielding[win]) continue;
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || losers.filter(x => x.alive).sort((a, b) => a.w - b.w)[0]; if (!t) break;
-    await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: (U(s).flags.hatred && kwHas(t, U(s).flags.hatred) ? 1 : 0) + lorienMod(s) + allianceMod(s, t), natReroll: !!s.gear.lorienGuard || allianceRe(s, f), failReroll: !!s.fx.enchant, strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
+    await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: (U(s).flags.hatred && kwHas(t, U(s).flags.hatred) ? 1 : 0) + lorienMod(s) + allianceMod(s, t) + scoutsMod(s, f), natReroll: !!s.gear.lorienGuard || allianceRe(s, f), failReroll: !!s.fx.enchant, strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
   }
   await finalBlows(f, groups, notes);
   f.done = 1;
   let hcWin = null;
-  if (f.hc && f.hc.length && losers.every(l => !l.alive) && G.models[f.hc[0]].side === win) { hcWin = winners.filter(w => w.alive && (!G.models[f.hc[0]].ringOn || w.id === f.hc[0])).map(w => w.id); notes.push('Heroic Combat succeeds: the winners may move or charge again.'); }
+  if (f.hc && f.hc.length && losers.every(l => !l.alive) && G.models[f.hc[0]].side === win) { hcWin = winners.filter(w => w.alive && (!G.models[f.hc[0]].ringOn || w.id === f.hc[0])).map(w => w.id); notes.push('Heroic Combat succeeds: the winners may move or charge again.');
+    for (const id of hcWin) { const o = G.models[id]; if (flag(o, 'cunningMind') && id !== f.hc[0]) { o.st.cunning = 0; await cunningMind(o, 'gains from a friend’s Heroic Combat'); } } }
   D.hcWin = hcWin;
   log(`${SIDE[win].naam} wins the Duel (${why}).`, win);
   tray('Duel', groups);
   return finishDuel(win, why, notes, groups);
 }
+/* Animosity (Uglúk's Scouts) and "Looks like meat's back on the menu, boys!": +1 To Wound in Strikes */
+function animosity(w, f) {
+  if (!f || armyOf(w) !== 'US') return 0;
+  const eng = f[w.side].map(i => G.models[i]).filter(o => o.alive && o !== w);
+  return (kwHas(w, 'Orc') && eng.some(o => kwHas(o, 'Uruk-hai'))) || (kwHas(w, 'Uruk-hai') && eng.some(o => kwHas(o, 'Orc'))) ? 1 : 0;
+}
+const scoutsMod = (w, f) => animosity(w, f) + (w.fx.meat ? 1 : 0);
 /* The Last Alliance: Aiglos, Hadhafang, the Shards of Narsil and the Elven lance (+1 To Wound in Strikes) */
 function allianceMod(w, t) {
   const ud = U(w).melee; let k = 0;
@@ -2663,7 +2778,7 @@ async function endPhase() {
   for (const s of ['good', 'evil']) { const left = alive(s); if (left.length === 1 && left[0].ringOn) kill(left[0], 'succumbs to the Ring and is lost (My Precious!)'); }
   const low = ['good', 'evil'].filter(s => standing(s) <= G.sides[s].start * .25 || !standing(s));
   for (const m of alive().filter(m => m.fx.enrage)) { const groups = []; log(`The rage leaves ${nm(m)}.`, m.side); await wound(m, 'rider', null, groups); tray('Enrage Beast', groups); }
-  for (const m of alive()) Object.assign(m.fx, { transfix: 0, hstrike: 0, hstrength: 0, hdefence: 0, hresolve: 0, forFrodo: 0, haccuracy: 0, hmarch: 0, hchannel: 0, bladewrath: 0, enrage: 0, enchant: 0, hymn: 0, lay: 0 });
+  for (const m of alive()) Object.assign(m.fx, { transfix: 0, hstrike: 0, hstrength: 0, hdefence: 0, hresolve: 0, forFrodo: 0, haccuracy: 0, hmarch: 0, hchannel: 0, bladewrath: 0, enrage: 0, enchant: 0, hymn: 0, lay: 0, meat: 0 });
   if (low.length || (G.maxTurns && G.turn >= G.maxTurns)) return finishGame();
   await newTurn();
 }
@@ -2881,6 +2996,7 @@ function renderCard() {
     if (isDrummer(m) && !m.st.moved && !canActivate(m) && liveProps().some(o => o.id === m.drumOf && !o.carried && touchProp(m, o))) acts.push(`<button data-act="carry" aria-pressed="${!!m.st.carry}" title="Carry the Drum at half Move; it is set down behind him.">${m.st.carry ? 'Carrying the Drum' : 'Carry the Drum'}</button>`);
     if (canRing(m) && !m.ringOn) acts.push(`<button data-act="ringOn" title="He becomes Invisible. At the start of each later Activation, Sauron’s Will: on a 1-2 the enemy moves him.">Put on the Ring</button>`);
     if (canRing(m) && m.ringOn && !m.st.ringStuck) acts.push(`<button data-act="ringOff" title="Needs a Courage Test.">Take off the Ring</button>`);
+    if (fireOK(m)) acts.push(`<button data-act="fire" class="seal" title="Once per game: while Uglúk lives, friendly models within 3″ of this objective count as two (Dominant (2)).">Get a fire going</button>`);
     if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
     if (groupable(m)) {
       const n = groupList().length;
@@ -2888,6 +3004,8 @@ function renderCard() {
       else acts.push(`<button data-act="formation" title="Selects every free model linked to this one by gaps of 1″ or less. Shift+click or Shift+drag also selects.">Select formation</button>`);
     }
   }
+  if (G.phase === 'shoot' && m.side === G.active && m.alive && mine(m.side) && !blocked() && shieldShootable(m))
+    acts.push(`<button data-act="shieldThrow" aria-pressed="${m.gear.missile === 'shieldthrow'}" title="Once per game: 6″, S4, re-roll the To Hit roll; a model on a 25mm base that is hit is knocked Prone.">${m.gear.missile === 'shieldthrow' ? 'Throwing the shield · use the bow' : 'Throw the shield instead'}</button>`);
   c.classList.toggle('mini', !UI.profile);
   const head = `<div class="cardhead" style="color:${SIDE[m.side].kleur}">${emblemFor(m)}<div class="ct"><h3>${esc(u.name)}</h3><p class="sub">${esc(G.sides[m.side].naam)} · ${tier}${m.general ? ' · General' : ''}${isAI(m.side) ? ' · NPC' : NET ? (m.side === NET.side ? ' · yours' : ' · opponent') : ''}</p></div>
     <div class="cbtn"><button data-ui="profile" aria-expanded="${UI.profile}">${UI.profile ? 'Hide profile' : 'Show profile'}</button><button class="x" data-ui="close" aria-label="Close and deselect">×</button></div></div>`;
@@ -2912,7 +3030,9 @@ $('card').addEventListener('click', async e => {
   await cardAct(b.dataset.act, m);
 });
 async function cardAct(act, m) {
+  if (act === 'shieldThrow' && m && m.alive && mine(m.side) && G.phase === 'shoot' && m.side === G.active) { aimShield(m, m.gear.missile !== 'shieldthrow'); return refresh(); }
   if (!m || !m.alive || !mine(m.side) || G.phase !== 'move' || m.side !== G.active) return;
+  if (act === 'fire') await getFire(m);
   if (act === 'cast') await castMenu(m);
   if (act === 'sing') await songMenu(m);
   if (act === 'stand') await standUp(m);
@@ -3567,6 +3687,6 @@ window.ENGINE = {
   woundNeed, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
-  costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, challengeTargets, issueChallenge, chalFoe, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing, get cam() { return { camera, controls }; }
+  costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing, get cam() { return { camera, controls }; }
 };
 }
