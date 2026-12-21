@@ -42,7 +42,7 @@ const LISTS = [
   ...[{"name": "The Spider Queen’s Brood", "side": "evil", "book": "legacy"}, {"name": "Far Harad", "side": "evil", "book": "legacy"}, {"name": "Ravagers of the Shire", "side": "evil", "book": "legacy"}, {"name": "Army of Dunland", "side": "evil", "book": "legacy"}, {"name": "Variags of Khand", "side": "evil", "book": "legacy"}, {"name": "Assault on Lothlorien", "side": "evil", "book": "legacy"}, {"name": "Fell Beings of Mirkwood", "side": "evil", "book": "legacy"}, {"name": "Expedition to the East", "side": "good", "book": "legacy"}, {"name": "Reclamation of Moria", "side": "good", "book": "legacy"}, {"name": "Fields of Celebrant", "side": "good", "book": "legacy"}, {"name": "Battle of Greenfields", "side": "good", "book": "legacy"}, {"name": "Grand Army of the South", "side": "evil", "book": "more"}, {"name": "Umbar", "side": "evil", "book": "more"}, {"name": "The Serpent Horde", "side": "evil", "book": "more"}, {"name": "Host of the Dragon Emperor", "side": "evil", "book": "more"}, {"name": "The Easterlings", "side": "evil", "book": "more"}, {"name": "Dragons of the North", "side": "evil", "book": "more"}, {"name": "Moria", "side": "evil", "book": "more"}, {"name": "Sharkey’s Rogues", "side": "evil", "book": "more"}, {"name": "Army of the Great Eye", "side": "evil", "book": "more"}, {"name": "Defenders of Erebor", "side": "good", "book": "more"}, {"name": "Army of Erebor", "side": "good", "book": "more"}, {"name": "Kingdom of Khazad-dum", "side": "good", "book": "more"}, {"name": "Army of Dale", "side": "good", "book": "more"}, {"name": "The Grief of Eomer", "side": "good", "book": "more"}, {"name": "The Fiefdoms", "side": "good", "book": "more"}, {"name": "Paths of the Druadan", "side": "good", "book": "more"}, {"name": "Fords of Isen", "side": "good", "book": "more"}, {"name": "The Beornings", "side": "good", "book": "more"}, {"name": "The Grey Company", "side": "good", "book": "more"}, {"name": "Battle of Bywater", "side": "good", "book": "more"}, {"name": "Arnor", "side": "good", "book": "more"}, {"name": "Battle of Fornost", "side": "good", "book": "more"}, {"name": "Arathorn’s Stand", "side": "good", "book": "more"}, {"name": "Host of the Witch-King", "side": "evil", "book": "more"}, {"name": "Shadows of Angmar", "side": "evil", "book": "more"}, {"name": "Buhrdur’s Horde", "side": "evil", "book": "more"}, {"name": "Wolf Pack of Angmar", "side": "evil", "book": "more"}, {"name": "Army of Carn Dum", "side": "evil", "book": "more"}]
 ];
 LISTS.forEach(l => { l.id = l.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); });
-const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH', lothlo_rien: 'LL', depths_of_moria: 'DM', the_last_alliance: 'LA', lurtz_s_scouts: 'LS', uglu_k_s_scouts: 'US' };
+const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH', lothlo_rien: 'LL', depths_of_moria: 'DM', the_last_alliance: 'LA', lurtz_s_scouts: 'LS', uglu_k_s_scouts: 'US', the_beornings: 'BE' };
 // The Watcher's water rules wait until the table has water features
 
 /* Scenarios: To the Death! is playable, the rest will follow. */
@@ -77,6 +77,7 @@ const MISSILES = {
   stones:  { naam: 'Throw Stones',   r: 8,  s: 1, stones: 1 },
   longbow: { naam: 'Longbow',        r: 24, s: 3, bow: 1 },
   crossbow:{ naam: 'Crossbow',       r: 24, s: 4, bow: 1, still: 1 },
+  greatbow:{ naam: 'Great bow',      r: 24, s: 4, bow: 1 },
   trollstones: { naam: 'Throw Stones', r: 12, s: 8, stones: 1 },
   chain:   { naam: 'Troll chain',    r: 3, s: 5, thrown: 1 },
   lash:    { naam: 'Fiery Lash',     r: 8, s: 7, thrown: 1, drag: 1, fire: 1 },
@@ -822,6 +823,55 @@ const UNITS = {
     melee: { type: 'hand' }, gear: 'Armour, hand weapon, war drum (Uruk-hai)',
     heroics: [], rules: ['War drum (Uruk-hai)'], flags: { drumKw: 'Uruk-hai' },
     opts: [], look: { kind: 'uruk', style: 'drummer', height: 1.32 }
+  },
+  /* ===== The Beornings (Tabletop Admiral game data 2026.12.18) =====
+     Beorn and Grimbeorn are one model each with two profiles: they change form with Skin-changer.
+     The Bear profiles are never picked in the builder (formOf); the model keeps its Wounds, Might,
+     Will and Fate when it changes, so the Bear profiles carry the same Might/Will/Fate store as the Man
+     (Tabletop Admiral prints 0/0/0 on them for that reason) and the same 200 points for the NPC. */
+  beorn: {
+    name: 'Beorn', side: 'good', hero: 1, unique: 1, pts: 200, base: 25, form: 'beorn_bear',
+    kw: ['Man', 'Beorning', 'Infantry'], stats: [6, 6, 4, 5, 5, 3, 3, 3, 4], mwf: [3, 3, 3],
+    melee: { type: '2h' }, gear: 'Two-handed axe',
+    heroics: ['Heroic Defence', 'Heroic Strength', 'Heroic Strike'],
+    rules: ['Burly', 'Dominant (2)', 'Fearless', 'Resistant to Magic', 'Woodland Creature', 'Skin-changer'],
+    flags: { burly: 1, fearless: 1, resistMagic: 1, woodland: 1, skinChanger: 1 },
+    opts: [], look: { kind: 'man', style: 'beorn', height: 1.5 }
+  },
+  beorn_bear: {
+    name: 'Beorn the Bear', side: 'good', hero: 1, unique: 1, pts: 200, base: 60, formOf: 'beorn', form: 'beorn',
+    kw: ['Bear', 'Beorning', 'Infantry', 'Monster'], stats: [8, 8, 4, 8, 8, 3, 3, 3, 6], mwf: [3, 3, 3],
+    melee: { type: 'hand' }, gear: 'Teeth and claws',
+    heroics: ['Heroic Defence', 'Heroic Strength', 'Heroic Strike'],
+    rules: ['Burly', 'Dominant (5)', 'Fearless', 'Monstrous Charge', 'Resistant to Magic', 'Terror', 'Woodland Creature', 'Skin-changer', 'Berserk', 'Crushing Strength'],
+    flags: { burly: 1, fearless: 1, monster: 1, monstrousCharge: 1, resistMagic: 1, terror: 1, woodland: 1, skinChanger: 1, berserk: 1, crushing: 1 },
+    opts: [], look: { kind: 'bear', style: 'beorn', height: 1.6 }
+  },
+  grimbeorn: {
+    name: 'Grimbeorn', side: 'good', hero: 1, unique: 1, pts: 200, base: 25, form: 'grimbeorn_bear', missile: 'greatbow',
+    kw: ['Man', 'Beorning', 'Infantry'], stats: [6, 6, 4, 5, 5, 3, 3, 4, 4], mwf: [3, 3, 3],
+    melee: { type: '2h' }, gear: 'Two-handed weapon, great bow',
+    heroics: ['Heroic Defence', 'Heroic Strength', 'Heroic Strike'],
+    rules: ['Burly', 'Dominant (2)', 'Fearless', 'Resistant to Magic', 'Woodland Creature', 'Skin-changer', 'Leader of the Beornings'],
+    flags: { burly: 1, fearless: 1, resistMagic: 1, woodland: 1, skinChanger: 1, beorningLeader: 1 },
+    opts: [], look: { kind: 'man', style: 'grimbeorn', height: 1.46 }
+  },
+  grimbeorn_bear: {
+    name: 'Grimbeorn the Bear', side: 'good', hero: 1, unique: 1, pts: 200, base: 60, formOf: 'grimbeorn', form: 'grimbeorn',
+    kw: ['Bear', 'Beorning', 'Infantry', 'Monster'], stats: [8, 7, 4, 8, 8, 3, 3, 3, 6], mwf: [3, 3, 3],
+    melee: { type: 'hand' }, gear: 'Claws and teeth (hand weapons)',
+    heroics: ['Heroic Defence', 'Heroic Strength', 'Heroic Strike'],
+    rules: ['Burly', 'Dominant (5)', 'Fearless', 'Monstrous Charge', 'Resistant to Magic', 'Terror', 'Woodland Creature', 'Skin-changer', 'Leader of the Beornings', 'Crushing Strength'],
+    flags: { burly: 1, fearless: 1, monster: 1, monstrousCharge: 1, resistMagic: 1, terror: 1, woodland: 1, skinChanger: 1, beorningLeader: 1, crushing: 1 },
+    opts: [], look: { kind: 'bear', style: 'grimbeorn', height: 1.5, size: .94 }
+  },
+  beorning: {
+    name: 'Beorning', side: 'good', pts: 20, base: 25,
+    kw: ['Man', 'Beorning', 'Infantry'], stats: [6, 5, 4, 4, 4, 2, 2, 5, 5], mwf: null,
+    melee: { type: 'hah' }, gear: 'Axe, hand-and-a-half axe', rules: ['Burly', 'Woodland Creature', 'Followers of the Bear'],
+    flags: { burly: 1, woodland: 1, bearFollower: 1 },
+    opts: [{ id: 'gbow', naam: 'Swap the hand-and-a-half axe for a great bow', pts: 0, missile: 'greatbow', noHah: 1 }],
+    look: { kind: 'man', style: 'beorning', height: 1.38 }
   }
 };
 
@@ -894,6 +944,17 @@ const ARMY = {
       ['Dominion of the Balrog', 'Friendly Moria Goblins within 6" of the Balrog gain +1 Fight. While the Balrog has 6 or more Wounds left the army can never be Broken; at 5 or fewer it Breaks as normal, and if the Balrog is slain the army is Broken at once.'],
       ['Shadow…', 'Shooting attacks that target the Balrog only ever hit on a 5+.'],
       ['…and Flame', 'Once per game, at the start of a Shoot Phase, the Balrog sets one enemy within 3" Ablaze on a 2+. After that it loses Shadow….']
+    ]
+  },
+  BE: {
+    naam: 'The Beornings', side: 'good',
+    heroes: { beorn: 'legend', grimbeorn: 'valour' },
+    warriors: ['beorning'],
+    regels: [
+      ['Great Resilience', 'Whenever a friendly Bear model suffers a Wound, roll a D6: on a natural 6 the Wound is ignored.'],
+      ['Natural Resistance', 'Friendly models gain the Resistant to Magic special rule.'],
+      ['Ursine Fury', 'At the start of each Move Phase, before Heroic Actions are declared, roll a D6 for each friendly Bear model on the battlefield. If any rolls a natural 6, enemy models suffer -1 on Courage Tests to charge a model with Terror this turn.'],
+      ['Skin-changer', 'Beorn and Grimbeorn are deployed as Men. At the start of his Activation each may change into a Bear (or back): the new form is placed in base contact and keeps his Wounds, Might, Will and Fate.']
     ]
   },
   WH: {
@@ -1032,6 +1093,14 @@ const RULE_TEXT = {
   'Unhinged Charge': ['At the start of a fight in which he charged, Mauhúr may take -1 on his Duel dice; if his side then wins, he re-rolls failed To Wound rolls.', 1],
   '“Let’s put a maggot hole in your belly”': ['If Grishnákh wins a Duel with no friend in the fight (supporters included), he picks one enemy on a 25mm base from the fight: on a 4+ it is knocked Prone before the Strikes.', 1],
   'Cunning Mind': ['When he gains from another friendly Hero’s Heroic Action (here: being moved by a Heroic Move or March, or by a successful Heroic Combat), a 5+ gives back a spent Might point. He may ignore a friend’s Heroic March or Move and act as normal (charging does that).', 1],
+  'Burly': ['No -1 on the Duel roll for using a two-handed weapon, and full Move while carrying a Heavy Object.', 1],
+  'Dominant (2)': ['Counts as 2 models when working out who controls an objective or supplies (not used in To the Death!).', 1],
+  'Dominant (5)': ['Counts as 5 models when working out who controls an objective or supplies (not used in To the Death!).', 1],
+  'Skin-changer': ['At the start of his Activation he may change form, Man to Bear or Bear to Man: the new form is placed in base contact (not if there is no room), then he carries on with his Activation and may still charge. Wounds, Might, Will and Fate stay the same. On the model card: Change into a Bear / Change into a Man.', 1],
+  'Berserk': ['If Beorn the Bear can charge an enemy at the start of his Activation, he cannot change form and must charge. He gains nothing from other friends’ Heroic Actions except those of Bear models, and only Beorning models gain from his Heroic Actions and Stand Fast!.', 1],
+  'Crushing Strength': ['Brutal Power Attack: after winning the Duel, instead of striking, one enemy in the fight suffers a Strength 10 hit; each time the To Wound roll succeeds (even if the Wound is then prevented) it suffers another, until a roll fails or the model is slain.', 1],
+  'Leader of the Beornings': ['Only Bear and Beorning models gain from Grimbeorn’s Heroic Actions and Stand Fast!.', 1],
+  'Followers of the Bear': ['Treats friendly Bear models as a banner (3″).', 1],
   'General Hunter': ['If he slays the enemy General in a fight, he regains a Might point spent earlier.', 1]
 };
 
@@ -1087,7 +1156,8 @@ const STATUS = {
     'Lothlórien (Tabletop Admiral game data 2026.12.18, Legacy included): Galadriel and the Mirror, Celeborn, Haldir, Rúmil, Orophin, the Stormcaller, captains, Galadhrim, Lothlórien Warriors, the Court Guard, Galadhrim Knights and Wood Elf Sentinels with their songs; Stalk Unseen for Elven cloaks, Unarmed, Lórien Guard, heavy armour and the powers Call Winds, Enchant Blades, Writhing Vines, Blessing of the Valar and Fog of Disarray.',
     'Depths of Moria (Tabletop Admiral game data 2026.12.18, Legacy included): the Balrog with Shadow and Flame, Flame of Udûn, Fiery Lash and a free Heroic Combat; the Watcher in the Water rising From the Deep with Grasping Tentacles (no water features yet); Goblin and Blackshield captains and shamans (Fury, Instill Fear, Collapse Rocks, Tremor); Goblin Warriors, Prowlers, Blackshields, Cave Trolls with chain, spear or hammer, and the Goblin and Blackshield Drums with their crews; Set Ablaze, Drums in the Deep and Dominion of the Balrog.',
     'The Last Alliance (Armies of The Lord of the Rings 2024, Erestor as Legacy): Elendil with Narsil and his free Heroic Combat, Gil-galad with Aiglos, Elrond with Hadhafang, Vilya, Foresight of the Eldar and the powers Renew and Wrath of Bruinen, Isildur and the Shards of Narsil, Erestor and his Noldorin Daggers, the captains, Warriors of Númenor and Rivendell Warriors; Lord of the West, 12″ Stand Fast for the High Kings, King’s Guard, the One Ring for Isildur (Invisible, Sauron’s Will), Heroic Challenge for every army, Whirl of Steel, “There were some who resisted” and Strength of Númenor.',
-    'Lurtz’s Scouts and Uglúk’s Scouts (Tabletop Admiral game data 2026.12.18, Mauhúr as Legacy): Lurtz with Shield Throw, Sharpshooter and Oblivious to Pain, Uglúk with his whip, Head Taker and “Looks like meat’s back on the menu, boys!”, Mauhúr’s Unhinged Charge, Grishnákh’s maggot hole and Backstabbers, Snaga’s Cunning Mind and the Uruk-hai Drummer; Relentless March, the 66% Break Point, “Kill the others” with General Hunter, “Their pace has quickened”, “Get a fire going” and Animosity.'
+    'Lurtz’s Scouts and Uglúk’s Scouts (Tabletop Admiral game data 2026.12.18, Mauhúr as Legacy): Lurtz with Shield Throw, Sharpshooter and Oblivious to Pain, Uglúk with his whip, Head Taker and “Looks like meat’s back on the menu, boys!”, Mauhúr’s Unhinged Charge, Grishnákh’s maggot hole and Backstabbers, Snaga’s Cunning Mind and the Uruk-hai Drummer; Relentless March, the 66% Break Point, “Kill the others” with General Hunter, “Their pace has quickened”, “Get a fire going” and Animosity.',
+    'The Beornings (Tabletop Admiral game data 2026.12.18): Beorn and Grimbeorn who change between Man and Bear with Skin-changer, Beorn the Bear’s Berserk, Crushing Strength, Leader of the Beornings, Beornings with hand-and-a-half axes or great bows, Burly, Followers of the Bear; Great Resilience, Natural Resistance and Ursine Fury.'
   ],
   later: [
     'Heroic Shoot (Loose); moving through models while Invisible; the enemy player steering a Ringbearer by hand under Sauron’s Will.',

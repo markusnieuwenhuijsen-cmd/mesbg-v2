@@ -36,6 +36,10 @@ const PRESETS = {
     { hero: 'grishnakh', opts: [], f: [['orc_w', 'sh', 5], ['orc_w', 'sp', 4], ['orc_w', 'bow', 3]] },
     { hero: 'snaga', opts: [], f: [['orc_w', 'sh', 5], ['orc_w', 'sp', 4], ['orc_w', 'bow', 3]] }
   ],
+  BE: [
+    { hero: 'beorn', opts: [], f: [['beorning', null, 3], ['beorning', 'gbow', 1]] },
+    { hero: 'grimbeorn', opts: [], f: [['beorning', null, 1]] }
+  ],
   WH: [
     { hero: 'saruman', opts: [], f: [['uruk_scout', 'sh', 4]] },
     { hero: 'grima', opts: [], f: [] },

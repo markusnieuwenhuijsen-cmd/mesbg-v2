@@ -68,7 +68,7 @@ function duelWin(a, fa, b, fb) {
   return p;
 }
 const P2D6 = t => { let n = 0; for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a + b >= t) n++; return n / 36; };
-function courageOdds(m) { const x = E(); if (x.courageAuto(m, 'terror')) return 1; const need = x.S(m).c - x.courageBonus(m) - (x.isHero(m) ? Math.min(2, x.will(m)) : 0); return P2D6(need); }
+function courageOdds(m) { const x = E(); if (x.courageAuto(m, 'terror')) return 1; const need = x.S(m).c - x.courageBonus(m, 'terror') - (x.isHero(m) ? Math.min(2, x.will(m)) : 0); return P2D6(need); }
 function value(m, side) {
   const x = E(), u = x.U(m);
   let v = u.pts / 8 + (x.isCav(m) ? 1.4 : 0);
@@ -480,6 +480,8 @@ async function movePhase(side) {
   // casters first
   // (a whole activation: a spell, the move, and if nothing was cast yet, a spell or Voice from the new spot)
   for (const m of x.alive(side).filter(m => x.U(m).powers)) { if (!x.canActivate(m, true)) { await activate(m, side, true); await pause(); } }
+  // Beorn and Grimbeorn first: they change into Bears before they charge or move (Skin-changer)
+  for (const m of x.alive(side).filter(m => x.flag(m, 'skinChanger') && wantForm(m))) { if (!x.canActivate(m, true)) { await activate(m, side, true); await pause(); } }
   // then the most valuable charges, one by one
   for (let k = 0; k < 40; k++) {
     let pickM = null, pickC = null;
@@ -505,6 +507,8 @@ async function movePhase(side) {
   }
   for (const m of later) { if (x.canActivate(m, true) && G.cur !== m.id) continue; await activate(m, side, true); await pause(); }
 }
+/* Skin-changer: the NPC fights as a Bear (F7-8, S8, D8, Terror, Monstrous Charge, Crushing Strength, Move 8") and stays one */
+function wantForm(m) { const x = E(), u = x.U(m); return !!(x.flag(m, 'skinChanger') && u.form && UNITS[u.form].kw.includes('Bear')); }
 function rank(m) { const x = E(); if (x.isHero(m)) return 0; if (m.gear.missile && MISSILES[m.gear.missile].bow) return 3; if (m.gear.spear) return 2; return 1; }
 async function activate(m, side, allowCharge, mayWait) {
   const x = E(), G = x.G;
@@ -513,7 +517,10 @@ async function activate(m, side, allowCharge, mayWait) {
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
   if (x.flag(m, 'song') && !m.st.sang && x.canSing(m)) await singFor(m, side);
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
+  if (wantForm(m) && x.canChangeForm(m)) { await x.changeForm(m); if (!m.alive) return; }
   if (m.prone) { await x.standUp(m, true); if (!m.alive) return; }
+  // Berserk: Beorn the Bear charges whenever he can, the best charge he has
+  if (allowCharge && !m.st.moved && x.berserkTarget(m)) { const c = bestCharge(m, side); await x.doCharge(m, c ? c.e : x.berserkTarget(m), true); x.finishActivation(m); return; }
   if (m.ablaze && !m.st.moved && !x.engaged(m)) { const c = allowCharge && bestCharge(m, side); if (!c || c.v < 1.5) { await x.smother(m, true); return; } }
   if (allowCharge && !m.st.moved) { const c = bestCharge(m, side); if (c && c.v > W(side, 'chargeMin')) { await x.doCharge(m, c.e, true); x.finishActivation(m); return; } }
   if (!m.st.moved && await fireMove(m, side)) { x.finishActivation(m); return; }
@@ -598,8 +605,9 @@ function combatOptions(side, ours, theirs, f) {
   const pWin = duelWin(aD, fa, bD, fb);
   const foeD = Math.min(...theirs.map(o => x.partD(o, 'rider')));
   for (const m of ours) {
-    const t = x.U(m).melee.type;
-    if (t === 'hah' && pWin > .62 && pW(strengthOf(m), foeD) < .5) out['two' + m.id] = true;
+    const t = x.mType(m);
+    if (t === 'hah' && x.flag(m, 'burly')) out['two' + m.id] = true; // Burly: two-handed costs nothing on the Duel roll
+    else if (t === 'hah' && pWin > .62 && pW(strengthOf(m), foeD) < .5) out['two' + m.id] = true;
     if (t === 'gimli' && pW(x.S(m).s, foeD) <= 1 / 3) out['gim' + m.id] = '2h';
     if (x.flag(m, 'unhinged') && m.st.charged && pWin >= .5) out['unh' + m.id] = true;
     if (t === 'twin') out['twin' + m.id] = pWin < .3 && bD >= aD + 2 ? 'parry' : pW(x.S(m).s, foeD) <= 1 / 3 && pWin > .55 ? 'hah' : 'three';
@@ -652,6 +660,11 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     const rend = a * pW(sw, x.S(rt).s) * (x.isHero(rt) ? 1.25 : 1);
     let best = { k: null, v: strikes };
     if (rend > best.v * 1.15) best = { k: 'rend', t: rt, v: rend };
+    if (opts.includes('crush')) { // Crushing Strength: S10 hits until one fails, on average p/(1-p) Wounds
+      const cw = t => { const p = pW(10, x.partD(t, 'rider')); return Math.min(p / Math.max(.05, 1 - p), t.w + t.F * .5) * (x.isHero(t) ? 1.25 : 1); };
+      const ct = live.slice().sort((p, q) => cw(q) * value(q, w.side) - cw(p) * value(p, w.side))[0];
+      if (ct && cw(ct) > best.v * 1.05) best = { k: 'crush', t: ct, v: cw(ct) };
+    }
     if (opts.includes('hurl')) {
       const ht = hurlable.filter(l => l.alive).sort((p, q) => value(q, w.side) * pW(6, x.partD(q, 'rider')) - value(p, w.side) * pW(6, x.partD(p, 'rider')))[0];
       if (ht) { const v = 2 * pW(6, x.partD(ht, 'rider')) + .85 + (x.isCav(ht) ? .4 : 0) + (x.isHero(ht) ? .3 : 0); if (v > best.v * 1.1) best = { k: 'hurl', t: ht, v }; }

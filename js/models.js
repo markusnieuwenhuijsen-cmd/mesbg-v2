@@ -157,6 +157,10 @@ const STYLES = {
   frida:         { skin: 0xdcae8a, body: 'metal', tabard: 0x7a2e22, legs: 0x4a3a2a, boots: 0x3a2a1c, helm: 'none', hair: 0xa8642c, longHair: 1, braid: 1, fur: 0x8a7458, cape: 0x5a2a1e },
   gorulf:        { skin: 0xd09a74, body: 'metal', tabard: 0x5a3020, legs: 0x3e3022, boots: 0x2e2419, helm: 'none', hair: 0x2a1c12, beard: .2, bald: 1, fur: 0x5a4a3a, furCollar: 1, bareArms: 1, woad: 0x2f5a8a, straps: 1 },
   thrydan:       { skin: 0xd6a47e, body: 'metal', tabard: 0x4e2a1c, legs: 0x3e3022, boots: 0x2e2419, helm: 'none', hair: 0x1e140c, beard: .17, longHair: 1, fur: 0x8d8a84, furCollar: 1, cape: 0x6e6b66, pauldron: 1 },
+  /* The Beornings: big, wild-haired men in rough wool and furs, bare-armed, with axes */
+  beorn:         { skin: 0xc99470, body: 0x4b3a2a, tabard: 0x5c4630, legs: 0x3e3123, boots: 0x3a2a1c, bootFur: 1, helm: 'none', hair: 0x2b2420, beard: .14, longHair: 1, wild: 1, fur: 0x3a2e24, furCollar: 1, bareArms: 1, straps: 1, bracers: 1 },
+  grimbeorn:     { skin: 0xcf9b76, body: 0x5a4430, tabard: 0x6a4e32, legs: 0x463626, boots: 0x3a2a1c, bootFur: 1, helm: 'none', hair: 0x5a3a20, beard: .16, longHair: 1, wild: 1, fur: 0x6e5236, furCollar: 1, bareArms: 1, straps: 1, cape: 0x4a3826, bracers: 1 },
+  beorning:      { skin: 0xd2a07c, body: 0x6a5236, tabard: 0x5e4a34, legs: 0x4a3b2a, boots: 0x3a2a1c, bootFur: 1, helm: 'none', hair: 0x4a321e, beard: .12, longHair: 1, wild: 1, fur: 0x7a6248, furCollar: 1, bareArms: 1, straps: 1 },
   /* Lurtz's and Uglúk's Scouts */
   lurtz:         { skin: 0x34241c, body: 'dark', tabard: 0x161210, legs: 0x1a1613, boots: 0x100d0b, helm: 'none', hair: 0x0d0b0a, hunch: .06, orc: 1, handFace: 1, pauldron: 1, plates: 1, bareArms: 1, ironArms: 1, straps: 1, strips: 1 },
   ugluk:         { skin: 0x3d2a21, body: 'dark', tabard: 0x221a15, legs: 0x1e1915, boots: 0x120f0d, helm: 'uruk', hair: 0x0d0b0a, hunch: .1, orc: 1, plates: 1, pauldron: 1, cape: 0x2a1f18, lining: 0x3a2a1e, ironArms: 1, bareArms: 1, strips: 1 },
@@ -712,6 +716,21 @@ function arm(g, gear) {
     ax.add(part(G3.cyl(.018, .02, .78, 6), LEATHER(), 0, .22, 0));
     ax.add(part(G3.cyl(.15, .15, .025, 12, false, -.9, 1.8), METAL(), .05, .52, 0, Math.PI / 2, 0, Math.PI / 2));
   }
+  if (gear.greatAxe || gear.bigAxe) {
+    // a Beorning axe: an ash haft, wrapped grip, a broad bearded head and (for the great axe) a back spike
+    const big = !!gear.greatAxe, L = big ? 1.2 : .86, t = new THREE.Group(); hand.add(t);
+    t.rotation.set(.15, 0, big ? -.2 : -.32);
+    t.add(part(G3.cyl(.02, .025, L, 8), M(0x6b4a2c, { map: leatherTex(), roughness: .75 }), 0, L / 2 - .2, 0));
+    for (let i = 0; i < 4; i++) t.add(part(G3.tor(.026, .005), LEATHER(), 0, -.08 + i * .05, 0, Math.PI / 2 + .3));
+    const k = big ? 1 : .72, sh = new THREE.Shape();
+    sh.moveTo(0, -.05 * k); sh.lineTo(.08 * k, -.06 * k); sh.quadraticCurveTo(.17 * k, -.12 * k, .2 * k, -.24 * k);
+    sh.quadraticCurveTo(.3 * k, -.06 * k, .26 * k, .13 * k); sh.quadraticCurveTo(.17 * k, .09 * k, .08 * k, .06 * k); sh.lineTo(0, .05 * k); sh.closePath();
+    const top = L - .26;
+    t.add(part(slab(sh, .014, .003), M(0x8d9298, { map: steelTex(), metalness: .75, roughness: .38 }), .015, top, 0));
+    t.add(part(G3.box(.05, .13 * k, .045), DARKMETAL(), 0, top, 0));
+    if (big) { t.add(part(G3.cone(.025, .14, 5), DARKMETAL(), -.09, top, 0, 0, 0, Math.PI / 2)); t.add(part(G3.cone(.02, .08, 5), DARKMETAL(), 0, L - .16, 0)); }
+  }
+  if (gear.beltAxe) { const b = new THREE.Group(); b.position.set(-.2, -.18, .1); b.rotation.set(.1, 0, 2.7); up.add(b); b.add(part(G3.cyl(.013, .015, .42, 6), M(0x6b4a2c), 0, .12, 0)); b.add(part(G3.cyl(.08, .08, .014, 10, false, -.9, 1.8), DARKMETAL(), .03, .3, 0, Math.PI / 2, 0, Math.PI / 2)); }
   if (gear.twin) {
     for (const [grp, sgn] of [[hand, 1], [off, -1]]) {
       const sw = new THREE.Group(); sw.rotation.set(.35, 0, sgn * .15); grp.add(sw);
@@ -846,7 +865,7 @@ function arm(g, gear) {
     const v = ((gear.pose || 0) * 7919 % 100) / 100;
     hand.rotation.x += .38 + v * .3; hand.rotation.z -= .12 + v * .18;
   }
-  if (gear.twoH && !gear.banner) { hand.rotation.x += .25; hand.rotation.z += .25; }
+  if ((gear.twoH || gear.greatAxe || gear.bigAxe) && !gear.banner) { hand.rotation.x += .25; hand.rotation.z += .25; }
 }
 
 /* gesculpte basis */
@@ -965,6 +984,63 @@ function warg() {
     for (let k = -1; k <= 1; k++) g.add(part(G3.cone(.012, .05, 4), M(0xd8cfb8), foot[0] + k * .03, .03, foot[2] + .12, Math.PI / 2));
   }
   g.add(limb([0, .86, -.55], [0, .66, -.85], .07, d)); g.add(limb([0, .66, -.85], [0, .5, -1.0], .05, fur));
+  return g;
+}
+/* rough, layered bear fur: dark strands over a warm base, tinted by the material colour */
+const furTex = () => ctex('fur', 128, 128, (x, w, h) => {
+  x.fillStyle = '#cfcfcf'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1400; i++) {
+    const px = rnd() * w, py = rnd() * h, l = 4 + rnd() * 9, a = Math.PI / 2 + (rnd() - .5) * .7, v = rnd();
+    x.strokeStyle = v > .55 ? `rgba(255,245,230,${.1 + rnd() * .22})` : `rgba(0,0,0,${.12 + rnd() * .3})`; x.lineWidth = .8 + rnd() * 1.3;
+    x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + Math.cos(a) * l * .5 + (rnd() - .5) * 3, py + Math.sin(a) * l * .5, px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke();
+  }
+}, [3, 3]);
+/* A great bear (Beorn or Grimbeorn in Bear form): a heavy body with a shoulder hump, a broad head with a
+   paler muzzle and bared teeth, thick legs on clawed paws, and tufts of shaggy fur along back, flanks and belly. */
+function bear(look) {
+  const g = new THREE.Group(), dark = look.style === 'beorn';
+  const col = dark ? 0x3b2c21 : 0x6a4a2e, fur = M(col, { map: furTex(), roughness: .97 }), deep = M(dark ? 0x261c15 : 0x4a321e, { map: furTex(), roughness: 1 });
+  const tuft = FLAT(dark ? 0x2e231a : 0x573c24), muzzle = M(dark ? 0x7a5f48 : 0x9a7a58, { map: leatherTex(), roughness: .9 });
+  const black = M(0x120e0c, { roughness: .35 }), ivory = M(0xe8dfc8, { roughness: .4 }), gum = M(0x6e2a2a, { roughness: .6 });
+  // torso: chest, shoulder hump, barrel and rump
+  put(g, part(G3.sph(.5, 16, 12), fur, 0, 1.0, -.1)).scale.set(1.02, .92, 1.55);
+  put(g, part(G3.sph(.44, 16, 12), fur, 0, 1.18, .38)).scale.set(1.08, 1, 1.05);
+  put(g, part(G3.sph(.42, 16, 12), deep, 0, 1.0, -.62)).scale.set(1.05, 1, 1.0);
+  put(g, part(G3.sph(.38, 14, 10), deep, 0, .78, .25)).scale.set(1.05, .9, 1.1);
+  // neck and head, carried low and forward, jaws a little open
+  g.add(limb([0, 1.16, .62], [0, 1.02, .95], .27, fur));
+  const head = new THREE.Group(); head.position.set(0, .98, 1.08); head.rotation.x = .12; g.add(head);
+  put(head, part(G3.sph(.26, 16, 12), fur, 0, 0, 0)).scale.set(1.05, .9, 1.0);
+  put(head, part(G3.sph(.18, 12, 9), fur, 0, -.04, .14)).scale.set(1.15, .85, 1);
+  const sn = part(G3.cyl(.1, .15, .26, 12), muzzle, 0, -.06, .3, Math.PI / 2); sn.scale.set(1, 1, .82); head.add(sn);
+  put(head, part(G3.sph(.065, 10, 8), black, 0, -.03, .44)).scale.set(1.2, .8, .9);
+  const jaw = part(G3.box(.16, .05, .2), muzzle, 0, -.17, .3, -.28); head.add(jaw);
+  head.add(part(G3.box(.12, .02, .16), gum, 0, -.135, .3, -.14));
+  for (const s of [-1, 1]) {
+    put(head, part(G3.sph(.075, 10, 8), deep, s * .17, .19, -.02)).scale.set(1, 1, .5);
+    put(head, part(G3.sph(.04, 8, 6), muzzle, s * .17, .19, .01)).scale.set(1, 1, .4);
+    head.add(part(G3.sph(.028, 8, 6), M(0x2a1508, { roughness: .15, emissive: dark ? 0x3a1400 : 0x000000 }), s * .11, .06, .2));
+    head.add(part(G3.cone(.016, .07, 5), ivory, s * .065, -.12, .4, Math.PI));
+    head.add(part(G3.cone(.014, .06, 5), ivory, s * .06, -.17, .38, 0));
+  }
+  // legs: thick upper limbs, heavy forearms, broad paws with curved claws
+  for (const [x, z, fr] of [[-.33, .52, 1], [.33, .52, 1], [-.33, -.66, 0], [.33, -.66, 0]]) {
+    const top = [x, fr ? 1.02 : .98, z], knee = fr ? [x * 1.06, .5, z - .05] : [x * 1.06, .56, z + .16], foot = [x * 1.02, .12, z + (fr ? .12 : -.04)];
+    put(g, part(G3.sph(fr ? .25 : .29, 12, 10), fr ? fur : deep, x * .9, fr ? .9 : .9, z)).scale.set(.85, 1.25, 1.1);
+    g.add(limb(top, knee, fr ? .19 : .21, fr ? fur : deep));
+    put(g, part(G3.sph(.17, 10, 8), deep, ...knee)).scale.set(1, 1, 1.15);
+    g.add(limb(knee, foot, .15, deep));
+    for (let k = 0; k < 5; k++) g.add(part(G3.cone(.05, .16, 5), tuft, knee[0] + (k - 2) * .05, knee[1] - .02, knee[2] + (fr ? -.15 : -.1), -2.4, 0, 0));
+    put(g, part(G3.sph(.17, 12, 9), deep, foot[0], .07, foot[2] + .06)).scale.set(1.05, .55, 1.35);
+    for (let k = -2; k <= 2; k++) g.add(part(G3.cone(.018, .1, 5), ivory, foot[0] + k * .05, .06, foot[2] + .26, Math.PI / 2 - .5));
+  }
+  // shaggy tufts over the back, the flanks and hanging under the belly; a stub of a tail
+  for (let i = 0; i < 12; i++) g.add(part(G3.cone(.07, .22, 5), tuft, (i % 2 ? .06 : -.06), 1.5 - Math.abs(i - 3) * .03 - (i > 3 ? (i - 3) * .03 : 0), .55 - i * .13, -1.2, 0, 0));
+  for (const s of [-1, 1]) for (let i = 0; i < 9; i++) g.add(part(G3.cone(.06, .2, 5), tuft, s * (.48 + (i % 3) * .02), 1.05 - (i % 3) * .12, .5 - i * .14, -.4, 0, s * -1.25));
+  for (let i = 0; i < 9; i++) g.add(part(G3.cone(.055, .18, 5), tuft, -.24 + (i % 5) * .12, .52, .35 - Math.floor(i / 2) * .2, Math.PI, 0, 0));
+  for (let i = 0; i < 10; i++) { const a = (i / 10 - .5) * 2.6; g.add(part(G3.cone(.06, .2, 5), tuft, Math.sin(a) * .3, 1.0 + Math.cos(a) * .05, .82, .6, 0, -Math.sin(a) * 1.3)); }
+  g.add(part(G3.cone(.08, .16, 6), deep, 0, 1.08, -1.05, -2.2, 0, 0));
+  g.scale.setScalar(look.size || 1);
   return g;
 }
 function feather(len, w, th = .012) {
@@ -1193,6 +1269,7 @@ function buildFigure(m) {
   else if (mel === 'twin') gear.twin = 1;
   else if (look.style === 'gorulf') gear.dualAxe = 1;
   else if (look.style === 'feral' || look.style === 'mauhur') { gear.blade = 1; gear.bigBlade = 1; gear.dualBlade = 1; }
+  else if (/^(beorn|grimbeorn|beorning)$/.test(look.style || '') && look.kind === 'man') { if (mel === '2h') gear.greatAxe = 1; else if (og.missile === 'greatbow') gear.beltAxe = 1; else { gear.bigAxe = 1; gear.beltAxe = 1; } }
   else if (mel === '2h' || og.twoH || (mel === 'hah' && /dunlendingChief|thrydan/.test(look.style || ''))) { gear.twoH = 1; gear.orcish = look.kind === 'uruk' || look.kind === 'orc' || look.kind === 'goblin'; }
   else if (look.kind === 'dwarf') gear.axe = 1;
   else if (look.style === 'dunlandChief' || (look.style === 'captain' && look.kind === 'orc')) gear.axe = 1;
@@ -1225,6 +1302,7 @@ function buildFigure(m) {
   else if (look.kind === 'troll') body.add(troll(og, !m.noShield && look.style !== 'cave', look.style === 'cave'));
   else if (look.kind === 'balrog') body.add(balrog());
   else if (look.kind === 'watcher') body.add(watcher());
+  else if (look.kind === 'bear') body.add(bear(look));
   else {
     const mount = m.mount;
     if (mount) {
