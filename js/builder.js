@@ -56,6 +56,10 @@ const PRESETS = {
     { hero: 'grishnakh', opts: [], f: [['orc_w', 'sh', 5], ['orc_w', 'sp', 4], ['orc_w', 'bow', 3]] },
     { hero: 'snaga', opts: [], f: [['orc_w', 'sh', 5], ['orc_w', 'sp', 4], ['orc_w', 'bow', 3]] }
   ],
+  BE: [
+    { hero: 'beorn', opts: [], f: [['beorning', null, 3], ['beorning', 'gbow', 1]] },
+    { hero: 'grimbeorn', opts: [], f: [['beorning', null, 1]] }
+  ],
   WH: [
     { hero: 'saruman', opts: [], f: [['uruk_scout', 'sh', 4]] },
     { hero: 'grima', opts: [], f: [] },
@@ -69,7 +73,7 @@ const preset = k => JSON.parse(JSON.stringify(PRESETS[k])).map(w => ({ hero: w.h
 const fresh = () => ({ legacy: true, limit: 500, scenario: 'to_the_death', mode: 'npc', you: 'good', lists: { good: 'MOTW', evil: 'WH' }, sides: { good: preset('MOTW'), evil: preset('WH') } });
 try { R = JSON.parse(localStorage.getItem('wartable-roster')); } catch (e) { }
 if (!R || !R.sides) R = fresh();
-R.mode = R.mode || 'npc'; R.you = R.you || 'good'; if (R.legacy == null) R.legacy = true;
+R.mode = R.mode || 'npc'; R.you = R.you || 'good'; if (!R.map || (R.map !== 'random' && !MAPS[R.map])) R.map = 'classic'; if (R.legacy == null) R.legacy = true;
 const optHere = (o, key) => !o.onlyIn || o.onlyIn.includes(key); // some options only exist in some army lists
 // drop options that are no longer in the lists (e.g. after a rules correction)
 for (const side of ['good', 'evil']) R.sides[side] = (R.sides[side] || []).filter(w => UNITS[w.hero]).map(w => {
@@ -88,6 +92,8 @@ document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => show(b.dat
 $('mNpc').onclick = () => { R.mode = 'npc'; save(); show('scrArmies'); };
 $('mHot').onclick = () => { R.mode = 'hotseat'; save(); show('scrArmies'); };
 $('mOnline').onclick = () => show('scrOnline');
+$('mMulti').onclick = () => { const m = $('multiMenu'); m.hidden = !m.hidden; $('mMulti').setAttribute('aria-expanded', String(!m.hidden)); };
+$('mHow').onclick = () => show('scrHow');
 
 $('mTrain').onclick = () => show('scrNpc');
 $('mJournal').onclick = () => show('scrNpc');
@@ -106,24 +112,44 @@ function drawLists() {
   $('ptsLimit').value = String(R.limit);
   $('scenario').innerHTML = SCENARIOS.map(s => `<option value="${esc(s.id)}" ${s.open ? '' : 'disabled'}>${esc(s.name)}${s.open ? '' : ' – coming'}</option>`).join('');
   $('scenario').value = R.scenario; { const sc = SCENARIOS.find(x => x.id === R.scenario); const a = $('scenAbout'); if (a) a.textContent = sc && sc.about || ''; }
+  $('battlefield').innerHTML = mapOptions(); $('battlefield').value = R.map; mapAbout();
   $('npcRow').hidden = R.mode !== 'npc';
   $('youSide').value = R.you; $('npcLevel').value = (window.AI && AI.brain.level) || 'veteran';
   $('armiesTitle').textContent = R.mode === 'npc' ? 'Choose the armies – against the NPC' : 'Choose the armies – two players';
   for (const side of ['good', 'evil']) {
-    const box = $(side === 'good' ? 'listsGood' : 'listsEvil');
-    box.innerHTML = Object.entries(BOOKS).map(([bk, bn]) => {
-      const ls = LISTS.filter(l => l.side === side && l.book === bk);
-      return `<p class="book">${esc(bn)}</p><div class="tiles">${ls.map(l => {
-        const k = OPEN_LISTS[l.id], pk = k && R.lists[side] === k;
-        return `<button class="tile ${k ? 'open' : 'locked'} ${pk ? 'pick' : ''}" ${k ? `data-list="${k}" data-side="${side}"` : 'aria-disabled="true"'} title="${k ? 'Playable' : 'Not yet worked out'}"><span>${esc(l.name)}${l.book === 'legacy' ? ' <em class="lg">Legacy</em>' : ''}</span>${k ? '' : LOCK}</button>`;
-      }).join('')}</div>`;
+    const open = LISTS.filter(l => l.side === side && OPEN_LISTS[l.id]);
+    $(side === 'good' ? 'listsGood' : 'listsEvil').innerHTML = `<div class="armies">${open.map(l => armyCard(side, l)).join('')}</div>`;
+    $(side === 'good' ? 'futureGood' : 'futureEvil').innerHTML = Object.entries(BOOKS).map(([bk, bn]) => {
+      const ls = LISTS.filter(l => l.side === side && l.book === bk && !OPEN_LISTS[l.id]);
+      return ls.length ? `<p class="book">${esc(bn)}</p><div class="tiles">${ls.map(l => `<span class="tile locked" title="Not yet worked out"><span>${esc(l.name)}${l.book === 'legacy' ? ' <em class="lg">Legacy</em>' : ''}</span>${LOCK}</span>`).join('')}</div>` : '';
     }).join('');
   }
+  const nFuture = LISTS.filter(l => !OPEN_LISTS[l.id]).length;
+  $('futureLists').hidden = !showFuture;
+  $('futureTog').setAttribute('aria-expanded', String(showFuture));
+  $('futureTog').textContent = showFuture ? 'Hide future armies' : `Show future armies (${nFuture})`;
   document.querySelectorAll('.tile.open').forEach(b => b.onclick = () => { const sd = b.dataset.side; if (R.lists[sd] !== b.dataset.list) { R.lists[sd] = b.dataset.list; R.sides[sd] = preset(b.dataset.list); if (b.dataset.list === 'DS' && R.limit < 700) R.limit = 700; } save(); drawLists(); });
   $('armyPick').textContent = `${ARMY[R.lists.good].naam} against ${ARMY[R.lists.evil].naam} · ${R.limit} points${R.mode === 'npc' ? ` · you play ${R.you === 'good' ? 'Good' : 'Evil'}` : ''}`;
 }
+/* a big card for an army that can be played: emblem, name, book and its best-known Heroes */
+function armyCard(side, l) {
+  const k = OPEN_LISTS[l.id], A = ARMY[k], pk = R.lists[side] === k, look = armyLook(k);
+  const heroes = Object.entries(A.heroes).filter(([h]) => !UNITS[h].companionOnly).sort((a, b) => TIERS[b[1]].rank - TIERS[a[1]].rank);
+  const names = heroes.slice(0, 3).map(([h]) => UNITS[h].name.split(',')[0]);
+  return `<button class="tile open army ${pk ? 'pick' : ''}" data-list="${k}" data-side="${side}" aria-pressed="${pk}" style="--ac:${look.color}">
+    <span class="crest">${look.svg}</span>
+    <span class="ai"><b>${esc(A.naam)}</b><small>${esc(BOOKS[l.book] || '')}</small>
+      <span class="heroes">${esc(names.join(', '))}${heroes.length > 3 ? ` and ${heroes.length - 3} more` : ''}</span></span>
+    <span class="check" aria-hidden="true">${pk ? 'Chosen' : 'Choose'}</span></button>`;
+}
+let showFuture = false;
+$('futureTog').onclick = () => { showFuture = !showFuture; drawLists(); };
 $('ptsLimit').onchange = e => { R.limit = +e.target.value; save(); drawLists(); };
 $('scenario').onchange = e => { R.scenario = e.target.value; save(); const sc = SCENARIOS.find(x => x.id === R.scenario); const a = $('scenAbout'); if (a) a.textContent = sc && sc.about || ''; };
+/* the battlefields of js/maps.js, and a random one */
+function mapOptions() { return MAP_ORDER.map(k => `<option value="${esc(k)}">${esc(MAPS[k].name)}</option>`).join('') + '<option value="random">A random battlefield</option>'; }
+function mapAbout() { const a = $('mapAbout'); if (a) a.textContent = R.map === 'random' ? 'One of the battlefields, chosen when the battle starts.' : MAPS[R.map].about; }
+$('battlefield').onchange = e => { R.map = e.target.value; save(); mapAbout(); };
 $('youSide').onchange = e => { R.you = e.target.value; save(); drawLists(); };
 $('npcLevel').onchange = e => { window.AI && AI.setLevel(e.target.value); };
 $('toBuild').onclick = () => show('scrBuild');
@@ -216,13 +242,20 @@ function drawBuild() {
     $('toBattle').textContent = WTNET.ready ? 'Change my army' : 'Ready for battle';
     $('toBattle').disabled = !ok && !WTNET.ready;
     $('buildState').textContent = ok || WTNET.ready ? WTNET.status() : 'First solve the red points.';
+    drawTotals([me]); drawPortraits();
     return;
   }
   $('scrBuild').classList.remove('locked'); $('toBattle').textContent = 'To the battlefield';
   for (const side of ['good', 'evil']) drawSide(side);
   const ok = ['good', 'evil'].every(s => !check(s).err.length);
   $('toBattle').disabled = !ok;
+  drawTotals(['good', 'evil']); drawPortraits();
   $('buildState').textContent = ok ? (R.mode === 'npc' ? `Ready. You lead ${R.you === 'good' ? 'Good' : 'Evil'}; the NPC leads the other army.` : 'Both armies are ready for battle.') : 'First solve the red points.';
+}
+/* the points of each army stay in view in the bar at the bottom */
+function drawTotals(sides) {
+  $('buildTotals').innerHTML = sides.map(sd => { const c = check(sd), bad = c.err.length > 0;
+    return `<span class="tot ${sd} ${bad ? 'bad' : ''}" title="${esc(ARMY[R.lists[sd]].naam)}"><span class="tn">${esc(ARMY[R.lists[sd]].naam)}</span> <b>${c.pts}</b>/${R.limit}${meter(c.pts, R.limit)}</span>`; }).join('');
 }
 function drawSide(side) {
   const key = R.lists[side], A = ARMY[key], wbs = R.sides[side], c = check(side);
@@ -231,9 +264,12 @@ function drawSide(side) {
   const heroOpts = Object.entries(A.heroes).filter(([h]) => !UNITS[h].companionOnly && !(UNITS[h].unique && taken.has(h)) && (R.legacy || !UNITS[h].legacy))
     .map(([h, t]) => `<option value="${h}">${esc(UNITS[h].name)}${UNITS[h].companion ? ' & ' + esc(UNITS[UNITS[h].companion].name) : ''} – ${UNITS[h].pts} pts (${TIERS[t].naam})${UNITS[h].legacy ? ' · Legacy' : ''}</option>`).join('');
   const who = online() ? 'You' : R.mode === 'npc' ? (R.you === side ? 'You' : 'The NPC') : side === 'good' ? 'Player 1' : 'Player 2';
+  const look = armyLook(key);
   box.innerHTML = `
-    <h3 class="${side}">${esc(A.naam)} <small>· ${who}</small></h3>
-    <div class="sumrow"><span><b class="${c.pts > R.limit ? 'over' : ''}">${c.pts}</b> / ${R.limit} pts</span><span><b>${c.models}</b> models</span>
+    <div class="colhead" style="--ac:${look.color}"><span class="crest">${look.svg}</span>
+      <div class="cht"><h3 class="${side}">${esc(A.naam)} <small>· ${who}</small></h3>
+      <div class="ptsline"><span class="pts"><b class="${c.pts > R.limit ? 'over' : ''}">${c.pts}</b> / ${R.limit} pts</span>${meter(c.pts, R.limit)}</div></div></div>
+    <div class="sumrow"><span><b>${c.models}</b> models</span>
       <span>Break Point <b>${c.bp}</b></span><span>bows <b>${c.bows}</b>/${c.bowLimit}</span><span>throwing <b>${c.throws}</b>/${c.thrLimit}</span><span>General: ${esc(c.gen)}</span></div>
     <ul class="issues">${c.err.map(e => `<li>${esc(e)}</li>`).join('')}${c.warn.map(e => `<li>${esc(e)}</li>`).join('')}${!c.err.length ? '<li class="ok">This army follows the rules.</li>' : ''}</ul>
     ${wbs.map((w, i) => wbHTML(side, w, i)).join('')}
@@ -247,9 +283,14 @@ const gearSelect = (uid, cur, attrs) => `<select ${attrs} aria-label="Gear">${ge
 const kwOf = uid => UNITS[uid].kw.includes('Númenor') ? 'Númenor' : UNITS[uid].kw.includes('Rivendell') ? 'Rivendell' : '';
 const raceOf = uid => UNITS[uid].kw.includes('Uruk-hai') ? 'Uruk-hai' : UNITS[uid].kw.includes('Orc') ? 'Orc' : '';
 const unitLegal = (key, hero, uid) => key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+const meter = (v, max) => `<span class="meter ${v > max ? 'over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i></span>`;
+/* which warband cards are open, by side and position */
+const openWb = { good: new Set(), evil: new Set() };
+const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 function wbHTML(side, w, i) {
   const key = R.lists[side], A = ARMY[key], u = UNITS[w.hero], tier = A.heroes[w.hero];
   const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = TIERS[tier].max;
+  const pts = heroPts(w) + w.f.reduce((s, f) => s + folPts(f), 0), models = 1 + (u.companion ? 1 : 0) + n, open = openWb[side].has(i);
   const options = u.opts.filter(o => optHere(o, key)).map(o => `<label><input type="checkbox" data-act="hopt" data-side="${side}" data-i="${i}" data-o="${o.id}" ${w.opts.includes(o.id) ? 'checked' : ''}> ${esc(o.naam)} (${o.pts})</label>`).join('');
   const units = A.warriors.filter(uid => unitLegal(key, w.hero, uid) && (R.legacy || !UNITS[uid].legacy));
   const pick = (w.pick && units.includes(w.pick)) ? w.pick : units[0];
@@ -258,25 +299,47 @@ function wbHTML(side, w, i) {
       ${gearChoices(f.uid).length > 1 ? gearSelect(f.uid, f.opt, `data-act="rowgear" data-side="${side}" data-i="${i}" data-j="${j}"`) : '<span class="muted">no options</span>'}
       <span class="step"><button data-act="dec" data-side="${side}" data-i="${i}" data-j="${j}" aria-label="One fewer">−</button><span>${f.n}</span><button data-act="inc" data-side="${side}" data-i="${i}" data-j="${j}" aria-label="One more">+</button></span>
       <span class="rp">${folPts(f)} pts</span></li>`; }).join('');
-  return `<div class="wb"><div class="wbhead"><h4>${esc(u.name)}${u.companion ? ' & ' + esc(UNITS[u.companion].name) : ''}${u.legacy ? ' <em class="lg">Legacy</em>' : ''}</h4><span class="tier">${TIERS[tier].naam} · ${heroPts(w)} pts · ${max ? `${n}/${max} followers` : 'leads no followers'}</span>
-      <button class="small" data-act="delwb" data-side="${side}" data-i="${i}">Remove</button></div>
+  const gearName = f => { const o = f.opt && optOf(f.uid, f.opt); return o ? ` (${o.naam})` : ''; };
+  const summary = w.f.length ? w.f.map(f => `${f.n}× ${esc(UNITS[f.uid].name)}${esc(gearName(f))}`).join(' · ') : max ? 'No followers yet' : 'Leads no followers';
+  const heroGear = w.opts.map(id => (optOf(w.hero, id) || {}).naam).filter(Boolean);
+  return `<div class="wb ${open ? 'open' : ''}">
+    <button class="wbhead" data-act="fold" data-side="${side}" data-i="${i}" aria-expanded="${open}">
+      <img class="portrait" alt="" data-portrait="${side}|${w.hero}|${w.opts.join(',')}" width="56" height="56">
+      <span class="wbt"><b>${esc(u.name)}${u.companion ? ' & ' + esc(UNITS[u.companion].name) : ''}${u.legacy ? ' <em class="lg">Legacy</em>' : ''}</b>
+        <small>${TIERS[tier].naam}${heroGear.length ? ' · ' + esc(heroGear.join(', ')) : ''}</small></span>
+      <span class="wbn"><b>${pts}</b> pts<small>${models} model${models > 1 ? 's' : ''}${max ? ` · ${n}/${max}` : ''}</small></span>${CHEV}</button>
+    ${open ? `<div class="wbbody">
     ${options ? `<div class="opts">${options}</div>` : ''}
     ${rows ? `<ul class="fl">${rows}</ul>` : max ? '<p class="muted empty">No followers yet – a warband with only its Hero is allowed.</p>' : ''}
     ${max ? `<div class="addunit"><label>Unit <select data-act="pickunit" data-side="${side}" data-i="${i}">${units.map(uid => `<option value="${uid}" ${uid === pick ? 'selected' : ''}>${esc(UNITS[uid].name)} (${UNITS[uid].pts} pts)${UNITS[uid].legacy ? ' · Legacy' : ''}</option>`).join('')}</select></label>
       <label>Gear ${gearSelect(pick, UNITS[pick].must ? UNITS[pick].opts[0].id : '', `id="addG_${side}_${i}"`)}</label>
       <label>How many <input type="number" id="addN_${side}_${i}" min="1" max="${Math.max(1, max - n)}" value="1"></label>
       <button data-act="addf" data-side="${side}" data-i="${i}" ${n >= max ? 'disabled title="This warband is full"' : ''}>Add to warband</button></div>` : ''}
+    <div class="wbfoot"><span class="muted">Hero ${heroPts(w)} pts${max ? ` · followers ${pts - heroPts(w)} pts` : ''}</span><button class="small ghost" data-act="delwb" data-side="${side}" data-i="${i}">Remove warband</button></div>
+    </div>` : `<p class="wbsum">${summary}</p>`}
   </div>`;
+}
+/* fill in the hero portraits one at a time, so the page never waits for them */
+function drawPortraits() {
+  if (!window.WT_PORTRAIT) return;
+  const next = () => {
+    const img = document.querySelector('img.portrait:not([src])'); if (!img) return;
+    const [side, uid, opts] = img.dataset.portrait.split('|');
+    try { img.src = WT_PORTRAIT(side, uid, opts ? opts.split(',') : []); } catch (e) { img.src = 'data:,'; img.classList.add('none'); }
+    requestAnimationFrame(next);
+  };
+  requestAnimationFrame(next);
 }
 $('scrBuild').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT') return;
+  if (b.dataset.act === 'fold') { const o = openWb[b.dataset.side], i = +b.dataset.i; if (o.has(i)) o.delete(i); else o.add(i); return drawBuild(); }
   if (online() && WTNET.ready) return;
   const side = b.dataset.side, wbs = side && R.sides[side], i = +b.dataset.i, j = +b.dataset.j;
   switch (b.dataset.act) {
-    case 'addwb': { const h = $('addHero_' + side).value; if (!h) return; wbs.push({ hero: h, opts: [], f: [] }); break; }
-    case 'delwb': wbs.splice(i, 1); break;
-    case 'preset': R.sides[side] = preset(R.lists[side]); break;
-    case 'clear': R.sides[side] = []; break;
+    case 'addwb': { const h = $('addHero_' + side).value; if (!h) return; wbs.push({ hero: h, opts: [], f: [] }); openWb[side].add(wbs.length - 1); break; }
+    case 'delwb': wbs.splice(i, 1); openWb[side] = new Set([...openWb[side]].filter(k => k !== i).map(k => k > i ? k - 1 : k)); break;
+    case 'preset': R.sides[side] = preset(R.lists[side]); openWb[side].clear(); break;
+    case 'clear': R.sides[side] = []; openWb[side].clear(); break;
     case 'addf': {
       const box = b.closest('.addunit'), uid = box.querySelector('[data-act=pickunit]').value, opt = $(`addG_${side}_${i}`).value;
       const k = Math.max(1, Math.min(99, parseInt($(`addN_${side}_${i}`).value, 10) || 1));
@@ -308,7 +371,7 @@ $('legacyTog').onchange = e => { R.legacy = e.target.checked; save(); drawBuild(
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)); document.querySelector('.build').dataset.tab = b.dataset.tab; });
 document.querySelector('.build').dataset.tab = 'good';
 function rosterFrom(sides, lists, extra = {}) {
-  const roster = Object.assign({ limit: R.limit, scenario: R.scenario, sides: {} }, extra);
+  const roster = Object.assign({ limit: R.limit, scenario: R.scenario, map: R.map, sides: {} }, extra);
   for (const side of ['good', 'evil']) roster.sides[side] = { key: lists[side], warbands: sides[side], gen: check(side, sides, lists, 99999).gen };
   return roster;
 }
@@ -488,8 +551,8 @@ function drawRules() {
     <h3>Still to come</h3><ul>${STATUS.later.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
     <p>All other army lists are already listed, with a lock.</p>`;
 }
-window.setResume = on => { $('mResume').hidden = !on; };
+window.setResume = on => { $('mResume').disabled = !on; $('mResumeNote').textContent = on ? 'Return to the battle' : 'No battle in progress'; };
 $('buildBack').onclick = () => show(online() ? 'scrOnline' : 'scrArmies');
-window.WTB = { get R() { return R; }, check, show, save, drawBuild, preset, PRESETS };
+window.WTB = { get R() { return R; }, mapOptions, check, show, save, drawBuild, preset, PRESETS };
 show('scrMenu');
 }

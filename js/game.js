@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = THREE.Vector3;
 const HALF = 24, BOARD = 48;
-const SIDE = { good: { naam: 'Good', kleur: '#24467d', hex: 0x3c6bc0 }, evil: { naam: 'Evil', kleur: '#8a1f16', hex: 0xb4342a } };
+const SIDE = { good: { naam: 'Good', kleur: '#6d93d1', hex: 0x3c6bc0 }, evil: { naam: 'Evil', kleur: '#d0614f', hex: 0xb4342a } };
 const other = s => s === 'good' ? 'evil' : 'good';
 const fmt = n => n.toFixed(1) + '″';
 /* tests can queue dice results in window.WT_TEST_DICE (see tests/); normal play never sets it */
@@ -20,19 +20,31 @@ const mine = s => !NET ? !isAI(s) : NET.role === 'guest' ? s === NET.side : s ==
 const isGuest = () => !!NET && NET.role === 'guest';
 const isHost = () => !!NET && NET.role === 'host';
 
-/* ================= Terrain ================= */
-const HILLS = [{ x: -13, z: 4, r: 6.5, h: 2.2 }, { x: 14, z: -5, r: 6, h: 1.6 }];
-const WALLS = [[-4, -3.2, -.8, -2.8, 2.6], [1.2, -3.2, 4, -2.8, 1.8], [-4, 2.8, -1.5, 3.2, 1.4], [.5, 2.8, 4, 3.2, 2.4],
-  [-4.2, -3.2, -3.8, .5, 2.2], [-4.2, 2.5, -3.8, 3.2, 1.2], [3.8, -3.2, 4.2, 3.2, 2]];
-const LOWWALLS = [[6, 5.6, 15, 6, .55], [-16, -3.2, -9, -2.8, .55]];
+/* ================= Terrain: the battlefield (the maps themselves are in js/maps.js) ================= */
+// These arrays are filled in place by setMap, so everything that holds them sees the chosen map.
+const HILLS = [], WALLS = [], LOWWALLS = [], AREAS = [], TREES = [], ROCKS = [];
 const LOWH = .55;
-const WOOD = { x: -15.5, z: -12.5, r: 5.2 };
-const TREES = [[-17, -13, 0], [-15.3, -10.4, 1], [-13.4, -13.6, 0], [-18.4, -9.8, 1], [-14.8, -16, 0], [-11.8, -11, 1], [-16.8, -15.8, 1], [-12.8, -9, 0]];
-const ROCKS = [[11, 13.5, 1.1], [-9, -6.5, 1.3], [8, -14.5, .9], [19, 2, 1]];
+let MAP = null;
 function heightAt(x, z) { let h = 0; for (const k of HILLS) h += k.h * Math.exp(-2.2 * ((x - k.x) ** 2 + (z - k.z) ** 2) / (k.r * k.r)); return h; }
-const inWood = (x, z) => Math.hypot(x - WOOD.x, z - WOOD.z) < WOOD.r;
+/* Difficult Terrain areas, looked up through 2″ buckets so path finding stays quick on maps with many of them */
+const AB = 2, ABN = BOARD / AB; let areaBuckets = [];
+function bucketAreas() {
+  areaBuckets = Array.from({ length: ABN * ABN }, () => []);
+  for (const a of AREAS) for (let i = 0; i < ABN; i++) for (let j = 0; j < ABN; j++) {
+    const cx = -HALF + (i + .5) * AB, cz = -HALF + (j + .5) * AB;
+    if (Math.hypot(Math.max(0, Math.abs(a.x - cx) - AB / 2), Math.max(0, Math.abs(a.z - cz) - AB / 2)) < a.r) areaBuckets[i * ABN + j].push(a);
+  }
+}
+function areaAt(x, z) {
+  const i = Math.floor((x + HALF) / AB), j = Math.floor((z + HALF) / AB);
+  const list = i >= 0 && j >= 0 && i < ABN && j < ABN ? areaBuckets[i * ABN + j] : AREAS;
+  let hit = null; for (const a of list) if (Math.hypot(x - a.x, z - a.z) < a.r) { if (a.kind === 'wood') return a; hit = hit || a; }
+  return hit;
+}
+const inWood = (x, z) => { const a = areaAt(x, z); return !!a && a.kind === 'wood'; };
+const inDifficult = (x, z) => !!areaAt(x, z);
+const TERRAIN_NAME = { wood: 'woods', marsh: 'marsh', water: 'water', rubble: 'rubble' };
 let seed = 7; const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-
 /* ================= Three.js ================= */
 THREE.ColorManagement.legacyMode = false;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -41,31 +53,41 @@ window.WT_RENDERER = renderer; renderer.shadowMap.enabled = true; renderer.shado
 renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
 $('view').appendChild(renderer.domElement); $('loading').hidden = true;
 const cv = renderer.domElement;
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x140d08); scene.fog = new THREE.Fog(0x140d08, 90, 180);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x141517); scene.fog = new THREE.Fog(0x141517, 90, 180);
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, .05, 400); camera.position.set(0, 38, 37);
 const controls = new THREE.OrbitControls(camera, cv); controls.enableDamping = true; controls.maxPolarAngle = 1.45; controls.minDistance = 3; controls.maxDistance = 95; controls.target.set(0, 0, 2);
-scene.add(new THREE.HemisphereLight(0xeae4d2, 0x3a2c20, .55));
 const sun = new THREE.DirectionalLight(0xffe2b5, 1.8); sun.position.set(-22, 38, 18); sun.castShadow = true;
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 120 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; scene.add(sun);
 const fill = new THREE.DirectionalLight(0x9fb4e0, .35); fill.position.set(25, 18, -20); scene.add(fill);
 const rim = new THREE.DirectionalLight(0xffc48a, .45); rim.position.set(10, 12, -40); scene.add(rim);
 
 function canvasTex(size, draw, rep) { const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); } return t; }
-const groundTex = canvasTex(1024, (x, S) => {
-  x.fillStyle = '#56693a'; x.fillRect(0, 0, S, S);
-  const px = v => (v + HALF) / BOARD * S;
-  for (let i = 0; i < 60; i++) { const g = x.createRadialGradient(0, 0, 0, 0, 0, 1); const cx = Math.random() * S, cy = Math.random() * S, r = 40 + Math.random() * 120;
-    x.fillStyle = `rgba(${70 + Math.random() * 40 | 0},${90 + Math.random() * 40 | 0},${40 + Math.random() * 20 | 0},.25)`; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); }
-  // pad
-  x.strokeStyle = 'rgba(120,96,62,.55)'; x.lineWidth = 34; x.lineCap = 'round'; x.beginPath(); x.moveTo(px(2), px(24)); x.bezierCurveTo(px(9), px(12), px(-2), px(6), px(-.5), px(3)); x.stroke();
-  x.beginPath(); x.moveTo(px(-.5), px(-3)); x.bezierCurveTo(px(-3), px(-9), px(6), px(-14), px(3), px(-24)); x.stroke();
-  // ruïnevloer
-  const rg = x.createRadialGradient(px(0), px(0), 10, px(0), px(0), 170); rg.addColorStop(0, 'rgba(138,118,84,.85)'); rg.addColorStop(1, 'rgba(138,118,84,0)'); x.fillStyle = rg; x.fillRect(0, 0, S, S);
-  // bosgrond
-  const wg = x.createRadialGradient(px(WOOD.x), px(WOOD.z), 10, px(WOOD.x), px(WOOD.z), WOOD.r / BOARD * S * 1.1); wg.addColorStop(0, 'rgba(52,44,26,.8)'); wg.addColorStop(1, 'rgba(52,44,26,0)'); x.fillStyle = wg; x.fillRect(0, 0, S, S);
-  for (let i = 0; i < 26000; i++) { const g = 80 + Math.random() * 70; x.fillStyle = `rgba(${g * .62 | 0},${g | 0},${g * .38 | 0},.55)`; const X = Math.random() * S, Y = Math.random() * S; x.fillRect(X, Y, 1.2, 2 + Math.random() * 3); }
-  for (let i = 0; i < 900; i++) { x.fillStyle = ['#e8dd8c', '#f1efe6', '#c9a0d6', '#e3b45a'][i % 4]; x.fillRect(Math.random() * S, Math.random() * S, 2, 2); }
-});
+/* the painted cloth of the battlefield: base colour, paths, paving, Difficult Terrain, grass and flowers */
+function paintGround(x, S, th) {
+  const px = v => (v + HALF) / BOARD * S, u = S / BOARD, R = Math.random;
+  x.fillStyle = th.ground; x.fillRect(0, 0, S, S);
+  const [bc, bv, ba] = th.blob;
+  for (let i = 0; i < 60; i++) { const cx = R() * S, cy = R() * S, r = 40 + R() * 120;
+    x.fillStyle = `rgba(${bc[0] + R() * bv[0] | 0},${bc[1] + R() * bv[1] | 0},${bc[2] + R() * bv[2] | 0},${ba})`; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); }
+  x.lineCap = 'round';
+  for (const p of th.paths || []) { x.strokeStyle = p.col; x.lineWidth = p.w * u; x.beginPath(); const q = p.pts.map(([a, b]) => [px(a), px(b)]); x.moveTo(...q[0]); x.bezierCurveTo(...q[1], ...q[2], ...q[3]); x.stroke(); }
+  for (const p of th.patches || []) { const g = x.createRadialGradient(px(p.x), px(p.z), 10, px(p.x), px(p.z), p.r * u); g.addColorStop(0, `rgba(${p.col},${p.a})`); g.addColorStop(1, `rgba(${p.col},0)`); x.fillStyle = g; x.fillRect(0, 0, S, S); }
+  for (const p of th.paving || []) {   // flagstones, cracked and worn
+    const st = .9 * u, w = p.len ? (p.dir === 'z' ? p.r : p.len / 2) : p.r, d = p.len ? (p.dir === 'z' ? p.len / 2 : p.r) : p.r;
+    for (let a = -w; a < w; a += .9) for (let b = -d; b < d; b += .9) {
+      const sx = p.x + a + ((Math.round(b / .9) % 2) ? .45 : 0), sz = p.z + b;
+      if (!p.len && Math.hypot(sx - p.x, sz - p.z) > p.r) continue; if (R() < .12) continue;
+      const v = 140 + R() * 40; x.fillStyle = `rgba(${v | 0},${v * .96 | 0},${v * .86 | 0},.75)`; x.fillRect(px(sx) + 1, px(sz) + 1, st - 2, st - 2);
+    }
+  }
+  for (const a of AREAS) {   // Difficult Terrain shows on the cloth too
+    const col = { wood: '52,44,26', marsh: '30,38,28', water: '44,74,86', rubble: '96,90,80' }[a.kind], k = a.kind === 'wood' ? 1.1 : 1.05;
+    const g = x.createRadialGradient(px(a.x), px(a.z), 2, px(a.x), px(a.z), a.r * u * k); g.addColorStop(0, `rgba(${col},.85)`); g.addColorStop(.75, `rgba(${col},.7)`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(0, 0, S, S);
+  }
+  const [bk, blo, bhi, bA] = th.blade;
+  for (let i = 0; i < (th.bladeN || 26000); i++) { const g = blo + R() * bhi; x.fillStyle = `rgba(${g * bk[0] | 0},${g * bk[1] | 0},${g * bk[2] | 0},${bA})`; const X = R() * S, Y = R() * S; if (areaAt(X / u - HALF, Y / u - HALF) && areaAt(X / u - HALF, Y / u - HALF).kind !== 'wood') continue; x.fillRect(X, Y, 1.2, 2 + R() * 3); }
+  const fl = th.flowers || []; for (let i = 0; fl.length && i < (th.flowerN || 900); i++) { x.fillStyle = fl[i % fl.length]; x.fillRect(R() * S, R() * S, 2, 2); }
+}
 const stoneTex = canvasTex(256, (x, S) => {
   x.fillStyle = '#8e887b'; x.fillRect(0, 0, S, S);
   for (let r = 0; r < 8; r++) for (let c = 0; c < 4; c++) { const off = r % 2 ? 32 : 0, v = 120 + Math.random() * 40;
@@ -79,49 +101,109 @@ const woodTex = canvasTex(512, (x, S) => {
 }, 3);
 
 const gGeo = new THREE.PlaneGeometry(BOARD, BOARD, 120, 120); gGeo.rotateX(-Math.PI / 2);
-{
-  const p = gGeo.attributes.position, cols = [];
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), h = heightAt(x, z); p.setY(i, h); const k = .92 + h * .06; cols.push(k, k, k * .97); }
-  gGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gGeo.computeVertexNormals();
-}
-const ground = new THREE.Mesh(gGeo, new THREE.MeshStandardMaterial({ map: groundTex, vertexColors: true, roughness: 1 })); ground.receiveShadow = true; scene.add(ground);
+gGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(gGeo.attributes.position.count * 3), 3));
+const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+const ground = new THREE.Mesh(gGeo, groundMat); ground.receiveShadow = true; scene.add(ground);
 scene.add(part(new THREE.BoxGeometry(BOARD + 1.6, 1, BOARD + 1.6), new THREE.MeshStandardMaterial({ map: woodTex, roughness: .6 }), 0, -.52, 0));
 { const t = part(new THREE.BoxGeometry(140, 2, 110), new THREE.MeshStandardMaterial({ map: woodTex, color: 0x9a8a7a, roughness: .7 }), 0, -2.05, 0); t.castShadow = false; scene.add(t); }
+const hemi = new THREE.HemisphereLight(0xeae4d2, 0x3a2c20, .55); scene.add(hemi);
 
 const losMeshes = [];
 const addLos = (o, label, pid) => { o.userData.label = label; o.userData.pid = pid; losMeshes.push(o); };
 const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: .9 });
-function wallMeshes(list, kind, pre) {
+const terrG = new THREE.Group(); scene.add(terrG);
+const tAdd = o => { terrG.add(o); return o; };
+function wallMeshes(list, kind, pre, th) {
   list.forEach(([x0, z0, x1, z1, h], i) => {
-    const pid = pre + i, long = (x1 - x0) > (z1 - z0), len = long ? x1 - x0 : z1 - z0, th = long ? z1 - z0 : x1 - x0, n = Math.max(1, Math.round(len / .45)), seg = len / n;
+    const pid = pre + i, long = (x1 - x0) > (z1 - z0), len = long ? x1 - x0 : z1 - z0, thick = long ? z1 - z0 : x1 - x0, n = Math.max(1, Math.round(len / .45)), seg = len / n;
     for (let j = 0; j < n; j++) {
       const hh = kind === 'ruin' ? h * (.72 + .28 * Math.sin(j * .9 + i * 2)) * (.82 + .18 * rnd()) : h * (.85 + .3 * rnd());
       const cx = long ? x0 + seg * (j + .5) : (x0 + x1) / 2, cz = long ? (z0 + z1) / 2 : z0 + seg * (j + .5);
-      const m = part(new THREE.BoxGeometry(long ? seg * .97 : th * 1.1, hh, long ? th * 1.1 : seg * .97), stoneMat, cx, heightAt(cx, cz) + hh / 2 - .05, cz);
-      m.rotation.y = (rnd() - .5) * .06; scene.add(m); addLos(m, kind, pid);
-      if (kind === 'ruin' && rnd() < .35) scene.add(part(new THREE.BoxGeometry(seg * .9, .06, th * 1.2), M(0x55703c, { roughness: 1 }), cx, heightAt(cx, cz) + hh - .02, cz));
+      // the blocks overlap a little: a hairline crack between two of them must not let a sight line through
+      const m = part(new THREE.BoxGeometry(long ? seg * 1.06 : thick * 1.1, hh, long ? thick * 1.1 : seg * 1.06), stoneMat, cx, heightAt(cx, cz) + hh / 2 - .05, cz);
+      m.rotation.y = (rnd() - .5) * .06; tAdd(m); addLos(m, kind, pid);
+      if (kind === 'ruin' && rnd() < .35) tAdd(part(new THREE.BoxGeometry(seg * .9, .06, thick * 1.2), M(th.moss, { roughness: 1 }), cx, heightAt(cx, cz) + hh - .02, cz));
     }
   });
 }
-wallMeshes(WALLS, 'ruin', 'w'); wallMeshes(LOWWALLS, 'low wall', 'l');
-for (let i = 0; i < 30; i++) { const a = rnd() * 6.28, x = Math.cos(a) * (3 + rnd() * 2.4), z = Math.sin(a) * (2.4 + rnd() * 2), s = .12 + rnd() * .22;
-  const r = part(new THREE.DodecahedronGeometry(s), stoneMat, x, heightAt(x, z) + s * .4, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); scene.add(r); }
-TREES.forEach(([x, z, kind], i) => {
-  const pid = 't' + i, y = heightAt(x, z);
-  const tr = part(new THREE.CylinderGeometry(.16, .3, 2.1, 8), M(0x4b3424, { roughness: 1 }), x, y + 1.05, z); scene.add(tr); addLos(tr, 'tree', pid);
-  if (kind === 0) [[1.5, 1.5, 1.6], [1.15, 1.35, 2.4], [.78, 1.15, 3.1], [.42, .8, 3.7]].forEach(([r, h, yy], k) => { const c = part(new THREE.ConeGeometry(r, h * 1.3, 9), M([0x2c4a2a, 0x33532f, 0x2a4226][(i + k) % 3], { flatShading: true, roughness: .9 }), x, y + yy + .3, z); c.rotation.y = rnd() * 3; scene.add(c); addLos(c, 'tree', pid); });
-  else for (let k = 0; k < 5; k++) { const r = .7 + rnd() * .5, a = k * 1.3; const b = part(new THREE.IcosahedronGeometry(r, 1), M([0x3c5a2a, 0x4a6a32, 0x35502a][k % 3], { flatShading: true, roughness: .9 }), x + Math.cos(a) * .6, y + 2.3 + rnd() * .9, z + Math.sin(a) * .6); scene.add(b); addLos(b, 'tree', pid); }
-});
-ROCKS.forEach(([x, z, r], i) => { const k = part(new THREE.DodecahedronGeometry(r, 1), stoneMat, x, heightAt(x, z) + r * .4, z); k.scale.set(1, .72, 1); k.rotation.y = rnd() * 3; scene.add(k); addLos(k, 'rock', 'r' + i); });
-{
-  const N = 1600, gm = new THREE.InstancedMesh(new THREE.ConeGeometry(.05, .26, 3), M(0x4d6a2e, { flatShading: true }), N), dd = new THREE.Object3D(); let n = 0;
-  for (let i = 0; i < N * 3 && n < N; i++) { const x = (rnd() - .5) * (BOARD - 1), z = (rnd() - .5) * (BOARD - 1); if (Math.hypot(x / 7, z / 6) < 1 || terrainBlock(x, z, .2, 1)) continue;
-    dd.position.set(x, heightAt(x, z) + .1, z); dd.rotation.set((rnd() - .5) * .5, rnd() * 3, (rnd() - .5) * .5); const s = .6 + rnd() * .9; dd.scale.set(s, s, s); dd.updateMatrix(); gm.setMatrixAt(n++, dd.matrix); }
-  gm.count = n; scene.add(gm);
-  const B = 70, bm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.32, 0), M(0x3f5a2c, { flatShading: true }), B); n = 0;
-  for (let i = 0; i < B * 5 && n < B; i++) { const a = rnd() * 6.28, d = WOOD.r * (.6 + rnd() * .5), x = WOOD.x + Math.cos(a) * d, z = WOOD.z + Math.sin(a) * d; if (terrainBlock(x, z, .3, 1) || Math.abs(x) > 23 || Math.abs(z) > 23) continue;
-    dd.position.set(x, heightAt(x, z) + .15, z); const s = .6 + rnd() * .8; dd.scale.set(s, s * .7, s); dd.rotation.set(0, rnd() * 3, 0); dd.updateMatrix(); bm.setMatrixAt(n++, dd.matrix); }
-  bm.count = n; bm.castShadow = true; scene.add(bm);
+function treeMeshes(th) {
+  TREES.forEach(([x, z, kind], i) => {
+    const pid = 't' + i, y = heightAt(x, z);
+    if (kind === 2) {   // a dead tree: bare grey trunk and crooked branches
+      const tm = M(0x4a443c, { roughness: 1, flatShading: true });
+      const tr = part(new THREE.CylinderGeometry(.1, .28, 2.6, 7), tm, x, y + 1.3, z); tr.rotation.z = (rnd() - .5) * .2; tAdd(tr); addLos(tr, 'tree', pid);
+      for (let k = 0; k < 4; k++) { const a = k * 1.7 + rnd(), L = .9 + rnd() * .7, b = part(new THREE.CylinderGeometry(.04, .09, L, 5), tm, x + Math.cos(a) * L * .35, y + 1.5 + k * .3, z + Math.sin(a) * L * .35);
+        b.rotation.set(Math.sin(a) * .9, 0, -Math.cos(a) * .9); tAdd(b); addLos(b, 'tree', pid); }
+      return;
+    }
+    const tr = part(new THREE.CylinderGeometry(.16, .3, 2.1, 8), M(th.trunk, { roughness: 1 }), x, y + 1.05, z); tAdd(tr); addLos(tr, 'tree', pid);
+    if (kind === 0 || kind === 3) [[1.5, 1.5, 1.6], [1.15, 1.35, 2.4], [.78, 1.15, 3.1], [.42, .8, 3.7]].forEach(([r, h, yy], k) => {
+      const c = part(new THREE.ConeGeometry(r, h * 1.3, 9), M(th.leaves[0][(i + k) % 3], { flatShading: true, roughness: .9 }), x, y + yy + .3, z); c.rotation.y = rnd() * 3; tAdd(c); addLos(c, 'tree', pid);
+      if (kind === 3) { const s = part(new THREE.ConeGeometry(r * .78, h * .55, 9), M(0xeef2f6, { flatShading: true, roughness: .8 }), x, y + yy + .3 + h * .42, z); s.rotation.y = c.rotation.y; tAdd(s); }
+    });
+    else for (let k = 0; k < 5; k++) { const r = .7 + rnd() * .5, a = k * 1.3; const b = part(new THREE.IcosahedronGeometry(r, 1), M(th.leaves[1][k % 3], { flatShading: true, roughness: .9 }), x + Math.cos(a) * .6, y + 2.3 + rnd() * .9, z + Math.sin(a) * .6); tAdd(b); addLos(b, 'tree', pid); }
+  });
+}
+function scatter(N, geo, mat, at, shadow) {   // many small things in one draw call; at() gives [x, y, z, scale] or null
+  const im = new THREE.InstancedMesh(geo, mat, N), dd = new THREE.Object3D(); let n = 0;
+  for (let i = 0; i < N * 5 && n < N; i++) { const p = at(); if (!p) continue;
+    dd.position.set(p[0], p[1], p[2]); dd.rotation.set((rnd() - .5) * (p[4] || 0), rnd() * 3, (rnd() - .5) * (p[4] || 0)); dd.scale.set(p[3], p[3] * (p[5] || 1), p[3]); dd.updateMatrix(); im.setMatrixAt(n++, dd.matrix); }
+  im.count = n; im.castShadow = !!shadow; im.receiveShadow = true; return tAdd(im);
+}
+/* build the chosen map: ground, walls, trees, rocks, water and dressing, and the light that suits it */
+function buildTerrain() {
+  const th = MAP.theme;
+  for (const c of [...terrG.children]) { terrG.remove(c); c.geometry && c.geometry.dispose(); if (c.userData.ownMat) c.material.dispose(); }
+  losMeshes.length = 0; seed = 7;
+  if (groundMat.map) groundMat.map.dispose();
+  groundMat.map = canvasTex(1024, (x, S) => paintGround(x, S, th)); groundMat.needsUpdate = true;
+  const p = gGeo.attributes.position, col = gGeo.attributes.color;
+  for (let i = 0; i < p.count; i++) { const h = heightAt(p.getX(i), p.getZ(i)); p.setY(i, h); const k = .92 + h * .06; col.setXYZ(i, k, k, k * .97); }
+  p.needsUpdate = col.needsUpdate = true; gGeo.computeVertexNormals(); gGeo.computeBoundingSphere(); gGeo.computeBoundingBox();
+  stoneMat.color.set(th.stone);
+  const L = th.light; hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2]; sun.color.set(L.sun[0]); sun.intensity = L.sun[1];
+  scene.background.set(L.fog[0]); scene.fog.color.set(L.fog[0]); scene.fog.near = L.fog[1]; scene.fog.far = L.fog[2];
+  wallMeshes(WALLS, 'ruin', 'w', th); wallMeshes(LOWWALLS, 'low wall', 'l', th);
+  for (const d of th.debris || []) for (let i = 0; i < d.n; i++) { const a = rnd() * 6.28, x = d.x + Math.cos(a) * (d.rx[0] + rnd() * (d.rx[1] - d.rx[0])), z = d.z + Math.sin(a) * (d.rz[0] + rnd() * (d.rz[1] - d.rz[0])), s = .12 + rnd() * .22;
+    if (terrainBlock(x, z, .1)) continue; const r = part(new THREE.DodecahedronGeometry(s), stoneMat, x, heightAt(x, z) + s * .4, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); tAdd(r); }
+  treeMeshes(th);
+  ROCKS.forEach(([x, z, r, tall], i) => { const k = part(new THREE.DodecahedronGeometry(r, 1), stoneMat, x, heightAt(x, z) + r * .4 * (tall ? tall / .72 : 1), z); k.scale.set(1, tall || .72, 1); k.rotation.y = rnd() * 3; tAdd(k); addLos(k, 'rock', 'r' + i);
+    if (th.snowCaps && r > 1.2) { const s = part(new THREE.DodecahedronGeometry(r * .72, 1), M(0xeef2f6, { roughness: .8 }), x, k.position.y + r * (tall || .72) * .78, z); s.scale.set(1, .4, 1); s.rotation.y = k.rotation.y; tAdd(s); } });
+  // water and marsh: a dark glossy skin over the pools, reeds round the edges
+  for (const a of AREAS) {
+    if (a.kind !== 'water' && a.kind !== 'marsh') continue;
+    const m = new THREE.Mesh(new THREE.CircleGeometry(a.r * .92, 28), M(a.kind === 'water' ? th.water || 0x2c5a6e : th.marsh || 0x1f2a22, { roughness: .12, metalness: .1, transparent: true, opacity: a.kind === 'water' ? .55 : .7, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.set(a.x, heightAt(a.x, a.z) + .03, a.z); m.receiveShadow = true; m.renderOrder = 1; tAdd(m);
+  }
+  const wet = AREAS.filter(a => a.kind === 'water' || a.kind === 'marsh');
+  if (wet.length) scatter(wet.length * 40, new THREE.ConeGeometry(.035, .7, 3), M(th.reeds || 0x6b8a3a, { flatShading: true }), () => {
+    const a = wet[Math.floor(rnd() * wet.length)], ang = rnd() * 6.28, d = a.r * (.55 + rnd() * .5), x = a.x + Math.cos(ang) * d, z = a.z + Math.sin(ang) * d;
+    return Math.abs(x) > 23.6 || Math.abs(z) > 23.6 || terrainBlock(x, z, .1, 1) ? null : [x, heightAt(x, z) + .3, z, .7 + rnd() * .7, .4]; });
+  if (th.wisps) wet.filter((a, i) => i % 2 === 0).forEach(a => { const w = new THREE.Mesh(new THREE.SphereGeometry(.09, 8, 6), M(0xd6f2c8, { emissive: 0x9fe8a0, emissiveIntensity: 1.6 })); w.position.set(a.x + (rnd() - .5) * a.r, heightAt(a.x, a.z) + .5 + rnd() * .4, a.z + (rnd() - .5) * a.r); tAdd(w); });
+  const rub = AREAS.filter(a => a.kind === 'rubble');
+  if (rub.length) scatter(rub.length * 34, new THREE.DodecahedronGeometry(.2, 0), stoneMat, () => {
+    const a = rub[Math.floor(rnd() * rub.length)], ang = rnd() * 6.28, d = a.r * Math.sqrt(rnd()) * .95, x = a.x + Math.cos(ang) * d, z = a.z + Math.sin(ang) * d;
+    return terrainBlock(x, z, .1, 1) ? null : [x, heightAt(x, z) + .05, z, .5 + rnd() * 1.1, 3, .6]; }, 1);
+  const bare = th.bare || [];
+  scatter(th.grassN, new THREE.ConeGeometry(.05, .26, 3), M(th.grass, { flatShading: true }), () => {
+    const x = (rnd() - .5) * (BOARD - 1), z = (rnd() - .5) * (BOARD - 1), a = areaAt(x, z);
+    if (bare.some(b => Math.hypot((x - b.x) / b.rx, (z - b.z) / b.rz) < 1) || terrainBlock(x, z, .2, 1) || (a && a.kind !== 'wood')) return null;
+    return [x, heightAt(x, z) + .1, z, .6 + rnd() * .9, .5]; });
+  const woods = AREAS.filter(a => a.kind === 'wood');
+  if (woods.length) scatter(woods.reduce((s, a) => s + Math.round(a.r * 13.5), 0), new THREE.IcosahedronGeometry(.32, 0), M(th.bush, { flatShading: true }), () => {
+    const a = woods[Math.floor(rnd() * woods.length)], ang = rnd() * 6.28, d = a.r * (.6 + rnd() * .5), x = a.x + Math.cos(ang) * d, z = a.z + Math.sin(ang) * d;
+    return terrainBlock(x, z, .3, 1) || Math.abs(x) > 23 || Math.abs(z) > 23 ? null : [x, heightAt(x, z) + .15, z, .6 + rnd() * .8, 0, .7]; }, 1);
+  terrG.updateMatrixWorld(true);   // sight lines are traced against these meshes, also before the table is drawn again
+}
+/* choose the battlefield: fills the terrain arrays and rebuilds the table */
+function setMap(key) {
+  const mp = (window.MAPS || {})[key] || window.MAPS.classic;
+  if (MAP === mp) return;
+  MAP = mp;
+  const fill = (arr, src) => { arr.length = 0; for (const s of src || []) arr.push(Array.isArray(s) ? s.slice() : Object.assign({}, s)); };
+  fill(HILLS, mp.hills); fill(WALLS, mp.walls); fill(LOWWALLS, mp.lowWalls); fill(AREAS, mp.areas); fill(TREES, mp.trees); fill(ROCKS, mp.rocks);
+  bucketAreas(); gridCache = null;
+  buildTerrain();
 }
 function terrainBlock(x, z, r, lowToo) {
   for (const w of WALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 'wall';
@@ -181,6 +263,7 @@ const flag = (m, f) => U(m).flags[f] || (f === 'resistMagic' && armyOf(m) && arm
 function armyResist(m) {
   const key = armyOf(m), near = (o, r) => o.alive && o !== m && o.side === m.side && edge(o, m) <= r;
   if (key === 'LL' && U(m).kw.includes('Lothlórien')) return true;
+  if (key === 'BE') return true; // Natural Resistance (The Beornings)
   if (key === 'LIN' && G.models.some(o => o.uid === 'gilgalad' && near(o, 6))) return true;
   return U(m).kw.includes('Rivendell') && G.models.some(o => U(o).flags.songs && near(o, 3));
 }
@@ -230,6 +313,7 @@ function makeModel(side, uid, wb, gearOpts, extra = {}) {
     for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril']) if (o[k]) gear[k] = 1;
     if (o.armour) gear.armour = o.armour;
     if (o.noPike) gear.noPike = 1;
+    if (o.noHah) gear.noHah = 1;
     if (o.noShield) extra.noShield = 1;
     if (o.missile) gear.missile = o.missile;
   }
@@ -258,7 +342,9 @@ function sizeModel(m) {
   else { m.r = u.base / 50; m.height = u.look.height; }
 }
 function buildArmies(roster) {
-  G = { v: 3, turn: 0, phase: 'deploy', priority: null, chooser: null, active: 'good', roster, scen: roster.scenario, ctrl: roster.ctrl || { good: 'human', evil: 'human' },
+  // 'random' picks one of the battlefields; an unknown or missing map is the original table
+  setMap(roster.map === 'random' ? MAP_ORDER[Math.floor(Math.random() * MAP_ORDER.length)] : roster.map);
+  G = { v: 3, map: MAP.id, turn: 0, phase: 'deploy', priority: null, chooser: null, active: 'good', roster, scen: roster.scenario, ctrl: roster.ctrl || { good: 'human', evil: 'human' },
     maxTurns: roster.maxTurns || 0, models: [], sides: {}, fights: [], mv: null, cur: null, standFast: [], powers: [], fx: {}, log: [], over: null, passed: {}, dec: {}, ver: 1 };
   for (const side of ['good', 'evil']) {
     const r = roster.sides[side], A = ARMY[r.key];
@@ -298,6 +384,11 @@ function deployAuto() {
         // the front edge first, straight ahead of the warband's spot, then a little to either side or further back, clear of terrain
         const x = cx + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * .8, z = sg * (HALF - zoneDepth() + cap.r + .3 + row * 1.5);
         if (inZone(side, x, z, cap.r) && !blockedAt(x, z, cap, 1)) { ccx = x; ccz = z; break search; }
+      }
+      // a Captain whose spot is taken by a tree, rock or wall stands at the nearest clear spot instead (a big one too, when the front row had no room)
+      if ((!inZone(side, ccx, ccz, cap.r) || blockedAt(ccx, ccz, cap, 1))) for (let t = 1; t < 400; t++) {
+        const rr = .45 * Math.sqrt(t), a = t * 2.39996, x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
+        if (inZone(side, x, z, cap.r) && !blockedAt(x, z, cap, 1)) { ccx = x; ccz = z; break; }
       }
       place(cap, ccx, ccz);
       let k = 0;
@@ -994,13 +1085,15 @@ const canSee = (a, b) => !(b.ringOn && a.side !== b.side && b.alive) && los(a, b
 /* ================= Path finding ================= */
 const GS = .5, GN = BOARD / GS;
 let gridCache = null;
+setMap('classic');   // the table shown behind the menus, until a game picks its own battlefield
 function needJump(m) { return !isCav(m) && !flag(m, 'fly') && m.height / 2 < LOWH; }
 function costMul(m, x, z) {
   const vine = G && G.powers.some(p => p.key === 'vines' && G.models[p.caster].side !== m.side && Math.hypot(x - p.x, z - p.z) <= 3.5 + m.r);
   if (flag(m, 'fly')) return 1;
-  const wood = inWood(x, z);
-  if (!wood) return vine ? (isCav(m) ? 4 : 2) : 1;
-  if (isCav(m) ? MOUNTS[m.mount.key].woodland : flag(m, 'woodland')) return vine ? 2 : 1;
+  const area = areaAt(x, z);
+  if (!area) return vine ? (isCav(m) ? 4 : 2) : 1;
+  // Woodland Creatures move through woods as open ground, but not through marsh, water or rubble
+  if (area.kind === 'wood' && (isCav(m) ? MOUNTS[m.mount.key].woodland : flag(m, 'woodland'))) return vine ? 2 : 1;
   if (isCav(m)) return MOUNTS[m.mount.key].mearas ? 2 : 4; return 2;
 }
 function buildGrid(m, mode) {
@@ -1185,8 +1278,10 @@ function courageAuto(m, why) {
   if (G.passed[m.id + why]) return 'already passed this turn';
   return '';
 }
-function courageBonus(m) {
+function courageBonus(m, why) {
   const side = m.side; let bonus = 0;
+  // Ursine Fury: this turn a charge on a Terror model costs -1 on the Courage Test
+  if (why === 'terror' && G.sides[other(side)] && G.sides[other(side)].ursine === G.turn) bonus--;
   if (alive(side).some(o => o.gear.horn && edge(o, m) <= 24)) bonus++;
   if (side === 'evil' && G.sides.evil.key === 'WH' && sarumanSees(m)) bonus++;
   if (G.sides[side].key === 'RIV') bonus++; // Protection of Imladris
@@ -1202,7 +1297,7 @@ async function courage(m, why, groups, opt = {}) {
   const side = m.side;
   const autoWhy = opt.resolve ? 'Heroic Resolve' : courageAuto(m, why);
   if (autoWhy) { groups.push({ label: `Courage ${nm(m)}: ${autoWhy}`, side, dice: [], ok: true, res: 'passed' }); return true; }
-  const bonus = courageBonus(m);
+  const bonus = courageBonus(m, why);
   const r = [d6(), d6()]; let reroll = '';
   if (G.sides[side].key === 'LA' && r.includes(1)) { for (let i = 0; i < 2; i++) if (r[i] === 1) r[i] = d6(); reroll = ', 1s re-rolled'; }
   let tot = r[0] + r[1] + bonus; const need = S(m).c; let used = '';
@@ -1275,6 +1370,7 @@ async function wound(t, part, src, groups, opt = {}) {
       }
     }
   }
+  if (greatResilience(t, groups)) return;
   while (t.F > 0) {
     t.F--; let f = d6(); if (flag(t, 'narya') && f < 4) f = d6();
     if (f < 4 && (flag(t, 'nenya') || flag(t, 'vilya'))) { groups.push({ label: `${flag(t, 'vilya') ? 'Vilya' : 'Nenya'}: ${nm(t)} re-rolls Fate`, side: t.side, dice: [f] }); f = d6(); }
@@ -1311,6 +1407,13 @@ function hoardRoll(src, groups) {
   if (r !== 6) return;
   src.gold = (src.gold || 0) + 1; G.ver++;
   log(`The Dragon’s Hoard: ${nm(src)} claims gold from the fallen (${src.gold} gold).`, src.side);
+}
+/* Great Resilience (The Beornings): a Wound on a friendly Bear model is ignored on a natural 6 */
+function greatResilience(t, groups) {
+  if (!kwHas(t, 'Bear') || armyOf(t) !== 'BE') return false;
+  const r = d6(); groups.push({ label: `Great Resilience ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'ignored' : 'wounded' });
+  if (r === 6) log(`Great Resilience: ${nm(t)} shrugs off the Wound.`, t.side);
+  return r === 6;
 }
 async function thrown(t, groups) {
   const r = d6(); t.mount = null; sizeModel(t); refigure(t);
@@ -1565,8 +1668,19 @@ async function invokeBruinen() {
     tray('Invoke the Bruinen', groups); G.ver++; refresh();
   }
 }
+/* Ursine Fury (The Beornings): before Heroic Actions, a D6 per friendly Bear model; any natural 6 makes charging Terror models harder this turn */
+async function ursineFury() {
+  for (const s of ['good', 'evil']) {
+    if (G.sides[s].key !== 'BE') continue;
+    const bears = alive(s).filter(m => kwHas(m, 'Bear')); if (!bears.length) continue;
+    const dice = bears.map(() => d6()), ok = dice.includes(6);
+    tray('Ursine Fury', [{ label: `Ursine Fury: ${bears.map(b => nm(b)).join(', ')}`, side: s, dice, ok, res: ok ? 'a 6: -1 to charge Terror' : 'no 6' }]);
+    if (ok) { G.sides[s].ursine = G.turn; log('Ursine Fury: this turn enemy models suffer -1 on Courage Tests to charge a model with Terror.', s); }
+  }
+}
 async function startMovePhase() {
   G.phase = 'move'; G.mv = { sub: 'normal', queue: [], hero: null }; G.active = G.priority; refresh();
+  await ursineFury();
   await drumsInTheDeep();
   await invokeBruinen();
   const dec = await declareHeroics('move'); G.dec = dec;
@@ -1603,7 +1717,7 @@ async function beginActivation(m, charging) {
     else if (m.fx.hresolve) pass = await courage(m, 'broken', groups, { resolve: 1 });
     else if (m.general && m.tier === 'legend' && !sd.lastStand) { sd.lastStand = 1; groups.push({ label: `Last Stand ${nm(m)}`, side: m.side, dice: [], ok: true, res: 'stands firm' }); pass = true; }
     else {
-      const sf = G.standFast.find(s => { const h = G.models[s.id]; return h.alive && h !== m && edge(h, m) <= s.r && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); });
+      const sf = G.standFast.find(s => { const h = G.models[s.id]; return h.alive && h !== m && heroicFor(h, m) && edge(h, m) <= s.r && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); });
       if (sf) { groups.push({ label: `Stand Fast from ${nm(G.models[sf.id])}`, side: m.side, dice: [], ok: true, res: 'stays' }); pass = true; }
       else pass = await courage(m, 'broken', groups);
     }
@@ -1614,13 +1728,13 @@ async function beginActivation(m, charging) {
   m.st.act = 1; G.cur = m.id;
   if (m.ringOn && !m.st.ringWill) { m.st.ringWill = 1; if (!await sauronsWill(m)) return false; }
   if (G.mv.sub === 'heroic' && G.mv.hero === m.id) {
-    for (const o of alive(m.side)) if (!m.ringOn && o !== m && edge(o, m) <= 6 && !engaged(o) && !o.st.act && (!flag(m, 'windlord') || flag(o, 'eagle') || flag(o, 'wizard'))) o.st.withMe = m.id;
+    for (const o of alive(m.side)) if (!m.ringOn && o !== m && edge(o, m) <= 6 && !engaged(o) && !o.st.act && heroicFor(m, o) && (!flag(m, 'windlord') || flag(o, 'eagle') || flag(o, 'wizard'))) o.st.withMe = m.id;
     log(`${nm(m)} calls: With Me!`, m.side);
   }
   if ((m.fx.hmarch || (m.gear.drum && !charging && G.mv.sub !== 'heroic')) && !m.st.marched) {
     const drum = !m.fx.hmarch && m.gear.drum, rng = drum ? 12 : 6;
     m.st.marched = 1; m.st.atDouble = m.id;
-    for (const o of alive(m.side)) if (!m.ringOn && o !== m && edge(o, m) <= rng && !engaged(o) && !o.st.act && (!drum || kwHas(o, flag(m, 'drumKw') || 'Isengard'))) o.st.atDouble = m.id;
+    for (const o of alive(m.side)) if (!m.ringOn && o !== m && edge(o, m) <= rng && !engaged(o) && !o.st.act && (drum || heroicFor(m, o)) && (!drum || kwHas(o, flag(m, 'drumKw') || 'Isengard'))) o.st.atDouble = m.id;
     log(drum ? `${nm(m)} beats the war drum: At the Double!` : `${nm(m)} calls: At the Double!`, m.side);
   }
   if (flag(m, 'cunningMind') && ((m.st.atDouble != null && m.st.atDouble !== m.id) || (G.mv.sub === 'heroic' && m.st.withMe != null && G.mv.hero !== m.id))) await cunningMind(m, 'moves with a friend’s Heroic Action');
@@ -1663,6 +1777,14 @@ async function uglukStart(m) {
   if (broken) { m.st.headTaker = 1; log(`Head Taker: ${nm(m)} needs no Courage Test this turn.`, m.side); }
   refresh();
 }
+/* Leader of the Beornings (Grimbeorn) and Berserk (Beorn the Bear): who may gain from Hero h's Heroic Actions and Stand Fast! */
+function heroicFor(h, o) {
+  if (h === o) return true;
+  if (flag(h, 'berserk') && !kwHas(o, 'Beorning')) return false;
+  if (flag(h, 'beorningLeader') && !kwHas(o, 'Beorning') && !kwHas(o, 'Bear')) return false;
+  if (flag(o, 'berserk') && !kwHas(h, 'Bear')) return false;
+  return true;
+}
 function finishActivation(m) { if (!m) return; if (m.st.act === 1) m.st.act = 2; if (G.cur === m.id) G.cur = null; }
 function canActivate(m, forAI) {
   if (G.phase !== 'move' || !m.alive || m.side !== G.active || (busy && !forAI)) return 'not their turn';
@@ -1679,7 +1801,7 @@ function moveBudget(m) {
   let mv = S(m).mv;
   if (m.st.atDouble != null || m.fx.hmarch || drumBonus(m)) mv += isCav(m) || flag(m, 'fly') ? 5 : 3;
   if (m.st.stood) mv -= Math.ceil(S(m).mv / 2);
-  if (carrying(m)) mv = Math.floor(mv / 2);
+  if (carrying(m) && !flag(m, 'burly')) mv = Math.floor(mv / 2);
   return mv;
 }
 function endTether(m, x, z) {
@@ -1697,6 +1819,8 @@ async function doMove(m, x, z, forAI, quiet) {
   if (mc) { if (forAI || isAI(m.side)) return doCharge(m, mc, forAI); return flash(`${nm(m)} accepted a Heroic Challenge and must charge ${nm(mc)}.`); }
   const lust = lustTargets(m);
   if (lust.length) { if (forAI || isAI(m.side)) return doCharge(m, lust[0], forAI); return flash(`Lust for Gold: ${nm(m)} must charge ${lust.map(nm).join(' or ')}, who carr${lust.length > 1 ? 'y' : 'ies'} his gold.`); }
+  const bz = berserkTarget(m);
+  if (bz) { if (forAI || isAI(m.side)) return doCharge(m, bz, forAI); return flash(`${nm(m)} is Berserk: he can charge an enemy, so he must.`); }
   const p = findPath(m, x, z, 'move');
   if (p.err) return flash('Cannot go there: ' + p.err);
   if (p.cost > moveBudget(m) + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(moveBudget(m))}.`);
@@ -1784,7 +1908,7 @@ async function doCharge(m, e, forAI, pref) {
     if (threw && !m.alive) return afterAction();
     if (threw && !e.alive) { log(`${nm(e)} falls before the charge: ${nm(m)} may still move or charge another enemy.`, m.side); G.ver++; refresh(); return afterAction(); }
     if (threw && touching(m, e)) {
-      m.st.charged = 1; m.st.moved = .001; m.st.chargeTerrain = inWood(m.x, m.z);
+      m.st.charged = 1; m.st.moved = .001; m.st.chargeTerrain = inDifficult(m.x, m.z);
       m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); G.ver++;
       log(`${nm(e)} is dragged into base contact: the charge is made without ${nm(m)} taking a step.`, m.side);
       if (!U(m).powers || m.st.cast) finishActivation(m);
@@ -1794,7 +1918,7 @@ async function doCharge(m, e, forAI, pref) {
   }
   const whirl = [e, ...(spot.also || [])].filter(t => t.alive && G.sides[t.side].key === 'LA' && kwHas(t, 'Rivendell') && !isCav(t) && !engaged(t) && !t.st.whirled);
   undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), t: { id: e.id, rot: e.rot }, clean: !groups.length && !threw && !whirl.length });
-  m.x = spot.x; m.z = spot.z; m.st.moved = spot.cost || .001; m.st.charged = 1; m.st.chargeTerrain = inWood(m.x, m.z);
+  m.x = spot.x; m.z = spot.z; m.st.moved = spot.cost || .001; m.st.charged = 1; m.st.chargeTerrain = inDifficult(m.x, m.z);
   m.rot = Math.atan2(e.x - m.x, e.z - m.z); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); G.ver++;
   animPath(m, spot.pts);
   log(`${nm(m)} charges ${nm(e)}${spot.also && spot.also.length ? ' and ' + spot.also.map(nm).join(' and ') : ''} (${fmt(spot.cost)}).`, m.side);
@@ -1842,6 +1966,58 @@ function mustCharge(m) {
   const f = G.models[c.by === m.id ? c.tgt : c.by];
   if (touching(m, f) || f.ringOn || !canSee(m, f)) return null;
   return chargeSpot(m, f) ? f : null;
+}
+/* ---------- Skin-changer (Beorn and Grimbeorn, Tabletop Admiral) ----------
+   At the start of his Activation the model may change form: the other form is placed in base contact
+   with him (not if there is no room), then he carries on with his Activation and may still charge.
+   Wounds, Might, Will and Fate stay the same: it is one model object whose profile (uid) changes. */
+const formName = uid => UNITS[uid].kw.includes('Bear') ? 'Bear' : 'Man';
+function canChangeForm(m) {
+  if (!flag(m, 'skinChanger') || !m.alive || !G || G.phase !== 'move' || m.side !== G.active || !U(m).form) return false;
+  if (m.st.formed || m.st.moved || m.st.cast || m.st.sang || m.st.shots || engaged(m)) return false;
+  if (G.cur !== m.id && canActivate(m, true)) return false;
+  if (G.cur === m.id && m.st.act !== 1) return false;
+  if (berserkTarget(m)) return false; // Berserk: he must charge instead
+  return !!formSpot(m, U(m).form);
+}
+/* where the new form goes: in base contact with the old one, on open ground, not touching an enemy; towards pref (or the nearest enemy) if possible */
+function formSpot(m, nu, pref) {
+  const r2 = UNITS[nu].base / 50, probe = { r: r2 }, R = m.r + r2 + .01;
+  const foe = pref || alive(other(m.side)).filter(e => !e.ringOn).sort((a, b) => cdist(a, m) - cdist(b, m))[0];
+  const a0 = foe ? Math.atan2(foe.x - m.x, foe.z - m.z) : m.rot;
+  for (let k = 0; k < 32; k++) {
+    const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 16, x = m.x + Math.sin(a) * R, z = m.z + Math.cos(a) * R;
+    if (blockedAt(x, z, probe, 1)) continue;
+    if (alive(other(m.side)).some(e => Math.hypot(e.x - x, e.z - z) - e.r - r2 <= .06)) continue;
+    return { x, z };
+  }
+  return null;
+}
+async function changeForm(m, pref) {
+  if (!canChangeForm(m)) return false;
+  const nu = U(m).form, spot = formSpot(m, nu, pref);
+  if (!spot) { flash(`${nm(m)}: there is no room to place the ${formName(nu)}.`); return false; }
+  if (!await beginActivation(m)) return false;
+  if (!m.alive) return false;
+  const was = nm(m), x0 = m.x, z0 = m.z;
+  m.uid = nu; m.x = spot.x; m.z = spot.z; m.st.formed = 1;
+  m.rot = Math.atan2(spot.x - x0, spot.z - z0);
+  if (UNITS[nu].missile) m.gear.missile = UNITS[nu].missile; else delete m.gear.missile;
+  sizeModel(m); refigure(m); undo.length = 0; G.ver++;
+  log(`Skin-changer: ${was} becomes ${nm(m)}.`, m.side);
+  refresh();
+  return true;
+}
+/* Berserk (Beorn the Bear): if at the start of his Activation he can charge an enemy, he must */
+function berserkTarget(m) {
+  if (!flag(m, 'berserk') || !m.alive || m.st.formed || m.st.moved || m.prone || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || m.st.noMove) return null;
+  let best = null;
+  for (const e of alive(other(m.side))) {
+    if (e.ringOn || edge(m, e) > moveBudget(m) + .2 || !canSee(m, e)) continue;
+    const sp = chargeSpot(m, e); if (!sp || endTether(m, sp.x, sp.z)) continue;
+    if (!best || sp.cost < best.c) best = { e, c: sp.cost };
+  }
+  return best ? best.e : null;
 }
 /* ---------- The One Ring (Isildur) ---------- */
 const onlyVsInvisible = o => { const foes = alive(other(o.side)).filter(e => touching(e, o)); return foes.length > 0 && foes.every(e => e.ringOn); };
@@ -2187,7 +2363,7 @@ async function resist(caster, t, best, groups, key) {
   let free = 0;
   if (flag(t, 'resistMagic') || t.fx.pippin) free++;
   if (G.powers.some(p => p.key === 'fortify' && p.target === t.id)) free++;
-  if (alive(t.side).some(o => o.fx.hresolve && edge(o, t) <= 6)) free++;
+  if (alive(t.side).some(o => o.fx.hresolve && edge(o, t) <= 6 && heroicFor(o, t))) free++;
   let paid = 0;
   if (isHero(t) && will(t) > 0) {
     if (isAI(t.side)) paid = window.AI ? Math.min(will(t), AI.resist(t, caster, key, best, free)) : 0;
@@ -2534,7 +2710,7 @@ function pairCombats() {
     alive(m.side).filter(o => o !== m && flag(o, 'shieldwall') && hasShield(o) && !o.prone && !isCav(o) && touching(o, m)).length >= 2 ? 1 : 0;
   G.ver++;
 }
-const mType = m => m.gear && m.gear.hammer ? 'hah' : U(m).melee.type === 'twin' && isCav(m) ? 'hand' : U(m).melee.type; // Twin Elven Blades only on foot
+const mType = m => m.gear && m.gear.hammer ? 'hah' : m.gear && m.gear.noHah ? 'hand' : U(m).melee.type === 'twin' && isCav(m) ? 'hand' : U(m).melee.type; // Twin Elven Blades only on foot
 const hasShield = m => !!(m.gear.shield || (U(m).shieldBase && !m.noShield));
 /* Shield Throw (Lurtz): once per game, while he still carries his shield */
 const shieldReady = m => !!(flag(m, 'shieldThrow') && m.gear.shield && !m.gear.shieldThrown);
@@ -2554,6 +2730,8 @@ function bannerFor(f, side) {
   if (ids.some(i => mGoblin(G.models[i])) && (drumsDeep(side) || liveProps().some(o => o.kind === 'drum' && o.owner === side && drumPlaying(o) && ids.some(i => mGoblin(G.models[i]) && Math.hypot(G.models[i].x - o.x, G.models[i].z - o.z) <= 18 + G.models[i].r)))) return true;
   const imr = alive(side).find(b => flag(b, 'dolAmrothBanner') && !b.prone);
   if (imr && ids.some(i => { const o = G.models[i]; return o !== imr && kwHas(o, 'Dol Amroth') && edge(imr, o) <= 6 && canSee(o, imr); })) return true;
+  // Followers of the Bear: a Beorning treats a friendly Bear model as a banner
+  if (alive(side).some(b => kwHas(b, 'Bear') && !b.prone && ids.some(i => { const o = G.models[i]; return o !== b && flag(o, 'bearFollower') && edge(b, o) <= 3 && canSee(o, b); }))) return true;
   return alive(side).some(b => !b.prone && (b.gear.banner || flag(b, 'bannerRange')) && ids.some(i => { const o = G.models[i], rng = flag(b, 'bannerRange') || 3; return edge(b, o) <= rng && (b === o || canSee(o, b)); }));
 }
 const readied = foes => foes.some(o => flag(o, 'readied') || alive(o.side).some(r => flag(r, 'readied') && !engaged(r) && touching(r, o)));
@@ -2610,7 +2788,8 @@ function openCombat(f) {
       let h = '';
       for (const m of ms(side)) {
         const t = mType(m);
-        if (t === 'hah') h += `<label title="-1 on the Duel roll, +1 To Wound"><input type="checkbox" name="two${m.id}"> ${esc(fnames[m.id])}: two-handed</label>`;
+        if (t === 'hah') h += flag(m, 'burly') ? `<label title="Burly: no -1 on the Duel roll; +1 To Wound"><input type="checkbox" name="two${m.id}" checked> ${esc(fnames[m.id])}: two-handed (Burly)</label>`
+          : `<label title="-1 on the Duel roll, +1 To Wound"><input type="checkbox" name="two${m.id}"> ${esc(fnames[m.id])}: two-handed</label>`;
         if (t === 'gimli') h += `<label><select name="gim${m.id}"><option value="axes">Two axes: 3 Attacks</option><option value="2h">Two-handed axe: +1 To Wound</option></select></label>`;
         if (flag(m, 'unhinged') && m.st.charged && !m.fx.transfix) h += `<label title="-1 on his Duel dice; if his side wins he re-rolls failed To Wound rolls"><input type="checkbox" name="unh${m.id}"> ${esc(fnames[m.id])}: Unhinged Charge</label>`;
         if (t === 'twin') h += `<label>${esc(fnames[m.id])} <select name="twin${m.id}"><option value="three">Twin blades: 3 Attacks</option><option value="hah">Hand-and-a-half: -1 Duel, +1 To Wound</option><option value="parry">Parry (counts as Shielding)</option></select></label>`;
@@ -2650,7 +2829,7 @@ function openCombat(f) {
         if (ms(other(side)).some(t => touching(m, t) && chalFoe(m, t))) a++;
         if (shielding[side]) a *= 2;
         const twoH = use2h(m.id); D.use2h[m.id] = twoH;
-        const pen = twoH && !U(m).melee.masterForged && mType(m) !== 'gimli' ? 1 : 0, bpen = (m.gear.banner ? 1 : 0) + (U(m).melee.unarmed ? 1 : 0) + (D.unh[m.id] ? 1 : 0);
+        const pen = twoH && !U(m).melee.masterForged && mType(m) !== 'gimli' && !flag(m, 'burly') ? 1 : 0, bpen = (m.gear.banner ? 1 : 0) + (U(m).melee.unarmed ? 1 : 0) + (D.unh[m.id] ? 1 : 0);
         for (let i = 0; i < a; i++) { const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: pen + bpen, v: nat === 6 && pen && !U(m).melee.unarmed ? 6 : Math.max(1, nat - pen - bpen) }); }
       }
       for (const id of f.sup[side]) { const m = G.models[id]; if (!m.alive || shielding[side]) continue; const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: m.gear.banner ? 1 : 0, v: Math.max(1, nat - (m.gear.banner ? 1 : 0)), sup: 1 }); }
@@ -2781,9 +2960,10 @@ async function resolveDuel() {
     if (losers.some(l => l.alive && flag(l, 'gondolin') && touching(w, l))) { notes.push(`Armour of Gondolin: ${nm(w)} cannot use a Brutal Power Attack.`); continue; }
     const inHc = !!(f.hc && f.hc.includes(w.id)), hurlable = losers.filter(l => S(l).s < S(w).s && !flag(l, 'immovable'));
     const tg0 = losers.filter(l => touching(w, l)), rendable = (tg0.length ? tg0 : losers).filter(l => !l.gear.mithril), mawable = flag(w, 'maw') ? losers.filter(l => !isCav(l) && U(l).base === 25) : [];
-    const opts = (rendable.length ? ['rend'] : []).concat(inHc ? [] : ['barge']).concat(!inHc && hurlable.length ? ['hurl'] : []).concat(mawable.length ? ['maw'] : []).concat(flag(w, 'momentum') && tg0.length ? ['momentum'] : []);
+    const crushable = tg0.length ? tg0 : losers;
+    const opts = (rendable.length ? ['rend'] : []).concat(flag(w, 'crushing') ? ['crush'] : []).concat(inHc ? [] : ['barge']).concat(!inHc && hurlable.length ? ['hurl'] : []).concat(mawable.length ? ['maw'] : []).concat(flag(w, 'momentum') && tg0.length ? ['momentum'] : []);
     if (!opts.length) continue;
-    const ch = isAI(w.side) ? (window.AI && AI.bpa ? AI.bpa(w, rendable, opts, hurlable, f.sup[lose].map(i => G.models[i]).filter(m => m.alive), mawable) : null) : await askBpa(w, rendable, opts, hurlable, mawable);
+    const ch = isAI(w.side) ? (window.AI && AI.bpa ? AI.bpa(w, rendable, opts, hurlable, f.sup[lose].map(i => G.models[i]).filter(m => m.alive), mawable) : null) : await askBpa(w, rendable, opts, hurlable, mawable, crushable);
     if (!ch) continue;
     w.st.bpa = 1; bpa[w.id] = ch;
     if (ch.k === 'barge' || ch.k === 'hurl') ender = w;
@@ -2904,6 +3084,7 @@ async function resolveDuel() {
 /* Brutal Power Attacks that replace a model's Strikes without ending the fight: Rend, Gaping Maw, Unstoppable Momentum */
 async function doBpaStrike(w, ch, groups, notes) {
   if (ch.k === 'rend') return doRend(w, ch.t, groups);
+  if (ch.k === 'crush') return doCrush(w, ch.t, groups);
   if (ch.k === 'maw') return doMaw(w, ch.t, groups, notes);
   if (ch.k === 'momentum') return doMomentum(w, groups, notes);
 }
@@ -3028,6 +3209,7 @@ const BPA_TXT = {
   barge: () => `<b>Barge</b> – every enemy in the fight, supporters too, is pushed back 3″; whoever cannot go the full 3″ is knocked Prone. Then a free move of D3+3″, and it may charge again. The fight ends.`,
   maw: () => `<b>Gaping Maw</b> – instead of Strikes, one enemy on a 25mm base suffers a Wound on a 2+; if it is not prevented the enemy is swallowed whole and the Drake regains a Wound.`,
   momentum: () => `<b>Unstoppable Momentum</b> – instead of Strikes, a Strength 9 hit on every enemy he is Engaged with.`,
+  crush: m => `<b>Crushing Strength</b> – one enemy in the fight suffers a Strength 10 hit, and another each time the To Wound roll succeeds, until one fails or it is slain.`,
   hurl: m => `<b>Hurl</b> – throw one weaker enemy D3″ + the Strength difference at another enemy (Intelligence ${S(m).i}+ to choose the target). Two S6 hits on the thrown model, one on the one it lands on. The fight ends.`
 };
 function whoBtns(list, extra) { return list.map(m => `<button class="who" data-mid="${m.id}" data-v="${m.id}">${esc(nm(m))}${extra ? ' · ' + esc(extra(m)) : ''}</button>`).join(''); }
@@ -3049,14 +3231,14 @@ async function askStrikes(list, trapped, autoPick, side) {
   for (const { m } of list) if (r.vals && r.vals['s' + m.id] != null && r.vals['s' + m.id] !== '') out[m.id] = +r.vals['s' + m.id];
   return out;
 }
-async function askBpa(w, rendable, opts, hurlable, mawable = []) {
+async function askBpa(w, rendable, opts, hurlable, mawable = [], crushable = rendable) {
   const r = await ask(`<h3>${esc(nm(w))} wins</h3><p>Strike as normal, or use a Brutal Power Attack (one per turn)?</p>${opts.map(k => `<p class="muted">${BPA_TXT[k](w)}</p>`).join('')}
-    ${f_hcNote(w, opts)}<div class="btnrow"><button class="seal" data-v="s">Strikes</button>${opts.map(k => `<button data-v="${k}">${{ maw: 'Gaping Maw', momentum: 'Unstoppable Momentum' }[k] || k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`, w.side);
+    ${f_hcNote(w, opts)}<div class="btnrow"><button class="seal" data-v="s">Strikes</button>${opts.map(k => `<button data-v="${k}">${{ maw: 'Gaping Maw', momentum: 'Unstoppable Momentum', crush: 'Crushing Strength' }[k] || k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`, w.side);
   if (r.v === 's') return null;
   if (r.v === 'barge' || r.v === 'momentum') return { k: r.v };
-  const pool = (r.v === 'rend' ? rendable : r.v === 'maw' ? mawable : hurlable).filter(m => m.alive);
+  const pool = (r.v === 'rend' ? rendable : r.v === 'crush' ? crushable : r.v === 'maw' ? mawable : hurlable).filter(m => m.alive);
   if (pool.length === 1) return { k: r.v, t: pool[0] };
-  const q = await ask(`<h3>${r.v === 'rend' ? 'Rend' : r.v === 'maw' ? 'Gaping Maw' : 'Hurl'}: which enemy?</h3><p class="muted">${r.v === 'rend' ? 'The To Wound rolls use its Strength.' : r.v === 'maw' ? 'Only models on a 25mm base can be swallowed.' : 'Only models with a lower Strength than ' + esc(nm(w)) + ' can be thrown.'}</p><div class="btnrow col">${whoBtns(pool, m => 'S' + S(m).s + ' · ' + m.w + 'W')}</div>`, w.side);
+  const q = await ask(`<h3>${{ rend: 'Rend', crush: 'Crushing Strength', maw: 'Gaping Maw', hurl: 'Hurl' }[r.v]}: which enemy?</h3><p class="muted">${r.v === 'rend' ? 'The To Wound rolls use its Strength.' : r.v === 'crush' ? 'Strength 10 hits until a To Wound roll fails.' : r.v === 'maw' ? 'Only models on a 25mm base can be swallowed.' : 'Only models with a lower Strength than ' + esc(nm(w)) + ' can be thrown.'}</p><div class="btnrow col">${whoBtns(pool, m => 'S' + S(m).s + ' · ' + m.w + 'W')}</div>`, w.side);
   return { k: r.v, t: G.models[+q.v] };
 }
 function f_hcNote(w, opts) { return opts.includes('barge') ? '' : `<p class="muted">${esc(nm(w))} fought a Heroic Combat this turn, so it cannot Barge or Hurl.</p>`; }
@@ -3066,6 +3248,13 @@ async function doRend(w, t, groups) {
   const part = isCav(t) ? (U(t).stats[3] <= MOUNTS[t.mount.key].s ? 'rider' : 'mount') : 'rider';
   log(`${nm(w)} Rends ${nm(t)}.`, w.side);
   for (let i = 0; i < attacks && t.alive && (part === 'rider' || isCav(t)); i++) await woundRoll({ src: w, str: S(w).s, tgt: t, part, useStr: 1, groups, label: `${nm(w)} Rend → ${part === 'mount' ? MOUNTS[t.mount.key].naam : nm(t)}` });
+}
+/* Crushing Strength (Beorn and Grimbeorn in Bear form): S10 hits until a To Wound roll fails or the model is slain */
+async function doCrush(w, t, groups) {
+  if (!t || !t.alive) return;
+  log(`${nm(w)} uses Crushing Strength on ${nm(t)}.`, w.side);
+  let n = 0;
+  for (; n < 50 && t.alive; n++) if (!await woundRoll({ src: w, str: 10, tgt: t, part: 'rider', groups, label: `${nm(w)} Crushing Strength S10 → ${nm(t)}` })) break;
 }
 function pushOut(m, fromX, fromZ, dist) {
   let dx = m.x - fromX, dz = m.z - fromZ, L = Math.hypot(dx, dz); if (L < .01) { dx = 0; dz = 1; L = 1; }
@@ -3350,7 +3539,7 @@ function renderTop() {
   $('tUndo').disabled = !canUndo() || blocked();
   { const tb = Math.round($('top').getBoundingClientRect().bottom); if (tb > 0 && tb !== lastTopB) { lastTopB = tb; $('hint').style.top = (tb + 6) + 'px'; $('logView').style.top = (tb + 6) + 'px'; } }
   $('tMeasure').classList.toggle('on', tool === 'measure'); $('tEye').classList.toggle('on', tool === 'eye');
-  { const ok = G.phase === 'deploy' || (G.phase === 'move' && mine(G.active) && !blocked()); if (!ok && groupMode) { groupMode = false; clearGroup(); } $('tGroup').classList.toggle('on', groupMode); $('tGroup').disabled = !ok; $('tGroup').textContent = groupMode && groupList().length ? `Group ${groupList().length}` : 'Group'; }
+  { const ok = G.phase === 'deploy' || (G.phase === 'move' && mine(G.active) && !blocked()); if (!ok && groupMode) { groupMode = false; clearGroup(); } $('tGroup').classList.toggle('on', groupMode); $('tGroup').disabled = !ok; $('tGroup').lastElementChild.textContent = groupMode && groupList().length ? `Group ${groupList().length}` : 'Group'; }
 }
 const undoSide = () => ((G.phase === 'move' && undo.length && undo[undo.length - 1].clean) || (G.phase === 'deploy' && undo.length)) ? G.models[undo[undo.length - 1].id].side : null;
 const canUndo = () => isGuest() ? NETX.undo === NET.side : !!undoSide() && (!NET || undoSide() === (actor || NET.side));
@@ -3410,6 +3599,7 @@ function renderCard() {
     if (canWill(m)) acts.push(`<button data-act="will" title="Once per game, instead of moving: every Moria Goblin gains +2 Move this turn, and those within 6″ of him pass Courage Tests to charge a Terror model.">Durbûrz’s Will</button>`);
     if (canRing(m) && !m.ringOn) acts.push(`<button data-act="ringOn" title="He becomes Invisible. At the start of each later Activation, Sauron’s Will: on a 1-2 the enemy moves him.">Put on the Ring</button>`);
     if (canRing(m) && m.ringOn && !m.st.ringStuck) acts.push(`<button data-act="ringOff" title="Needs a Courage Test.">Take off the Ring</button>`);
+    if (canChangeForm(m)) acts.push(`<button data-act="form" class="seal" title="Skin-changer: the ${formName(U(m).form)} is placed in base contact; Wounds, Might, Will and Fate stay the same. He then carries on with his Activation.">Change into a ${formName(U(m).form)}</button>`);
     if (fireOK(m)) acts.push(`<button data-act="fire" class="seal" title="Once per game: while Uglúk lives, friendly models within 3″ of this objective count as two (Dominant (2)).">Get a fire going</button>`);
     if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
     if (groupable(m)) {
@@ -3455,7 +3645,8 @@ async function cardAct(act, m) {
   if (act === 'will') await durburzWill(m);
   if (act === 'ringOff') await ringOff(m);
   if (act === 'carry') { m.st.carry = m.st.carry ? 0 : 1; G.ver++; refresh(); }
-  if (act === 'done') { finishActivation(m); afterAction(); }
+  if (act === 'done') { if (berserkTarget(m)) return flash(`${nm(m)} is Berserk: he can charge an enemy, so he must.`); finishActivation(m); afterAction(); }
+  if (act === 'form') await changeForm(m);
   if (act === 'formation') selectFormation(m);
   if (act === 'ungroup') { clearGroup(); refresh(); }
 }
@@ -3484,13 +3675,14 @@ const GEARSVG = {
 };
 const GEARNAME = { bow: 'bow', thrown: 'throwing weapons', banner: 'banner', spear: 'spear', horn: 'war horn', twoH: 'two-handed weapon' };
 const narrow = () => innerWidth < 760;
-const UI = { profile: !narrow(), gear: true, dice: !narrow(), log: !narrow(), hint: true };
+const UI = { profile: !narrow(), gear: true, dice: !narrow(), log: !narrow(), logFold: false, hint: true };
 try { Object.assign(UI, JSON.parse(localStorage.getItem('wartable-view') || '{}')); } catch (e) { }
 const saveUI = () => { try { localStorage.setItem('wartable-view', JSON.stringify(UI)); } catch (e) { } };
 let showGear = UI.gear;
 function applyView() {
   showGear = UI.gear;
   $('dice').hidden = !UI.dice; $('log').hidden = !UI.log;
+  $('log').classList.toggle('folded', !!UI.logFold); $('logFold').setAttribute('aria-expanded', String(!UI.logFold));
   $('hint').classList.toggle('off', !UI.hint);
   document.querySelectorAll('[data-view]').forEach(i => { i.checked = !!UI[i.dataset.view]; });
   if (UI.dice) $('viewDot').hidden = true;
@@ -3730,7 +3922,7 @@ function hover(e) {
       prevG.add(ghost(s, pt.x, pt.z, !bad));
       const jump = p.pts && needJump(s) && crossesLow(p.pts);
       const Wb = s.gear.missile && MISSILES[s.gear.missile], noShot = Wb && Wb.bow && !p.err && p.cost > S(s).mv / 2 + 1e-6;
-      tipShow(e, p.err ? p.err : `${fmt(p.cost)} / ${fmt(b)}${noShot ? ' · cannot shoot after this' : Wb && Wb.bow ? ' · can still shoot' : ''}${t ? ' · ' + t : ''}${jump ? ' · Jump Test' : ''}${p.pts && p.pts.some(q => inWood(q[0], q[1])) && costMul(s, s.x, s.z) !== 1 ? ' · woods count double' : ''}`, !!bad);
+      tipShow(e, p.err ? p.err : `${fmt(p.cost)} / ${fmt(b)}${noShot ? ' · cannot shoot after this' : Wb && Wb.bow ? ' · can still shoot' : ''}${t ? ' · ' + t : ''}${jump ? ' · Jump Test' : ''}${p.pts && (() => { const a = p.pts.map(q => areaAt(q[0], q[1])).find(a => a && costMul(s, a.x, a.z) !== 1); return a ? ` · ${a.kind === 'wood' ? 'woods count' : TERRAIN_NAME[a.kind] + ' counts'} double` : ''; })()}`, !!bad);
     }
   }
   if (G.phase === 'shoot' && !canShoot(s) && model && model.side !== s.side) {
@@ -3820,6 +4012,7 @@ $('tView').onclick = e => { e.stopPropagation(); const m = $('viewMenu'); m.hidd
 $('viewMenu').addEventListener('change', e => { const k = e.target.dataset.view; if (!k) return; UI[k] = e.target.checked; saveUI(); applyView(); });
 addEventListener('pointerdown', e => { if (!$('viewMenu').hidden && !e.target.closest('#viewMenu,#tView')) { $('viewMenu').hidden = true; $('tView').setAttribute('aria-expanded', 'false'); } }, true);
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { UI[b.dataset.close] = false; saveUI(); applyView(); });
+$('logFold').onclick = () => { UI.logFold = !UI.logFold; saveUI(); applyView(); };
 $('toast').onclick = () => { $('toast').hidden = true; UI.dice = true; saveUI(); applyView(); };
 applyView();
 $('tCam').onclick = () => { setTool(null); const hs = humanSide() || 'good', z = hs === 'evil' ? -37 : 37; camera.position.set(0, 38, z); controls.target.set(0, 0, z > 0 ? 2 : -2); };
@@ -3895,7 +4088,7 @@ window.startGame = (roster, opts = {}) => {
     WTUSE.start(mode, G.scen, ['good', 'evil'].filter(s => !isAI(s)).map(s => G.sides[s].key));
   }
   buildFigures(); $('hud').hidden = false;
-  log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name}, ${roster.limit} points.`);
+  log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name} on ${MAP.name}, ${roster.limit} points.`);
   tray('Deployment', [{ label: G.training ? 'The NPC trains against itself' : 'Adjust your deployment, then press Deployment done', side: 'n', dice: [] }]);
   const hs = humanSide() || 'good'; camera.position.set(0, 38, hs === 'evil' ? -37 : 37); controls.target.set(0, 0, hs === 'evil' ? -2 : 2);
   if (window.AI) AI.beginGame(G.ctrl, !!opts.training);
@@ -3908,9 +4101,41 @@ window.startGame = (roster, opts = {}) => {
   }
 };
 window.stopGame = () => { if (G) { G.onOver = null; G.phase = 'over'; } FAST = false; };
+/* Hero portraits for the army builder: the model as it stands on the table, drawn once on a small
+   canvas of its own and kept as a picture. */
+const portraits = new Map();
+let pRenderer = null, pScene = null, pCam = null;
+window.WT_PORTRAIT = (side, uid, optIds = []) => {
+  const key = side + '|' + uid + '|' + optIds.join(','), done = portraits.get(key);
+  if (done) return done;
+  if (!pRenderer) {
+    pRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    pRenderer.setSize(160, 160); pRenderer.outputEncoding = THREE.sRGBEncoding; pRenderer.toneMapping = THREE.ACESFilmicToneMapping; pRenderer.toneMappingExposure = 1.15;
+    pScene = new THREE.Scene();
+    pScene.add(new THREE.HemisphereLight(0xeae4d2, 0x2a2622, .7));
+    const key = new THREE.DirectionalLight(0xffe2b5, 1.9); key.position.set(-3, 5, 6); pScene.add(key);
+    const rimL = new THREE.DirectionalLight(0xe2c37f, 1.3); rimL.position.set(4, 3, -5); pScene.add(rimL);
+    pCam = new THREE.PerspectiveCamera(30, 1, .05, 100);
+  }
+  // makeModel works on G.models; give it an empty game of its own so the real one is untouched
+  const real = G, u = UNITS[uid];
+  G = { models: [], fx: {} };
+  let m;
+  try { m = makeModel(side, uid, 0, optIds.map(id => u.opts.find(o => o.id === id)).filter(Boolean)); } finally { G = real; }
+  const fig = buildFigure(m); fig.rotation.y = .35; pScene.add(fig);
+  const box = new THREE.Box3().setFromObject(fig), h = box.max.y - box.min.y;
+  const big = h > 2.2 || m.mount, r = big ? h * .42 : h * .3, cy = box.max.y - (big ? h * .4 : h * .26);
+  const dist = r / Math.tan(15 * Math.PI / 180);
+  pCam.position.set(0, cy + r * .25, dist); pCam.lookAt(0, cy, 0);
+  pRenderer.render(pScene, pCam);
+  const url = pRenderer.domElement.toDataURL('image/png');
+  pScene.remove(fig);
+  portraits.set(key, url);
+  return url;
+};
 window.resumeGame = () => { if (!G) return; $('hud').hidden = false; refresh(); if (G.phase === 'over') showOver(); };
 window.claude?.hot?.snapshot?.(() => (G && !busy && !G.duel && !G.training && !NET ? { G } : { G: null }));
-const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { G = d.G; G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; logHist = G.log.slice().reverse(); buildFigures(); setTimeout(() => window.setResume && window.setResume(true), 0); } };
+const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { G = d.G; setMap(G.map); G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; logHist = G.log.slice().reverse(); buildFigures(); setTimeout(() => window.setResume && window.setResume(true), 0); } };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 
 
@@ -4034,10 +4259,11 @@ function netHostMsg(m) {
 function netApply(m) {
   const ng = JSON.parse(m.g), og = G;
   G = ng;
-  if (!og || og.models.length !== ng.models.length || !Object.keys(objs).length) buildFigures();
+  const newMap = MAP.id !== ((window.MAPS || {})[G.map] ? G.map : 'classic'); setMap(G.map);
+  if (newMap || !og || og.models.length !== ng.models.length || !Object.keys(objs).length) buildFigures();
   else for (const n of ng.models) {
     const o = og.models[n.id];
-    if ((o.mount && o.mount.key) !== (n.mount && n.mount.key)) { sizeModel(n); refigure(n); continue; }
+    if ((o.mount && o.mount.key) !== (n.mount && n.mount.key) || o.uid !== n.uid) { sizeModel(n); refigure(n); continue; }
     if (o.alive && !n.alive) { visKill(n); continue; }
     if (!o.alive && n.alive) { refigure(n); continue; }
     if (!n.alive) continue;
@@ -4100,9 +4326,9 @@ window.ENGINE = {
   get G() { return G; }, finishGame, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart,
   woundNeed, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
-  cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
+  cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
   costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
-  unitWith, wound, knockDown, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel
+  unitWith, wound, knockDown, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, ursineFury, greatResilience, doCrush, bannerFor
 };
 }
