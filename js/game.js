@@ -1061,16 +1061,82 @@ async function callousLeadership() {
     G.ver++;
   }
 }
-/* the model loses a Duel and then may Back Away 1" from the winners: the spot, or null if it is Trapped */
-function backAwaySpot(l, winners) {
-  const cx = winners.reduce((a, m) => a + m.x, 0) / winners.length, cz = winners.reduce((a, m) => a + m.z, 0) / winners.length;
-  let dx = l.x - cx, dz = l.z - cz, L = Math.hypot(dx, dz); if (L < .01) { dx = 0; dz = 1; L = 1; }
-  const base = Math.atan2(dx / L, dz / L);
-  for (const da of [0, .45, -.45, .9, -.9, 1.3, -1.3]) {
-    const x = l.x + Math.sin(base + da), z = l.z + Math.cos(base + da);
-    if (!blockedAt(x, z, l, 1) && !winners.some(w => Math.hypot(x - w.x, z - w.z) < w.r + l.r + .02) && !segClear(l, l.x, l.z, x, z, 'back')) return { x, z };
+/* Back Away (Rules Manual, Fight Phase): a model that loses a Duel moves a full 1" in a straight line, in any
+   direction. It may cross enemy Control Zones, but it may not end in base contact with an enemy, nor cross
+   another model, impassable terrain, an obstacle it would have to jump or climb, or the board edge.
+   A friendly model that is not Engaged (a supporter, say) may Make Way: it steps aside the least it must to let
+   the loser through, and it cannot push anyone else to do so. If no line is open the model is Trapped.
+   Returns { x, z, mw: [{ id, x, z }] } (mw: the friends that Make Way and where they go), or null if Trapped. */
+const BACK = 1;
+function backDirs(l, winners) {
+  const foes = alive(other(l.side)).filter(e => touching(e, l)), from = foes.length ? foes : winners;
+  const cx = from.reduce((a, m) => a + m.x, 0) / from.length, cz = from.reduce((a, m) => a + m.z, 0) / from.length;
+  let dx = l.x - cx, dz = l.z - cz; const L = Math.hypot(dx, dz);
+  const base = L < .01 ? 0 : Math.atan2(dx / L, dz / L), out = [0];
+  for (let k = 1; k <= 18; k++) out.push(k * Math.PI / 18, -k * Math.PI / 18);   // straight back first, then turning further aside, every 10°
+  return out.slice(0, 36).map(da => base + da);
+}
+// the models that stand in the way of a straight move from (x0, z0) to (x1, z1) by a model of radius r
+function inTheWay(m, x0, z0, x1, z1, r, skip) {
+  const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz || 1;
+  return G.models.filter(o => o.alive && o !== m && !(skip && skip.has(o)) && (() => {
+    const t = Math.max(0, Math.min(1, ((o.x - x0) * dx + (o.z - z0) * dz) / L2));
+    return Math.hypot(o.x - (x0 + dx * t), o.z - (z0 + dz * t)) < o.r + r - .02;
+  })());
+}
+// is the straight line clear of terrain, the board edge and objective markers (models are checked apart)?
+function backLineOk(m, x0, z0, x1, z1) {
+  const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1));
+  for (let i = 1; i <= n; i++) {
+    const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
+    const r = blockedAt(x, z, m, 1); if (r && r !== 'another model') return false;   // models are checked apart (they may Make Way)
+  }
+  return true;
+}
+const clearOfFoes = (m, x, z) => !alive(other(m.side)).some(e => Math.hypot(x - e.x, z - e.z) - e.r - m.r <= .06);
+// where a friend standing in the way can step to, the least distance it must, so the loser's line is open
+function makeWaySpot(o, l, x1, z1, taken) {
+  const dx = x1 - l.x, dz = z1 - l.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+  const dirs = [[-uz, ux], [uz, -ux], [ux, uz]];
+  for (let k = 0; k < 8; k++) dirs.push([Math.sin(k * Math.PI / 4), Math.cos(k * Math.PI / 4)]);
+  for (let d = .05; d <= 3.001; d += .05) {
+    for (const [ax, az] of dirs) {
+      const x = o.x + ax * d, z = o.z + az * d;
+      const t = Math.max(0, Math.min(1, ((x - l.x) * dx + (z - l.z) * dz) / (L * L)));
+      if (Math.hypot(x - (l.x + dx * t), z - (l.z + dz * t)) < o.r + l.r - .02) continue;   // still in the way
+      if (!clearOfFoes(o, x, z) || !backLineOk(o, o.x, o.z, x, z)) continue;
+      if (G.models.some(p => p.alive && p !== o && p !== l && Math.hypot(x - p.x, z - p.z) < p.r + o.r - .02)) continue;   // no pushing a third model
+      if (taken.some(t => Math.hypot(x - t.x, z - t.z) < t.r + o.r - .02)) continue;
+      if (inTheWay(o, o.x, o.z, x, z, o.r, new Set([l])).length) continue;
+      return { id: o.id, x, z, r: o.r, d };
+    }
   }
   return null;
+}
+function backAwaySpot(l, winners, opts = {}) {
+  if (l.prone) return null;
+  const dirs = backDirs(l, winners);
+  const free = (o) => o.side === l.side && !o.prone && !engaged(o) && !(opts.noMakeWay);
+  let best = null;
+  for (const a of dirs) {
+    const x = l.x + Math.sin(a) * BACK, z = l.z + Math.cos(a) * BACK;
+    if (!clearOfFoes(l, x, z) || !backLineOk(l, l.x, l.z, x, z)) continue;
+    const way = inTheWay(l, l.x, l.z, x, z, l.r, null);
+    if (!way.length) return { x, z, mw: [] };
+    if (best || !way.every(free)) continue;   // only friends that are not Engaged can Make Way
+    const mw = [];
+    for (const o of way) { const sp = makeWaySpot(o, l, x, z, mw); if (!sp) break; mw.push(sp); }
+    if (mw.length === way.length) best = { x, z, mw: mw.map(({ id, x, z }) => ({ id, x, z })) };
+  }
+  return best;
+}
+/* move a model that Backs Away (and the friends that Make Way for it) */
+function doBackAway(l, sp, notes) {
+  for (const w of sp.mw || []) {
+    const o = G.models[w.id], x0 = o.x, z0 = o.z; o.x = w.x; o.z = w.z; animPath(o, [[x0, z0], [o.x, o.z]]);
+    if (notes) notes.push(`${nm(o)} Makes Way for ${nm(l)}.`);
+  }
+  const x0 = l.x, z0 = l.z; l.x = sp.x; l.z = sp.z; animPath(l, [[x0, z0], [l.x, l.z]]);
 }
 /* "We cannot get out, they are coming.": Moria Goblins fighting an enemy that would be Trapped gain +1 Fight */
 function cannotGetOut(f) {
@@ -2071,6 +2137,7 @@ function canActivate(m, forAI) {
 }
 const drumBonus = m => !!(m.gear.drum && !m.st.marched && !m.fx.hmarch && m.st.atDouble == null && G.mv && G.mv.sub !== 'heroic');
 function moveBudget(m) {
+  if (G.phase === 'fight' && G.hcMove && G.hcMove.ids.includes(m.id)) return hcMv(m);   // a Heroic Combat or Barge move
   let mv = S(m).mv;
   if (m.st.atDouble != null || m.fx.hmarch || drumBonus(m)) mv += isCav(m) || flag(m, 'fly') ? 5 : 3;
   if (m.st.stood) mv -= Math.ceil(S(m).mv / 2);
@@ -3259,16 +3326,28 @@ async function resolveDuel() {
   }
   const hurled = ender && bpa[ender.id].k === 'hurl' ? bpa[ender.id].t : null;
   if (ender && bpa[ender.id].k === 'barge') await doBarge(ender, losers.concat(f.sup[lose].map(i => G.models[i]).filter(m => m.alive)), notes);
+  // the losing player Backs Away each model in turn; one that is boxed in by a fellow loser tries again once that one has moved
+  let pending = [];
   for (const l of (ender && !hurled ? [] : losers.filter(l => l !== hurled))) {
     if (flag(l, 'immovable')) {
       // Immovable Object: he never Backs Away and is never Trapped; those fighting him Back Away instead
       notes.push(`${nm(l)} is an Immovable Object: he does not Back Away, and his opponents step back instead.`);
-      for (const w of winners.filter(w => touching(w, l) && !w.prone)) { const sp = backAwaySpot(w, [l]); if (sp) { const x0 = w.x, z0 = w.z; w.x = sp.x; w.z = sp.z; animPath(w, [[x0, z0], [w.x, w.z]]); } }
+      for (const w of winners.filter(w => touching(w, l) && !w.prone)) { const sp = backAwaySpot(w, [l]); if (sp) doBackAway(w, sp, notes); }
       continue;
     }
     if (l.prone) { trapped.add(l.id); notes.push(`${nm(l)} is Prone and counts as Trapped.`); continue; }
-    const ok = backAwaySpot(l, winners);
-    if (ok) { const x0 = l.x, z0 = l.z; l.x = ok.x; l.z = ok.z; animPath(l, [[x0, z0], [l.x, l.z]]); }
+    pending.push(l);
+  }
+  for (let moved = true; pending.length && moved;) {
+    moved = false;
+    for (const l of pending.slice()) {
+      const sp = backAwaySpot(l, winners, { noMakeWay: true }) || null;
+      if (sp) { doBackAway(l, sp, notes); pending.splice(pending.indexOf(l), 1); moved = true; }
+    }
+  }
+  for (const l of pending) {
+    const sp = backAwaySpot(l, winners);
+    if (sp) doBackAway(l, sp, notes);
     else { trapped.add(l.id); notes.push(`${nm(l)} cannot Back Away and is Trapped: double Strikes.`); }
   }
   G.ver++;
@@ -3303,7 +3382,7 @@ async function resolveDuel() {
   }
   // the winning player chooses whom each model strikes
   const aim = {}, autoPick = (tg) => tg.filter(x => x.alive).sort((a, b) => (trapped.has(b.id) - trapped.has(a.id)) || (a.w - b.w))[0];
-  if (!isAI(win) && !D.shielding[win]) {
+  if (!D.shielding[win]) {
     const list = [];
     for (const w of winners) {
       if (w.prone || !w.alive || w.fx.transfix || w.st.knocked || bpa[w.id]) continue;
@@ -3311,7 +3390,9 @@ async function resolveDuel() {
       if (tg.length > 1) list.push({ m: w, tg });
     }
     for (const id of f.sup[win]) { const sp = G.models[id], tg = losers.filter(x => x.alive); if (sp.alive && tg.length > 1) list.push({ m: sp, tg, sup: 1 }); }
-    if (list.length) Object.assign(aim, await askStrikes(list, trapped, autoPick, win));
+    // the NPC spreads or focuses its Strikes where they slay the most, the player chooses by hand
+    if (list.length && isAI(win)) { if (window.AI && AI.strikeAim) Object.assign(aim, AI.strikeAim(list, trapped, win) || {}); }
+    else if (list.length) Object.assign(aim, await askStrikes(list, trapped, autoPick, win));
   }
   for (const w of winners) {
     if (w.prone) { w.prone = 0; setProne(w); notes.push(`${nm(w)} stands up instead of striking.`); continue; }
@@ -4089,6 +4170,11 @@ function updateSelVis() {
     for (const f of supportReach(m)) selG.add(loop3(f.x, f.z, f.r + .12, 0x9fe08a, .9));
     for (const e of alive(other(m.side))) if (hasCZ(e)) selG.add(loop3(e.x, e.z, e.r + 1, 0xd8432f, .5));
   }
+  if (G.phase === 'fight' && G.hcMove && G.hcMove.ids.includes(m.id)) {
+    // Heroic Combat (or Barge) move: the same reach circle and enemy Control Zones as in the Move Phase
+    selG.add(loop3(m.x, m.z, hcMv(m) + m.r, 0xf3e3b5, .9));
+    for (const e of alive(other(m.side))) if (hasCZ(e)) selG.add(loop3(e.x, e.z, e.r + 1, 0xd8432f, .5));
+  }
   if (G.phase === 'shoot' && !canShoot(m)) selG.add(loop3(m.x, m.z, MISSILES[m.gear.missile].r + m.r, SIDE[m.side].hex, .85));
   if (G.pick && G.pick.caster === m.id && G.pick.rng) selG.add(loop3(m.x, m.z, G.pick.rng + m.r, 0x9fb8ff, .9));
 }
@@ -4158,7 +4244,12 @@ async function clickAt(model, pt, shift) {
   }
   if (G.hcMove) {
     if (model && G.hcMove.ids.includes(model.id)) return select(model.id);
-    if (s && G.hcMove.ids.includes(s.id) && mine(s.side)) { if (model && model.side !== s.side) return hcMoveTo(s, 0, 0, model); if (pt) return hcMoveTo(s, pt.x, pt.z); }
+    if (s && G.hcMove.ids.includes(s.id) && mine(s.side)) {
+      if (model && model.side !== s.side) return hcMoveTo(s, 0, 0, model);
+      const sn = !model ? snapTarget(s, pt) : null;   // a click just beside an enemy charges it, as in the Move Phase
+      if (sn && sn.kind === 'charge') return hcMoveTo(s, 0, 0, sn.o);
+      if (pt) return hcMoveTo(s, pt.x, pt.z);
+    }
     return;
   }
   if (model && shift && G.phase === 'move' && mine(model.side)) return toggleGroup(model);
@@ -4216,7 +4307,22 @@ function hover(e) {
     if (group.size > 1 && group.has(s.id) && groupList().length > 1) { const [cx, cz] = gCen(), dx = pt.x - cx, dz = pt.z - cz; for (const m of groupList()) { const x = m.x + dx, z = m.z + dz; prevG.add(ghost(m, x, z, inZone(m.side, x, z, m.r) && !terrainBlock(x, z, m.r))); } return tipShow(e, `Place the group of ${groupList().length}`); }
     const ok = inZone(s.side, pt.x, pt.z, s.r) && !blockedAt(pt.x, pt.z, s); prevG.add(ghost(s, pt.x, pt.z, ok)); return;
   }
-  if (G.hcMove && G.hcMove.ids.includes(s.id)) { if (pt && !model) { const p = findPath(s, pt.x, pt.z, 'move'); if (p.pts) prevG.add(line3(groundLine(p.pts), p.cost > hcMv(s) ? 0xd8432f : 0xf3e3b5)); tipShow(e, p.err || fmt(p.cost) + ' / ' + fmt(hcMv(s)), p.cost > hcMv(s)); } return; }
+  if (G.hcMove && G.hcMove.ids.includes(s.id)) {
+    // the same picture as in the Move Phase: the path, a ghost of the model where it ends, or the charge it makes
+    const lim = hcMv(s), sn = !model ? snapTarget(s, pt) : null;
+    const chargeT = model && model.side !== s.side ? model : sn && sn.kind === 'charge' ? sn.o : null;
+    if (chargeT) {
+      const sees = canSee(s, chargeT), c = sees ? chargeSpot(s, chargeT, pt) : null, ok = !!c && c.cost <= lim + 1e-6;
+      if (c) prevG.add(line3(groundLine(c.pts), ok ? 0xffc760 : 0xd8432f), ghost(s, c.x, c.z, ok), loop3(chargeT.x, chargeT.z, chargeT.r + .08, 0xffc760, .9));
+      tipShow(e, !sees ? 'No line of sight: cannot charge' : !c ? `${nm(chargeT)} is out of reach for a charge` : `Charge ${nm(chargeT)} · ${fmt(c.cost)} / ${fmt(lim)}`, !ok);
+    } else if (pt && !model) {
+      const p = findPath(s, pt.x, pt.z, 'move'), bad = !!p.err || p.cost > lim + 1e-6;
+      if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0xf3e3b5));
+      prevG.add(ghost(s, pt.x, pt.z, !bad));
+      tipShow(e, p.err || fmt(p.cost) + ' / ' + fmt(lim), bad);
+    }
+    return;
+  }
   if (s.side !== G.active) return;
   if (G.phase === 'move' && group.size > 1 && group.has(s.id) && groupList().length > 1 && pt && !model) {
     const [cx, cz] = gCen(), plan = groupPlan(pt.x - cx, pt.z - cz, false);
@@ -4671,9 +4777,11 @@ window.ENGINE = {
   get G() { return G; }, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart,
   woundNeed, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
+  doBackAway, startHcMove, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
   costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
   unitWith, wound, knockDown, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, marauderLoss, marauderThrown, deathTouch, paralyse, paralyseRecover, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, ursineFury, greatResilience, doCrush, bannerFor, kitOf, passBanner, nextMove, heroIcon
 };
+
 }
