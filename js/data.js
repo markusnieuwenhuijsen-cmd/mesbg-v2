@@ -42,7 +42,7 @@ const LISTS = [
   ...[{"name": "The Spider Queen’s Brood", "side": "evil", "book": "legacy"}, {"name": "Far Harad", "side": "evil", "book": "legacy"}, {"name": "Ravagers of the Shire", "side": "evil", "book": "legacy"}, {"name": "Army of Dunland", "side": "evil", "book": "legacy"}, {"name": "Variags of Khand", "side": "evil", "book": "legacy"}, {"name": "Assault on Lothlorien", "side": "evil", "book": "legacy"}, {"name": "Fell Beings of Mirkwood", "side": "evil", "book": "legacy"}, {"name": "Expedition to the East", "side": "good", "book": "legacy"}, {"name": "Reclamation of Moria", "side": "good", "book": "legacy"}, {"name": "Fields of Celebrant", "side": "good", "book": "legacy"}, {"name": "Battle of Greenfields", "side": "good", "book": "legacy"}, {"name": "Grand Army of the South", "side": "evil", "book": "more"}, {"name": "Umbar", "side": "evil", "book": "more"}, {"name": "The Serpent Horde", "side": "evil", "book": "more"}, {"name": "Host of the Dragon Emperor", "side": "evil", "book": "more"}, {"name": "The Easterlings", "side": "evil", "book": "more"}, {"name": "Dragons of the North", "side": "evil", "book": "more"}, {"name": "Moria", "side": "evil", "book": "more"}, {"name": "Sharkey’s Rogues", "side": "evil", "book": "more"}, {"name": "Army of the Great Eye", "side": "evil", "book": "more"}, {"name": "Defenders of Erebor", "side": "good", "book": "more"}, {"name": "Army of Erebor", "side": "good", "book": "more"}, {"name": "Kingdom of Khazad-dum", "side": "good", "book": "more"}, {"name": "Army of Dale", "side": "good", "book": "more"}, {"name": "The Grief of Eomer", "side": "good", "book": "more"}, {"name": "The Fiefdoms", "side": "good", "book": "more"}, {"name": "Paths of the Druadan", "side": "good", "book": "more"}, {"name": "Fords of Isen", "side": "good", "book": "more"}, {"name": "The Beornings", "side": "good", "book": "more"}, {"name": "The Grey Company", "side": "good", "book": "more"}, {"name": "Battle of Bywater", "side": "good", "book": "more"}, {"name": "Arnor", "side": "good", "book": "more"}, {"name": "Battle of Fornost", "side": "good", "book": "more"}, {"name": "Arathorn’s Stand", "side": "good", "book": "more"}, {"name": "Host of the Witch-King", "side": "evil", "book": "more"}, {"name": "Shadows of Angmar", "side": "evil", "book": "more"}, {"name": "Buhrdur’s Horde", "side": "evil", "book": "more"}, {"name": "Wolf Pack of Angmar", "side": "evil", "book": "more"}, {"name": "Army of Carn Dum", "side": "evil", "book": "more"}]
 ];
 LISTS.forEach(l => { l.id = l.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); });
-const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH', lothlo_rien: 'LL', depths_of_moria: 'DM', the_last_alliance: 'LA' };
+const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH', lothlo_rien: 'LL', depths_of_moria: 'DM', the_last_alliance: 'LA', moria: 'MO', dragons_of_the_north: 'DN', desolator_of_the_north: 'DS' };
 // The Watcher's water rules wait until the table has water features
 
 /* Scenarios: To the Death! is playable, the rest will follow. */
@@ -78,7 +78,9 @@ const MISSILES = {
   trollstones: { naam: 'Throw Stones', r: 12, s: 8, stones: 1 },
   chain:   { naam: 'Troll chain',    r: 3, s: 5, thrown: 1 },
   lash:    { naam: 'Fiery Lash',     r: 8, s: 7, thrown: 1, drag: 1, fire: 1 },
-  tentacles: { naam: 'Grasping Tentacles', r: 6, s: 3, drag: 1, tentacles: 1 }
+  tentacles: { naam: 'Grasping Tentacles', r: 6, s: 3, drag: 1, tentacles: 1 },
+  dragonfire: { naam: 'Breathe Fire', r: 12, s: 10, bow: 1, fire: 1, breath: 'dragon' },
+  smaugfire:  { naam: 'Breathe Fire', r: 18, s: 10, bow: 1, fire: 1, breath: 'smaug' }
 };
 
 /* Mounts */
@@ -775,6 +777,69 @@ const UNITS = {
     kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 2, 5, 3, 5, 1, 1, 7, 8], mwf: null,
     melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, the Drum', rules: ['Cave Dweller', 'Hatred (Dwarf)', 'Run and Drum', 'Take up the Drum (Blackshield)'], flags: { caveDweller: 1, hatred: 'Dwarf', drummer: 1, runDrum: 1 },
     opts: [], look: { kind: 'goblin', style: 'blackshieldDrummer', height: .97 }
+  },
+  /* ===== Moria, Dragons of the North and Desolator of the North (Tabletop Admiral game data 2026.12.18) ===== */
+  durburz: {
+    name: 'Durbûrz, Goblin-King of Moria', side: 'evil', hero: 1, unique: 1, pts: 75, base: 25,
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 4, 5, 4, 6, 2, 2, 6, 6], mwf: [3, 2, 2],
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon', heroics: ['Heroic Defence', 'Heroic Resolve', 'Heroic Strike'],
+    rules: ['Cave Dweller', 'Iron Fist', 'Callous Leadership'], flags: { caveDweller: 1, standFast: 12, callous: 1, durburz: 1 },
+    opts: [], look: { kind: 'goblin', style: 'durburz', height: 1.02 }
+  },
+  druzhag: {
+    name: 'Drúzhag the Beastcaller', side: 'evil', hero: 1, unique: 1, pts: 80, base: 25,
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 3, 5, 3, 4, 1, 2, 6, 6], mwf: [2, 5, 2],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon', heroics: ['Heroic Channelling', 'Heroic Defence'],
+    rules: ['Cave Dweller', 'Master of the Dark Wild'], flags: { caveDweller: 1, darkWild: 1 },
+    powers: [['enrage', 6, 3], ['fury_beast', 0, 3], ['vines', 0, 4]],
+    opts: [], look: { kind: 'goblin', style: 'druzhag', height: .97 }
+  },
+  groblog: {
+    name: 'Gróblog', side: 'evil', hero: 1, unique: 1, pts: 55, base: 25, legacy: 1,
+    kw: ['Goblin', 'Moria', 'Moria Goblin', 'Infantry'], stats: [5, 4, 5, 4, 6, 2, 2, 7, 6], mwf: [2, 1, 3],
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, the Mithril Crown', heroics: ['Heroic Defence', 'Heroic Strike'],
+    rules: ['Cave Dweller', 'Mithril Crown'], flags: { caveDweller: 1, mithrilCrown: 1 },
+    opts: [], look: { kind: 'goblin', style: 'groblog', height: 1 }
+  },
+  dweller: {
+    name: 'Dweller in the Dark', side: 'evil', pts: 80, base: 60, legacy: 1,
+    kw: ['Spirit', 'Moria', 'Infantry', 'Monster'], stats: [8, 7, 4, 5, 5, 3, 3, 3, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Claws and teeth (hand weapons)', rules: ['Dominant (3)', 'Resistant to Magic', 'Terror', 'Murderous Power'],
+    flags: { monster: 1, resistMagic: 1, terror: 1, murderous: 1 },
+    opts: [], look: { kind: 'dweller', height: 1.7 }
+  },
+  /* The Dragon: Hero of Valour with up to two options in Moria, Hero of Legend in Dragons of the North (the General may take three) */
+  dragon: {
+    name: 'Dragon', side: 'evil', hero: 1, pts: 200, base: 130,
+    kw: ['Dragon', 'Infantry', 'Monster'], stats: [6, 8, 2, 7, 7, 4, 7, 6, 5], mwf: [3, 3, 3],
+    melee: { type: 'hand' }, gear: 'Claws and teeth (hand weapons)', heroics: ['Heroic Channelling', 'Heroic Defence', 'Heroic Resolve'],
+    rules: ['Dominant (5)', 'Harbinger of Evil (12")', 'Large Target', 'Monstrous Charge', 'Resistant to Magic', 'Survival Instinct', 'Terror'],
+    flags: { monster: 1, monstrousCharge: 1, harbinger: 12, largeTarget: 1, resistMagic: 1, survival: 1, terror: 1, dragonOpts: 1 },
+    opts: [{ id: 'breath', naam: 'Breathe Fire', pts: 50, missile: 'dragonfire', up: { rules: ['Breathe Fire'] } },
+           { id: 'fly', naam: 'Fly', pts: 50, up: { rules: ['Fly'], flags: { fly: 1 }, mv: 12 } },
+           { id: 'intellect', naam: 'Superior Intellect', pts: 50, up: { rules: ['Superior Intellect'], flags: { intellect: 1 } } },
+           { id: 'hide', naam: 'Tough Hide', pts: 50, up: { rules: ['Tough Hide'], d: 9, w: 9 } },
+           { id: 'wyrm', naam: 'Wyrm Magic', pts: 50, up: { rules: ['Wyrm Magic'], flags: { freeWill: 1 }, powers: [['compel', 12, 3], ['transfix', 12, 3], ['foil', 12, 4]] } }],
+    look: { kind: 'dragon', style: 'dragon', height: 3.1 }
+  },
+  cave_drake: {
+    name: 'Cave Drake', side: 'evil', hero: 1, pts: 150, base: 100,
+    kw: ['Drake', 'Infantry', 'Monster', 'Beast'], stats: [8, 7, 5, 7, 7, 4, 6, 6, 7], mwf: [1, 3, 1],
+    melee: { type: 'hand' }, gear: 'Claws and teeth (hand weapons)', heroics: ['Heroic Defence'],
+    rules: ['Cave Dweller', 'Dominant (4)', 'Large Target', 'Monstrous Charge', 'Mountain Dweller', 'Resistant to Magic', 'Terror', 'Woodland Creature', 'Protect the Nest', 'Cornered Beast', 'Gaping Maw'],
+    flags: { monster: 1, monstrousCharge: 1, largeTarget: 1, resistMagic: 1, terror: 1, woodland: 1, caveDweller: 1, mountain: 1, beast: 1, nest: 1, cornered: 1, maw: 1 },
+    opts: [], look: { kind: 'dragon', style: 'drake', height: 1.8 }
+  },
+  /* Smaug stands on a 231x133mm oval base; the table only knows round bases, so he gets a round one of the same average size */
+  smaug: {
+    name: 'Smaug', side: 'evil', hero: 1, unique: 1, pts: 700, base: 182,
+    kw: ['Dragon', 'Infantry', 'Monster'], stats: [12, 9, 2, 9, 9, 4, 20, 4, 4], mwf: [3, 6, 0],
+    melee: { type: 'hand' }, missile: 'smaugfire', gear: 'Razor-sharp teeth and massive talons (hand weapons)', heroics: ['Heroic Challenge'],
+    rules: ['Ancient Enemies (Dwarf)', 'Dominant (20)', 'Fearless', 'Fly', 'Harbinger of Evil (18")', 'Large Target', 'Monstrous Charge', 'Resistant to Magic', 'Terror',
+      'Breathe Fire (Smaug)', 'Immovable Object', 'Missing Scale', 'Unstoppable Momentum', 'I am fire, I am death', 'Colossal Frame', 'Desolator of the North'],
+    flags: { monster: 1, monstrousCharge: 1, fearless: 1, fly: 1, harbinger: 18, largeTarget: 1, resistMagic: 1, terror: 1, ancientEnemies: 'Dwarf', immovable: 1, missingScale: 1, momentum: 1, fireImmune: 1, colossal: 1, freeWill: 1, smaug: 1 },
+    powers: [['compel', 12, 3], ['transfix', 12, 4], ['foil', 12, 5]],
+    opts: [], look: { kind: 'dragon', style: 'smaug', height: 4 }
   }
 };
 
@@ -827,6 +892,40 @@ const ARMY = {
       ['…and Flame', 'Once per game, at the start of a Shoot Phase, the Balrog sets one enemy within 3" Ablaze on a 2+. After that it loses Shadow….']
     ]
   },
+  MO: {
+    naam: 'Moria', side: 'evil',
+    heroes: { durburz: 'valour', dragon: 'valour', druzhag: 'fortitude', gob_cap: 'fortitude', bs_cap: 'fortitude', groblog: 'fortitude',
+              cave_drake: 'minor', gob_shaman: 'minor', bs_shaman: 'minor', watcher: 'independent' },
+    warriors: ['gob_w', 'prowler', 'cave_troll', 'gob_drum', 'bs_w', 'bs_drum', 'dweller'],
+    regels: [
+      ['“We cannot get out, they are coming.”', 'Friendly Moria Goblins Engaged in Combat with an enemy that would be Trapped gain +1 Fight for that Combat.'],
+      ['Skittering Warriors', 'Friendly Moria Goblins gain Mountain Dweller: they re-roll Jump Tests (this table has no rocky Difficult Terrain).'],
+      ['Durbûrz’s Will', 'Once per game, at the start of his Activation, Durbûrz may give up his move: all friendly Moria Goblins gain +2 Move until the End Phase, and Moria Goblins within 6" of him automatically pass Courage Tests to charge a Terror model this turn.'],
+      ['Composition', 'A Dragon here is a Hero of Valour and may take up to two options. Ashrak and the Warg Marauder (Legacy) are not in War Table yet.']
+    ]
+  },
+  DN: {
+    naam: 'Dragons of the North', side: 'evil',
+    heroes: { dragon: 'legend', cave_drake: 'minor' },
+    warriors: [],
+    regels: [
+      ['The Dragon’s Hoard', 'Each time a friendly model slays an enemy in Combat, roll a D6: on a 6 it claims 1 gold. 1 gold: once per Fight it may re-roll one To Wound roll when making Strikes. 2-3 gold: once per Fight it may also re-roll one of its Duel dice. 4-5 gold: also Fearless. 6+ gold: also +1 Victory Point at the end (never above 20).'],
+      ['Beast of Legend', 'The Dragon that is your General may take up to three options instead of two.'],
+      ['Supreme Jealousy', 'Each Dragon must have a different combination of options (Dragons without options do not count).'],
+      ['Composition', 'The army must include a Dragon as its General: the Dragon of the first Dragon warband.']
+    ]
+  },
+  DS: {
+    naam: 'Desolator of the North', side: 'evil',
+    heroes: { smaug: 'legend' },
+    warriors: [],
+    regels: [
+      ['Sheer Dominance', 'While Smaug is in range of an objective he holds it, and the enemy counts as having no models in range of it.'],
+      ['Lust for Gold', 'When Smaug moves he must charge an enemy carrying a Gold Marker (or Objective Marker) if he can.'],
+      ['“I will not part with a single coin!”', 'After deployment the enemy gives Gold Markers to three different models. Smaug reclaims a marker by slaying its carrier in Combat or by picking it up; a carrier slain any other way drops it, and another enemy may pick it up. At the end: all three reclaimed, Smaug +2 Victory Points; any marker still carried by an enemy, the enemy +2 (never above 20).'],
+      ['Composition', 'The army is Smaug alone (700 points).']
+    ]
+  },
   WH: {
     naam: 'Army of the White Hand', side: 'evil',
     heroes: { saruman: 'legend', thrydan: 'valour', oathmaker: 'fortitude', orc_cap: 'fortitude', chieftain: 'fortitude', scout_cap: 'fortitude',
@@ -855,8 +954,32 @@ const RULE_TEXT = {
   'Hadhafang': ['Elven hand-and-a-half weapon: +1 To Wound when making Strikes against Spirit models.', 1],
   'Vilya': ['Elrond may re-roll failed Fate rolls.', 1],
   'Noldorin Daggers': ['Elven hand weapons that can also be thrown (6", S3). Re-roll To Wound rolls of 1 with them, in Strikes and when thrown.', 1],
+  'Iron Fist': ['Durbûrz’s Stand Fast! reaches 12" instead of 6".', 1],
+  'Callous Leadership': ['Once per game, at the start of a Fight Phase: friendly Goblins within 6" of Durbûrz gain +1 To Wound with Strikes until the End Phase, but each other Goblin among them that loses a Duel (not a supporter) rolls a D6 after the Strikes and suffers a Wound on a 1.', 1],
+  'Master of the Dark Wild': ['Friendly Beasts within 12" may use his Courage and Intelligence. When he suffers a Wound, before Fate, roll a D6: on a 2+ a friendly Beast within 2" may take the Wound instead.', 1],
+  'Mithril Crown': ['Friendly Moria Goblins within 3" of Gróblog gain Dominant (2).', 1],
+  'Murderous Power': ['Each time it slays a model with Strikes it regains a Wound at the end of the Combat (not with a Brutal Power Attack).', 1],
+  'Dominant (5)': ['Counts as 5 models when working out who controls an objective or supplies (not used in To the Death!).', 1],
+  'Dominant (20)': ['Counts as 20 models when working out who controls an objective or supplies (not used in To the Death!).', 1],
+  'Survival Instinct': ['Every time it suffers a Wound that is not prevented it takes a Courage Test; if failed it flees and is removed as a casualty.', 1],
+  'Breathe Fire': ['In the Shoot Phase, a bow shot of 12": the model hit suffers a Strength 10 hit and is slain by any Wound it does not prevent; every other model within 2" of it, friend or foe, is Set Ablaze. Fire.', 1],
+  'Superior Intellect': ['Automatically passes Intelligence Tests. Each Might point it spends comes back on a 4+.', 1],
+  'Tough Hide': ['Defence and Wounds 9.', 1],
+  'Wyrm Magic': ['A free Will point every turn (lost if unspent). Compel (12", 3+), Transfix (12", 3+) and Foil Magic (12", 4+).', 1],
+  'Mountain Dweller': ['Moves through rocky Difficult Terrain freely and re-rolls Jump Tests (this table has no rocky Difficult Terrain).', 1],
+  'Protect the Nest': ['After deployment its player places a Nest Marker anywhere on the table (in War Table: during deployment, click the marker to move it). Within 3" of a friendly Nest the Cave Drake is Fearless.', 1],
+  'Cornered Beast': ['If it loses a Duel while Trapped, after the Strikes it lashes out: every model, friend or foe, that was fighting it or is within 1" suffers a Strength 4 hit.', 1],
+  'Gaping Maw': ['Brutal Power Attack: instead of Strikes, pick one enemy on a 25mm base in its fight and roll a D6. On a 2+ it suffers a Wound; if the Wound is not prevented it is swallowed whole (slain) and the Drake regains a Wound.', 1],
+  'Ancient Enemies (Dwarf)': ['Re-rolls 1s To Wound in Combat against Dwarves.', 1],
+  'Breathe Fire (Smaug)': ['In the Shoot Phase, a bow shot of 18": the model hit and every model within 2" of it suffer a Strength 10 hit; a Wound that is not prevented slays at once, and those hit but not slain are Set Ablaze. Fire.', 1],
+  'Immovable Object': ['Never knocked Prone and never moved by enemy powers or special rules. When he loses a Duel he is not Trapped and does not Back Away: his opponents Back Away instead.', 1],
+  'Missing Scale': ['A shot that hits him on a natural 6 and then wounds him inflicts as many Wounds as its Strength.', 1],
+  'Unstoppable Momentum': ['Brutal Power Attack: instead of Strikes, one Strength 9 hit on every enemy he is Engaged with.', 1],
+  'I am fire, I am death': ['Immune to fire-based attacks.', 1],
+  'Colossal Frame': ['Enemies may shoot at him while he is Engaged in Combat, and then take no In The Way Test for the models he is fighting.', 1],
+  'Desolator of the North': ['Smaug gains a free Will point at the start of each turn; it is lost if not spent that turn.', 1],
   'Horse Lord': ['A Wound on his Mount is ignored on a natural 6.', 1],
-  'Cave Dweller': ['+1 on Jump, Leap and Climb Tests and no penalty for fighting in the dark (no effect on this open table).', 1],
+  'Cave Dweller': ['+1 on Jump Tests (the low walls); no penalty for fighting in the dark (no effect on this open table).', 1],
   'Hatred (Dwarf)': ['+1 To Wound when striking Dwarves.', 1],
   'Harbinger of Evil (18")': ['Enemy models within 18" suffer -1 on Courage Tests (not cumulative with similar rules).',1],
   'Harbinger of Evil (12")': ['Enemy models within 12" suffer -1 on Courage Tests (not cumulative with similar rules).',1],
@@ -986,6 +1109,7 @@ const POWERS = {
   tremor:      { naam: 'Tremor',              dur: 'i', self: 1, tekst: 'A line D3+3" long from the caster: every model under it (friend or foe, and everyone in their fights) suffers a Strength 4 hit and is knocked Prone.' },
   renew:       { naam: 'Renew',               dur: 'i', friend: 1, tekst: 'The target regains one Wound lost earlier in the battle.' },
   bruinen:     { naam: 'Wrath of Bruinen',    dur: 'i', self: 1, tekst: 'Every enemy within 3" of the caster suffers a Strength 2 hit and is knocked Prone (Cavalry are Knocked Flying: the rider also suffers a Strength 3 hit).' },
+  fury_beast:  { naam: 'Fury (Beast)',        dur: 'e', self: 1, kw: 'Beast', tekst: 'Friendly Beasts within 6" of the caster automatically pass Courage Tests.' },
   enrage:      { naam: 'Enrage Beast',        dur: 't', friend: 1, beast: 1, tekst: 'A friendly Beast gains +2 Fight, Strength and Attacks and is Fearless until the End Phase, then suffers 1 Wound.' }
 };
 
