@@ -469,6 +469,10 @@ button.fold svg{width:16px;height:16px;transition:transform .2s}
 .bdg .gk{display:flex;gap:1px;padding:2px 3px;border-radius:4px;background:rgba(236,230,216,.9);box-shadow:0 1px 2px rgba(0,0,0,.45)}
 .bdg .gk.good{color:#24467d}.bdg .gk.evil{color:#7c1b14}
 .bdg .gk svg{width:14px;height:14px;display:block}
+.bdg .hk{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--gold);color:var(--goldInk);border:2px solid;box-shadow:0 1px 3px rgba(0,0,0,.6)}
+.bdg .hk.good{border-color:var(--goodBg)}.bdg .hk.evil{border-color:var(--evilBg)}
+.bdg .hk.gen{width:26px;height:26px;background:var(--goldHi);box-shadow:0 0 0 2px rgba(243,227,181,.55),0 1px 4px rgba(0,0,0,.7)}
+.bdg .hk svg{width:14px;height:14px;display:block}.bdg .hk.gen svg{width:16px;height:16px}
 
 /* the full log */
 #logView{position:absolute;z-index:4;top:66px;bottom:84px;left:50%;transform:translateX(-50%);width:min(640px,calc(100% - 16px));display:flex;flex-direction:column;padding:12px 16px 10px;border-radius:var(--r)}
