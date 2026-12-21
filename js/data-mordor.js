@@ -21,6 +21,7 @@ Object.assign(UNITS, {
   /* ===== Minas Morgul and The Black Gate (Tabletop Admiral game data 2026.12.18, Legacy included) ===== */
   witchking: {
     name: 'The Witch-king of Angmar', side: 'evil', hero: 1, unique: 1, pts: 150, base: 25,
+    mustMount: { LOM: ['afb', 'crown'] },   // Tabletop Admiral: in Legions of Mordor he always rides an Armoured Fell Beast and wears the Crown
     kw: ['Spirit', 'Ringwraith', 'Mordor', 'Angmar', 'Infantry'], stats: [6, 6, 4, 4, 8, 3, 1, 4, 4], mwf: [3, 18, 3],
     melee: { type: 'hand' }, gear: 'Heavy armour, sword',
     heroics: ['Heroic Challenge', 'Heroic Channelling', 'Heroic Resolve', 'Heroic Strength', 'Heroic Strike'],

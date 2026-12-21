@@ -164,7 +164,7 @@ test.describe('Siege Engines', () => {
   test('pushing an engine needs three models that started touching it; it then cannot shoot; crew stay within 6"', async ({ app }) => {
     const { page } = app;
     await startSmall(page, { sides: SIEGE }); await clear(page); await crewUp(page);
-    await page.evaluate(async () => { const G = ENGINE.G; G.active = 'evil'; G.priority = 'evil'; G.ctrl.good = 'ai'; G.ctrl.evil = 'ai'; await ENGINE.startMovePhase(); G.active = 'evil'; });
+    await page.evaluate(async () => { const G = ENGINE.G; G.active = 'evil'; G.priority = 'evil'; G.ctrl.good = 'ai'; G.ctrl.evil = 'ai'; await ENGINE.startMovePhase(); G.active = 'evil'; G.ctrl.good = G.ctrl.evil = 'human'; });   // the NPC only answers the Heroic Actions prompt
     let r = await page.evaluate(() => ENGINE.engineMoveWhy(ENGINE.G.models[7]));
     expect(r).toBe('');
     await page.evaluate(() => ENGINE.moveEngine(ENGINE.G.models[7], 0, 10, false));

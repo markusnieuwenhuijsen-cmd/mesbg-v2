@@ -76,6 +76,12 @@ const PRESETS = {
     { hero: 'mordor_cap', opts: [], f: [['mordor_orc', 'sh', 1]] },
     { hero: 'siege_bow', opts: [], f: [] }
   ],
+  // Legions of Mordor: a War Mûmak with eight Haradrim in its Howdah, Suladân and his spearmen, a Taskmaster to whip the Heroes on
+  LOM: [
+    { hero: 'war_mumak', opts: [], f: [['harad_warrior', 'bow', 4], ['harad_warrior', 'sp', 4]] },
+    { hero: 'suladan', opts: [], f: [['harad_warrior', 'sp', 4]] },
+    { hero: 'harad_taskmaster', opts: [], f: [] }
+  ],
   WH: [
     { hero: 'saruman', opts: [], f: [['uruk_scout', 'sh', 4]] },
     { hero: 'grima', opts: [], f: [] },
@@ -201,6 +207,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     for (const id of w.opts) { const o = optOf(w.hero, id); if (o && o.notWith && wbs.some(x => o.notWith.includes(x.hero))) err.push(`${u.name.split(',')[0]} cannot take ${o.naam} if the army includes ${o.notWith.map(h => UNITS[h].name.split(',')[0]).join(' or ')}.`); }
     if (u.legacy && !R.legacy) err.push(`${hName(w.hero)} is a Legacy model; switch on Legacy models or remove ${u.siege || u.warBeast ? 'it' : 'him'}.`);
     const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = maxFol(w.hero, tier);
+    if (u.howdahCrew && !u.outside && n > 12) err.push(`The Howdah of ${hName(w.hero)} holds at most 12 Haradrim Warriors.`);
     if (u.siege && n) err.push(`The warband of ${hName(w.hero)} holds only the engine and its crew.`);
     else if (n > max) err.push(`${u.name} (${TIERS[tier].naam}) may lead at most ${max} followers, now ${n}.`);
     for (const f of w.f) {
@@ -220,6 +227,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (key === 'MOTW' && w.hero === 'gwaihir' && f.uid !== 'great_eagle') err.push('Gwaihir may only take Great Eagles.');
       if (key === 'LA' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of a ${kwOf(f.uid)} Hero.`);
       if (key === 'US' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of an ${raceOf(f.uid)} Hero.`);
+      if (key === 'LOM' && !unitLegal(key, w.hero, f.uid)) err.push(lomWhy(w.hero, f.uid));
     }
   });
   const bowLimit = Math.ceil(warriors / 3), thrLimit = Math.ceil(warriors / 3);
@@ -318,7 +326,23 @@ const gearChoices = uid => { const fu = UNITS[uid]; return (fu.must ? [] : [{ id
 const gearSelect = (uid, cur, attrs) => `<select ${attrs} aria-label="Gear">${gearChoices(uid).map(o => `<option value="${o.id}" ${o.id === cur ? 'selected' : ''}>${esc(o.naam)}${o.pts ? ` (+${o.pts} pts)` : ''}</option>`).join('')}</select>`;
 const kwOf = uid => UNITS[uid].kw.includes('Númenor') ? 'Númenor' : UNITS[uid].kw.includes('Rivendell') ? 'Rivendell' : '';
 const raceOf = uid => UNITS[uid].kw.includes('Uruk-hai') ? 'Uruk-hai' : UNITS[uid].kw.includes('Orc') ? 'Orc' : '';
-const unitLegal = (key, hero, uid) => key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+/* Legions of Mordor: a Warrior joins only a Hero of its own faction (Mordor, Harad, Easterling); the Dragon Cult keeps to itself;
+   a War Mûmak's warband is the crew of its Howdah */
+const LOM_FACTIONS = ['Mordor', 'Harad', 'Easterling'];
+const factionOf = uid => LOM_FACTIONS.find(k => UNITS[uid].kw.includes(k)) || '';
+function lomLegal(hero, uid) {
+  const h = UNITS[hero], u = UNITS[uid];
+  if (h.howdahCrew && !h.outside && !h.howdahCrew.includes(uid)) return false;
+  if (h.flags.dragonCult && uid !== 'black_dragon') return false;
+  if (u.flags.cultWarrior && !h.kw.includes('Black Dragon')) return false;
+  return h.kw.includes(factionOf(uid));
+}
+const lomWhy = (hero, uid) => { const h = UNITS[hero], u = UNITS[uid];
+  if (h.howdahCrew && !h.outside && !h.howdahCrew.includes(uid)) return `The Howdah of ${hName(hero)} holds only Haradrim Warriors.`;
+  if (h.flags.dragonCult && uid !== 'black_dragon') return `${h.name} may only lead Black Dragon Warriors.`;
+  if (u.flags.cultWarrior && !h.kw.includes('Black Dragon')) return `${u.name} may only join the warband of a Black Dragon Hero.`;
+  return `${u.name} may only join the warband of a ${factionOf(uid)} Hero.`; };
+const unitLegal = (key, hero, uid) => key === 'LOM' ? lomLegal(hero, uid) : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 const meter = (v, max) => `<span class="meter ${v > max ? 'over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i></span>`;
 /* which warband cards are open, by side and position */
 const openWb = { good: new Set(), evil: new Set() };

@@ -134,7 +134,7 @@ function mergeInto(root) {
 /* Palet per volk */
 /* Hooks for figure files that load after this one (js/models-mordor.js): extra helms, shield faces,
    banner devices, whole figures, riders and mounts, keyed by the names used in UNITS[..].look and MOUNTS[..].look */
-const HELMS = {}, SHIELDS = {}, BANNERS = {}, FIGS = {}, RIDERS = {}, BEASTS = {}, ARMS = {};
+const HELMS = {}, SHIELDS = {}, BANNERS = {}, FIGS = {}, RIDERS = {}, BEASTS = {}, ARMS = {}, BARDING = {};
 const armyKeyOf = m => (window.ENGINE && ENGINE.G && ENGINE.G.sides && ENGINE.G.sides[m.side] ? ENGINE.G.sides[m.side].key : '');
 const STYLES = {
   gondor:        { skin: 0xd9a582, body: 'metal', tabard: 0x1a1c21, trim: 0x8e9399, legs: 0x2a2b2e, boots: 0x3a2a1e, helm: 'gondor', hair: 0x3b2a1e, pauldron: 1 },
@@ -1345,7 +1345,7 @@ function dweller() {
 const RIV = /rivendell|gilgalad|elrond|erestor|glorfindel|arwen|lindir|cirdan|rivStormcaller/i;
 /* Bouwt een figuur voor een model in het spel. */
 function buildFigure(m) {
-  const u = UNITS[m.uid], look = u.look, team = m.side === 'good' ? 0x2a5aa8 : 0x9c2a1e;
+  const u = window.WT_U ? window.WT_U(m) : UNITS[m.uid], look = u.look, team = m.side === 'good' ? 0x2a5aa8 : 0x9c2a1e;
   const g = new THREE.Group();
   const r = m.r;
   if (m.on == null) g.add(base(r, team));   // a model riding a War Beast stands in its Howdah, not on a base
@@ -1362,6 +1362,7 @@ function buildFigure(m) {
     case 'goblin': st = STYLES[{ captain: 'goblinCaptain', shaman: 'goblinShaman', blackshieldDrummer: 'blackshield' }[look.style] || look.style] || STYLES.goblin; opts.scale = .8; opts.wide = .9; break;
     case 'uruk': st = { captain: STYLES.urukCaptain, vrasku: STYLES.vrasku, shaman: STYLES.urukShaman, feral: STYLES.feral, lurtz: STYLES.lurtz, ugluk: STYLES.ugluk, mauhur: STYLES.mauhur, drummer: STYLES.urukDrummer }[look.style] || STYLES[look.style] || STYLES.urukScout; opts.scale = look.style === 'lurtz' ? 1.1 : 1.06; opts.wide = 1.2; break;
   }
+  if (st && st.figScale) { opts.scale = st.figScale; opts.wide = st.figWide || 1; }
   if (look.style === 'bilbo' && og.mithril) st = Object.assign({}, st, { body: 'metal', tabard: 0x8a2e24 }); // the Mithril Coat under his waistcoat
   if (og.sting) gear.elvish = 1;
   gear.pose = m.id;
@@ -1383,6 +1384,7 @@ function buildFigure(m) {
   else if (look.kind !== 'wizard') gear.sword = 1;
   if (look.kind === 'elf') { gear.elvish = 1; gear.gilded = st.body === 'elfgold'; gear.bowCol = 0xb89a6a; gear.fletch = 0xd8d2c0; }
   if (og.pike) gear.pike = 1;
+  if (st && st.scimitar && gear.sword) { delete gear.sword; gear.scimitar = 1; }
   if (look.style === 'dunland' || look.style === 'dunlandChief') gear.crude = 1;
   if (og.spear || og.lance) { delete gear.sword; delete gear.blade; delete gear.club; gear.spear = 1; }
   if (og.missile === 'crossbow') gear.crossbow = 1;
@@ -1417,6 +1419,7 @@ function buildFigure(m) {
       const coat = mk.elvish ? [0xe9e6df, 0xcfcac0, 0xb9b2a6][m.id % 3] : null;
       const beast = mk.look === 'warg' ? warg() : BEASTS[mk.look] ? BEASTS[mk.look](mk, m) : horse(mk, coat || (mk.white ? 0xeeece6 : /^(blackNumenor|mouth)/.test(look.style || '') ? [0x141213, 0x1c1918][m.id % 2] : [0x5b3a24, 0x3b2a1e, 0x8a6a48, 0x2a211b][m.id % 4]), cloth);
       body.add(beast);
+      if (st && st.barding && BARDING[st.barding]) BARDING[st.barding](beast, st);
       const rider = RIDERS[look.kind] ? RIDERS[look.kind](m, look, gear, true) : humanoid(st, Object.assign({}, opts, { seated: 1 }));
       const seat = beast.userData.seat || [mk.look === 'warg' ? .65 : .78, -.05];
       rider.position.set(0, seat[0], seat[1]); if (seat[2]) rider.scale.multiplyScalar(seat[2]);
