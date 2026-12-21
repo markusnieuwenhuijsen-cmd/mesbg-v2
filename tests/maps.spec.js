@@ -217,7 +217,7 @@ NEW.forEach((k, i) => {
         const side = key => {
           const A = ARMY[key], hero = Object.keys(A.heroes).find(h => UNITS[h] && !UNITS[h].unique && UNITS[h].hero) || Object.keys(A.heroes)[0];
           const w = A.warriors.find(u => UNITS[u] && !UNITS[u].hero && !UNITS[u].crew);
-          return { key, gen: UNITS[hero].name, warbands: [{ hero, opts: [], f: [{ uid: w, n: 8 }] }] };
+          return { key, gen: UNITS[hero].name, warbands: [{ hero, opts: [], f: w ? [{ uid: w, n: 8 }] : [] }] }; // Dragons of the North and Desolator of the North have no warriors
         };
         let start = null, fights = 0;
         const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + (ENGINE.G && ENGINE.G.phase))), 140000);

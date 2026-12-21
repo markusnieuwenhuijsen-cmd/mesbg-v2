@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = THREE.Vector3;
 const HALF = 24, BOARD = 48;
-const SIDE = { good: { naam: 'Good', kleur: '#24467d', hex: 0x3c6bc0 }, evil: { naam: 'Evil', kleur: '#8a1f16', hex: 0xb4342a } };
+const SIDE = { good: { naam: 'Good', kleur: '#6d93d1', hex: 0x3c6bc0 }, evil: { naam: 'Evil', kleur: '#d0614f', hex: 0xb4342a } };
 const other = s => s === 'good' ? 'evil' : 'good';
 const fmt = n => n.toFixed(1) + '″';
 /* tests can queue dice results in window.WT_TEST_DICE (see tests/); normal play never sets it */
@@ -53,7 +53,7 @@ window.WT_RENDERER = renderer; renderer.shadowMap.enabled = true; renderer.shado
 renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
 $('view').appendChild(renderer.domElement); $('loading').hidden = true;
 const cv = renderer.domElement;
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x140d08); scene.fog = new THREE.Fog(0x140d08, 90, 180);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x141517); scene.fog = new THREE.Fog(0x141517, 90, 180);
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, .05, 400); camera.position.set(0, 38, 37);
 const controls = new THREE.OrbitControls(camera, cv); controls.enableDamping = true; controls.maxPolarAngle = 1.45; controls.minDistance = 3; controls.maxDistance = 95; controls.target.set(0, 0, 2);
 const sun = new THREE.DirectionalLight(0xffe2b5, 1.8); sun.position.set(-22, 38, 18); sun.castShadow = true;
@@ -385,8 +385,8 @@ function deployAuto() {
         const x = cx + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * .8, z = sg * (HALF - zoneDepth() + cap.r + .3 + row * 1.5);
         if (inZone(side, x, z, cap.r) && !blockedAt(x, z, cap, 1)) { ccx = x; ccz = z; break search; }
       }
-      // a Captain whose spot is taken by a tree, rock or wall stands at the nearest clear spot instead
-      if (!big && (!inZone(side, ccx, ccz, cap.r) || blockedAt(ccx, ccz, cap, 1))) for (let t = 1; t < 400; t++) {
+      // a Captain whose spot is taken by a tree, rock or wall stands at the nearest clear spot instead (a big one too, when the front row had no room)
+      if ((!inZone(side, ccx, ccz, cap.r) || blockedAt(ccx, ccz, cap, 1))) for (let t = 1; t < 400; t++) {
         const rr = .45 * Math.sqrt(t), a = t * 2.39996, x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
         if (inZone(side, x, z, cap.r) && !blockedAt(x, z, cap, 1)) { ccx = x; ccz = z; break; }
       }
@@ -3539,7 +3539,7 @@ function renderTop() {
   $('tUndo').disabled = !canUndo() || blocked();
   { const tb = Math.round($('top').getBoundingClientRect().bottom); if (tb > 0 && tb !== lastTopB) { lastTopB = tb; $('hint').style.top = (tb + 6) + 'px'; $('logView').style.top = (tb + 6) + 'px'; } }
   $('tMeasure').classList.toggle('on', tool === 'measure'); $('tEye').classList.toggle('on', tool === 'eye');
-  { const ok = G.phase === 'deploy' || (G.phase === 'move' && mine(G.active) && !blocked()); if (!ok && groupMode) { groupMode = false; clearGroup(); } $('tGroup').classList.toggle('on', groupMode); $('tGroup').disabled = !ok; $('tGroup').textContent = groupMode && groupList().length ? `Group ${groupList().length}` : 'Group'; }
+  { const ok = G.phase === 'deploy' || (G.phase === 'move' && mine(G.active) && !blocked()); if (!ok && groupMode) { groupMode = false; clearGroup(); } $('tGroup').classList.toggle('on', groupMode); $('tGroup').disabled = !ok; $('tGroup').lastElementChild.textContent = groupMode && groupList().length ? `Group ${groupList().length}` : 'Group'; }
 }
 const undoSide = () => ((G.phase === 'move' && undo.length && undo[undo.length - 1].clean) || (G.phase === 'deploy' && undo.length)) ? G.models[undo[undo.length - 1].id].side : null;
 const canUndo = () => isGuest() ? NETX.undo === NET.side : !!undoSide() && (!NET || undoSide() === (actor || NET.side));
@@ -3675,13 +3675,14 @@ const GEARSVG = {
 };
 const GEARNAME = { bow: 'bow', thrown: 'throwing weapons', banner: 'banner', spear: 'spear', horn: 'war horn', twoH: 'two-handed weapon' };
 const narrow = () => innerWidth < 760;
-const UI = { profile: !narrow(), gear: true, dice: !narrow(), log: !narrow(), hint: true };
+const UI = { profile: !narrow(), gear: true, dice: !narrow(), log: !narrow(), logFold: false, hint: true };
 try { Object.assign(UI, JSON.parse(localStorage.getItem('wartable-view') || '{}')); } catch (e) { }
 const saveUI = () => { try { localStorage.setItem('wartable-view', JSON.stringify(UI)); } catch (e) { } };
 let showGear = UI.gear;
 function applyView() {
   showGear = UI.gear;
   $('dice').hidden = !UI.dice; $('log').hidden = !UI.log;
+  $('log').classList.toggle('folded', !!UI.logFold); $('logFold').setAttribute('aria-expanded', String(!UI.logFold));
   $('hint').classList.toggle('off', !UI.hint);
   document.querySelectorAll('[data-view]').forEach(i => { i.checked = !!UI[i.dataset.view]; });
   if (UI.dice) $('viewDot').hidden = true;
@@ -4011,6 +4012,7 @@ $('tView').onclick = e => { e.stopPropagation(); const m = $('viewMenu'); m.hidd
 $('viewMenu').addEventListener('change', e => { const k = e.target.dataset.view; if (!k) return; UI[k] = e.target.checked; saveUI(); applyView(); });
 addEventListener('pointerdown', e => { if (!$('viewMenu').hidden && !e.target.closest('#viewMenu,#tView')) { $('viewMenu').hidden = true; $('tView').setAttribute('aria-expanded', 'false'); } }, true);
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { UI[b.dataset.close] = false; saveUI(); applyView(); });
+$('logFold').onclick = () => { UI.logFold = !UI.logFold; saveUI(); applyView(); };
 $('toast').onclick = () => { $('toast').hidden = true; UI.dice = true; saveUI(); applyView(); };
 applyView();
 $('tCam').onclick = () => { setTool(null); const hs = humanSide() || 'good', z = hs === 'evil' ? -37 : 37; camera.position.set(0, 38, z); controls.target.set(0, 0, z > 0 ? 2 : -2); };
@@ -4099,6 +4101,38 @@ window.startGame = (roster, opts = {}) => {
   }
 };
 window.stopGame = () => { if (G) { G.onOver = null; G.phase = 'over'; } FAST = false; };
+/* Hero portraits for the army builder: the model as it stands on the table, drawn once on a small
+   canvas of its own and kept as a picture. */
+const portraits = new Map();
+let pRenderer = null, pScene = null, pCam = null;
+window.WT_PORTRAIT = (side, uid, optIds = []) => {
+  const key = side + '|' + uid + '|' + optIds.join(','), done = portraits.get(key);
+  if (done) return done;
+  if (!pRenderer) {
+    pRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    pRenderer.setSize(160, 160); pRenderer.outputEncoding = THREE.sRGBEncoding; pRenderer.toneMapping = THREE.ACESFilmicToneMapping; pRenderer.toneMappingExposure = 1.15;
+    pScene = new THREE.Scene();
+    pScene.add(new THREE.HemisphereLight(0xeae4d2, 0x2a2622, .7));
+    const key = new THREE.DirectionalLight(0xffe2b5, 1.9); key.position.set(-3, 5, 6); pScene.add(key);
+    const rimL = new THREE.DirectionalLight(0xe2c37f, 1.3); rimL.position.set(4, 3, -5); pScene.add(rimL);
+    pCam = new THREE.PerspectiveCamera(30, 1, .05, 100);
+  }
+  // makeModel works on G.models; give it an empty game of its own so the real one is untouched
+  const real = G, u = UNITS[uid];
+  G = { models: [], fx: {} };
+  let m;
+  try { m = makeModel(side, uid, 0, optIds.map(id => u.opts.find(o => o.id === id)).filter(Boolean)); } finally { G = real; }
+  const fig = buildFigure(m); fig.rotation.y = .35; pScene.add(fig);
+  const box = new THREE.Box3().setFromObject(fig), h = box.max.y - box.min.y;
+  const big = h > 2.2 || m.mount, r = big ? h * .42 : h * .3, cy = box.max.y - (big ? h * .4 : h * .26);
+  const dist = r / Math.tan(15 * Math.PI / 180);
+  pCam.position.set(0, cy + r * .25, dist); pCam.lookAt(0, cy, 0);
+  pRenderer.render(pScene, pCam);
+  const url = pRenderer.domElement.toDataURL('image/png');
+  pScene.remove(fig);
+  portraits.set(key, url);
+  return url;
+};
 window.resumeGame = () => { if (!G) return; $('hud').hidden = false; refresh(); if (G.phase === 'over') showOver(); };
 window.claude?.hot?.snapshot?.(() => (G && !busy && !G.duel && !G.training && !NET ? { G } : { G: null }));
 const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { G = d.G; setMap(G.map); G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; logHist = G.log.slice().reverse(); buildFigures(); setTimeout(() => window.setResume && window.setResume(true), 0); } };
