@@ -177,6 +177,7 @@ const STYLES = {
   blackshield:   { skin: 0x8b8f78, body: 'dark', tabard: 0x121110, legs: 0x151312, boots: 0x0e0d0c, helm: 'orcCrest', hair: 0x101010, hunch: .3, orc: 1, plates: 1, pauldron: 1, ironArms: 1 },
   blackshieldCaptain: { skin: 0x8b8f78, body: 'dark', tabard: 0x121110, legs: 0x151312, boots: 0x0e0d0c, helm: 'orcCrest', hair: 0x101010, hunch: .26, orc: 1, plates: 1, pauldron: 1, ironArms: 1, cape: 0x1a1210 },
   durburz:       { skin: 0x7f8670, body: 'dark', tabard: 0x4a1a12, legs: 0x26211c, boots: 0x161311, helm: 'orcCrest', hair: 0x101010, hunch: .3, orc: 1, pauldron: 1, plates: 1, rags: 0x4a1a12, cape: 0x2a1610, ironArms: 1 },
+  ashrak:        { skin: 0x7c8270, body: 'dark', tabard: 0x1c1a16, legs: 0x1e1b17, boots: 0x121110, helm: 'none', hair: 0x0c0c0c, hunch: .44, orc: 1, rags: 0x2a2620, bones: 1, fur: 0x26221c, furCollar: 1, longHair: 1, cape: 0x14120f },
   druzhag:       { skin: 0x8f9178, body: 'dark', tabard: 0x2e2a20, legs: 0x26211c, boots: 0x161311, helm: 'none', hair: 0x0c0c0c, hunch: .5, orc: 1, rags: 0x3a3426, bones: 1, fur: 0x3a3024, furCollar: 1, longHair: 1 },
   groblog:       { skin: 0x8b8f78, body: 'dark', tabard: 0x121110, legs: 0x151312, boots: 0x0e0d0c, helm: 'orcCrest', hair: 0x101010, hunch: .24, orc: 1, plates: 1, pauldron: 1, ironArms: 1, cape: 0x2a1a12 },
   blackshieldShaman: { skin: 0x8b8f78, body: 'dark', tabard: 0x1a1612, legs: 0x151312, boots: 0x0e0d0c, helm: 'none', hair: 0x101010, hunch: .38, orc: 1, bones: 1, fur: 0x1e1a16, furCollar: 1, longHair: 1, plates: 1 },
@@ -1410,6 +1411,10 @@ function buildFigure(m) {
       const rider = humanoid(st, Object.assign({}, opts, { seated: 1 }));
       rider.position.set(0, mk.look === 'warg' ? .65 : .78, -.05);
       arm(rider, gear); body.add(rider);
+      if (m.gob) { // the Warg Marauder: two more Goblins clinging on behind, with Orc bows
+        const n = m.gob.sh + m.gob.bows - 1;
+        for (let i = 0; i < n; i++) { const g2 = humanoid(st, Object.assign({}, opts, { seated: 1, scale: (opts.scale || 1) * .92 })); g2.position.set(0, .7 - i * .03, -.38 - i * .3); arm(g2, m.gob.sh && i === n - 1 ? { shield: 'moria', blade: 1 } : { bow: 1, bowCol: 0x3a2a1e, fletch: 0x2a2420 }); body.add(g2); }
+      }
       if (og.pippin) { const p = humanoid(STYLES.hobbitGondor, { scale: .6, seated: 1 }); p.position.set(0, .86, .3); body.add(p); }
     } else {
       const h = humanoid(st, opts); arm(h, gear); body.add(h);
