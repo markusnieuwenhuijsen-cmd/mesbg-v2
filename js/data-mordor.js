@@ -3,7 +3,7 @@
    Siege Engine and War Beast rules from the Rules Manual (2024). Rule texts are own short summaries.
    Loaded after data.js: it adds to UNITS, ARMY, OPEN_LISTS, MOUNTS, MISSILES, RULE_TEXT and POWERS. */
 
-Object.assign(OPEN_LISTS, { minas_morgul: 'MM', the_black_gate: 'BG' });
+Object.assign(OPEN_LISTS, { minas_morgul: 'MM', the_black_gate: 'BG', army_of_the_great_eye: 'AGE' });
 
 Object.assign(MOUNTS, {
   // Fell Beasts: Monster mounts with Fly, Terror, Monstrous Charge and Large Target. Feral: one that loses its rider always flees.
@@ -173,7 +173,303 @@ Object.assign(UNITS, {
   }
 });
 
+/* a named Ringwraith (Army of the Great Eye and Legions of Mordor, Legacy): the Ringwraith's rules plus its own */
+const NAZGUL = (name, extra) => Object.assign({
+  name, side: 'evil', hero: 1, unique: 1, pts: 130, base: 25, legacy: 1,
+  kw: ['Spirit', 'Ringwraith', 'Mordor', 'Infantry'], melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon',
+  heroics: ['Heroic Channelling'], opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse' }]
+}, extra, {
+  rules: WRAITH_RULES.concat(extra.rules || []), flags: Object.assign({}, WRAITH_FLAGS, extra.flags || {})
+});
+
+Object.assign(UNITS, {
+  /* ===== Army of the Great Eye (Tabletop Admiral game data 2026.12.18, Legacy included) ===== */
+  knight_umbar: NAZGUL('The Knight of Umbar', {
+    kw: ['Spirit', 'Ringwraith', 'Mordor', 'Umbar', 'Infantry'], stats: [6, 5, 4, 4, 8, 1, 1, 4, 5], mwf: [2, 12, 2],
+    gear: 'Armour of the Sundered Land (heavy armour), hand weapon', rules: ['Combat Mimicry', 'Armour of the Sundered Land'], flags: { mimicry: 1, sundered: 1 },
+    powers: [['compel', 12, 4], ['drain', 12, 4], ['transfix', 12, 4], ['blackdart', 6, 4], ['enchant', 12, 5], ['instill', 0, 6]],
+    look: { kind: 'wraith', style: 'umbar', height: 1.38 }
+  }),
+  betrayer: NAZGUL('The Betrayer', {
+    kw: ['Spirit', 'Ringwraith', 'Mordor', 'Harad', 'Infantry'], stats: [6, 5, 4, 4, 8, 1, 1, 4, 4], mwf: [2, 14, 2],
+    rules: ['Bane of Kings', 'Master of Poisons'], flags: { baneKings: 1, poisonMaster: 1 },
+    powers: [['compel', 12, 4], ['drain', 12, 4], ['transfix', 12, 4], ['blackdart', 6, 4], ['panic', 12, 5], ['instill', 0, 6]],
+    look: { kind: 'wraith', style: 'betrayer', height: 1.38 }
+  }),
+  undying: NAZGUL('The Undying', {
+    stats: [6, 5, 4, 4, 8, 1, 1, 4, 4], mwf: [2, 18, 0], melee: { type: 'hah' }, gear: 'Heavy armour, hand-and-a-half weapon',
+    rules: ['Arcana Leech', 'Eternal Willpower'], flags: { arcanaLeech: 1, eternalWill: 1 },
+    powers: [['compel', 12, 3], ['transfix', 12, 3], ['drain', 12, 4], ['foil', 12, 4], ['blackdart', 6, 5], ['instill', 0, 6]],
+    look: { kind: 'wraith', style: 'undying', height: 1.4 }
+  }),
+  shadow_lord: NAZGUL('The Shadow Lord', {
+    stats: [6, 5, 4, 4, 8, 1, 1, 5, 4], mwf: [2, 14, 2],
+    rules: ['Pall of Darkness'], flags: { pall: 1 },
+    powers: [['compel', 12, 3], ['fog', 0, 3], ['transfix', 12, 3], ['drain', 12, 4], ['blackdart', 6, 5], ['instill', 0, 6]],
+    look: { kind: 'wraith', style: 'shadowLord', height: 1.38 }
+  }),
+  dark_marshal: NAZGUL('The Dark Marshal', {
+    stats: [6, 6, 4, 4, 8, 1, 1, 4, 4], mwf: [2, 14, 2],
+    rules: ['Rule Through Fear'], flags: { ruleFear: 1 },
+    powers: [['aura', 0, 3], ['compel', 12, 3], ['transfix', 12, 3], ['drain', 12, 4], ['blackdart', 6, 5], ['instill', 0, 6]],
+    look: { kind: 'wraith', style: 'darkMarshal', height: 1.4 }
+  }),
+  dwimmerlaik: NAZGUL('The Dwimmerlaik', {
+    kw: ['Spirit', 'Ringwraith', 'Mordor', 'Angmar', 'Infantry'], stats: [6, 5, 4, 4, 8, 1, 1, 4, 5], mwf: [0, 16, 2],
+    melee: { type: '2h' }, gear: 'Heavy armour, two-handed weapon',
+    rules: ['Sap Fortitude'], flags: { sapFort: 1 },
+    powers: [['compel', 12, 3], ['transfix', 12, 3], ['curse', 12, 4], ['drain', 12, 4], ['blackdart', 6, 5], ['instill', 0, 6]],
+    look: { kind: 'wraith', style: 'dwimmerlaik', height: 1.4 }
+  }),
+  tainted: NAZGUL('The Tainted', {
+    kw: ['Spirit', 'Ringwraith', 'Mordor', 'Angmar', 'Infantry'], stats: [6, 5, 4, 4, 8, 1, 1, 4, 4], mwf: [2, 14, 2],
+    rules: ['Miasmatic Presence', 'Seeping Decay'], flags: { miasma: 1, seeping: 1 },
+    powers: [['compel', 12, 3], ['transfix', 12, 3], ['drain', 12, 4], ['blackdart', 6, 5], ['wither', 12, 5], ['instill', 0, 6]],
+    look: { kind: 'wraith', style: 'tainted', height: 1.36 }
+  }),
+  khamul: NAZGUL('Khamûl the Easterling', {
+    kw: ['Spirit', 'Ringwraith', 'Mordor', 'Easterling', 'Infantry'], stats: [6, 5, 4, 4, 8, 1, 1, 4, 5], mwf: [2, 12, 2],
+    heroics: ['Heroic Challenge', 'Heroic Channelling', 'Heroic Strike'],
+    rules: ['Essence Leech'], flags: { essenceLeech: 1 },
+    powers: [['bladewrath', 12, 4], ['compel', 12, 4], ['transfix', 12, 4], ['drain', 12, 5], ['blackdart', 6, 6], ['instill', 0, 6]],
+    look: { kind: 'wraith', style: 'khamul', height: 1.4 }
+  }),
+  gothmog: {
+    name: 'Gothmog, Lieutenant of Sauron', side: 'evil', hero: 1, unique: 1, pts: 120, base: 25,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 5, 5, 4, 6, 2, 3, 5, 4], mwf: [3, 3, 1],
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon',
+    heroics: ['Heroic Defence', 'Heroic March'], rules: ['Master of Battle (2+)', 'The Age of Men is Over', 'The time of the Orc has come'],
+    flags: { masterBattle: 2, ageOfMen: 1, timeOfOrc: 1 },
+    opts: [{ id: 'warg', naam: 'Warg', pts: 20, mount: 'warg' }, { id: 'sh', naam: 'Shield', pts: 5, shield: 1 }],
+    look: { kind: 'orc', style: 'gothmog', height: 1.2, shield: 'mordor', banner: 'mordor' }
+  },
+  enforcer: {
+    name: 'Gothmog’s Enforcer', side: 'evil', hero: 1, unique: 1, pts: 55, base: 25,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 4, 5, 4, 6, 2, 2, 7, 6], mwf: [1, 3, 1],
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon',
+    heroics: ['Heroic Defence'], rules: ['Gothmog’s Right Hand'], flags: { rightHand: 1 },
+    opts: [], look: { kind: 'orc', style: 'enforcer', height: 1.24 }
+  },
+  shagrat: {
+    name: 'Shagrat, Captain of Cirith Ungol', side: 'evil', hero: 1, unique: 1, pts: 110, base: 25,
+    kw: ['Uruk-hai', 'Mordor', 'Mordor Uruk-hai', 'Infantry'], stats: [6, 6, 4, 5, 5, 3, 3, 5, 5], mwf: [3, 3, 3],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon',
+    heroics: ['Heroic Challenge', 'Heroic Strength', 'Heroic Strike'], rules: ['General Hunter', 'Hands off the shiny shirt; that’s mine!', 'Cleaving Blow'],
+    flags: { generalHunter: 1, cleave: 1 },
+    opts: [], look: { kind: 'uruk', style: 'shagrat', height: 1.3, shield: 'shagrat' }
+  },
+  gorbag: {
+    name: 'Gorbag, Orc Captain', side: 'evil', hero: 1, unique: 1, pts: 60, base: 25,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 5, 5, 4, 5, 2, 2, 6, 5], mwf: [3, 2, 1],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon',
+    heroics: ['Heroic Challenge', 'Heroic Strike'], rules: ['Orcish Brawler', 'Adaptive Fighter'], flags: { brawler: 1, adaptive: 1 },
+    opts: [], look: { kind: 'orc', style: 'gorbag', height: 1.16 }
+  },
+  zagdush: {
+    name: 'Zagdush, Orc Captain', side: 'evil', hero: 1, unique: 1, pts: 60, base: 25, legacy: 1,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 4, 4, 4, 5, 3, 2, 6, 7], mwf: [2, 1, 1],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapons',
+    heroics: ['Heroic Strength', 'Heroic Strike'], rules: ['Reckless Fighter'], flags: { reckless: 1 },
+    opts: [], look: { kind: 'orc', style: 'zagdush', height: 1.16, gear: { dualBlade: 1 } }
+  },
+  goroth: {
+    name: 'Goroth, Captain of the Morannon', side: 'evil', hero: 1, unique: 1, pts: 85, base: 25, legacy: 1,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 5, 5, 5, 6, 2, 2, 6, 6], mwf: [2, 2, 2],
+    melee: { type: '2h' }, gear: 'Heavy armour, two-handed weapon',
+    heroics: ['Heroic Strike'], rules: ['Burly', 'Dominant (2)', '“Come here maggot!”'], flags: { burly: 1, maggot: 1 },
+    opts: [], look: { kind: 'orc', style: 'goroth', height: 1.26 }
+  },
+  muzgur: {
+    name: 'Muzgûr, Orc Shaman', side: 'evil', hero: 1, unique: 1, pts: 70, base: 25, legacy: 1, spear: 1,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 4, 4, 4, 5, 2, 2, 6, 6], mwf: [2, 4, 1],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon, spear',
+    heroics: ['Heroic Channelling', 'Heroic Defence'], rules: ['Power from Death'], flags: { powerDeath: 1 },
+    powers: [['drain', 12, 3], ['wither', 12, 3], ['transfix', 12, 4]],
+    opts: [], look: { kind: 'orc', style: 'muzgur', height: 1.16, gear: { skullStaff: 1, noBlade: 1 } }
+  },
+  razgush: {
+    name: 'Razgush, War Leader of the North', side: 'evil', hero: 1, unique: 1, pts: 120, base: 25, legacy: 1, shieldBase: 1,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 6, 4, 4, 7, 3, 3, 5, 5], mwf: [3, 3, 1],
+    melee: { type: 'hand', boneBreaker: 1 }, gear: 'Heavy armour, Bone-breaker (hand weapon), shield',
+    heroics: ['Heroic Strength', 'Heroic Strike'], rules: ['Elfbane', 'Hatred (Elf)', 'The Beasts of Mirkwood', 'War Leader of the North', 'Bone-breaker'],
+    flags: { bane: 'Elf', hatred: 'Elf', standFast: 12 },
+    opts: [], look: { kind: 'orc', style: 'razgush', height: 1.24, shield: 'razgush' }
+  },
+  bg_cap: {
+    name: 'Captain of the Black Guard', side: 'evil', hero: 1, pts: 70, base: 25, shieldBase: 1, legacy: 1,
+    kw: ['Uruk-hai', 'Mordor', 'Mordor Uruk-hai', 'Infantry'], stats: [6, 5, 4, 5, 7, 2, 2, 6, 6], mwf: [2, 1, 1],
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, shield',
+    heroics: ['Heroic March'], rules: ['“For the Dark Lord!”'], flags: { darkLord: 1 },
+    opts: [], look: { kind: 'uruk', style: 'blackGuardCaptain', height: 1.32, shield: 'blackGuard', banner: 'mordor' }
+  },
+  bg_drummer: {
+    name: 'Black Guard Drummer', side: 'evil', hero: 1, pts: 35, base: 25, drum: 1, legacy: 1,
+    kw: ['Uruk-hai', 'Mordor', 'Mordor Uruk-hai', 'Infantry'], stats: [6, 4, 4, 5, 5, 1, 1, 6, 6], mwf: [0, 0, 1],
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, war drum (Mordor Uruk-hai)',
+    heroics: [], rules: ['War drum (Mordor Uruk-hai)'], flags: { drumKw: 'Mordor Uruk-hai' },
+    opts: [], look: { kind: 'uruk', style: 'blackGuard', height: 1.28, gear: { chestDrum: 1, noBlade: 1 } }
+  },
+  uruk_cap_m: {
+    name: 'Mordor Uruk-hai Captain', side: 'evil', hero: 1, pts: 55, base: 25,
+    kw: ['Uruk-hai', 'Mordor', 'Mordor Uruk-hai', 'Infantry'], stats: [6, 5, 4, 5, 5, 2, 2, 6, 6], mwf: [2, 1, 1],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon',
+    heroics: ['Heroic March'], rules: ['Cleaving Blow'], flags: { cleave: 1 },
+    opts: [{ id: '2h', naam: 'Two-handed weapon', pts: 5, twoH: 1 }],
+    look: { kind: 'uruk', style: 'mordorUrukCaptain', height: 1.3, banner: 'mordor' }
+  },
+  bn_marshal: {
+    name: 'Black Númenórean Marshal', side: 'evil', hero: 1, pts: 70, base: 25, shieldBase: 1,
+    kw: ['Man', 'Mordor', 'Infantry'], stats: [6, 5, 4, 4, 7, 2, 2, 5, 6], mwf: [2, 1, 1],
+    melee: { type: 'hand' }, gear: 'Heavy armour, shield, hand weapon',
+    heroics: ['Heroic March'], rules: ['Terror', 'Visage of Terror'], flags: { terror: 1, visage: 1 },
+    opts: [{ id: 'ahorse', naam: 'Armoured horse', pts: 25, mount: 'armouredHorse', onlyIn: ['AGE', 'LOM'] },
+           { id: 'lance', naam: 'Lance', pts: 5, lance: 1, onlyIn: ['AGE', 'LOM'] }],
+    look: { kind: 'man', style: 'blackNumenoreanCaptain', height: 1.36, shield: 'blackNumenor', banner: 'mordor' }
+  },
+  shelob: {
+    name: 'Shelob', side: 'evil', hero: 1, unique: 1, pts: 100, base: 80,
+    kw: ['Spider', 'Mordor', 'Infantry', 'Monster', 'Beast'], stats: [10, 7, 4, 7, 7, 1, 6, 6, 5], mwf: [0, 6, 0],
+    melee: { type: 'hand' }, gear: 'Fangs (hand weapon)',
+    heroics: [], rules: ['Dominant (4)', 'Monstrous Charge', 'Survival Instinct', 'Swift Movement', 'Terror', 'Venom', 'Lone Hunter',
+                         'She is always hungry', 'She hungers for sweeter meats', 'Caught in a Web'],
+    flags: { monster: 1, monstrousCharge: 1, survival: 1, swift: 1, terror: 1, venom: 1, loneHunter: 1, hungry: 1, sweeterMeats: 1, webBpa: 1 },
+    opts: [], look: { kind: 'shelob', height: 1.9 }
+  },
+  guritz: {
+    name: 'Guritz, Master of Reserves', side: 'evil', hero: 1, unique: 1, pts: 65, base: 25,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 4, 5, 5, 6, 2, 2, 7, 6], mwf: [2, 2, 1],
+    melee: { type: 'hah' }, gear: 'Heavy armour, two-handed weapon, hand weapon',
+    heroics: ['Heroic March'], rules: ['Master of Reserves', 'End the Race of Men'], flags: { endRace: 1, reserves: 1 },
+    opts: [], look: { kind: 'orc', style: 'guritz', height: 1.2 }
+  },
+  /* the Great Beast of Gorgoroth (War Beast): the builder entry is its Orc Commander, who rides the Beast */
+  great_beast: {
+    name: 'Orc Commander (Great Beast)', side: 'evil', hero: 1, pts: 175, base: 25, legacy: 1, spear: 1,
+    entry: 'Great Beast of Gorgoroth', warBeast: 'gb_beast',
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 4, 5, 4, 5, 2, 2, 6, 7], mwf: [2, 1, 1],
+    melee: { type: 'hand' }, gear: 'Armour, spear',
+    heroics: [], rules: ['Plenty of Orcs'], flags: { plentyOrcs: 1 },
+    opts: [], look: { kind: 'orc', style: 'beastCommander', height: 1.14, gear: { noBlade: 1 } }
+  },
+  gb_beast: {
+    name: 'Great Beast of Gorgoroth', side: 'evil', pts: 0, base: 106, legacy: 1, beastOnly: 1,
+    kw: ['Great Beast', 'Mordor', 'War Beast', 'Monster'], stats: [8, 4, 6, 6, 7, 3, 6, 7, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Howdah (Defence 7, 9 Wounds, Shoot 5+)',
+    rules: ['Dominant (6)', 'Large Target', 'Terror', 'Trample (3 Strength 6 hits)', 'Orc Archers', 'Irresistible Force', 'Immovable Object', 'Stampede'],
+    flags: { warBeast: 1, monster: 1, largeTarget: 1, terror: 1, immovable: 1, orcArchers: 1 },
+    trample: [3, 6], howdah: { d: 7, w: 9, sh: 5 }, seats: [[0, -.35, 2.5]],
+    opts: [], look: { kind: 'greatBeast', height: 3.1 }
+  },
+  /* Siege Engines: the builder entry is the Siege Veteran, whose warband holds only the engine and its crew */
+  catapult: {
+    name: 'Mordor Orc Siege Veteran (War Catapult)', side: 'evil', hero: 1, pts: 150, base: 25,
+    entry: 'Mordor War Catapult', siege: { engine: 'catapult', unit: 'mw_catapult', crew: [['siege_crew', 2], ['catapult_troll', 1]] },
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 3, 4, 3, 4, 1, 1, 8, 8], mwf: [1, 1, 1],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon',
+    heroics: [], rules: ['Siege Veteran'], flags: { siegeVet: 1 },
+    opts: [{ id: 'flame', naam: 'Flaming Ammunition', pts: 10, ammo: 'flame' },
+           { id: 'heads', naam: 'Severed Heads', pts: 20, ammo: 'heads' },
+           { id: 'drum', naam: 'War drum (Mordor) for the Troll loader', pts: 25, crewDrum: 1 }],
+    look: { kind: 'orc', style: 'siegeVeteran', height: 1.12 }
+  },
+  siege_bow: {
+    name: 'Mordor Orc Siege Veteran (Siege Bow)', side: 'evil', hero: 1, pts: 50, base: 25,
+    entry: 'Mordor Siege Bow', siege: { engine: 'siegeBow', unit: 'mw_siegebow', crew: [['siege_crew', 2]] },
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 3, 4, 3, 4, 1, 1, 8, 8], mwf: [1, 1, 1],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon',
+    heroics: [], rules: ['Siege Veteran'], flags: { siegeVet: 1 },
+    opts: [{ id: 'flame', naam: 'Flaming Ammunition', pts: 10, ammo: 'flame' }],
+    look: { kind: 'orc', style: 'siegeVeteran', height: 1.12 }
+  },
+  /* the engines themselves (Rules Manual p.150-153): Range, Strength, Defence and Wounds only. In the game an engine is a model that
+     never Activates, has no Control Zone, is never Engaged, never counts as a model (Break Point, objectives) and counts as Strength 6. */
+  mw_catapult: {
+    name: 'Mordor War Catapult', side: 'evil', pts: 0, base: 106, engineOnly: 1,
+    kw: ['Siege Engine', 'Mordor'], stats: [0, 0, 0, 6, 10, 0, 4, 0, 0], mwf: null,
+    melee: { type: 'none', unarmed: 1 }, gear: 'Range 12"-96", Strength 10 (Large Siege Engine)',
+    rules: ['Siege Engine (Large)', 'Arcing Shot', 'Troll Loader', 'Area Effect', 'Wall-breaker'],
+    flags: { siegeEngine: 1, immovable: 1 },
+    engine: { s: 10, min: 12, max: 96, large: 1, arcing: 1, area: 1, wallBreaker: 1, trollLoader: 1 },
+    missile: 'catapult', opts: [], look: { kind: 'catapult', height: 2.6 }
+  },
+  mw_siegebow: {
+    name: 'Mordor Siege Bow', side: 'evil', pts: 0, base: 40, engineOnly: 1,
+    kw: ['Siege Engine', 'Mordor'], stats: [0, 0, 0, 6, 9, 0, 3, 0, 0], mwf: null,
+    melee: { type: 'none', unarmed: 1 }, gear: 'Range 6"-48", Strength 8 (Small Siege Engine)',
+    rules: ['Siege Engine (Small)', 'Direct Shot', 'Accurate', 'Piercing Shot'],
+    flags: { siegeEngine: 1, immovable: 1 },
+    engine: { s: 8, min: 6, max: 48, large: 0, direct: 1, accurate: 1, piercing: 1 },
+    missile: 'siegebow', opts: [], look: { kind: 'siegeBow', height: 1.2 }
+  },
+  siege_crew: {
+    name: 'Mordor Orc Siege Crew', side: 'evil', pts: 0, base: 25, crewOnly: 1,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Infantry'], stats: [6, 3, 4, 3, 4, 1, 1, 8, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon', rules: [], flags: {},
+    opts: [], look: { kind: 'orc', style: 'siegeCrew', height: 1.1 }
+  },
+  catapult_troll: {
+    name: 'Mordor Troll (Catapult)', side: 'evil', pts: 0, base: 60, crewOnly: 1,
+    kw: ['Troll', 'Mordor', 'Infantry', 'Monster'], stats: [6, 7, 4, 7, 6, 3, 4, 6, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Hand weapon', rules: ['Dominant (3)', 'Terror', 'Troll Loader'], flags: { monster: 1, terror: 1, drumKw: 'Mordor' },
+    opts: [], look: { kind: 'mordorTroll', style: 'loader', height: 2.4 }
+  },
+  black_guard: {
+    name: 'Black Guard of Barad-dûr', side: 'evil', pts: 12, base: 25, legacy: 1, shieldBase: 1,
+    kw: ['Uruk-hai', 'Mordor', 'Mordor Uruk-hai', 'Infantry'], stats: [6, 4, 4, 5, 6, 1, 1, 7, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, shield', rules: [], flags: {},
+    opts: [{ id: 'banner', naam: 'Exchange shield for banner', pts: 25, banner: 1, noShield: 1 }],
+    look: { kind: 'uruk', style: 'blackGuard', height: 1.28, shield: 'blackGuard', banner: 'mordor' }
+  },
+  bn_warrior: {
+    name: 'Black Númenórean Warrior', side: 'evil', pts: 10, base: 25, shieldBase: 1,
+    kw: ['Man', 'Mordor', 'Infantry'], stats: [6, 4, 4, 3, 6, 1, 1, 6, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Heavy armour, shield, hand weapon', rules: ['Terror', 'Visage of Terror'], flags: { terror: 1, visage: 1 },
+    opts: [], look: { kind: 'man', style: 'blackNumenorean', height: 1.32, shield: 'blackNumenor' }
+  },
+  bn_knight: {
+    name: 'Black Númenórean Knight', side: 'evil', pts: 20, base: 25, shieldBase: 1, cavalry: 'armouredHorse', lance: 1,
+    kw: ['Man', 'Mordor', 'Cavalry'], stats: [6, 4, 4, 3, 6, 1, 1, 6, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Heavy armour, shield, hand weapon, lance, armoured horse', rules: ['Terror', 'Visage of Terror'], flags: { terror: 1, visage: 1 },
+    opts: [{ id: 'banner', naam: 'Exchange lance for banner', pts: 25, banner: 1, noLance: 1, group: 'a' },
+           { id: 'horn', naam: 'Exchange lance for war horn', pts: 25, horn: 1, noLance: 1, group: 'a' }],
+    look: { kind: 'man', style: 'blackNumenorean', height: 1.32, shield: 'blackNumenor', banner: 'mordor' }
+  },
+  mordor_uruk: {
+    name: 'Mordor Uruk-hai', side: 'evil', pts: 8, base: 25,
+    kw: ['Uruk-hai', 'Mordor', 'Mordor Uruk-hai', 'Infantry'], stats: [6, 4, 4, 4, 4, 1, 1, 6, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon', rules: ['Cleaving Blow'], flags: { cleave: 1 },
+    opts: [{ id: '2h', naam: 'Two-handed weapon', pts: 1, twoH: 1 }],
+    look: { kind: 'uruk', style: 'mordorUruk', height: 1.26 }
+  },
+  mordor_warg: {
+    name: 'Mordor Warg Rider', side: 'evil', pts: 11, base: 25, cavalry: 'warg', must: 1,
+    kw: ['Orc', 'Mordor', 'Mordor Orc', 'Cavalry'], stats: [6, 3, 5, 3, 4, 1, 1, 8, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon, Warg', rules: [], flags: {},
+    opts: [{ id: 'shts', naam: 'Shield and throwing spears', pts: 2, shield: 1, missile: 'tspear' },
+           { id: 'bow', naam: 'Orc bow', pts: 1, missile: 'orcbow' },
+           { id: 'sh', naam: 'Shield', pts: 1, shield: 1 },
+           { id: 'ts', naam: 'Throwing spears', pts: 1, missile: 'tspear' }],
+    look: { kind: 'orc', style: 'mordorOrc', height: 1.13, shield: 'mordor' }
+  }
+});
+
 Object.assign(ARMY, {
+  AGE: {
+    naam: 'Army of the Great Eye', side: 'evil',
+    heroes: { witchking: 'legend',
+              knight_umbar: 'valour', betrayer: 'valour', undying: 'valour', shadow_lord: 'valour', dark_marshal: 'valour', dwimmerlaik: 'valour',
+              tainted: 'valour', khamul: 'valour', wraith_c: 'valour', gothmog: 'valour', mouth: 'valour', razgush: 'valour',
+              shagrat: 'fortitude', gorbag: 'fortitude', zagdush: 'fortitude', goroth: 'fortitude', muzgur: 'fortitude', kardush: 'fortitude',
+              bg_cap: 'fortitude', uruk_cap_m: 'fortitude', morannon_cap: 'fortitude', mordor_cap: 'fortitude', taskmaster: 'fortitude',
+              troll_chief: 'fortitude', bn_marshal: 'fortitude', enforcer: 'fortitude', guritz: 'fortitude', great_beast: 'fortitude',
+              mordor_shaman: 'minor', catapult: 'minor', siege_bow: 'minor',
+              shelob: 'independent', mordor_drummer: 'independent', bg_drummer: 'independent' },
+    warriors: ['mordor_orc', 'morannon_orc', 'mordor_uruk', 'black_guard', 'mordor_warg', 'mordor_troll', 'bn_warrior', 'bn_knight', 'orc_tracker', 'morgul_stalker'],
+    regels: [
+      ['The Great Eye', 'At the start of the game a Great Eye Marker is placed in your deployment zone. At the end of each Move Phase roll a D6: on a 2+ you move it up to 6", on a 1 your opponent moves it up to 12". Friendly models treat it as a banner; enemy models within 3" of it suffer -1 on Courage and Intelligence Tests. An enemy Ringbearer wearing the Ring within 3" of it in the End Phase is slain on a 3+.'],
+      ['Composition', 'The General must be a Ringwraith.']
+    ]
+  },
   MM: {
     naam: 'Minas Morgul', side: 'evil',
     heroes: { witchking: 'legend', wraith_b: 'valour', kardush: 'fortitude', morannon_cap: 'fortitude', mordor_cap: 'fortitude', taskmaster: 'fortitude',
@@ -203,7 +499,10 @@ Object.assign(ARMY, {
 });
 
 Object.assign(MISSILES, {
-  blackdart: { naam: 'Black Dart', r: 6, s: 6 }
+  blackdart: { naam: 'Black Dart', r: 6, s: 6 },
+  // the shot of a Siege Engine: range and Strength come from the engine's own profile (UNITS[...].engine)
+  catapult: { naam: 'Mordor War Catapult', r: 96, s: 10, siege: 1 },
+  siegebow: { naam: 'Mordor Siege Bow', r: 48, s: 8, siege: 1 }
 });
 
 Object.assign(RULE_TEXT, {

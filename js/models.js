@@ -1348,7 +1348,7 @@ function buildFigure(m) {
   const u = UNITS[m.uid], look = u.look, team = m.side === 'good' ? 0x2a5aa8 : 0x9c2a1e;
   const g = new THREE.Group();
   const r = m.r;
-  g.add(base(r, team));
+  if (m.on == null) g.add(base(r, team));   // a model riding a War Beast stands in its Howdah, not on a base
   const body = new THREE.Group(); body.position.y = .13; g.add(body);
   const gear = {}, og = m.gear;
   let st, opts = { styleName: look.style };

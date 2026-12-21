@@ -145,7 +145,7 @@ function drawLists() {
 function armyCard(side, l) {
   const k = OPEN_LISTS[l.id], A = ARMY[k], pk = R.lists[side] === k, look = armyLook(k);
   const heroes = Object.entries(A.heroes).filter(([h]) => !UNITS[h].companionOnly).sort((a, b) => TIERS[b[1]].rank - TIERS[a[1]].rank);
-  const names = heroes.slice(0, 3).map(([h]) => UNITS[h].name.split(',')[0]);
+  const names = heroes.slice(0, 3).map(([h]) => hName(h).split(',')[0]);
   return `<button class="tile open army ${pk ? 'pick' : ''}" data-list="${k}" data-side="${side}" aria-pressed="${pk}" style="--ac:${look.color}">
     <span class="crest">${look.svg}</span>
     <span class="ai"><b>${esc(A.naam)}</b><small>${esc(BOOKS[l.book] || '')}</small>
@@ -166,6 +166,12 @@ $('toBuild').onclick = () => show('scrBuild');
 
 /* ------- points and checks ------- */
 const crewN = uid => UNITS[uid].crew ? UNITS[uid].crew[1] : 1;
+/* the name a hero entry has in the list: a War Beast or a Siege Engine is named after the beast or engine, not its Commander or Veteran */
+const hName = uid => UNITS[uid].entry || UNITS[uid].name;
+/* extra models that come with a hero entry: the War Beast under its Commander, the crew of a Siege Engine */
+const entryModels = uid => { const u = UNITS[uid]; return (u.warBeast ? 1 : 0) + (u.siege ? u.siege.crew.reduce((s, c) => s + c[1], 0) : 0); };
+/* followers a Hero may lead: none for a Siege Veteran, whose warband holds only the engine and its crew */
+const maxFol = (uid, tier) => UNITS[uid].siege ? 0 : TIERS[tier].max;
 const optOf = (uid, id) => UNITS[uid].opts.find(o => o.id === id);
 /* some options are only available in certain army lists (Tabletop Admiral: availableIn) */
 const heroPts = w => UNITS[w.hero].pts + w.opts.reduce((s, id) => s + (optOf(w.hero, id) || { pts: 0 }).pts, 0);
@@ -179,17 +185,18 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
   wbs.forEach(w => {
     const u = UNITS[w.hero], tier = (A.genTier && w === fixedGen && A.genTier[w.hero]) || A.heroes[w.hero];
-    pts += heroPts(w); models++;
-    if (u.unique) { if (seen[w.hero]) err.push(`${u.name} may only be taken once.`); seen[w.hero] = 1; }
+    pts += heroPts(w); models += 1 + entryModels(w.hero);
+    if (u.unique) { if (seen[w.hero]) err.push(`${hName(w.hero)} may only be taken once.`); seen[w.hero] = 1; }
     if (w.opts.some(id => optOf(w.hero, id).mount)) cav++;
     for (const id of w.opts) { const o = optOf(w.hero, id); if (o && !optHere(o, key)) err.push(`${u.name.split(',')[0]} cannot take ${o.naam} in ${A.naam}.`); }
     if (u.flags.eagle) eagles++;
     if (w.opts.includes('pippin')) { models++; if (!w.opts.includes('sfax')) err.push('Pippin can only come along if Gandalf rides Shadowfax.'); }
     if (u.companion) { models++; seen[u.companion] = 1; }
     for (const id of w.opts) { const o = optOf(w.hero, id); if (o && o.notWith && wbs.some(x => o.notWith.includes(x.hero))) err.push(`${u.name.split(',')[0]} cannot take ${o.naam} if the army includes ${o.notWith.map(h => UNITS[h].name.split(',')[0]).join(' or ')}.`); }
-    if (u.legacy && !R.legacy) err.push(`${u.name} is a Legacy model; switch on Legacy models or remove him.`);
-    const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = TIERS[tier].max;
-    if (n > max) err.push(`${u.name} (${TIERS[tier].naam}) may lead at most ${max} followers, now ${n}.`);
+    if (u.legacy && !R.legacy) err.push(`${hName(w.hero)} is a Legacy model; switch on Legacy models or remove ${u.siege || u.warBeast ? 'it' : 'him'}.`);
+    const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = maxFol(w.hero, tier);
+    if (u.siege && n) err.push(`The warband of ${hName(w.hero)} holds only the engine and its crew.`);
+    else if (n > max) err.push(`${u.name} (${TIERS[tier].naam}) may lead at most ${max} followers, now ${n}.`);
     for (const f of w.f) {
       const fu = UNITS[f.uid], o = f.opt ? optOf(f.uid, f.opt) : null;
       if (fu.unique) { if (seen[f.uid] || f.n > 1) err.push(`${fu.name} may only be taken once.`); seen[f.uid] = 1; }
@@ -230,6 +237,9 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   if (key === 'LS' && !wbs.some(w => w.hero === 'lurtz')) err.push('Lurtz’s Scouts must include Lurtz, who is always the General.');
   if (key === 'US' && !wbs.some(w => w.hero === 'ugluk')) err.push('Uglúk’s Scouts must include Uglúk, who is always the General.');
   if (key === 'MM' && !fixedGen) err.push('Minas Morgul must include the Witch-king of Angmar, who is always the General.');
+  // Army of the Great Eye: the General must be a Ringwraith (the highest Heroic Tier among them)
+  const wraithGen = key === 'AGE' ? wbs.filter(w => UNITS[w.hero].kw.includes('Ringwraith')).sort((a, b) => TIERS[A.heroes[b.hero]].rank - TIERS[A.heroes[a.hero]].rank)[0] : null;
+  if (key === 'AGE' && !wraithGen) err.push('The Army of the Great Eye must include a Ringwraith as its General.');
   if (key === 'BG') {
     if (!fixedGen) err.push('The Black Gate must include a Mordor Troll Chieftain, who is always the General.');
     if (!wbs.some(w => w.hero === 'mouth')) err.push('The Black Gate must include the Mouth of Sauron.');
@@ -242,6 +252,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   if (key === 'LS') gen = wbs.find(w => w.hero === 'lurtz');
   if (key === 'US') gen = wbs.find(w => w.hero === 'ugluk');
   if (fixedGen) gen = fixedGen;
+  if (wraithGen) gen = wraithGen;
   if (!gen) { let b = -1; for (const w of wbs) { const r = TIERS[A.heroes[w.hero]].rank; if (r > b && w.hero !== 'grima') { b = r; gen = w; } } }
   // a Dragon may take up to two options; Beast of Legend lets the General of Dragons of the North take three
   for (const w of wbs) if (UNITS[w.hero].flags.dragonOpts) { const max = key === 'DN' && w === gen ? 3 : 2; if (w.opts.length > max) err.push(`${w === gen && key === 'DN' ? 'The Dragon that is your General' : 'A Dragon'} may take at most ${max} options, now ${w.opts.length}.`); }
@@ -281,7 +292,7 @@ function drawSide(side) {
   const box = $(side === 'good' ? 'buildGood' : 'buildEvil');
   const taken = new Set(wbs.flatMap(w => [w.hero, UNITS[w.hero].companion, ...w.f.map(f => f.uid)]));
   const heroOpts = Object.entries(A.heroes).filter(([h]) => !UNITS[h].companionOnly && !(UNITS[h].unique && taken.has(h)) && (R.legacy || !UNITS[h].legacy))
-    .map(([h, t]) => `<option value="${h}">${esc(UNITS[h].name)}${UNITS[h].companion ? ' & ' + esc(UNITS[UNITS[h].companion].name) : ''} – ${UNITS[h].pts} pts (${TIERS[t].naam})${UNITS[h].legacy ? ' · Legacy' : ''}</option>`).join('');
+    .map(([h, t]) => `<option value="${h}">${esc(hName(h))}${UNITS[h].companion ? ' & ' + esc(UNITS[UNITS[h].companion].name) : ''} – ${UNITS[h].pts} pts (${TIERS[t].naam})${UNITS[h].legacy ? ' · Legacy' : ''}</option>`).join('');
   const who = online() ? 'You' : R.mode === 'npc' ? (R.you === side ? 'You' : 'The NPC') : side === 'good' ? 'Player 1' : 'Player 2';
   const look = armyLook(key);
   box.innerHTML = `
@@ -308,8 +319,8 @@ const openWb = { good: new Set(), evil: new Set() };
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 function wbHTML(side, w, i) {
   const key = R.lists[side], A = ARMY[key], u = UNITS[w.hero], tier = A.heroes[w.hero];
-  const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = TIERS[tier].max;
-  const pts = heroPts(w) + w.f.reduce((s, f) => s + folPts(f), 0), models = 1 + (u.companion ? 1 : 0) + n, open = openWb[side].has(i);
+  const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = maxFol(w.hero, tier);
+  const pts = heroPts(w) + w.f.reduce((s, f) => s + folPts(f), 0), models = 1 + (u.companion ? 1 : 0) + entryModels(w.hero) + n, open = openWb[side].has(i);
   const options = u.opts.filter(o => optHere(o, key)).map(o => `<label><input type="checkbox" data-act="hopt" data-side="${side}" data-i="${i}" data-o="${o.id}" ${w.opts.includes(o.id) ? 'checked' : ''}> ${esc(o.naam)} (${o.pts})</label>`).join('');
   const units = A.warriors.filter(uid => unitLegal(key, w.hero, uid) && (R.legacy || !UNITS[uid].legacy));
   const pick = (w.pick && units.includes(w.pick)) ? w.pick : units[0];
@@ -319,16 +330,18 @@ function wbHTML(side, w, i) {
       <span class="step"><button data-act="dec" data-side="${side}" data-i="${i}" data-j="${j}" aria-label="One fewer">−</button><span>${f.n}</span><button data-act="inc" data-side="${side}" data-i="${i}" data-j="${j}" aria-label="One more">+</button></span>
       <span class="rp">${folPts(f)} pts</span></li>`; }).join('');
   const gearName = f => { const o = f.opt && optOf(f.uid, f.opt); return o ? ` (${o.naam})` : ''; };
-  const summary = w.f.length ? w.f.map(f => `${f.n}× ${esc(UNITS[f.uid].name)}${esc(gearName(f))}`).join(' · ') : max ? 'No followers yet' : 'Leads no followers';
+  const crewTxt = u.siege ? 'The engine with ' + u.siege.crew.map(([c, k]) => `${k}× ${UNITS[c].name}`).concat(['its Siege Veteran']).join(', ') : u.warBeast ? `${u.name} rides the ${UNITS[u.warBeast].name}` : '';
+  const summary = w.f.length ? (crewTxt ? esc(crewTxt) + ' · ' : '') + w.f.map(f => `${f.n}× ${esc(UNITS[f.uid].name)}${esc(gearName(f))}`).join(' · ') : crewTxt ? esc(crewTxt) : max ? 'No followers yet' : 'Leads no followers';
   const heroGear = w.opts.map(id => (optOf(w.hero, id) || {}).naam).filter(Boolean);
   return `<div class="wb ${open ? 'open' : ''}">
     <button class="wbhead" data-act="fold" data-side="${side}" data-i="${i}" aria-expanded="${open}">
       <img class="portrait" alt="" data-portrait="${side}|${w.hero}|${w.opts.join(',')}" width="56" height="56">
-      <span class="wbt"><b>${esc(u.name)}${u.companion ? ' & ' + esc(UNITS[u.companion].name) : ''}${u.legacy ? ' <em class="lg">Legacy</em>' : ''}</b>
+      <span class="wbt"><b>${esc(hName(w.hero))}${u.companion ? ' & ' + esc(UNITS[u.companion].name) : ''}${u.legacy ? ' <em class="lg">Legacy</em>' : ''}</b>
         <small>${TIERS[tier].naam}${heroGear.length ? ' · ' + esc(heroGear.join(', ')) : ''}</small></span>
       <span class="wbn"><b>${pts}</b> pts<small>${models} model${models > 1 ? 's' : ''}${max ? ` · ${n}/${max}` : ''}</small></span>${CHEV}</button>
     ${open ? `<div class="wbbody">
     ${options ? `<div class="opts">${options}</div>` : ''}
+    ${crewTxt ? `<p class="muted">${esc(crewTxt)}.</p>` : ''}
     ${rows ? `<ul class="fl">${rows}</ul>` : max ? '<p class="muted empty">No followers yet – a warband with only its Hero is allowed.</p>' : ''}
     ${max ? `<div class="addunit"><label>Unit <select data-act="pickunit" data-side="${side}" data-i="${i}">${units.map(uid => `<option value="${uid}" ${uid === pick ? 'selected' : ''}>${esc(UNITS[uid].name)} (${UNITS[uid].pts} pts)${UNITS[uid].legacy ? ' · Legacy' : ''}</option>`).join('')}</select></label>
       <label>Gear ${gearSelect(pick, UNITS[pick].must ? UNITS[pick].opts[0].id : '', `id="addG_${side}_${i}"`)}</label>

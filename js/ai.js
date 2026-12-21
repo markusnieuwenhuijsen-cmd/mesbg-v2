@@ -672,6 +672,8 @@ function combatOptions(side, ours, theirs, f) {
     else if (t === 'hah' && pWin > .62 && pW(strengthOf(m), foeD) < .5) out['two' + m.id] = true;
     if (t === 'gimli' && pW(x.S(m).s, foeD) <= 1 / 3) out['gim' + m.id] = '2h';
     if (x.flag(m, 'unhinged') && m.st.charged && pWin >= .5) out['unh' + m.id] = true;
+    // Reckless Fighter: -1 Defence, +1 Strength, when the extra Strength wounds more easily and the foes find him no easier to wound
+    if (x.flag(m, 'reckless')) { const st = x.S(m), foeS = Math.max(0, ...theirs.map(o => x.S(o).s)); if (pW(st.s + 1, foeD) > pW(st.s, foeD) && (pWin > .5 || pW(foeS, st.d - 1) <= pW(foeS, st.d))) out['reck' + m.id] = true; }
     if (t === 'twin') out['twin' + m.id] = pWin < .3 && bD >= aD + 2 ? 'parry' : pW(x.S(m).s, foeD) <= 1 / 3 && pWin > .55 ? 'hah' : 'three';
   }
   const canShield = ours.every(m => (m.gear.shield || x.U(m).shieldBase || m.gear.lightShield || m.gear.woodSpear || (x.flag(m, 'pikeShield') && m.gear.pike)) && !x.isCav(m));
@@ -735,7 +737,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     }
     return out;
   },
-  bpa(w, rendable, opts, hurlable, sups, mawable = []) {
+  bpa(w, rendable, opts, hurlable, sups, mawable = [], webable = []) {
     const x = E(), sw = x.S(w).s, a = x.S(w).a + (x.flag(w, 'monstrousCharge') && w.st.charged ? 1 : 0);
     const live = rendable.filter(l => l.alive); if (!live.length) return null;
     const soft = live.slice().sort((p, q) => x.partD(p, 'rider') - x.partD(q, 'rider'))[0];
@@ -761,6 +763,10 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       const foes = x.alive(x.other(w.side)).filter(o => x.touching(o, w));
       const v = foes.reduce((s, o) => s + pW(9, x.partD(o, 'rider')) + (x.isCav(o) ? pW(9, x.partD(o, 'mount')) * .5 : 0), 0);
       if (v > best.v * 1.05) best = { k: 'momentum', v };
+    }
+    if (opts.includes('web')) {   // Caught in a Web: an S8 hit, and a survivor is Paralysed
+      const wt = webable.filter(l => l.alive).sort((p, q) => value(q, w.side) - value(p, w.side))[0];
+      if (wt) { const p = pW(8, x.partD(wt, 'rider')), v = (p * Math.min(1, 1 / wt.w) + (1 - p * Math.min(1, 1 / wt.w)) * .7) * (x.isHero(wt) ? 1.4 : 1); if (v > best.v * 1.05) best = { k: 'web', t: wt, v }; }
     }
     if (opts.includes('barge')) { const n = live.length + sups.length; const v = .12 * n + (strikes < .3 ? .35 : 0); if (v > best.v * 1.2) best = { k: 'barge', v }; }
     return best.k ? best : null;
@@ -840,6 +846,32 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   shadowPawn(k, wraiths) {
     const x = E(), w = wraiths.slice().sort((a, b) => ((x.U(b).mwf || [0, 0])[1] - b.W) - ((x.U(a).mwf || [0, 0])[1] - a.W))[0];
     return w && w.W <= 2 && (x.U(w).mwf || [0, 0])[1] - w.W >= 3 ? w : null;
+  },
+  /* the named Ringwraiths' Will abilities (Army of the Great Eye): only with Will to spare (3 or more) */
+  wraithWill(m, k) {
+    const x = E(); if (x.will(m) < 3) return null;
+    const foes = x.alive(x.other(m.side)), near = (o, r) => x.edge(o, m) <= r;
+    if (k === 'mimicry') {
+      const st = x.S(m), gain = o => { const t = x.S(o); return Math.max(0, t.f - st.f) * .6 + Math.max(0, t.a - st.a) * 1.2 + Math.max(0, t.s - st.s) * .5; };
+      const o = foes.filter(o => x.touching(o, m)).sort((a, b) => gain(b) - gain(a))[0];
+      return o && gain(o) >= 1 ? String(o.id) : null;
+    }
+    if (k === 'essenceLeech') return x.S(m).a <= 2 ? 'a' : 'f';
+    if (k === 'pall') return foes.filter(o => o.gear.missile && !x.engaged(o)).length >= 3 ? 'y' : null;
+    if (k === 'sapFort') return foes.some(o => x.isHero(o) && x.might(o) > 0 && near(o, 12)) ? 'y' : null;
+    if (k === 'miasma') return foes.filter(o => !x.isHero(o) && near(o, 12)).length >= x.alive(m.side).filter(o => !x.isHero(o) && near(o, 12)).length + 2 ? 'y' : null;
+    if (k === 'arcanaLeech') return x.alive(m.side).filter(o => o !== m && x.U(o).powers && near(o, 6)).length >= 1 ? 'y' : null;
+    if (k === 'poisonMaster') return x.alive(m.side).filter(o => x.flag(o, 'poisoned') && near(o, 6)).length >= 3 ? 'y' : null;
+    if (k === 'ruleFear') return x.alive(m.side).filter(o => !x.isHero(o) && near(o, 6) && x.engaged(o)).length >= 3 ? 'y' : null;
+    return null;
+  },
+  /* Master of Battle after a failed roll: pay for the same Heroic Action only when it is a Heroic Move or Combat and Might is plentiful */
+  masterOfBattle(g, h, phase) { const x = E(); return x.might(g) >= 2 && (h === 'Heroic Move' || (h === 'Heroic Combat' && phase === 'fight')); },
+  orcTime(g, orcs) { return orcs.length >= 3; },
+  /* She is always hungry: a cheap friend is eaten only when an enemy is within her reach this turn */
+  shelobFeed(m, food) {
+    const x = E(); if (!x.alive(x.other(m.side)).some(e => x.edge(e, m) <= x.S(m).mv)) return null;
+    return food.filter(o => !x.isHero(o)).sort((a, b) => value(a, m.side) - value(b, m.side))[0] || null;
   },
   heartDark(k, orcs) {
     const x = E(); if (k.W > 1) return null;

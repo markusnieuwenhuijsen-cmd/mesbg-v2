@@ -408,6 +408,11 @@ FIGS.mordorTroll = (m, look, og) => {
     const ax = new THREE.Shape(); ax.moveTo(0, -.18); ax.quadraticCurveTo(.4, -.36, .52, -.12); ax.quadraticCurveTo(.6, .2, .48, .42); ax.quadraticCurveTo(.3, .22, 0, .18); ax.closePath();
     for (const s of [-1, 1]) { const b = part(slab(ax, .04, .006), M(0x4a4642, { map: steelTex(), metalness: .78, roughness: .4 }), 0, 1.5, 0, 0, s > 0 ? 0 : Math.PI, 0); b.scale.set(s > 0 ? 1 : .7, s > 0 ? 1 : .7, 1); w.add(b); }
     w.add(part(G3.cone(.05, .3, 5), ap, 0, 1.86, 0));
+  } else if (look.style === 'loader') {
+    // the catapult's loader: a great boulder hugged in both arms, ready to drop in the bucket
+    w.rotation.set(0, 0, 0); w.position.set(.05, 1.12, .78);
+    const rock = part(G3.sph(.34, 12, 9), M(0x5a5650, { roughness: .95 }), 0, 0, 0); rock.scale.set(1.1, .9, 1); w.add(rock);
+    for (let i = 0; i < 5; i++) w.add(part(G3.box(.12, .1, .1), M(0x4a4640, { roughness: .95 }), Math.sin(i * 1.7) * .3, Math.cos(i * 2.3) * .22, Math.cos(i * 1.7) * .3, i, i * .7, 0));
   } else if (og.drum) {
     w.add(part(G3.cyl(.04, .05, .7, 6), bone, 0, .2, 0)); w.add(part(G3.sph(.1, 8, 6), lea, 0, .55, 0));
   } else {
@@ -452,4 +457,6 @@ RIDERS.spectre = (m, look, gear) => {
   g.userData.to = up; g.userData.head = head;
   return g;
 };
+/* shared with models-eye.js (this file is a block, so its helpers are not globals) */
+window.MORDOR3D = { C, HIDE, IRON, BLACKIRON, RUST, GLOW, VOID, tube, tri, tatters, eyeOf, morgulMoon, ringwraith, GHOST };
 }
