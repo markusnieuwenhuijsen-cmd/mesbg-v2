@@ -305,6 +305,21 @@ test.describe('army rules', () => {
     expect(t).toContain('Good wins the Duel');      // 5 against 5: tie, higher Fight (5): no -1 took the Beorning to 4
   });
 
+  test('two-handed: +1 To Wound, so a Beorning (S4) wounds an Uruk-hai Scout (D4) on a natural 3', async ({ app }) => {
+    const { page } = app;
+    const LS = { key: 'LS', gen: 'Lurtz', warbands: [{ hero: 'lurtz', opts: [], f: [{ uid: 'uruk_scout', n: 2 }] }] };
+    await startSmall(page, { sides: { good: { key: 'BE', gen: 'Beorn', warbands: [{ hero: 'beorn', opts: [], f: [{ uid: 'beorning', n: 1 }] }] }, evil: LS } });
+    // ids: 0 Beorn, 1 Beorning | 2 Lurtz, 3-4 Uruk-hai Scouts
+    await place(page, [[0, 0, 10], [2, 8, -10], [1, 0, 0], [3, 0, -1.01]]);
+    await page.evaluate(() => { ENGINE.G.models[3].F = 0; ENGINE.G.models[3].M = 0; });
+    // Duel: Beorning 6 and 1, Scout 1. Strikes: a 3 (4 with the +1: wound), then a 2 (3: no wound)
+    await dice(page, 6, 1, 1, 3, 2);
+    await fight(page);
+    await page.evaluate(() => window.__fight);
+    expect((await model(page, 3)).alive).toBe(false);
+    const tray = await page.locator('#diceBody').innerText();
+    expect(tray).toContain('4+, +1 already added to the dice');
+  });
   test('the great bow Beorning fights with his axe only (no hand-and-a-half axe)', async ({ app }) => {
     const r = await app.page.evaluate(ids => [ENGINE.mType(ENGINE.G.models[ids[0]]), ENGINE.mType(ENGINE.G.models[ids[1]]), ENGINE.G.models[ids[1]].gear.missile], [BNG, BOW]);
     expect(r).toEqual(['hah', 'hand', 'greatbow']);
