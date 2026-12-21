@@ -174,8 +174,7 @@ const UNITS = {
     kw: ['Man', 'Rohan', 'Infantry'], stats: [6, 4, 4, 4, 5, 2, 2, 6, 6], mwf: [2, 1, 1],
     melee: { type: 'hand' }, gear: 'Armour, hand weapon',
     heroics: ['Heroic March'], rules: ['Expert Rider', 'Horse Lord'], flags: { expertRider: 1, horseLord: 1 },
-    opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse' },
-           { id: 'heavy', naam: 'Exchange armour for heavy armour', pts: 5, armour: 1 },
+    opts: [{ id: 'heavy', naam: 'Exchange armour for heavy armour', pts: 5, armour: 1 },
            { id: 'sh', naam: 'Shield', pts: 5, shield: 1 }],
     look: { kind: 'man', style: 'rohanCaptain', height: 1.3 }
   },
@@ -254,12 +253,12 @@ const UNITS = {
     kw: ['Orc', 'Isengard', 'Infantry'], stats: [6, 4, 5, 4, 6, 2, 2, 7, 7], mwf: [2, 1, 1],
     melee: { type: 'hand' }, gear: 'Armour, shield, hand weapon', shieldBase: 1,
     heroics: ['Heroic March'], rules: [], flags: {},
-    opts: [{ id: 'warg', naam: 'Warg', pts: 20, mount: 'warg' }],
+    opts: [],
     look: { kind: 'orc', style: 'captain', shield: 1, height: 1.15 }
   },
   chieftain: {
     name: 'Wild Man Chieftain', side: 'evil', hero: 1, pts: 40, base: 25,
-    kw: ['Man', 'Dunland', 'Infantry'], stats: [6, 4, 4, 4, 4, 2, 2, 6, 6], mwf: [2, 1, 1],
+    kw: ['Man', 'Dunland', 'Infantry'], stats: [6, 4, 4, 4, 4, 2, 2, 6, 7], mwf: [2, 1, 1],
     melee: { type: 'hand' }, gear: 'Hand weapon',
     heroics: ['Heroic March'], rules: ['Hatred (Rohan)'], flags: { hatred: 'Rohan' },
     opts: [{ id: 'ls', naam: 'Light shield', pts: 5, lightShield: 1 }, { id: '2h', naam: 'Two-handed weapon', pts: 5, twoH: 1 }],
@@ -517,14 +516,14 @@ const UNITS = {
     opts: [], look: { kind: 'elf', style: 'lorienCaptain', height: 1.35 }
   },
   rumil: {
-    name: 'Rúmil, Warden of Caras Galadhon', side: 'good', hero: 1, unique: 1, pts: 85, base: 25, legacy: 1,
+    name: 'Rúmil, Warden of Caras Galadhon', side: 'good', hero: 1, unique: 1, pts: 85, base: 25,
     kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 6, 3, 4, 7, 2, 2, 4, 4], mwf: [2, 1, 2],
     melee: { type: 'hand', elven: 1 }, gear: 'Heavy armour, shield, Elven hand weapon (shield counted in Defence)', shieldBase: 1,
     heroics: ['Heroic Defence'], rules: ['Woodland Creature', 'Swift Parry'], flags: { woodland: 1, swiftParry: 1 },
     opts: [], look: { kind: 'elf', style: 'rumil', height: 1.35 }
   },
   orophin: {
-    name: 'Orophin, Galadhrim Captain', side: 'good', hero: 1, unique: 1, pts: 85, base: 25, legacy: 1,
+    name: 'Orophin, Galadhrim Captain', side: 'good', hero: 1, unique: 1, pts: 85, base: 25,
     kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 6, 3, 4, 6, 3, 2, 4, 4], mwf: [2, 1, 1],
     melee: { type: 'hand', elven: 1 }, gear: 'Heavy armour, Elven hand weapons',
     heroics: ['Heroic Strength'], rules: ['Woodland Creature', 'Whirl of Blades'], flags: { woodland: 1, whirl: 1 },
@@ -564,14 +563,14 @@ const UNITS = {
     look: { kind: 'elf', style: 'lorien', height: 1.33 }
   },
   guard_gc: {
-    name: 'Guard of the Galadhrim Court', side: 'good', pts: 12, base: 25, legacy: 1, pike: 1,
+    name: 'Guard of the Galadhrim Court', side: 'good', pts: 12, base: 25, pike: 1,
     kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 6, 3, 3, 5, 1, 1, 4, 5], mwf: null,
     melee: { type: 'hand', elven: 1 }, gear: 'Heavy armour, Elven pike', rules: ['Woodland Creature', 'Pike', 'Caras Galadhon Fighting Style'], flags: { woodland: 1, pikeShield: 1 },
     opts: [{ id: 'banner', naam: 'Banner and Elven hand weapon instead of the pike', pts: 25, banner: 1, noPike: 1 }],
     look: { kind: 'elf', style: 'courtGuard', height: 1.35 }
   },
   gal_knight: {
-    name: 'Galadhrim Knight', side: 'good', pts: 18, base: 25, legacy: 1, cavalry: 'galadhrimSteed',
+    name: 'Galadhrim Knight', side: 'good', pts: 18, base: 25, cavalry: 'galadhrimSteed',
     kw: ['Elf', 'Lothlórien', 'Cavalry'], stats: [6, 5, 3, 3, 5, 1, 1, 5, 5], mwf: null,
     melee: { type: 'hah', elven: 1 }, gear: 'Heavy armour, Elven hand-and-a-half weapon, Galadhrim Steed', rules: ['Woodland Creature'], flags: { woodland: 1 },
     opts: [{ id: 'banner', naam: 'Banner', pts: 25, banner: 1 },
@@ -580,7 +579,7 @@ const UNITS = {
     look: { kind: 'elf', style: 'galadhrimRider', height: 1.3 }
   },
   sentinel: {
-    name: 'Wood Elf Sentinel', side: 'good', pts: 25, base: 25, legacy: 1, missile: 'elfbow', cloak: 1,
+    name: 'Wood Elf Sentinel', side: 'good', pts: 25, base: 25, missile: 'elfbow', cloak: 1,
     kw: ['Elf', 'Lothlórien', 'Infantry'], stats: [6, 5, 3, 3, 3, 2, 1, 5, 5], mwf: null,
     melee: { type: 'hand', elven: 1 }, gear: 'Elven hand weapon, Elf bow, Elven cloak', rules: ['Woodland Creature', 'Enchanting Song'], flags: { woodland: 1, song: 1 },
     opts: [], look: { kind: 'elf', style: 'sentinel', height: 1.33 }
@@ -622,7 +621,7 @@ const UNITS = {
     heroics: ['Heroic Challenge', 'Heroic Strength', 'Heroic Strike'],
     rules: ['Resistant to Magic', 'The Shards of Narsil', 'The One Ring'],
     flags: { resistMagic: 1, shards: 1 },
-    opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse' }, { id: 'ring', naam: 'The One Ring', pts: 0, ring: 1 }],
+    opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse' }, { id: 'ring', naam: 'The One Ring', pts: 0, ring: 1, notWith: ['elendil', 'gilgalad'] }],
     look: { kind: 'man', style: 'isildur', height: 1.38 }
   },
   erestor: {
@@ -822,7 +821,7 @@ const ARMY = {
     heroes: { balrog: 'legend', watcher: 'independent', gob_cap: 'fortitude', bs_cap: 'fortitude', gob_shaman: 'minor', bs_shaman: 'minor' },
     warriors: ['gob_w', 'prowler', 'cave_troll', 'bs_w', 'gob_drum', 'bs_drum'],
     regels: [
-      ['Drums in the Deep', 'Enemy models suffer -1 on Courage Tests and friendly Moria Goblins gain +1. Friendly Moria Goblins always count as being in range of a banner.'],
+      ['Drums in the Deep', 'Once per game, at the start of a Move Phase: until the End Phase, enemy models suffer -1 on Courage Tests and friendly Moria Goblins gain +1 and count as being in range of a banner.'],
       ['Dominion of the Balrog', 'Friendly Moria Goblins within 6" of the Balrog gain +1 Fight. While the Balrog has 6 or more Wounds left the army can never be Broken; at 5 or fewer it Breaks as normal, and if the Balrog is slain the army is Broken at once.'],
       ['Shadow…', 'Shooting attacks that target the Balrog only ever hit on a 5+.'],
       ['…and Flame', 'Once per game, at the start of a Shoot Phase, the Balrog sets one enemy within 3" Ablaze on a 2+. After that it loses Shadow….']
@@ -986,7 +985,7 @@ const POWERS = {
   collapse:    { naam: 'Collapse Rocks',      dur: 'i', enemy: 1, tekst: 'An enemy in a ruin or among rocks suffers one Strength 7 hit and is knocked Prone (a rider is Knocked Flying).' },
   tremor:      { naam: 'Tremor',              dur: 'i', self: 1, tekst: 'A line D3+3" long from the caster: every model under it (friend or foe, and everyone in their fights) suffers a Strength 4 hit and is knocked Prone.' },
   renew:       { naam: 'Renew',               dur: 'i', friend: 1, tekst: 'The target regains one Wound lost earlier in the battle.' },
-  bruinen:     { naam: 'Wrath of Bruinen',    dur: 'i', self: 1, tekst: 'Every enemy within 3" of the caster suffers a Strength 2 hit and is knocked Prone (a rider is thrown from the saddle).' },
+  bruinen:     { naam: 'Wrath of Bruinen',    dur: 'i', self: 1, tekst: 'Every enemy within 3" of the caster suffers a Strength 2 hit and is knocked Prone (Cavalry are Knocked Flying: the rider also suffers a Strength 3 hit).' },
   enrage:      { naam: 'Enrage Beast',        dur: 't', friend: 1, beast: 1, tekst: 'A friendly Beast gains +2 Fight, Strength and Attacks and is Fearless until the End Phase, then suffers 1 Wound.' }
 };
 

@@ -115,6 +115,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (u.flags.eagle) eagles++;
     if (w.opts.includes('pippin')) { models++; if (!w.opts.includes('sfax')) err.push('Pippin can only come along if Gandalf rides Shadowfax.'); }
     if (u.companion) { models++; seen[u.companion] = 1; }
+    for (const id of w.opts) { const o = optOf(w.hero, id); if (o && o.notWith && wbs.some(x => o.notWith.includes(x.hero))) err.push(`${u.name.split(',')[0]} cannot take ${o.naam} if the army includes ${o.notWith.map(h => UNITS[h].name.split(',')[0]).join(' or ')}.`); }
     if (u.legacy && !R.legacy) err.push(`${u.name} is a Legacy model; switch on Legacy models or remove him.`);
     const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = TIERS[tier].max;
     if (n > max) err.push(`${u.name} (${TIERS[tier].naam}) may lead at most ${max} followers, now ${n}.`);
