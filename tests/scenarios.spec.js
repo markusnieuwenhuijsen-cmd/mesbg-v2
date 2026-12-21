@@ -71,12 +71,9 @@ test.describe('To the Death!', () => {
 test.describe('Domination', () => {
   test.beforeEach(async ({ app }) => { await startSmall(app.page, { scenario: 'domination' }); });
 
-  test('five objectives, the first in the centre, the others mirrored through it', async ({ app }) => {
+  test('the game starts with one objective, in the centre; the players place the other four (Matched Play Guide p.16)', async ({ app }) => {
     const obj = await app.page.evaluate(() => ENGINE.G.obj.map(o => [o.x, o.z]));
-    expect(obj.length).toBe(5);
-    expect(obj[0]).toEqual([0, 0]);
-    expect(obj[1][0]).toBeCloseTo(-obj[2][0]); expect(obj[1][1]).toBeCloseTo(-obj[2][1]);
-    expect(obj[3][0]).toBeCloseTo(-obj[4][0]); expect(obj[3][1]).toBeCloseTo(-obj[4][1]);
+    expect(obj).toEqual([[0, 0]]);
   });
 
   test('objective points: 3 when alone, 2 for twice as many, 1 for more', async ({ app }) => {
