@@ -1548,6 +1548,13 @@ function brokenNow(s) {
   // "You do not know pain, you do not know fear": Lurtz's Scouts break at 66% instead of 50%
   return casualties(s) > G.sides[s].start * (G.sides[s].key === 'LS' ? .66 : .5);
 }
+/* why an army that lost more than half its models is still not Broken (shown on the end screen) */
+function unbrokenWhy(s) {
+  if (G.sides[s].broken || brokenNow(s) || !isDM(s)) return '';
+  const b = balrogOf(s); if (!b || !b.alive || b.w < 6) return '';
+  if (casualties(s) <= G.sides[s].start * .5) return '';
+  return `${G.sides[s].naam} is not Broken although more than half its models are lost: Dominion of the Balrog, the Balrog still has ${b.w} Wounds (6 or more).`;
+}
 function casualties(s) { return G.models.filter(m => m.side === s && !m.alive && !m.reserve).length + G.models.filter(m => m.side === s && m.fx.pippin && (!m.alive || !isCav(m))).length; }
 
 /* ---------- heroic actions ---------- */
@@ -2816,7 +2823,7 @@ function openCombat(f) {
   return new Promise(async done => {
     if (busy || f.done) return done();
     const hcLeft = G.fights.filter(x => !x.done && x.hc && x.hc.length);
-    if (hcLeft.length && !(f.hc && f.hc.length)) { flash('First the fights with a Heroic Combat.'); return done(); }
+    if (hcLeft.length && !(f.hc && f.hc.length)) { flash(`Resolve the Heroic Combat fight${hcLeft.length > 1 ? 's' : ''} first (the red marker${hcLeft.length > 1 ? 's' : ''} with !).`); return done(); }
     if (!f.good.some(i => G.models[i].alive) || !f.evil.some(i => G.models[i].alive)) { f.done = 1; log('This fight falls away: one side is gone.'); afterAction(); return done(); }
     busy = true;
     if (['good', 'evil'].some(s => !isAI(s))) focusFight(f);
@@ -3475,7 +3482,7 @@ function finishGame() {
   const { vp, rows } = scoreVP();
   let win = vp.good === vp.evil ? null : vp.good > vp.evil ? 'good' : 'evil';
   if (!standing('good')) win = 'evil'; if (!standing('evil')) win = 'good';
-  G.over = { win, vp, rows }; G.phase = 'over';
+  G.over = { win, vp, rows, notes: ['good', 'evil'].map(unbrokenWhy).filter(Boolean) }; G.phase = 'over';
   recordBattle();
   log(win ? `${SIDE[win].naam} wins the battle, ${vp[win]} to ${vp[other(win)]} Victory Points.` : `A draw: ${vp.good} to ${vp.evil}.`, win || '');
   if (window.AI && (isAI('good') || isAI('evil'))) AI.endGame(G.over, G.ctrl, G.turn);
@@ -3488,6 +3495,7 @@ function showOver() {
   const title = !o.win ? 'A draw' : NET ? (o.win === NET.side ? 'Victory!' : 'Your opponent wins') : hs && isAI(other(hs)) ? (o.win === hs ? 'Victory!' : 'The NPC wins') : SIDE[o.win].naam + ' wins the battle';
   ask(`<h3>${esc(title)}</h3><p>${esc(scenOf().name)} ended after turn ${G.turn}.${hs && isAI(other(hs)) ? ' The NPC has learned from this battle.' : ''}</p>
     <div class="cols">${['good', 'evil'].map(s => `<div class="col ${s}"><h4>${SIDE[s].naam}: ${o.vp[s]} points</h4><p>${o.rows[s].map(([t, n]) => `${esc(t)}: ${n}`).join('<br>') || 'no points'}</p></div>`).join('<div class="vs">·</div>')}</div>
+    ${(o.notes || []).map(t => `<p class="overnote">${esc(t)}</p>`).join('')}
     ${window.WTREC && WTREC.all().some(b => b.id === G.gid) ? `<p class="sub">Written in the Book of Battles: ${WTREC.all().length} battle${WTREC.all().length > 1 ? 's' : ''} so far.</p>` : ''}
     <div class="btnrow"><button class="seal" data-v="menu">To the menu</button><button data-v="book">The Book of Battles</button><button data-v="stay">Look at the board</button></div>`, 'local').then(r => { if (r.v === 'menu') toMenu(); if (r.v === 'book') { toMenu(); window.showScreen && showScreen('scrRecord'); } });
 }
@@ -3552,7 +3560,7 @@ function renderHint() {
   else if (G.hcMove) t = G.hcMove.what === 'Barge' ? `Barge: ${nm(G.models[G.hcMove.ids[0]])} may move ${G.hcMove.mv}″ – click a spot, or an enemy to charge.` : 'Heroic Combat: click where the Hero goes, or an enemy to charge.';
   else if (G.phase === 'move') t = G.mv && G.mv.sub === 'heroic' ? `${nm(G.models[G.mv.hero])} acts first (Heroic Move), then his With Me group.` : (group.size > 1 ? (matchMedia('(pointer: coarse)').matches ? `Group of ${groupList().length}: tap the board to move them together. The Group button clears it.` : `Group of ${groupList().length}: click the board to move them together (Esc clears).`) : `${G.active === G.priority ? side + ' has Priority and activates first.' : side + ' activates.'} Pick a model, click the board to move or an enemy to charge. ${matchMedia('(pointer: coarse)').matches ? 'Select formation on the card moves a group.' : 'Shift+drag selects a group.'} The Group button selects several models.`);
   else if (G.phase === 'shoot') t = alive(G.active).some(m => !canShoot(m)) ? `${side} shoots. Pick a shooter and point at an enemy to see the line of sight.` : `${side} has nobody who can shoot.`;
-  else if (G.phase === 'fight') { const n = G.fights.filter(f => !f.done).length; t = n ? `${SIDE[G.priority].naam} chooses the order: click a fight (${n} left).` : 'All fights are resolved.'; }
+  else if (G.phase === 'fight') { const n = G.fights.filter(f => !f.done).length, hc = G.fights.filter(f => !f.done && f.hc && f.hc.length).length; t = !n ? 'All fights are resolved.' : hc ? `Heroic Combat: resolve the red fight${hc > 1 ? 's' : ''} marked ! first (${hc} of ${n} left). The other fights wait.` : `${SIDE[G.priority].naam} chooses the order: click a fight (${n} left).`; }
   h.textContent = t;
 }
 let lastTopB = 0;
@@ -3693,13 +3701,18 @@ const SWORDS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 let markHover = null;
 function drawFightsOverview(list) {
   clearG(fightG);
-  for (const f of list) { const F = fightMembers(f); for (const a of F.good) for (const b of F.evil) if (touching(a, b)) { const y = Math.max(heightAt(a.x, a.z), heightAt(b.x, b.z)) + .9; fightG.add(line3([new V(a.x, y, a.z), new V(b.x, y, b.z)], 0xffe2a0, .7)); } }
+  for (const f of list) { const F = fightMembers(f), hc = !!(f.hc && f.hc.length); for (const a of F.good) for (const b of F.evil) if (touching(a, b)) { const y = Math.max(heightAt(a.x, a.z), heightAt(b.x, b.z)) + .9; fightG.add(line3([new V(a.x, y, a.z), new V(b.x, y, b.z)], hc ? 0xff6a4d : 0xffe2a0, hc ? .95 : .7)); }
+    if (hc) for (const id of f.hc) { const m = G.models[id]; if (m && m.alive) fightG.add(loop3(m.x, m.z, m.r + .15, 0xff6a4d, .95)); } }
 }
 $('markers').addEventListener('mouseover', e => { const b = e.target.closest('.mk'); if (!b || focusF) return; const f = G.fights[+b.dataset.f]; if (f && f !== markHover) { markHover = f; drawFight(f, false); } });
 $('markers').addEventListener('mouseout', e => { if (focusF || (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.mk'))) return; markHover = null; renderMarkers(); });
 function renderMarkers() {
   const open = G.phase === 'fight' && !G.hcMove && mine(G.priority) && !blocked() && !busy && !G.duel && !focusF ? G.fights.filter(f => !f.done) : [];
-  $('markers').innerHTML = open.map((f, i) => { const F = fightMembers(f); return `<button class="mk ${f.hc && f.hc.length ? 'hc' : ''}" data-f="${f.k}" aria-label="Resolve fight ${i + 1}" title="${esc(F.good.map(nm).join(', '))} against ${esc(F.evil.map(nm).join(', '))}">${SWORDS}<b>${i + 1}</b> ${F.good.length} v ${F.evil.length}${f.hc && f.hc.length ? ' · Heroic Combat' : ''}</button>`; }).join('');
+  // Heroic Combat fights are resolved before all others: they come first, in red, and the rest wait (dimmed) until they are done
+  const isHc = f => !!(f.hc && f.hc.length), hcFirst = open.some(isHc);
+  open.sort((a, b) => isHc(b) - isHc(a));
+  $('markers').innerHTML = open.map((f, i) => { const F = fightMembers(f), hc = isHc(f), who = hc ? f.hc.map(id => nm(G.models[id]).split(',')[0]).join(', ') : '';
+    return `<button class="mk ${hc ? 'hc' : hcFirst ? 'wait' : ''}" data-f="${f.k}" aria-label="${hc ? `Heroic Combat by ${esc(who)}: resolve this fight first` : hcFirst ? `Fight ${i + 1}: waits for the Heroic Combat` : `Resolve fight ${i + 1}`}" title="${esc(F.good.map(nm).join(', '))} against ${esc(F.evil.map(nm).join(', '))}${hc ? ` · Heroic Combat by ${esc(who)}: resolve first` : hcFirst ? ' · waits until the Heroic Combat fights are done' : ''}">${SWORDS}<b>${hc ? '!' : i + 1}</b> ${F.good.length} v ${F.evil.length}${hc ? ' · Heroic Combat: first' : ''}</button>`; }).join('');
   if (!focusF) { if (open.length && !markHover) drawFightsOverview(open); else if (!open.length) clearG(fightG); }
 }
 function refresh() { if (!G) return; updateObjVis(); renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); }
@@ -4061,7 +4074,22 @@ document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { UI[b.
 $('logFold').onclick = () => { UI.logFold = !UI.logFold; saveUI(); applyView(); };
 $('toast').onclick = () => { $('toast').hidden = true; UI.dice = true; saveUI(); applyView(); };
 applyView();
-$('tCam').onclick = () => { setTool(null); const hs = humanSide() || 'good', z = hs === 'evil' ? -37 : 37; camera.position.set(0, 38, z); controls.target.set(0, 0, z > 0 ? 2 : -2); };
+/* the starting view from one side's edge: as on a wide screen, but moved back until the whole width of the table fits
+   (on a phone held upright the table was cut off at both sides) */
+function homeCam(side) {
+  const sg = side === 'evil' ? -1 : 1, tgt = new V(0, 0, 2 * sg), dir = new V(0, 38, 35 * sg).normalize();
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  const corners = [[-HALF, -HALF], [HALF, -HALF], [-HALF, HALF], [HALF, HALF]].map(([x, z]) => new V(x, 0, z));
+  let d = Math.hypot(38, 35);
+  for (; d < 200; d += 1) {
+    camera.position.copy(tgt).addScaledVector(dir, d); camera.lookAt(tgt); camera.updateMatrixWorld();
+    if (corners.every(c => Math.abs(c.clone().project(camera).x) <= .96)) break;
+  }
+  controls.maxDistance = Math.max(95, d + 10); scene.fog.near = Math.max(90, d + 40); scene.fog.far = Math.max(180, d + 130);
+  camera.position.copy(tgt).addScaledVector(dir, d); controls.target.copy(tgt); camera.lookAt(tgt);
+  return d;
+}
+$('tCam').onclick = () => { setTool(null); homeCam(humanSide() || 'good'); };
 $('next').onclick = async () => {
   if (!G || busy || aiBusy) return;
   if (G.phase === 'over') return toMenu();
@@ -4136,7 +4164,7 @@ window.startGame = (roster, opts = {}) => {
   buildFigures(); $('hud').hidden = false;
   log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name} on ${MAP.name}, ${roster.limit} points.`);
   tray('Deployment', [{ label: G.training ? 'The NPC trains against itself' : 'Adjust your deployment, then press Deployment done', side: 'n', dice: [] }]);
-  const hs = humanSide() || 'good'; camera.position.set(0, 38, hs === 'evil' ? -37 : 37); controls.target.set(0, 0, hs === 'evil' ? -2 : 2);
+  homeCam(humanSide() || 'good');
   if (window.AI) AI.beginGame(G.ctrl, !!opts.training);
   refresh();
   const sar = alive('evil').find(m => flag(m, 'deceit')), foes = alive('good').filter(isHero);
@@ -4353,7 +4381,7 @@ window.WTGAME = {
     for (const k in objs) { scene.remove(objs[k]); delete objs[k]; } hitMeshes.length = 0;
     $('modal').hidden = true; $('hud').hidden = false;
     netApply(snap);
-    const z = NET.side === 'evil' ? -37 : 37; camera.position.set(0, 38, z); controls.target.set(0, 0, z > 0 ? 2 : -2);
+    homeCam(NET.side);
     tray('Deployment', [{ label: 'Adjust your deployment, then press Deployment done', side: 'n', dice: [] }]);
     refresh();
   },
@@ -4369,7 +4397,7 @@ window.WTGAME = {
 
 /* Engine interface for the NPC */
 window.ENGINE = {
-  get G() { return G; }, finishGame, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
+  get G() { return G; }, finishGame, unbrokenWhy, homeCam, camera, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart,
   woundNeed, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,

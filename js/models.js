@@ -455,7 +455,7 @@ function humanoid(st, o = {}) {
       for (let i = 0; i < 3; i++) up.add(part(G3.cyl(.158 + i * .004, .162 + i * .004, .06, 14, true, -Math.PI * .35, Math.PI * .7), DARKMETAL(), 0, .06 + i * .07, 0));
       up.add(part(G3.cyl(.08, .11, .06, 12), DARKMETAL(), 0, .38, 0));
     } else {
-      up.add(part(G3.tor(.085, .018), CLOTH(st.body), 0, .39, 0, Math.PI / 2));
+      up.add(part(G3.tor(.085, .018), bodyM, 0, .39, 0, Math.PI / 2));
     }
     // a long tabard over the armour for lords and the Citadel
     if (st.emblem && /^(king|citadel|gondorCaptain|dolAmrothLord|dolAmrothCaptain)$/.test(o.styleName || '')) {
@@ -1349,7 +1349,7 @@ function buildFigure(m) {
     case 'elf': st = STYLES[look.style] || STYLES.elf; if (/galadriel|celeborn/.test(look.style || '')) opts.wide = .92; if (look.style === 'sentinel') opts.wide = .94; break;
     case 'dwarf': st = STYLES.dwarf; opts.scale = .76; opts.wide = 1.32; break;
     case 'hobbit': st = look.style === 'rohan' ? STYLES.hobbitRohan : look.style === 'bilbo' ? STYLES.bilbo : STYLES.hobbitGondor; opts.scale = .68; break;
-    case 'wizard': st = { skin: 0xdcc0a0, robe: look.robe, hair: 0xeeeeea, helm: 'none', beard: look.tall ? .2 : .17, longHair: 1, sash: look.tall ? 0x9a948a : 0xcfc9b8, cape: look.tall ? 0xdedbd2 : 0xe2dfd6, lining: look.tall ? 0x9a948a : 0xcfc9b8 }; opts.scale = look.tall ? 1.06 : 1; break;
+    case 'wizard': st = { skin: 0xdcc0a0, robe: look.robe, legs: look.robe, body: look.robe, tabard: look.robe, hair: 0xeeeeea, helm: 'none', beard: look.tall ? .2 : .17, longHair: 1, sash: look.tall ? 0x9a948a : 0xcfc9b8, cape: look.tall ? 0xdedbd2 : 0xe2dfd6, lining: look.tall ? 0x9a948a : 0xcfc9b8 }; opts.scale = look.tall ? 1.06 : 1; break;
     case 'orc': st = look.style === 'captain' ? STYLES.orcCaptain : look.style === 'shaman' ? STYLES.orcShaman : STYLES[look.style] || STYLES.orcWarrior; opts.scale = .88; opts.wide = .95; break;
     case 'goblin': st = STYLES[{ captain: 'goblinCaptain', shaman: 'goblinShaman', blackshieldDrummer: 'blackshield' }[look.style] || look.style] || STYLES.goblin; opts.scale = .8; opts.wide = .9; break;
     case 'uruk': st = { captain: STYLES.urukCaptain, vrasku: STYLES.vrasku, shaman: STYLES.urukShaman, feral: STYLES.feral, lurtz: STYLES.lurtz, ugluk: STYLES.ugluk, mauhur: STYLES.mauhur, drummer: STYLES.urukDrummer }[look.style] || STYLES.urukScout; opts.scale = look.style === 'lurtz' ? 1.1 : 1.06; opts.wide = 1.2; break;

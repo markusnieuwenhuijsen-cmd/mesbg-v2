@@ -589,3 +589,9 @@ details.dice .fresh{margin-top:6px}
 @media (max-width:760px){#modal.dock{place-items:end center;padding:10px}#modal.dock .box{max-height:46vh}}
 @media (max-width:620px){.her{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:minmax(0,1fr)}.vs{display:none}}
 @media (max-width:420px){#modal.dock .cols{grid-template-columns:minmax(0,1fr)}#modal.dock .vs{display:none}}
+
+/* end screen: why an army is (not) Broken */
+.overnote{margin:10px 0 0;padding:6px 10px;border-left:3px solid var(--gold);background:rgba(255,255,255,.03);font-size:14px}
+/* fights waiting for a Heroic Combat to be resolved first */
+.mk.hc{box-shadow:0 0 0 3px rgba(255,106,77,.35),var(--shadow);font-weight:700}
+.mk.wait{opacity:.5;filter:saturate(.4)}
