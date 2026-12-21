@@ -263,9 +263,22 @@ function posValue(m, x0, z0, side, cost) {
   if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || 3))) v += .2;
   if (x.flag(m, 'shieldwall') && m.gear.shield && fr.filter(o => x.flag(o, 'shieldwall') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1).length >= 2) v += .35;
   if (x.isCav(m) && x.inWood(x0, z0)) v -= .8;
+  v -= lightningRisk(m, x0, z0, side, dN);
   v += objValue(m, x0, z0, side);
   v += lorienValue(m, x0, z0, side);
   return v;
+}
+/* Saruman's Conjure Lightning (once per game) hits every model within 2″ of one point, so while it is
+   unused and the lines have not met yet, the army keeps a little room between its models instead of
+   marching in one tight block. Once the enemy is close, the line closes up for the fight. */
+function lightningRisk(m, x0, z0, side, dN) {
+  const x = E(), G = x.G, foe = x.other(side);
+  if (foe !== 'evil' || G.sides.evil.key !== 'WH' || G.sides.evil.voice.lightning) return 0;
+  if (!x.alive('evil').some(o => o.uid === 'saruman')) return 0;
+  if (dN <= 8) return 0;
+  // a point can be placed between two models whose centres are up to 4″ + both radii apart
+  const close = x.alive(side).filter(o => o !== m && Math.hypot(o.x - x0, o.z - z0) <= 4 + o.r + m.r).length;
+  return Math.min(4, close) * .22 * (x.isHero(m) ? 1.5 : 1);
 }
 function candidates(m, side) {
   const x = E(), G = x.G, en = x.alive(x.other(side)), fr = x.alive(side);
@@ -758,6 +771,6 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   }
 };
 let lastResult = null;
-AI._dbg = { chargeValue, bestCharge, bestMove, posValue, duelWin, pW, spellOptions, lightningPoint, candidates };
+AI._dbg = { chargeValue, bestCharge, bestMove, posValue, duelWin, pW, spellOptions, lightningPoint, lightningRisk, candidates };
 window.AI = AI;
 }
