@@ -25,7 +25,8 @@ async function openApp(page, opts = {}) {
     if (u.includes('fonts.googleapis.com')) return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
     return route.abort();
   });
-  await page.addInitScript(() => { try { localStorage.clear(); } catch (e) { } });
+  // Fate is optional: by default the tests spend it without the prompt; tests of the prompt switch this off
+  await page.addInitScript(() => { try { localStorage.clear(); } catch (e) { } window.WT_TEST_FATE = 'auto'; });
   await page.goto(APP_URL);
   await page.waitForFunction(() => window.ENGINE && window.startGame && window.AI);
   // The rules do not need the 3D picture. Without a GPU (as on GitHub's test machines) drawing
