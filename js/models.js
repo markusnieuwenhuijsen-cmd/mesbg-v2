@@ -192,10 +192,18 @@ const STYLES = {
   gilgalad:      { skin: 0xf0d8bc, body: 'elfgold', tabard: 0x24396a, trim: 0xd6ad52, legs: 0x22283e, boots: 0x4a3a2a, helm: 'none', hair: 0x1a1410, longHair: 1, elf: 1, circlet: 'gold', cape: 0xece8de, capeTrim: 0xd6ad52, lining: 0x24396a, pauldron: 1 },
   elrond:        { skin: 0xecd2b4, body: 'elfgold', tabard: 0x4a2a4e, trim: 0xd6ad52, legs: 0x2a2230, boots: 0x4a3a2a, helm: 'none', hair: 0x1e1610, longHair: 1, elf: 1, circlet: 1, cape: 0x3a2240, capeTrim: 0xd6ad52, lining: 0x6a4a70, pauldron: 1 },
   erestor:       { skin: 0xecd2b4, body: 'elfgold', tabard: 0x3a2a24, trim: 0xb8975c, legs: 0x2a2620, boots: 0x4a3a2a, helm: 'none', hair: 0x2a1c12, longHair: 1, elf: 1, cape: 0x2e3a30, lining: 0x5a4a3a, leafBrooch: 1 },
+  /* Rivendell and Lindon: Glorfindel in gold, Arwen and Lindir in robes, Círdan silver-bearded, knights in Rivendell plate */
+  glorfindel:    { skin: 0xf0d8bc, body: 'elfgold', tabard: 0xe9e2cc, trim: 0xd6ad52, legs: 0x3a3226, boots: 0x4a3a2a, helm: 'none', hair: 0xf0d27a, longHair: 1, elf: 1, cape: 0xf1ede2, capeTrim: 0xd6ad52, lining: 0xc9a24e, pauldron: 1, gilt: 1 },
+  arwen:         { skin: 0xf0dcc4, body: 0x3a2a4a, tabard: 0x3a2a4a, legs: 0x3a2a4a, boots: 0x2a2030, helm: 'none', hair: 0x17110c, longHair: 1, elf: 1, robe: 0x40305a, sash: 0x9a8ab0, gown: 1, circlet: 1, cape: 0x2a2038, lining: 0x7a6a92 },
+  lindir:        { skin: 0xecd2b4, body: 0x6a3a2a, tabard: 0x6a3a2a, legs: 0x6a3a2a, boots: 0x3a2a1c, helm: 'none', hair: 0x3a2a1a, longHair: 1, elf: 1, robe: 0x7a4230, sash: 0xc9a24e, circlet: 1, cape: 0x4a2a20, lining: 0xc9a24e },
+  cirdan:        { skin: 0xecd6bc, body: 0x9aa4ae, tabard: 0x9aa4ae, legs: 0x9aa4ae, boots: 0x5a5a60, helm: 'none', hair: 0xe6e4dc, longHair: 1, elf: 1, robe: 0xa2acb6, sash: 0x2e4a6a, beard: .14, circlet: 1, cape: 0x2e4a6a, capeTrim: 0xd8dce0, lining: 0xc9ccd2 },
+  rivStormcaller: { skin: 0xecd2b4, body: 0x6a2a34, tabard: 0x6a2a34, legs: 0x6a2a34, boots: 0x4a3a2a, helm: 'none', hair: 0x2a2018, longHair: 1, elf: 1, robe: 0x6e2c36, sash: 0xc9a24e, circlet: 1, cape: 0x4a1a26, lining: 0xc9a24e },
+  rivendellKnight: { skin: 0xecd2b4, body: 'elfgold', tabard: 0x5a1e2a, trim: 0xc9a24e, legs: 0x2a2230, boots: 0x4a3a2a, helm: 'rivendellCrest', hair: 0x2a2018, elf: 1, cape: 0x4a1a26, lining: 0x7a3a3a, pauldron: 1 },
   elf:           { skin: 0xead0b0, body: 0x4b5a3a, tabard: 0x63704a, legs: 0x3d3a2d, boots: 0x4a3a28, helm: 'none', hair: 0xe8d48e, longHair: 1, elf: 1 },
   dwarf:         { skin: 0xd09b78, body: 'metal', tabard: 0x5b3a26, legs: 0x3a2a1e, boots: 0x2c2016, helm: 'dwarf', hair: 0x7a3d1c, beard: .24, pauldron: 1 },
   hobbitRohan:   { skin: 0xe3b38f, body: 'metal', tabard: 0x2f5d32, legs: 0x5a4632, helm: 'rohan', hair: 0x6b4423, feet: 1 },
-  hobbitGondor:  { skin: 0xe3b38f, body: 'metal', tabard: 0x16191e, emblem: 0xf2f0ea, legs: 0x2a2b2e, helm: 'gondor', hair: 0x8a5a2b, feet: 1 }
+  hobbitGondor:  { skin: 0xe3b38f, body: 'metal', tabard: 0x16191e, emblem: 0xf2f0ea, legs: 0x2a2b2e, helm: 'gondor', hair: 0x8a5a2b, feet: 1 },
+  bilbo:         { skin: 0xe6bc9c, body: 0x8a2e24, tabard: 0x8a2e24, legs: 0x6a5a40, boots: 0x3a2a1c, helm: 'none', hair: 0xd4d0c8, feet: 1, cape: 0x5a4a32, lining: 0x9a8a62 }
 };
 
 /* the white hand, as a little relief */
@@ -1154,7 +1162,7 @@ function watcher() {
   g.add(tent(.1, 1.2, 1.4, 5, .1)); g.add(tent(-.5, 1.1, 1.2, 6, .09));
   return g;
 }
-const RIV = /rivendell|gilgalad|elrond|erestor/i;
+const RIV = /rivendell|gilgalad|elrond|erestor|glorfindel|arwen|lindir|cirdan|rivStormcaller/i;
 /* Bouwt een figuur voor een model in het spel. */
 function buildFigure(m) {
   const u = UNITS[m.uid], look = u.look, team = m.side === 'good' ? 0x2a5aa8 : 0x9c2a1e;
@@ -1168,12 +1176,14 @@ function buildFigure(m) {
     case 'man': st = STYLES[look.style]; if (look.style === 'dunland') { opts.scale = 1.04; opts.wide = .94; } if (look.style === 'gorulf') { opts.scale = 1.06; opts.wide = 1.12; } if (look.style === 'thrydan') { opts.scale = 1.1; opts.wide = 1.08; } if (look.style === 'frida') opts.wide = .92; break;
     case 'elf': st = STYLES[look.style] || STYLES.elf; if (/galadriel|celeborn/.test(look.style || '')) opts.wide = .92; if (look.style === 'sentinel') opts.wide = .94; break;
     case 'dwarf': st = STYLES.dwarf; opts.scale = .76; opts.wide = 1.32; break;
-    case 'hobbit': st = look.style === 'rohan' ? STYLES.hobbitRohan : STYLES.hobbitGondor; opts.scale = .68; break;
+    case 'hobbit': st = look.style === 'rohan' ? STYLES.hobbitRohan : look.style === 'bilbo' ? STYLES.bilbo : STYLES.hobbitGondor; opts.scale = .68; break;
     case 'wizard': st = { skin: 0xdcc0a0, robe: look.robe, hair: 0xeeeeea, helm: 'none', beard: look.tall ? .2 : .17, longHair: 1, sash: look.tall ? 0x9a948a : 0xcfc9b8, cape: look.tall ? 0xdedbd2 : 0xe2dfd6, lining: look.tall ? 0x9a948a : 0xcfc9b8 }; opts.scale = look.tall ? 1.06 : 1; break;
     case 'orc': st = look.style === 'captain' ? STYLES.orcCaptain : look.style === 'shaman' ? STYLES.orcShaman : STYLES.orcWarrior; opts.scale = .88; opts.wide = .95; break;
     case 'goblin': st = STYLES[{ captain: 'goblinCaptain', shaman: 'goblinShaman', blackshieldDrummer: 'blackshield' }[look.style] || look.style] || STYLES.goblin; opts.scale = .8; opts.wide = .9; break;
     case 'uruk': st = { captain: STYLES.urukCaptain, vrasku: STYLES.vrasku, shaman: STYLES.urukShaman, feral: STYLES.feral }[look.style] || STYLES.urukScout; opts.scale = 1.06; opts.wide = 1.2; break;
   }
+  if (look.style === 'bilbo' && og.mithril) st = Object.assign({}, st, { body: 'metal', tabard: 0x8a2e24 }); // the Mithril Coat under his waistcoat
+  if (og.sting) gear.elvish = 1;
   gear.pose = m.id;
   if (look.kind === 'wizard') gear.staff = look.staff;
   const mel = u.melee.type;

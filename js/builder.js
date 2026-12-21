@@ -22,6 +22,14 @@ const PRESETS = {
     { hero: 'elendil', opts: [], f: [['num_w', 'shsp', 6], ['num_w', 'bow', 2]] },
     { hero: 'elrond', opts: [], f: [['riv_w', 'shsp', 4], ['riv_w', 'bow', 2]] }
   ],
+  RIV: [
+    { hero: 'elrond', opts: [], f: [['riv_w', 'shsp', 4], ['riv_w', 'bow', 2], ['riv_knight', null, 2]] },
+    { hero: 'glorfindel', opts: [], f: [['riv_w', 'shsp', 4], ['riv_w', 'sh', 2]] }
+  ],
+  LIN: [
+    { hero: 'gilgalad', opts: [], f: [['riv_w', 'kgshsp', 6], ['riv_w', 'bow', 3]] },
+    { hero: 'cirdan', opts: [], f: [['riv_w', 'shsp', 6], ['riv_w', 'bow', 2], ['riv_w', 'sh', 4]] }
+  ],
   DM: [
     { hero: 'balrog', opts: [], f: [['gob_w', 'sh', 6], ['gob_w', 'sp', 4], ['gob_w', null, 3]] },
     { hero: 'gob_shaman', opts: [], f: [['gob_w', 'bow', 2], ['gob_w', 'sh', 1], ['gob_w', null, 3]] }
@@ -40,9 +48,10 @@ const fresh = () => ({ legacy: true, limit: 500, scenario: 'to_the_death', mode:
 try { R = JSON.parse(localStorage.getItem('wartable-roster')); } catch (e) { }
 if (!R || !R.sides) R = fresh();
 R.mode = R.mode || 'npc'; R.you = R.you || 'good'; if (R.legacy == null) R.legacy = true;
+const optHere = (o, key) => !o.armies || o.armies.includes(key); // some options only exist in some army lists
 // drop options that are no longer in the lists (e.g. after a rules correction)
 for (const side of ['good', 'evil']) R.sides[side] = (R.sides[side] || []).filter(w => UNITS[w.hero]).map(w => {
-  w.opts = (w.opts || []).filter(id => UNITS[w.hero].opts.some(o => o.id === id));
+  w.opts = (w.opts || []).filter(id => UNITS[w.hero].opts.some(o => o.id === id && optHere(o, R.lists[side])));
   w.f = (w.f || []).filter(f => UNITS[f.uid]).map(f => { const u = UNITS[f.uid]; if (f.opt && !u.opts.some(o => o.id === f.opt)) f.opt = u.must ? u.opts[0].id : ''; if (!f.opt && u.must) f.opt = u.opts[0].id; return f; });
   return w;
 });
@@ -112,6 +121,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     pts += heroPts(w); models++;
     if (u.unique) { if (seen[w.hero]) err.push(`${u.name} may only be taken once.`); seen[w.hero] = 1; }
     if (w.opts.some(id => optOf(w.hero, id).mount)) cav++;
+    for (const id of w.opts) { const o = optOf(w.hero, id); if (o && !optHere(o, key)) err.push(`${u.name.split(',')[0]} cannot take ${o.naam} in ${A.naam}.`); }
     if (u.flags.eagle) eagles++;
     if (w.opts.includes('pippin')) { models++; if (!w.opts.includes('sfax')) err.push('Pippin can only come along if Gandalf rides Shadowfax.'); }
     if (u.companion) { models++; seen[u.companion] = 1; }
@@ -125,7 +135,9 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (fu.legacy && !R.legacy) err.push(`${fu.name} is a Legacy model; switch on Legacy models or remove them.`);
       pts += folPts(f); models += f.n * crewN(f.uid); warriors += f.n * crewN(f.uid);
       if (fu.must && !o) err.push(`${fu.name} must choose an equipment option.`);
-      if (o && o.missile && MISSILES[o.missile].bow) bows += f.n;
+      const mis = (o && o.missile) || fu.missile;
+      // Rivendell: with Elrond in the army, Rivendell Knights do not count towards the Bow Limit
+      if (mis && MISSILES[mis].bow && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond'))) bows += f.n;
       if (o && o.missile && MISSILES[o.missile].thrown) throws += f.n;
       if (fu.cavalry) cav += f.n;
       if (fu.flags.eagle) eagles += f.n;
@@ -146,9 +158,11 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (!uq('Númenor')) err.push('The Last Alliance must include Elendil or Isildur.');
     if (!uq('Rivendell')) err.push('The Last Alliance must include a unique Rivendell Hero (Gil-galad, Elrond or Erestor).');
   }
+  if (key === 'LIN' && !wbs.some(w => w.hero === 'gilgalad')) err.push('Lindon must include Gil-galad, who is always the General.');
   if (key === 'WH' && wbs.some(w => w.hero === 'grima') && !wbs.some(w => w.hero === 'saruman')) warn.push('Without Saruman, Gríma would join the enemy army (not yet in the engine).');
   let gen = null;
   if (key === 'MOTW') gen = wbs.find(w => w.hero === 'aragorn');
+  if (key === 'LIN') gen = wbs.find(w => w.hero === 'gilgalad');
   if (!gen) { let b = -1; for (const w of wbs) { const r = TIERS[A.heroes[w.hero]].rank; if (r > b && w.hero !== 'grima') { b = r; gen = w; } } }
   return { pts, models, warriors, bows, bowLimit, throws, thrLimit, err, warn, gen: gen ? UNITS[gen.hero].name : '–', bp: models / 2 };
 }
@@ -199,7 +213,7 @@ const unitLegal = (key, hero, uid) => key === 'LA' ? kwOf(uid) === kwOf(hero) : 
 function wbHTML(side, w, i) {
   const key = R.lists[side], A = ARMY[key], u = UNITS[w.hero], tier = A.heroes[w.hero];
   const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = TIERS[tier].max;
-  const options = u.opts.map(o => `<label><input type="checkbox" data-act="hopt" data-side="${side}" data-i="${i}" data-o="${o.id}" ${w.opts.includes(o.id) ? 'checked' : ''}> ${esc(o.naam)} (${o.pts})</label>`).join('');
+  const options = u.opts.filter(o => optHere(o, key)).map(o => `<label><input type="checkbox" data-act="hopt" data-side="${side}" data-i="${i}" data-o="${o.id}" ${w.opts.includes(o.id) ? 'checked' : ''}> ${esc(o.naam)} (${o.pts})</label>`).join('');
   const units = A.warriors.filter(uid => unitLegal(key, w.hero, uid) && (R.legacy || !UNITS[uid].legacy));
   const pick = (w.pick && units.includes(w.pick)) ? w.pick : units[0];
   const rows = w.f.map((f, j) => { const fu = UNITS[f.uid];

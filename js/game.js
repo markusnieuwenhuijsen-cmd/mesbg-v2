@@ -158,14 +158,22 @@ const nm = m => U(m).name;
 const isHero = m => !!U(m).hero;
 const isCav = m => !!(m.mount && m.mount.alive);
 const isMonster = m => !!U(m).flags.monster;
-const flag = (m, f) => U(m).flags[f] || (f === 'resistMagic' && G && G.sides && G.sides[m.side] && G.sides[m.side].key === 'LL' && U(m).kw.includes('Lothlórien') ? 1 : undefined);
+const flag = (m, f) => U(m).flags[f] || (f === 'resistMagic' && G && G.sides && G.sides[m.side] && armyResist(m) ? 1 : undefined);
+/* Resistant to Magic from the army or a friend: Lothlórien models in their own army, models within 6" of Gil-galad in Lindon
+   (The Power of the Noldor) and Rivendell models within 3" of Lindir (Songs of Elbereth) */
+function armyResist(m) {
+  const key = G.sides[m.side].key, near = (o, r) => o.alive && o !== m && o.side === m.side && edge(o, m) <= r;
+  if (key === 'LL' && U(m).kw.includes('Lothlórien')) return true;
+  if (key === 'LIN' && G.models.some(o => o.uid === 'gilgalad' && near(o, 6))) return true;
+  return U(m).kw.includes('Rivendell') && G.models.some(o => U(o).flags.songs && near(o, 3));
+}
 const kwHas = (m, k) => U(m).kw.includes(k);
 
 function S(m) {
   const u = U(m); let [mv, f, sh, s, d, a, w, c, i] = u.stats;
   if (m.gear.shield && !u.shieldBase) d += 1;
   if (u.shieldBase && m.noShield) d -= 1;
-  if (m.gear.armour) d += m.gear.armour === 2 ? 2 : 1;
+  if (m.gear.armour) d += m.gear.armour;
   if (u.flags.pride && G.models.some(o => o.alive && o.uid === 'imrahil' && o.side === m.side && edge(o, m) <= 3)) f += 1;
   if (u.flags.twin && G.models.some(o => o.uid === u.flags.twin && o.side === m.side && !o.alive)) s += 1;
   if (m.fx.enrage) { f += 2; s += 2; a += 2; }
@@ -190,7 +198,7 @@ function makeModel(side, uid, wb, gearOpts, extra = {}) {
   let mount = null;
   for (const o of gearOpts) {
     if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
-    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard']) if (o[k]) gear[k] = 1;
+    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril']) if (o[k]) gear[k] = 1;
     if (o.armour) gear.armour = o.armour;
     if (o.noPike) gear.noPike = 1;
     if (o.noShield) extra.noShield = 1;
@@ -198,6 +206,7 @@ function makeModel(side, uid, wb, gearOpts, extra = {}) {
   }
   if (u.missile && !gear.missile) gear.missile = u.missile;
   if (u.spear) gear.spear = 1;
+  if (u.lance && !gearOpts.some(o => o.noLance)) gear.lance = 1;
   if (u.pike && !gear.noPike) { gear.spear = 1; gear.pike = 1; }
   if (u.cloak) gear.cloak = 1;
   if (u.cavalry) mount = { key: u.cavalry, w: 1, alive: 1, F: 0 };
@@ -225,7 +234,7 @@ function buildArmies(roster) {
     r.warbands.forEach((w, i) => {
       const u = UNITS[w.hero], opts = w.opts.map(id => u.opts.find(o => o.id === id));
       const cap = makeModel(side, w.hero, i, opts, { captain: 1, tier: A.heroes[w.hero] });
-      if (u.companion) makeModel(side, u.companion, i, [], { tier: A.heroes[w.hero] });
+      if (u.companion) makeModel(side, u.companion, i, opts.filter(o => o && o.both), { tier: A.heroes[w.hero] });
       for (const f of w.f) for (let k = 0; k < f.n; k++) {
         const fu = UNITS[f.uid];
         if (fu.crew) {
@@ -972,6 +981,7 @@ function courageBonus(m) {
   const side = m.side; let bonus = 0;
   if (alive(side).some(o => o.gear.horn && edge(o, m) <= 24)) bonus++;
   if (side === 'evil' && G.sides.evil.key === 'WH' && sarumanSees(m)) bonus++;
+  if (G.sides[side].key === 'RIV') bonus++; // Protection of Imladris
   // Drums in the Deep (the Depths of Moria army, or a Drum being played) and Harbinger of Evil; penalties of this kind do not stack
   if (mGoblin(m) && (drumsDeep(side) || liveProps().some(o => o.kind === 'drum' && o.owner === side && drumPlaying(o)))) bonus++;
   const pen = G.powers.some(p => p.key === 'dismay' && G.models[p.caster].side !== side && G.models[p.caster].alive && edge(G.models[p.caster], m) <= 6)
@@ -1044,6 +1054,7 @@ async function wound(t, part, src, groups) {
   while (t.F > 0) {
     t.F--; let f = d6(); if (flag(t, 'narya') && f < 4) f = d6();
     if (f < 4 && (flag(t, 'nenya') || flag(t, 'vilya'))) { groups.push({ label: `${flag(t, 'vilya') ? 'Vilya' : 'Nenya'}: ${nm(t)} re-rolls Fate`, side: t.side, dice: [f] }); f = d6(); }
+    if (f === 1 && t.gear.mithril) { groups.push({ label: `Mithril Coat: ${nm(t)} re-rolls a Fate roll of 1`, side: t.side, dice: [f] }); f = d6(); }
     if (f < 4) f = await askMight(t, f, 4, 'Fate roll');
     const ok = f >= 4; groups.push({ label: `Fate ${nm(t)}`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' });
     if (ok) { log(`${nm(t)} escapes a Wound thanks to Fate.`, t.side); return; }
@@ -1098,10 +1109,16 @@ function snap(m) { const g = objs[m.id]; if (g) { g.position.set(m.x, heightAt(m
 function snapRot(m) { const g = objs[m.id]; if (g) g.rotation.y = m.rot; }
 
 /* ================= Turn sequence ================= */
+/* free Might and Will at the start of a turn: Mighty Hero, Staff of Power, the Lady and Lord of Lórien, the Shipwright's Power, Wise Counsel */
+function freePoints() {
+  for (const m of alive()) { if (flag(m, 'mightyHero')) m.freeM = 1; if (m.staff) m.freeW = 1; if (flag(m, 'freeWill')) m.freeW += 1; }
+  // Wise Counsel: Elrond within 6" of Lindir at the start of the turn gains a free Will point
+  for (const l of alive().filter(m => flag(m, 'wiseCounsel'))) for (const e of alive(l.side).filter(o => o.uid === 'elrond' && edge(o, l) <= 6)) { e.freeW += 1; log(`Wise Counsel: ${nm(e)} gains a free Will point this turn.`, e.side); }
+}
 async function newTurn() {
   G.turn++; G.fights = []; G.passed = {}; G.standFast = []; G.fx = {}; G.dec = {}; undo = []; G.cur = null; G.hcMove = null; G.hurlT = [];
   for (const m of G.models) { m.st = {}; m.fx = { pippin: m.fx.pippin }; m.freeM = 0; m.freeW = 0; }
-  for (const m of alive()) { if (flag(m, 'mightyHero')) m.freeM = 1; if (m.staff) m.freeW = 1; if (flag(m, 'freeWill')) m.freeW += 1; }
+  freePoints();
   G.powers = G.powers.filter(p => p.dur === 'e');
   for (const s of ['good', 'evil']) { const sd = G.sides[s]; if (!sd.broken && brokenNow(s)) { sd.broken = 1; log(`${sd.naam} is Broken: models must pass a Courage Test when they Activate.`, s); } }
   G.phase = 'priority'; refresh();
@@ -1250,9 +1267,61 @@ async function drumsInTheDeep() {
     G.ver++;
   }
 }
+/* Invoke the Bruinen (Rivendell army bonus): once per game, at the start of a Move Phase in which the army is Broken, while
+   Elrond or Arwen is on the battlefield. A 25mm marker goes within 12" and Line of Sight of one of them; every enemy within 3"
+   of it rolls a D6: equal to or over its Strength, or a natural 6, and it suffers a Strength 4 hit and is knocked Prone. */
+const BRUINEN_R = .5;
+const bruinenStr = o => isCav(o) ? U(o).stats[3] + (o.fx.enrage ? 2 : 0) : S(o).s;
+const bruinenOdds = o => Math.max(1, 7 - Math.max(1, bruinenStr(o))) / 6;
+function bruinenSpots(side) {
+  const callers = alive(side).filter(m => m.uid === 'elrond' || m.uid === 'arwen'), foes = alive(other(side)).filter(o => !o.ringOn);
+  const out = [];
+  for (let x = -HALF + 1; x <= HALF - 1; x += 1) for (let z = -HALF + 1; z <= HALF - 1; z += 1) {
+    const pt = { x, z, r: BRUINEN_R, height: .3, prone: 0 };
+    const hit = foes.filter(o => edge(o, pt) <= 3);
+    if (!hit.length || G.models.some(o => o.alive && cdist(o, pt) < o.r + BRUINEN_R)) continue;
+    const by = callers.find(c => edge(c, pt) <= 12 && los(c, pt).vis > 0);
+    if (!by) continue;
+    out.push({ x, z, by: by.id, hit: hit.map(o => o.id), score: hit.reduce((a, o) => a + bruinenOdds(o) * (isHero(o) ? 2 : 1), 0) });
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+async function invokeBruinen() {
+  for (const s of ['good', 'evil']) {
+    const sd = G.sides[s];
+    if (sd.key !== 'RIV' || sd.bruinen || !sd.broken || !alive(s).some(m => m.uid === 'elrond' || m.uid === 'arwen')) continue;
+    const spots = bruinenSpots(s); if (!spots.length) continue;
+    let pick = null;
+    if (isAI(s)) pick = window.AI && AI.bruinen ? AI.bruinen(s, spots) : spots[0];
+    else {
+      const top = [], used = new Set();
+      for (const p of spots) { const k = p.hit.slice().sort().join(','); if (used.has(k)) continue; used.add(k); top.push(p); if (top.length === 4) break; }
+      const r = await ask(`<h3>Invoke the Bruinen</h3><p>Your army is Broken. Once per game the river can rise: every enemy within 3″ of the marker rolls a D6 and on its Strength or more, or a 6, suffers a Strength 4 hit and is knocked Prone.</p>
+        <div class="btnrow">${top.map((p, i) => `<button ${i ? '' : 'class="seal"'} data-v="${i}">Near ${esc(nm(G.models[p.hit[0]]))}: ${p.hit.length} enem${p.hit.length === 1 ? 'y' : 'ies'}</button>`).join('')}<button data-v="n">Not now</button></div>`, s);
+      if (r.v !== 'n') pick = top[+r.v];
+    }
+    if (!pick) continue;
+    sd.bruinen = G.turn;
+    const by = G.models[pick.by], groups = [];
+    log(`Invoke the Bruinen: ${nm(by)} calls the river, and the flood rises around ${pick.hit.length} enem${pick.hit.length === 1 ? 'y' : 'ies'}.`, s);
+    for (const id of pick.hit) {
+      const o = G.models[id]; if (!o.alive) continue;
+      const r = d6(), str = bruinenStr(o), ok = r === 6 || r >= str;
+      groups.push({ label: `Bruinen: ${nm(o)} (S${str})`, side: s, dice: [r], ok, res: ok ? 'swept' : 'withstands' });
+      if (!ok) continue;
+      await woundRoll({ src: by, str: 4, tgt: o, groups, label: `Bruinen S4 → ${nm(o)}`, noMight: 1 });
+      if (!o.alive) continue;
+      const flying = isCav(o); knockDown(o);
+      // a Cavalry model knocked Prone counts as Knocked Flying: the rider also suffers a Strength 3 hit
+      if (flying && o.alive) await woundRoll({ src: by, str: 3, tgt: o, part: 'rider', groups, label: `Knocked Flying S3 → ${nm(o)}`, noMight: 1 });
+    }
+    tray('Invoke the Bruinen', groups); G.ver++; refresh();
+  }
+}
 async function startMovePhase() {
   G.phase = 'move'; G.mv = { sub: 'normal', queue: [], hero: null }; G.active = G.priority; refresh();
   await drumsInTheDeep();
+  await invokeBruinen();
   const dec = await declareHeroics('move'); G.dec = dec;
   for (const [id, h] of Object.entries(dec)) { const m = G.models[id];
     if (h === 'Heroic Resolve') m.fx.hresolve = 1; if (h === 'Heroic Channelling') m.fx.hchannel = 1; if (h === 'Heroic March') m.fx.hmarch = 1; }
@@ -1948,6 +2017,7 @@ function boltFx(pt) {
 /* ---------- shoot phase ---------- */
 async function startShootPhase() {
   G.phase = 'shoot'; G.cur = null; refresh();
+  for (const m of G.models) m.st.mvdMove = !!m.st.moved; // for Defensive Stance: who moved in this Move Phase
   const dec = await declareHeroics('shoot');
   for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Accuracy') G.models[id].fx.haccuracy = 1;
   await andFlame();
@@ -2011,6 +2081,8 @@ async function doShoot(m, e, opt = {}) {
   arrowFx(m, e);
   let h = d6();
   if (h === 1 && G.sides[m.side].key === 'LL' && kwHas(m, 'Lothlórien') && los(e, m).stalk) { groups.push({ label: `${nm(m)} shoots from hiding: re-roll the 1`, side: m.side, dice: [1] }); h = d6(); }
+  // “Tangado haid, leithio i philinn!” (Lindon): a Warrior within 3" of a friendly Hero that did not move re-rolls a failed To Hit roll
+  if (h < 6 && (only6 || h < need) && G.sides[m.side].key === 'LIN' && !isHero(m) && !m.st.moved && alive(m.side).some(o => o !== m && isHero(o) && edge(o, m) <= 3)) { groups.push({ label: `${nm(m)}: “Tangado haid!” – re-roll the miss`, side: m.side, dice: [h] }); h = d6(); }
   const nat = h;
   if (!only6 && h < need && h < 6) h = await askMight(m, h, Math.min(6, need), 'To Hit roll');
   const hit = nat === 6 || (!only6 && h >= need);
@@ -2127,7 +2199,7 @@ function pairCombats() {
     alive(m.side).filter(o => o !== m && flag(o, 'shieldwall') && hasShield(o) && !o.prone && !isCav(o) && touching(o, m)).length >= 2 ? 1 : 0;
   G.ver++;
 }
-const mType = m => m.gear && m.gear.hammer ? 'hah' : U(m).melee.type;
+const mType = m => m.gear && m.gear.hammer ? 'hah' : U(m).melee.type === 'twin' && isCav(m) ? 'hand' : U(m).melee.type; // Twin Elven Blades only on foot
 const hasShield = m => !!(m.gear.shield || (U(m).shieldBase && !m.noShield));
 const canShieldWith = m => hasShield(m) || m.gear.woodSpear || (flag(m, 'pikeShield') && m.gear.pike);
 function bannerFor(f, side) {
@@ -2274,8 +2346,9 @@ function aiDuelMight() {
 function best(D, side) { return D.dice[side].length ? Math.max(...D.dice[side].map(d => d.v)) : 0; }
 function topF(D, side) {
   const ids = D.f[side].concat(D.f.sup[side]), foes = D.f[other(side)].map(i => G.models[i]).filter(m => m.alive);
-  const ghost = foes.length === 1 && foes[0].ringOn && !D.f.sup[other(side)].length;
-  return Math.max(0, ...ids.map(i => G.models[i]).filter(m => m.alive).map(m => ghost && touching(m, foes[0]) ? Math.ceil(S(m).f / 2) : S(m).f));
+  // Invisible: alone in the fight he halves the Fight of the enemies fighting him; with Slip Away (Bilbo) even when friends are there
+  const ghost = foes.find(g => g.ringOn && (flag(g, 'slipAway') || (foes.length === 1 && !D.f.sup[other(side)].length)));
+  return Math.max(0, ...ids.map(i => G.models[i]).filter(m => m.alive).map(m => ghost && touching(m, ghost) ? Math.ceil(S(m).f / 2) : S(m).f));
 }
 function leader(D) { const g = best(D, 'good'), e = best(D, 'evil'); if (g !== e) return g > e ? 'good' : 'evil'; const fg = topF(D, 'good'), fe = topF(D, 'evil'); if (fg !== fe) return fg > fe ? 'good' : 'evil'; return null; }
 function renderDuel(result) {
@@ -2333,7 +2406,7 @@ async function resolveDuel() {
   if (g !== e) why = `highest dice ${Math.max(g, e)}`;
   else if (win) why = `tie, higher Fight (${Math.max(topF(D, 'good'), topF(D, 'evil'))})`;
   else {
-    const elf = s => ms(s).some(m => U(m).melee.elven && !D.shielding[s]);
+    const elf = s => ms(s).some(m => (U(m).melee.elven || m.gear.sting) && !D.shielding[s]);
     const eg = elf('good'), ee = elf('evil'), r = d6();
     if (eg && !ee) { win = r >= 3 ? 'good' : 'evil'; why = `tie, Elven weapon: rolled ${r}`; }
     else if (ee && !eg) { win = r <= 4 ? 'evil' : 'good'; why = `tie, Elven weapon: rolled ${r}`; }
@@ -2346,9 +2419,11 @@ async function resolveDuel() {
   const bpa = {}; let ender = null;
   for (const w of winners) {
     if (ender || !isMonster(w) || w.prone || w.fx.transfix || D.shielding[win] || w.st.knocked || w.st.bpa) continue;
+    if (losers.some(l => l.alive && flag(l, 'gondolin') && touching(w, l))) { notes.push(`Armour of Gondolin: ${nm(w)} cannot use a Brutal Power Attack.`); continue; }
     const inHc = !!(f.hc && f.hc.includes(w.id)), hurlable = losers.filter(l => S(l).s < S(w).s);
-    const opts = ['rend'].concat(inHc ? [] : ['barge']).concat(!inHc && hurlable.length ? ['hurl'] : []);
-    const tg0 = losers.filter(l => touching(w, l)), rendable = tg0.length ? tg0 : losers;
+    const tg0 = losers.filter(l => touching(w, l)), rendable = (tg0.length ? tg0 : losers).filter(l => !l.gear.mithril); // no Rend against Mithril armour
+    const opts = (rendable.length ? ['rend'] : []).concat(inHc ? [] : ['barge']).concat(!inHc && hurlable.length ? ['hurl'] : []);
+    if (!opts.length) continue;
     const ch = isAI(w.side) ? (window.AI && AI.bpa ? AI.bpa(w, rendable, opts, hurlable, f.sup[lose].map(i => G.models[i]).filter(m => m.alive)) : null) : await askBpa(w, rendable, opts, hurlable);
     if (!ch) continue;
     w.st.bpa = 1; bpa[w.id] = ch;
@@ -2402,6 +2477,7 @@ async function resolveDuel() {
     const tg = (contacts.get(w.id) || []).length ? contacts.get(w.id) : losers;
     let str = S(w).s; const ud = U(w).melee;
     if (ud.glamdring) str++;
+    if (w.gear.sting) str++;
     if (w.fx.hstrength) str = Math.min(10, str * 2);
     if (w.fx.bladewrath) str = 6;
     const mod = D.use2h[w.id] ? 1 : 0;
@@ -2431,14 +2507,14 @@ async function resolveDuel() {
         m2 += lorienMod(w) + allianceMod(w, t) + (chalFoe(w, t) ? 1 : 0);
         if (flag(w, 'backstab') && trapped.has(t.id)) m2++;
         const vsMount = part === 'mount';
-        await woundRoll({ src: w, str, tgt: t, part, mod: m2, once: lordWest(D, w), natReroll: natReroll || !!w.gear.lorienGuard || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe), strike: 1, anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, groups, label: `${nm(w)} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}` });
+        await woundRoll({ src: w, str, tgt: t, part, mod: m2, once: lordWest(D, w), natReroll: natReroll || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe), strike: 1, anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, groups, label: `${nm(w)} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}` });
       }
     }
   }
   for (const id of f.sup[win]) {
     const s = G.models[id]; if (!s.alive || D.shielding[win]) continue;
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || losers.filter(x => x.alive).sort((a, b) => a.w - b.w)[0]; if (!t) break;
-    await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: (U(s).flags.hatred && kwHas(t, U(s).flags.hatred) ? 1 : 0) + lorienMod(s) + allianceMod(s, t), natReroll: !!s.gear.lorienGuard || allianceRe(s, f), failReroll: !!s.fx.enchant, strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
+    await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: (U(s).flags.hatred && kwHas(t, U(s).flags.hatred) ? 1 : 0) + lorienMod(s) + allianceMod(s, t), natReroll: !!s.gear.lorienGuard || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant, strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
   }
   await finalBlows(f, groups, notes);
   f.done = 1;
@@ -2454,6 +2530,7 @@ function allianceMod(w, t) {
   const ud = U(w).melee; let k = 0;
   if (ud.aiglos) k++;
   if (ud.hadhafang && kwHas(t, 'Spirit')) k++;
+  if (ud.heroElves && isMonster(t)) k++; // Hero of the Elves (Glorfindel)
   if (w.shardsHeld) k++;
   if (w.gear.lance && isCav(w) && w.st.charged && !w.st.chargeTerrain) k++; // no lance bonus when it charged within Difficult Terrain
   return k;
@@ -2464,6 +2541,11 @@ function allianceRe(w, f) {
   if (!f || !kwHas(w, 'Númenor') || G.sides[w.side].key !== 'LA') return false;
   const sup = f.sup[w.side].includes(w.id), riv = id => { const o = G.models[id]; return o.alive && o !== w && kwHas(o, 'Rivendell') && touching(o, w); };
   return sup ? f[w.side].some(riv) : f.sup[w.side].some(riv);
+}
+/* Defensive Stance (Rivendell): Elf Warriors that did not move in the Move Phase re-roll natural 1s To Wound in Strikes */
+function stanceRe(w) {
+  if (G.sides[w.side].key !== 'RIV' || isHero(w) || !kwHas(w, 'Elf')) return false;
+  return !('mvdMove' in w.st ? w.st.mvdMove : w.st.moved);
 }
 /* Lord of the West: once per fight one failed To Wound roll may be re-rolled */
 function lordWest(D, w) { if (!flag(w, 'lordWest')) return null; D.lotw = D.lotw || {}; return D.lotw[w.id] = D.lotw[w.id] || { why: 'Lord of the West' }; }
@@ -3567,6 +3649,6 @@ window.ENGINE = {
   woundNeed, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
-  costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, challengeTargets, issueChallenge, chalFoe, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing, get cam() { return { camera, controls }; }
+  costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, challengeTargets, issueChallenge, chalFoe, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, get cam() { return { camera, controls }; }
 };
 }
