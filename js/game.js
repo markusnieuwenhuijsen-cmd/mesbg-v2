@@ -350,7 +350,7 @@ function buildArmies(roster) {
   // 'random' picks one of the battlefields; an unknown or missing map is the original table
   setMap(roster.map === 'random' ? MAP_ORDER[Math.floor(Math.random() * MAP_ORDER.length)] : roster.map);
   G = { v: 3, map: MAP.id, turn: 0, phase: 'deploy', priority: null, chooser: null, active: 'good', roster, scen: roster.scenario, ctrl: roster.ctrl || { good: 'human', evil: 'human' },
-    maxTurns: roster.maxTurns || 0, models: [], sides: {}, fights: [], mv: null, cur: null, standFast: [], powers: [], fx: {}, log: [], over: null, passed: {}, dec: {}, ver: 1 };
+    maxTurns: roster.maxTurns || 0, guide: 1, models: [], sides: {}, fights: [], mv: null, cur: null, standFast: [], powers: [], fx: {}, log: [], over: null, passed: {}, dec: {}, ver: 1 };
   for (const side of ['good', 'evil']) {
     const r = roster.sides[side], A = ARMY[r.key];
     const sd = G.sides[side] = { key: r.key, naam: A.naam, start: 0, broken: 0, general: null, lastStand: 0, palantir: 0, forFrodo: 0, voice: { lightning: 0, gale: 0, thunder: 0 }, deceit: null };
@@ -376,8 +376,14 @@ function buildArmies(roster) {
 }
 function deployAuto() {
   for (const side of ['good', 'evil']) {
-    const sg = side === 'good' ? 1 : -1, wbs = [...new Set(G.models.filter(m => m.side === side).map(m => m.wb))];
-    wbs.forEach((wb, i) => {
+    const wbs = [...new Set(G.models.filter(m => m.side === side).map(m => m.wb))];
+    wbs.forEach(wb => deployWarband(side, wb));
+  }
+}
+/* the default spot of one warband: its share of the zone's width, the Captain first and his warband round him */
+function deployWarband(side, wb) {
+    const sg = edgeSg(side), wbs = [...new Set(G.models.filter(m => m.side === side).map(m => m.wb))], i = wbs.indexOf(wb);
+    {
       const ms = G.models.filter(m => m.side === side && m.wb === wb);
       const cx = Math.max(-19, Math.min(19, -24 + (i + .5) * 48 / wbs.length)), cz = sg * (HALF - zoneDepth() / 2 - 1);
       const cap = ms.find(m => m.captain);
@@ -402,17 +408,173 @@ function deployAuto() {
         const x = ccx + Math.cos(ang) * rr, z = ccz + Math.sin(ang) * rr * (big ? 1 : .8);
         if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); k++; break; }
       }
-    });
+    }
+}
+/* ================= Matched Play deployment (Matched Play Guide p.12-19) =================
+   Domination first has its objectives placed by the players: one in the centre, then the winner of a roll-off places one
+   at least 12″ from the others and 6″ from every edge, the other player the next, and they alternate the last two.
+   Then both roll again: the winner picks a deployment zone and deploys one Warband, and the players alternate Warbands
+   (a player whose Warbands are all down lets the other deploy the rest). A Warband not yet deployed is off the table:
+   its models are not drawn and cannot be touched. */
+const hiddenM = m => !!(G && G.phase === 'deploy' && m.undeployed);
+const wbsOf = side => [...new Set(G.models.filter(m => m.side === side).map(m => m.wb))];
+const depLeft = side => wbsOf(side).filter(wb => !G.dep.done[side].includes(wb));
+const capOf = (side, wb) => G.models.find(m => m.side === side && m.wb === wb && m.captain);
+/* a Mirror, Drum or Nest stays off the table with its Warband */
+function propHidden(o) {
+  if (!G || G.phase !== 'deploy' || !G.dep) return false;
+  const own = G.models.filter(m => m.side === o.owner);
+  if (o.kind === 'mirror') { const g = own.find(m => m.gear.mirror); return !!g && hiddenM(g); }
+  if (o.kind === 'drum') { const c = own.filter(m => m.drumOf === o.id); return c.length > 0 && c.every(hiddenM); }
+  if (o.kind === 'nest') { const d = own.filter(m => flag(m, 'nest')); return d.length > 0 && d.every(hiddenM); }
+  return false;
+}
+const canDeployNow = m => !G.dep || !!(G.dep.cur && m.side === G.dep.cur.side && m.wb === G.dep.cur.wb && !m.undeployed);
+function rollOff(title) {
+  const t = [];
+  for (;;) {
+    const g = d6(), e = d6(); t.push([g, e]);
+    if (g !== e) { const w = g > e ? 'good' : 'evil'; tray(title, [{ label: 'Good', side: 'good', dice: [g] }, { label: 'Evil', side: 'evil', dice: [e] }, { label: 'Winner', side: 'n', dice: [], ok: true, res: SIDE[w].naam }]); return { win: w, g, e }; }
   }
+}
+function depStart() {
+  if (!G || !G.guide) return;
+  G.dep = { stage: G.scen === 'domination' ? 'objectives' : 'zone', who: 'good', cur: null, done: { good: [], evil: [] } };
+  for (const m of G.models) m.undeployed = 1;
+  depContinue();
+}
+/* where an objective may go now; '' when the spot is fine */
+function objSpotWhy(x, z) {
+  if (Math.abs(x) > HALF - 6 + 1e-6 || Math.abs(z) > HALF - 6 + 1e-6) return 'less than 6″ from a table edge';
+  const near = G.obj.find(o => Math.hypot(o.x - x, o.z - z) - 2 * OBJR < 12 - 1e-6); if (near) return 'less than 12″ from another objective';
+  if (terrainBlock(x, z, OBJR + .3, 1)) return 'in the way of the terrain';
+  return '';
+}
+function objSpots() { const out = []; for (let x = -HALF + 6; x <= HALF - 6; x += 1) for (let z = -HALF + 6; z <= HALF - 6; z += 1) if (!objSpotWhy(x, z)) out.push([x, z]); return out; }
+function depPlaceObj(side, x, z) {
+  const D = G.dep; if (!D || D.stage !== 'objectives' || side !== D.who) return false;
+  const why = objSpotWhy(x, z); if (why) { flash(`An objective cannot go there: ${why}.`); return false; }
+  G.obj.push({ id: G.obj.length, kind: 'obj', x, z, r: OBJR }); G.ver++;
+  log(`${SIDE[side].naam} places objective ${G.obj.length}.`, side);
+  D.who = other(side);
+  // when no spot is left that keeps 12″ from the others, the next objective goes where it is farthest from them
+  if (G.obj.length < 5 && !objSpots().length) {
+    let best = null, bd = -1;
+    for (let gx = -HALF + 6; gx <= HALF - 6; gx += .5) for (let gz = -HALF + 6; gz <= HALF - 6; gz += .5) { if (terrainBlock(gx, gz, OBJR + .3, 1)) continue; const d = Math.min(...G.obj.map(o => Math.hypot(o.x - gx, o.z - gz))); if (d > bd) { bd = d; best = [gx, gz]; } }
+    if (best) { G.obj.push({ id: G.obj.length, kind: 'obj', x: best[0], z: best[1], r: OBJR }); log(`No spot was left 12″ from the others: objective ${G.obj.length} goes where it is farthest from them.`); D.who = other(D.who); }
+  }
+  depContinue();
+  return true;
+}
+function aiObjSpot(side) { const sp = objSpots(); return sp.length ? sp[Math.floor(Math.random() * sp.length)] : null; }
+/* The roll-off winner picks the other edge: everything set up so far turns half a circle round the centre of the table */
+function swapEdges() {
+  G.edge = { good: -edgeSg('good'), evil: -edgeSg('evil') };
+  for (const m of G.models) { m.x = -m.x; m.z = -m.z; m.rot = (m.rot || 0) + Math.PI; }
+  for (const o of G.props || []) { o.x = -o.x; o.z = -o.z; }
+  setupSupplies();
+  G.ver++;
+}
+async function depContinue() {
+  const g0 = G; if (!G || G.phase !== 'deploy' || !G.dep || G.dep.asking) return;
+  const D = G.dep, alive0 = () => G === g0 && G.phase === 'deploy';
+  if (D.stage === 'objectives') {
+    if (G.obj.length < 5) {
+      if (!D.objWin) { const r = rollOff('Domination · placing objectives'); D.objWin = r.win; D.who = r.win; log(`${SIDE[r.win].naam} wins the roll-off (${r.g} against ${r.e}) and places the second objective; the players then take turns.`, r.win); }
+      return refresh();
+    }
+    D.stage = 'zone';
+  }
+  if (D.stage === 'zone') {
+    if (!D.zoneWin) { const r = rollOff('Deployment roll-off'); D.zoneWin = r.win; D.zoneRoll = [r.g, r.e]; }
+    const w = D.zoneWin; D.who = w;
+    let swap;
+    if (isAI(w)) swap = window.AI && AI.chooseEdge ? AI.chooseEdge(w) : false;
+    else {
+      D.asking = 1; refresh();
+      const near = edgeSg(w) > 0 ? 'south' : 'north', far = near === 'south' ? 'north' : 'south';
+      const r = await ask(`<h3>Deployment zone</h3><p><b class="${w}">${SIDE[w].naam}</b> wins the roll-off (${D.zoneRoll[0]} against ${D.zoneRoll[1]}) and picks the deployment zone, then deploys the first Warband. The armies then take turns, one Warband at a time.</p>
+        <div class="btnrow"><button class="seal" data-v="keep">The ${near} edge (marked now)</button><button data-v="swap">The ${far} edge</button></div>`, w);
+      if (!alive0()) return; D.asking = 0; swap = r.v === 'swap';
+    }
+    if (swap) swapEdges();
+    log(`${SIDE[w].naam} deploys from the ${edgeSg(w) > 0 ? 'south' : 'north'} edge and places the first Warband.`, w);
+    if (!NET || NET.role !== 'guest') homeCam(humanSide() || 'good');
+    D.stage = 'warbands'; D.who = w;
+  }
+  if (D.stage === 'warbands') {
+    if (D.cur) return refresh();
+    const side = D.who, left = depLeft(side);
+    if (!left.length) return depFinish();
+    let wb = left[0];
+    if (left.length > 1 && !isAI(side)) {
+      D.asking = 1; refresh();
+      const r = await ask(`<h3>Deploy a Warband</h3><p><b class="${side}">${SIDE[side].naam}</b>: which Warband goes on the table now?</p>
+        <div class="choice">${left.map(k => { const c = capOf(side, k), n = G.models.filter(m => m.side === side && m.wb === k && !m.reserve).length; return `<button data-v="${k}">${esc(nm(c))} · ${n} model${n > 1 ? 's' : ''}</button>`; }).join('')}</div>`, side);
+      if (!alive0()) return; D.asking = 0; wb = +r.v; if (!left.includes(wb)) wb = left[0];
+    } else if (left.length > 1 && window.AI && AI.chooseWarband) wb = AI.chooseWarband(side, left);
+    revealWarband(side, wb);
+    D.cur = { side, wb };
+    log(`${SIDE[side].naam} deploys the Warband of ${nm(capOf(side, wb))}.`, side);
+    refresh();
+  }
+}
+/* a Warband comes onto the table at its default spot; models that would stand on terrain, on a friend or outside the zone are placed afresh */
+function revealWarband(side, wb) {
+  const ms = G.models.filter(m => m.side === side && m.wb === wb);
+  for (const m of ms) m.undeployed = 0;
+  const live = ms.filter(m => m.alive), cap = capOf(side, wb);
+  const bad = live.some(m => !inZone(side, m.x, m.z, m.r) || blockedAt(m.x, m.z, m, 1) || (m !== cap && Math.hypot(m.x - cap.x, m.z - cap.z) - cap.r - m.r > 6));
+  if (bad) { for (const m of live) { m.x = 1000 + m.id * 3; m.z = 1000; } deployWarband(side, wb); }
+  fixProps(side, wb);
+  G.ver++;
+}
+/* the Mirror, a Drum or a Nest that belongs to this Warband is set down near it again when its old spot no longer fits */
+function fixProps(side, wb) {
+  const ms = G.models.filter(m => m.side === side && m.wb === wb && m.alive);
+  const clear = (o, x, z) => Math.abs(x) <= HALF - o.r && Math.abs(z) <= HALF - o.r && !terrainBlock(x, z, o.r) && !G.models.some(q => q.alive && !hiddenM(q) && Math.hypot(q.x - x, q.z - z) < q.r + o.r + .05) && !(G.props || []).some(p => p !== o && !p.gone && Math.hypot(p.x - x, p.z - z) < p.r + o.r);
+  const near = (o, c, ok) => { for (let k = 0; k < 160; k++) { const a = k * 2.39996, d = c.r + o.r + .1 + Math.floor(k / 12) * .4, x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d; if (clear(o, x, z) && ok(x, z)) { o.x = x; o.z = z; return; } } };
+  for (const o of G.props || []) {
+    if (o.gone || o.owner !== side) continue;
+    if (o.kind === 'mirror') { const g = ms.find(m => m.gear.mirror); if (!g) continue; const ok = (x, z) => Math.hypot(x - g.x, z - g.z) - o.r - g.r <= 6 && inZone(side, x, z, o.r); if (!clear(o, o.x, o.z) || !ok(o.x, o.z)) near(o, g, ok); }
+    if (o.kind === 'drum' && !o.carried) { const crew = ms.filter(m => m.drumOf === o.id); if (!crew.length) continue; const ok = (x, z) => inZone(side, x, z, o.r) && crew.some(c => Math.hypot(x - c.x, z - c.z) - o.r - c.r <= 1); if (!clear(o, o.x, o.z) || !ok(o.x, o.z)) near(o, crew[0], ok); }
+    if (o.kind === 'nest' && ms.some(m => flag(m, 'nest')) && !clear(o, o.x, o.z)) near(o, o, () => true);
+  }
+}
+function depHint() {
+  const D = G.dep, w = D.cur ? D.cur.side : D.who, who = w ? SIDE[w].naam : '';
+  if (D.stage === 'objectives') return `Domination: ${who} places objective ${G.obj.length + 1} of 5. Click a spot at least 12″ from the other objectives and 6″ from every table edge.`;
+  if (D.stage === 'zone') return `${who} won the deployment roll-off and picks a deployment zone.`;
+  if (D.stage === 'warbands' && D.cur) { const n = depLeft('good').length + depLeft('evil').length - 1; return `${who} deploys the Warband of ${nm(capOf(D.cur.side, D.cur.wb))}: within ${zoneDepth()}″ of the own edge and 6″ of the Captain. Then press Warband placed${n ? ` (${n} more Warband${n > 1 ? 's' : ''} to come)` : ''}.`; }
+  return 'Deployment.';
+}
+function depDone(side) {
+  const D = G.dep; if (!D || !D.cur || D.cur.side !== side) return false;
+  const { wb } = D.cur, bad = deployProblems(side, wb); if (bad) { flash(bad); return false; }
+  D.done[side].push(wb); D.cur = null; undo = []; sel = null; clearGroup(); G.propSel = null;
+  D.who = depLeft(other(side)).length ? other(side) : side;
+  if (!depLeft('good').length && !depLeft('evil').length) { depFinish(); return true; }
+  depContinue();
+  return true;
+}
+async function depFinish() {
+  const D = G.dep; if (!D || D.stage === 'done') return;
+  D.stage = 'done'; D.who = null;
+  for (const m of G.models) m.undeployed = 0;
+  log('Both armies are deployed.');
+  await advance();
 }
 /* ================= Scenarios: objectives and supply markers ================= */
 const OBJR = .5, SUPR = .75;
 const scenOf = () => SCENARIOS.find(s => s.id === (G && G.scen)) || SCENARIOS[0];
 const zoneDepth = () => (G && G.zone) || 12;
+/* which board edge an army deploys from: +1 is the +z edge (Good's by default), -1 the -z edge; the deployment roll-off can swap them */
+const edgeSg = side => (G && G.edge && G.edge[side]) || (side === 'evil' ? -1 : 1);
 function setupObjectives() {
   G.obj = []; G.zone = scenOf().zone || 12;
   const free = (x, z, r) => !terrainBlock(x, z, r + .3, 1) && Math.abs(x) <= HALF - 6 && Math.abs(z) <= HALF - 6;
-  if (G.scen === 'domination') {
+  if (G.scen === 'domination' && G.guide) G.obj.push({ id: 0, kind: 'obj', x: 0, z: 0, r: OBJR });
+  else if (G.scen === 'domination') {
     // centre first, then two pairs mirrored through the centre so neither army is favoured
     const pts = [[0, 0]], far = (x, z) => pts.every(([a, b]) => Math.hypot(a - x, b - z) >= 12 + 2 * OBJR);
     for (let k = 0; k < 2; k++) for (let t = 0; t < 400; t++) {
@@ -423,10 +585,16 @@ function setupObjectives() {
     if (pts.length < 5) pts.splice(1, 9, [-14, 6], [14, -6], [14, 8], [-14, -8]);
     pts.forEach(([x, z], i) => G.obj.push({ id: i, kind: 'obj', x, z, r: OBJR }));
   }
+  setupSupplies();
+}
+/* Destroy the Supplies (p.19): three markers per army along the front of its zone, 12″ from the middle of its own edge and halfway to each side edge */
+function setupSupplies() {
+  const free = (x, z, r) => !terrainBlock(x, z, r + .3, 1) && Math.abs(x) <= HALF - 6 && Math.abs(z) <= HALF - 6;
+  G.obj = (G.obj || []).filter(o => o.kind !== 'supply');
   if (G.scen === 'destroy_supplies') {
     let n = 0;
     for (const side of ['good', 'evil']) {
-      const sg = side === 'good' ? 1 : -1;
+      const sg = edgeSg(side);
       for (const bx of [-12, 0, 12]) {
         let x = bx, z = sg * 12;
         for (let t = 0; t < 40 && !free(x, z, SUPR); t++) { x = bx + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * .5; }
@@ -504,7 +672,7 @@ function placeMirror() {
   if (G.props && G.props.length) return;
   G.props = [];
   for (const g of alive().filter(m => m.gear.mirror)) {
-    const sg = g.side === 'good' ? 1 : -1, r = .79;
+    const sg = edgeSg(g.side), r = .79;
     for (let k = 0; k < 60; k++) {
       const a = (k % 12) / 12 * Math.PI * 2, d = 1.4 + Math.floor(k / 12) * .9, x = g.x + Math.sin(a) * d, z = g.z + sg * Math.abs(Math.cos(a)) * d;
       if (Math.hypot(x - g.x, z - g.z) - r - g.r > 6 || Math.abs(x) > HALF - r || Math.abs(z) > HALF - r || terrainBlock(x, z, r)) continue;
@@ -577,7 +745,7 @@ function placeDrums() {
     const crew = G.models.filter(m => m.drumOf === d.drumHolder.id);
     const o = d.drumHolder; delete d.drumHolder;
     if (o.carried) { syncDrum(o); G.props.push(o); continue; }
-    const c = crew[0], sg = c.side === 'good' ? 1 : -1;
+    const c = crew[0], sg = edgeSg(c.side);
     for (let k = 0; k < 48; k++) {
       const a = k * 2.39996, dd = c.r + o.r + .02 + Math.floor(k / 12) * .4, x = c.x + Math.sin(a) * dd, z = c.z + sg * Math.abs(Math.cos(a)) * dd;
       if (!inZone(c.side, x, z, o.r) || terrainBlock(x, z, o.r) || G.models.some(q => q.alive && Math.hypot(q.x - x, q.z - z) < q.r + o.r + .02) || G.props.some(p => Math.hypot(p.x - x, p.z - z) < p.r + o.r)) continue;
@@ -787,7 +955,7 @@ async function songMenu(m) {
 /* Protect the Nest: one Nest Marker for each Cave Drake, placed by its player (here during deployment) anywhere on the table */
 function placeNests() {
   for (const d of G.models.filter(m => flag(m, 'nest'))) {
-    const sg = d.side === 'good' ? 1 : -1, r = .5;
+    const sg = edgeSg(d.side), r = .5;
     for (let k = 0; k < 60; k++) {
       const a = (k % 12) / 12 * Math.PI * 2, dd = d.r + 3 + Math.floor(k / 12) * .8, x = d.x + Math.sin(a) * dd * .6, z = d.z - sg * dd + Math.cos(a) * dd * .3;
       if (Math.abs(x) > HALF - r || Math.abs(z) > HALF - r || terrainBlock(x, z, r)) continue;
@@ -1031,19 +1199,22 @@ function vineMesh(p) {
   return g;
 }
 function updateObjVis() {
+  if (G) for (const m of G.models) { const g = objs[m.id]; if (g && m.alive && !(tool === 'eye' && look.id === m.id)) g.visible = !hiddenM(m); }
   const all = (G && G.obj || []).concat(G && G.props || []);
   for (const o of (G && G.props || []).filter(o => o.carried && !o.gone)) syncDrum(o);
   for (const o of (G && G.props || []).filter(o => o.kind === 'gold' && o.carrier != null && !o.gone)) { const c = G.models[o.carrier]; o.x = c.x; o.z = c.z; }
   const sig = all.map(o => o.id + ':' + (o.gone ? 1 : 0) + (o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' ? ':' + o.x.toFixed(2) + o.z.toFixed(2) + (o.carrier != null ? 'c' : '') : '')).join(',') + '|' + (G && G.scen) + '|' + (G && G.powers || []).filter(p => p.key === 'vines').map(p => p.x.toFixed(1) + p.z.toFixed(1)).join(',');
   if (sig !== objSig) { objSig = sig; while (objG.children.length) objG.remove(objG.children[0]); for (const o of all) { const m = objMesh(o); m.userData.o = o.id; objG.add(m); } for (const p of G.powers.filter(p => p.key === 'vines')) { const v = vineMesh(p); objG.add(v); } }
   for (const g of objG.children) {
-    const o = all.find(q => q.id === g.userData.o); if (!o || !g.userData.ring) continue;
+    const o = all.find(q => q.id === g.userData.o);
+    if (o) g.visible = !((G.props || []).includes(o) && propHidden(o));
+    if (!o || !g.userData.ring) continue;
     const r = g.userData.ring.material, h = o.kind === 'obj' ? objHolder(o) : o.kind === 'mirror' || o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' ? o.owner : o.gone ? null : o.side;
     r.color.set(G.propSel === o.id ? 0xffffff : h ? SIDE[h].hex : 0xf3e3b5); r.opacity = o.gone ? 0 : G.propSel === o.id ? 1 : h ? .75 : .35;
   }
 }
 function place(m, x, z) { m.x = x; m.z = z; }
-function inZone(side, x, z, r) { const sg = side === 'good' ? 1 : -1; return sg * z - r >= HALF - zoneDepth() - 1e-6 && Math.abs(z) + r <= HALF && Math.abs(x) + r <= HALF; }
+function inZone(side, x, z, r) { const sg = edgeSg(side); return sg * z - r >= HALF - zoneDepth() - 1e-6 && Math.abs(z) + r <= HALF && Math.abs(x) + r <= HALF; }
 function buildFigures() { for (const k in objs) { scene.remove(objs[k]); delete objs[k]; } hitMeshes.length = 0; for (const m of G.models) refigure(m); objSig = ''; updateObjVis(); }
 function refigure(m) {
   if (objs[m.id]) { scene.remove(objs[m.id]); const i = hitMeshes.indexOf(objs[m.id].userData.hit); if (i >= 0) hitMeshes.splice(i, 1); }
@@ -1059,7 +1230,7 @@ function blockedAt(x, z, m, lowBlocks, ignore) {
   const t = terrainBlock(x, z, m.r, lowBlocks); if (t) return t;
   if (G.obj) for (const o of G.obj) if (o.kind === 'supply' && !o.gone && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return 'supplies';
   if (G.props) for (const o of G.props) if (!o.gone && !o.carried && !FLATPROP.includes(o.kind) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return propName(o);
-  for (const o of G.models) if (o.alive && o !== m && o !== ignore && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return 'another model';
+  for (const o of G.models) if (o.alive && o !== m && o !== ignore && !hiddenM(o) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return 'another model';
   return '';
 }
 const losRay = new THREE.Raycaster();
@@ -2197,7 +2368,7 @@ async function doSupport(m, f, forAI, pref) {
 /* ---------- group movement ---------- */
 const group = new Set();
 let groupMode = false, undoGrp = null, grpSeq = 0;
-const groupable = m => G && m && m.alive && mine(m.side) && (G.phase === 'deploy' ? !isAI(m.side) : G.phase === 'move' && m.side === G.active && !m.st.moved && !m.prone && !engaged(m) && (!canActivate(m) || G.cur === m.id));
+const groupable = m => G && m && m.alive && mine(m.side) && (G.phase === 'deploy' ? !isAI(m.side) && canDeployNow(m) : G.phase === 'move' && m.side === G.active && !m.st.moved && !m.prone && !engaged(m) && (!canActivate(m) || G.cur === m.id));
 const gCen = () => { const l = groupList(); return l.length ? [l.reduce((a, m) => a + m.x, 0) / l.length, l.reduce((a, m) => a + m.z, 0) / l.length] : [0, 0]; };
 const groupSide = () => { const f = [...group].map(i => G.models[i]).find(Boolean); return f && f.side; };
 const groupList = () => [...group].map(i => G.models[i]).filter(groupable);
@@ -3518,7 +3689,12 @@ async function aiStep() {
   const want = whoActs(); if (!want || !isAI(want)) return;
   aiBusy = true; refresh();
   try {
-    if (G.phase === 'deploy') await advance();
+    if (G.phase === 'deploy' && G.dep) {
+      const D = G.dep;
+      if (D.stage === 'objectives' && isAI(D.who)) { const sp = aiObjSpot(D.who); if (sp) depPlaceObj(D.who, sp[0], sp[1]); }
+      else if (D.stage === 'warbands' && D.cur && isAI(D.cur.side)) depDone(D.cur.side);
+    }
+    else if (G.phase === 'deploy') await advance();
     else if (G.phase === 'move') { await AI.movePhase(G.active); await advance(); }
     else if (G.phase === 'shoot') { await AI.shootPhase(G.active); await advance(); }
     else if (G.phase === 'fight') {
@@ -3533,7 +3709,7 @@ async function aiStep() {
 }
 function whoActs() {
   if (!G) return null;
-  if (G.phase === 'deploy') return isAI('good') && isAI('evil') ? 'good' : null;
+  if (G.phase === 'deploy') return G.dep && G.dep.stage !== 'done' ? (G.dep.cur ? G.dep.cur.side : G.dep.who) : isAI('good') && isAI('evil') ? 'good' : null;
   if (G.phase === 'move' || G.phase === 'shoot') return G.active;
   if (G.phase === 'fight') { if (G.hcMove) return G.models[G.hcMove.ids[0]].side; return G.fights.some(f => !f.done) ? G.priority : G.priority; }
   return null;
@@ -3553,6 +3729,7 @@ function renderHint() {
   else if (aiTurn()) t = `The NPC (${SIDE[whoActs()].naam}) is thinking…`;
   else if (NET && G.phase === 'deploy' && G.depReady && G.depReady[NET.side]) t = 'Your deployment is done. Waiting for your opponent…';
   else if (blocked()) t = whoActs() ? `Your opponent (${SIDE[whoActs()].naam}) is playing…` : 'One moment…';
+  else if (G.phase === 'deploy' && G.dep) t = depHint();
   else if (G.phase === 'deploy') t = `Deployment: move your models within ${zoneDepth()}″ of your edge and within 6″ of their Captain. Click a model, then a spot; the Group button places several at once.`;
   else if (G.lightning) t = 'Conjure Lightning: click a point at least 12″ from your own models.';
   else if (G.compel) t = `${G.compel.full ? 'Eldamar Madrigal' : 'Compel'}: click where ${nm(G.models[G.compel.target])} must go.`;
@@ -3576,6 +3753,7 @@ function renderTop() {
   else if (aiTurn()) lab = 'NPC is playing…';
   else if (NET && G.phase === 'deploy' && G.depReady && G.depReady[NET.side]) lab = 'Waiting for opponent…';
   else if (blocked()) lab = 'Opponent is playing…';
+  else if (G.phase === 'deploy' && G.dep) lab = G.dep.stage === 'warbands' && G.dep.cur ? 'Warband placed' : G.dep.stage === 'objectives' ? 'Place an objective' : 'Deployment';
   else if (G.phase === 'deploy') lab = 'Deployment done';
   else if (G.hcMove) lab = G.hcMove.what === 'Barge' ? 'Done with the Barge' : 'Done with Heroic Combat';
   else if (G.phase === 'move') lab = G.mv && G.mv.sub === 'heroic' ? 'Heroic Move done' : `${SIDE[G.active].naam}: end activations`;
@@ -3812,7 +3990,7 @@ function updateRings() {
     if (m.alive && !busy && !ai && mine(m.side)) {
       if (G.phase === 'move') act = !canActivate(m) || G.cur === m.id;
       if (G.phase === 'shoot') act = !canShoot(m);
-      if (G.phase === 'deploy') act = true;
+      if (G.phase === 'deploy') act = canDeployNow(m);
       if (G.hcMove) act = G.hcMove.ids.includes(m.id);
     }
     if (m.id === sel) { mt.color.set(0xf6e6b0); mt.opacity = .95; }
@@ -3825,7 +4003,7 @@ function updateRings() {
 }
 function updateSelVis() {
   clearG(selG); if (!G) return;
-  if (G.phase === 'deploy') for (const s of ['good', 'evil']) { const z = (s === 'good' ? 1 : -1) * (HALF - zoneDepth() + (zoneDepth() >= HALF ? .12 : 0)); selG.add(line3([[-24, z], [24, z]].map(([x, zz]) => new V(x, heightAt(x, zz) + .08, zz)), SIDE[s].hex, .8)); }
+  if (G.phase === 'deploy') for (const s of ['good', 'evil']) { const z = edgeSg(s) * (HALF - zoneDepth() + (zoneDepth() >= HALF ? .12 : 0)); selG.add(line3([[-24, z], [24, z]].map(([x, zz]) => new V(x, heightAt(x, zz) + .08, zz)), SIDE[s].hex, .8)); }
   for (const p of G.powers) if (['dismay', 'blinding'].includes(p.key) && G.models[p.caster].alive) { const c = G.models[p.caster]; selG.add(loop3(c.x, c.z, 6 + c.r, p.key === 'blinding' ? 0xfff6c8 : 0x8a5bd0, .6)); }
   const m = selM(); if (!m || !m.alive || tool === 'eye' || !mine(m.side)) return;
   if (G.phase === 'move' && (!canActivate(m) || G.cur === m.id) && !m.st.moved) {
@@ -3851,7 +4029,7 @@ function tipShow(e, t, bad) {
 const pickRay = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function pick(e) {
   const r = cv.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); pickRay.setFromCamera(ndc, camera);
-  const hm = pickRay.intersectObjects(hitMeshes.filter(h => G.models[h.userData.mid] && G.models[h.userData.mid].alive), false)[0], g = pickRay.intersectObject(ground, false)[0];
+  const hm = pickRay.intersectObjects(hitMeshes.filter(h => G.models[h.userData.mid] && G.models[h.userData.mid].alive && !hiddenM(G.models[h.userData.mid])), false)[0], g = pickRay.intersectObject(ground, false)[0];
   return { model: hm ? G.models[hm.object.userData.mid] : null, pt: g ? g.point : null };
 }
 function select(id) { sel = id; clearPrev(); refresh(); }
@@ -3886,14 +4064,20 @@ async function clickAt(model, pt, shift) {
     const pk = G.pick; return castResolve(c, pk.key, pk.cv, pk.nd, model);
   }
   const s = selM();
+  if (G.phase === 'deploy' && G.dep && G.dep.stage === 'objectives') {
+    if (!mine(G.dep.who)) return;
+    if (pt && !model) return depPlaceObj(G.dep.who, pt.x, pt.z);
+    return;
+  }
+  if (G.phase === 'deploy' && G.dep && model && mine(model.side) && !canDeployNow(model)) return flash(G.dep.cur && G.dep.cur.side === model.side ? `Only the Warband of ${nm(capOf(G.dep.cur.side, G.dep.cur.wb))} is being deployed now; the others are already placed.` : 'Wait: it is the other army’s turn to deploy.');
   if (G.phase === 'deploy') {
-    const prop = !model && pt ? liveProps().find(o => o.owner && mine(o.owner) && Math.hypot(pt.x - o.x, pt.z - o.z) <= o.r + .2) : null;
+    const prop = !model && pt ? liveProps().find(o => o.owner && mine(o.owner) && (!G.dep || (G.dep.cur && G.dep.cur.side === o.owner && !propHidden(o))) && Math.hypot(pt.x - o.x, pt.z - o.z) <= o.r + .2) : null;
     if (prop && !prop.carried) { G.propSel = prop.id; sel = null; clearGroup(); flash(prop.kind === 'drum' ? 'The Drum: click where it should stand, within 1″ of one of its Drummers.' : prop.kind === 'nest' ? 'The Nest: click anywhere on the table to set it down.' : 'The Mirror: click where it should stand, within 6″ of Galadriel.'); G.ver++; return refresh(); }
     if (G.propSel != null && pt && !model) { const o = liveProps().find(q => q.id === G.propSel); G.propSel = null; if (o) return o.kind === 'drum' ? moveDrum(o, pt.x, pt.z) : o.kind === 'nest' ? moveNest(o, pt.x, pt.z) : moveMirror(o, pt.x, pt.z); }
     if (model) G.propSel = null;
     if (model && shift && mine(model.side)) return toggleGroup(model);
     if (model && mine(model.side)) { if (group.size && !group.has(model.id)) clearGroup(); return select(model.id); }
-    if (s && pt && mine(s.side) && !model) return group.size > 1 && group.has(s.id) && groupList().length > 1 ? groupDeploy(pt.x, pt.z) : deployMove(s, pt.x, pt.z);
+    if (s && pt && mine(s.side) && !model && canDeployNow(s)) return group.size > 1 && group.has(s.id) && groupList().length > 1 ? groupDeploy(pt.x, pt.z) : deployMove(s, pt.x, pt.z);
     return select(model ? model.id : null);
   }
   if (G.hcMove) {
@@ -3948,6 +4132,7 @@ function hover(e) {
   if (G.compel && pt) { const t = G.models[G.compel.target], full = G.compel.full, p = findPath(t, pt.x, pt.z, full ? 'move' : 'charge'), half = full ? S(t).mv : Math.ceil(S(t).mv / 2), bad = p.err || p.cost > half; if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0x9fb8ff)); prevG.add(ghost(t, pt.x, pt.z, !bad)); return tipShow(e, p.err ? p.err : fmt(p.cost) + ' / ' + fmt(half), !!bad); }
   if (G.pick && model) { const c = G.models[G.pick.caster], why = G.pick.key.startsWith('song_') ? songTarget(c, G.pick.key.slice(5), model) : canTarget(c, G.pick.key, model); return tipShow(e, `${nm(model)} · ${fmt(edge(c, model))}${why ? ' · ' + why : ''}`, !!why); }
   const s = selM();
+  if (G.phase === 'deploy' && G.dep && G.dep.stage === 'objectives' && pt && !model && mine(G.dep.who)) { const why = objSpotWhy(pt.x, pt.z); prevG.add(loop3(pt.x, pt.z, OBJR + .1, why ? 0xd8432f : 0xf3e3b5, .95)); prevG.add(loop3(pt.x, pt.z, OBJR + 3, why ? 0xd8432f : 0xf3e3b5, .35)); return tipShow(e, why ? `Not here: ${why}` : `Place objective ${G.obj.length + 1} here`, !!why); }
   if (G.phase === 'deploy' && pt && !model && G.propSel != null) { const o = liveProps().find(q => q.id === G.propSel); if (o && o.kind === 'drum') { const ok = crewOf(o).some(c => Math.hypot(pt.x - c.x, pt.z - c.z) - o.r - c.r <= 1); return tipShow(e, ok ? 'Set the Drum down here' : 'More than 1″ from its Drummers', !ok); } if (o && o.kind === 'nest') return tipShow(e, 'Set the Nest down here', false); if (o) { const gal = alive(o.owner).find(m => m.gear.mirror), ok = !gal || Math.hypot(pt.x - gal.x, pt.z - gal.z) - o.r - gal.r <= 6; return tipShow(e, ok ? 'Set the Mirror down here' : 'More than 6″ from Galadriel', !ok); } }
   if ((!s || !s.alive || !mine(s.side)) && pt && !model && (G.obj || G.props)) { const o = (G.obj || []).concat(G.props || []).find(q => Math.hypot(q.x - pt.x, q.z - pt.z) <= q.r + .4); if (o) return tipShow(e, objTip(o)); }
   if (!s || !s.alive || !mine(s.side)) return;
@@ -4077,7 +4262,7 @@ applyView();
 /* the starting view from one side's edge: as on a wide screen, but moved back until the whole width of the table fits
    (on a phone held upright the table was cut off at both sides) */
 function homeCam(side) {
-  const sg = side === 'evil' ? -1 : 1, tgt = new V(0, 0, 2 * sg), dir = new V(0, 38, 35 * sg).normalize();
+  const sg = edgeSg(side || 'good'), tgt = new V(0, 0, 2 * sg), dir = new V(0, 38, 35 * sg).normalize();
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   const corners = [[-HALF, -HALF], [HALF, -HALF], [-HALF, HALF], [HALF, HALF]].map(([x, z]) => new V(x, 0, z));
   let d = Math.hypot(38, 35);
@@ -4100,6 +4285,12 @@ $('next').onclick = async () => {
 };
 async function pressNext() {
   if (!G || busy || aiBusy || G.phase === 'over' || blocked()) return;
+  if (G.phase === 'deploy' && G.dep) {
+    const D = G.dep;
+    if (D.stage === 'warbands' && D.cur && mine(D.cur.side)) return depDone(D.cur.side);
+    if (D.stage === 'objectives') return flash('Click the table to place the objective.');
+    return;
+  }
   if (NET && G.phase === 'deploy') {
     const me = actor || NET.side, bad = deployProblems(me); if (bad) return flash(bad);
     G.depReady = G.depReady || {}; G.depReady[me] = 1; undo = undo.filter(u => G.models[u.id].side !== me);
@@ -4108,10 +4299,12 @@ async function pressNext() {
   }
   await advance();
 }
-function deployProblems(side) {
+function deployProblems(side, wb) {
   for (const o of liveProps().filter(o => o.kind === 'mirror')) { if (side && o.owner !== side) continue; const gal = alive(o.owner).find(m => m.gear.mirror); if (gal && Math.hypot(o.x - gal.x, o.z - gal.z) - o.r - gal.r > 6) return 'The Mirror of Galadriel must stand within 6″ of her.'; }
   for (const m of G.models) {
     if (side && m.side !== side) continue;
+    if (wb != null && m.wb !== wb) continue;
+    if (hiddenM(m)) continue;
     const cap = G.models.find(o => o.side === m.side && o.wb === m.wb && o.captain);
     if (!inZone(m.side, m.x, m.z, m.r)) return `${nm(m)} stands outside the deployment zone.`;
     if (cap !== m && Math.hypot(m.x - cap.x, m.z - cap.z) - cap.r - m.r > 6) return `${nm(m)} stands more than 6″ from ${nm(cap)}.`;
@@ -4163,7 +4356,7 @@ window.startGame = (roster, opts = {}) => {
   }
   buildFigures(); $('hud').hidden = false;
   log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name} on ${MAP.name}, ${roster.limit} points.`);
-  tray('Deployment', [{ label: G.training ? 'The NPC trains against itself' : 'Adjust your deployment, then press Deployment done', side: 'n', dice: [] }]);
+  if (G.training) tray('Deployment', [{ label: 'The NPC trains against itself', side: 'n', dice: [] }]);
   homeCam(humanSide() || 'good');
   if (window.AI) AI.beginGame(G.ctrl, !!opts.training);
   refresh();
@@ -4171,8 +4364,9 @@ window.startGame = (roster, opts = {}) => {
   if (sar && foes.length) {
     const setD = id => { G.sides.evil.deceit = id; log(`Saruman whispers lies about ${nm(G.models[id])}.`, 'evil'); refresh(); };
     if (isAI('evil')) setD(window.AI ? AI.deceit(foes) : foes[0].id);
-    else ask(`<h3>Saruman’s Deceit</h3><p>Choose one enemy Hero. He suffers -1 on Resist dice against Saruman’s powers.</p><div class="choice">${foes.map(f => `<button data-v="${f.id}">${esc(nm(f))}</button>`).join('')}</div>`, 'evil').then(r => setD(+r.v));
+    else { const g0 = G; ask(`<h3>Saruman’s Deceit</h3><p>Choose one enemy Hero. He suffers -1 on Resist dice against Saruman’s powers.</p><div class="choice">${foes.map(f => `<button data-v="${f.id}">${esc(nm(f))}</button>`).join('')}</div>`, 'evil').then(r => { setD(+r.v); if (G === g0) depStart(); }); return; }
   }
+  depStart();
 };
 window.stopGame = () => { if (G) { G.onOver = null; G.phase = 'over'; } FAST = false; };
 /* Hero portraits for the army builder: the model as it stands on the table, drawn once on a small
@@ -4207,7 +4401,7 @@ window.WT_PORTRAIT = (side, uid, optIds = []) => {
   portraits.set(key, url);
   return url;
 };
-window.resumeGame = () => { if (!G) return; $('hud').hidden = false; refresh(); if (G.phase === 'over') showOver(); };
+window.resumeGame = () => { if (!G) return; $('hud').hidden = false; refresh(); if (G.phase === 'over') showOver(); if (G.phase === 'deploy' && G.dep && $('modal').hidden) { G.dep.asking = 0; depContinue(); } };
 window.claude?.hot?.snapshot?.(() => (G && !busy && !G.duel && !G.training && !NET ? { G } : { G: null }));
 const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { G = d.G; setMap(G.map); G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; logHist = G.log.slice().reverse(); buildFigures(); setTimeout(() => window.setResume && window.setResume(true), 0); } };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
@@ -4333,6 +4527,7 @@ function netHostMsg(m) {
 function netApply(m) {
   const ng = JSON.parse(m.g), og = G;
   G = ng;
+  if (og && JSON.stringify(og.edge || null) !== JSON.stringify(ng.edge || null)) homeCam(NET.side);
   const newMap = MAP.id !== ((window.MAPS || {})[G.map] ? G.map : 'classic'); setMap(G.map);
   if (newMap || !og || og.models.length !== ng.models.length || !Object.keys(objs).length) buildFigures();
   else for (const n of ng.models) {
@@ -4397,7 +4592,7 @@ window.WTGAME = {
 
 /* Engine interface for the NPC */
 window.ENGINE = {
-  get G() { return G; }, finishGame, unbrokenWhy, homeCam, camera, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
+  get G() { return G; }, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart,
   woundNeed, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
