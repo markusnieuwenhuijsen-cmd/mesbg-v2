@@ -1,0 +1,12 @@
+{
+  "name": "war-table",
+  "private": true,
+  "description": "War Table: a 3D table for the Middle-earth Strategy Battle Game. The app itself needs no build; this file only holds the test tools.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "three": "0.147.0"
+  }
+}

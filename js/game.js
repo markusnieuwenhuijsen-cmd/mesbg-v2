@@ -7,7 +7,8 @@ const HALF = 24, BOARD = 48;
 const SIDE = { good: { naam: 'Good', kleur: '#24467d', hex: 0x3c6bc0 }, evil: { naam: 'Evil', kleur: '#8a1f16', hex: 0xb4342a } };
 const other = s => s === 'good' ? 'evil' : 'good';
 const fmt = n => n.toFixed(1) + '″';
-const d6 = () => 1 + Math.floor(Math.random() * 6);
+/* tests can queue dice results in window.WT_TEST_DICE (see tests/); normal play never sets it */
+const d6 = () => { const q = window.WT_TEST_DICE; return q && q.length ? q.shift() : 1 + Math.floor(Math.random() * 6); };
 const d3 = () => Math.ceil(d6() / 2);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let FAST = false;
@@ -3309,6 +3310,8 @@ window.ENGINE = {
   get G() { return G; }, finishGame, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart,
   woundNeed, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
-  cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView, get cam() { return { camera, controls }; }
+  cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
+  /* used by the automated tests */
+  costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, get cam() { return { camera, controls }; }
 };
 }

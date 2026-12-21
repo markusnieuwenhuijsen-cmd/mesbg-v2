@@ -9,3 +9,15 @@ A 3D table for the Middle-earth Strategy Battle Game, made for personal use.
 Open `index.html` through GitHub Pages; no build step is needed. The NPC keeps what it learns in this browser's local storage.
 
 Unofficial fan project. Middle-earth names belong to their owners; rule texts in the game are short summaries of our own.
+
+## Tests
+
+The rules engine has automated tests in `tests/`: a smoke test that loads the page and plays NPC games for every playable army pair and scenario, and rule checks for movement, shooting and In The Way, combat and scenario scoring. The dice are fixed per test (`window.WT_TEST_DICE`), so every result is exact.
+
+```
+npm install
+npx playwright install chromium
+npm test
+```
+
+The tests also run on GitHub for every pull request. The app itself still needs no build: `package.json` only holds the test tools.
