@@ -284,7 +284,7 @@ test.describe('army rules', () => {
   test('Followers of the Bear: Beornings treat a friendly Bear within 3" as a banner', async ({ app }) => {
     const { page } = app;
     await place(page, [[BNG, 0, 0], [ORC, 0, -1.01], [BEORN, 2.5, 1.5]]);
-    const banner = () => page.evaluate(() => { ENGINE.pairCombats(); return ENGINE.bannerFor(ENGINE.G.fights[0], 'good'); });
+    const banner = () => page.evaluate(() => { ENGINE.pairCombats(); return !!ENGINE.bannerFor(ENGINE.G.fights[0], 'good'); });
     expect(await banner()).toBe(false);          // Beorn as a Man is no banner
     await toBear(page, BEORN);
     expect(await banner()).toBe(true);
