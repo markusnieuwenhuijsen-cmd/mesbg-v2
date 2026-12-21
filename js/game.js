@@ -1418,12 +1418,11 @@ function buildGrid(m, mode) {
   const key = m.id + mode + G.ver;
   if (gridCache && gridCache.key === key) return gridCache;
   const blk = new Uint8Array(GN * GN), en = alive(other(m.side)).filter(e => e !== m);
-  const startIn = en.filter(e => hasCZ(e) && edge(m, e) < 1);
+  const czs = en.filter(hasCZ), startIn = czs.filter(e => edge(m, e) < 1);   // Control Zones do not change while the grid is built
   for (let gx = 0; gx < GN; gx++) for (let gz = 0; gz < GN; gz++) {
     const x = -HALF + (gx + .5) * GS, z = -HALF + (gz + .5) * GS;
     let b = blockedAt(x, z, m, 0) ? 1 : 0;
-    if (!b && mode === 'move') for (const e of en) {
-      if (!hasCZ(e)) continue;
+    if (!b && mode === 'move') for (const e of czs) {
       const ed = Math.hypot(x - e.x, z - e.z) - e.r - m.r;
       if (ed < 1) { if (startIn.includes(e)) { if (ed < edge(m, e) - .05) { b = 1; break; } } else { b = 1; break; } }
     }
