@@ -458,5 +458,5 @@ RIDERS.spectre = (m, look, gear) => {
   return g;
 };
 /* shared with models-eye.js (this file is a block, so its helpers are not globals) */
-window.MORDOR3D = { C, HIDE, IRON, BLACKIRON, RUST, GLOW, VOID, tube, tri, tatters, eyeOf, morgulMoon, ringwraith, GHOST };
+window.MORDOR3D = { lerp3, C, HIDE, IRON, BLACKIRON, RUST, GLOW, VOID, tube, tri, tatters, eyeOf, morgulMoon, ringwraith, GHOST };
 }

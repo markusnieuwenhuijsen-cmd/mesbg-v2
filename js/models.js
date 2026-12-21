@@ -1360,7 +1360,7 @@ function buildFigure(m) {
     case 'wizard': st = { skin: 0xdcc0a0, robe: look.robe, legs: look.robe, body: look.robe, tabard: look.robe, hair: 0xeeeeea, helm: 'none', beard: look.tall ? .2 : .17, longHair: 1, sash: look.tall ? 0x9a948a : 0xcfc9b8, cape: look.tall ? 0xdedbd2 : 0xe2dfd6, lining: look.tall ? 0x9a948a : 0xcfc9b8 }; opts.scale = look.tall ? 1.06 : 1; break;
     case 'orc': st = look.style === 'captain' ? STYLES.orcCaptain : look.style === 'shaman' ? STYLES.orcShaman : STYLES[look.style] || STYLES.orcWarrior; opts.scale = .88; opts.wide = .95; break;
     case 'goblin': st = STYLES[{ captain: 'goblinCaptain', shaman: 'goblinShaman', blackshieldDrummer: 'blackshield' }[look.style] || look.style] || STYLES.goblin; opts.scale = .8; opts.wide = .9; break;
-    case 'uruk': st = { captain: STYLES.urukCaptain, vrasku: STYLES.vrasku, shaman: STYLES.urukShaman, feral: STYLES.feral, lurtz: STYLES.lurtz, ugluk: STYLES.ugluk, mauhur: STYLES.mauhur, drummer: STYLES.urukDrummer }[look.style] || STYLES.urukScout; opts.scale = look.style === 'lurtz' ? 1.1 : 1.06; opts.wide = 1.2; break;
+    case 'uruk': st = { captain: STYLES.urukCaptain, vrasku: STYLES.vrasku, shaman: STYLES.urukShaman, feral: STYLES.feral, lurtz: STYLES.lurtz, ugluk: STYLES.ugluk, mauhur: STYLES.mauhur, drummer: STYLES.urukDrummer }[look.style] || STYLES[look.style] || STYLES.urukScout; opts.scale = look.style === 'lurtz' ? 1.1 : 1.06; opts.wide = 1.2; break;
   }
   if (look.style === 'bilbo' && og.mithril) st = Object.assign({}, st, { body: 'metal', tabard: 0x8a2e24 }); // the Mithril Coat under his waistcoat
   if (og.sting) gear.elvish = 1;
@@ -1415,7 +1415,7 @@ function buildFigure(m) {
       const mk = MOUNTS[mount.key];
       const cloth = m.side === 'good' ? ((st && st.tabard) || 0x2f5d32) : 0x3a2a20;
       const coat = mk.elvish ? [0xe9e6df, 0xcfcac0, 0xb9b2a6][m.id % 3] : null;
-      const beast = mk.look === 'warg' ? warg() : BEASTS[mk.look] ? BEASTS[mk.look](mk, m) : horse(mk, coat || (mk.white ? 0xeeece6 : [0x5b3a24, 0x3b2a1e, 0x8a6a48, 0x2a211b][m.id % 4]), cloth);
+      const beast = mk.look === 'warg' ? warg() : BEASTS[mk.look] ? BEASTS[mk.look](mk, m) : horse(mk, coat || (mk.white ? 0xeeece6 : /^(blackNumenor|mouth)/.test(look.style || '') ? [0x141213, 0x1c1918][m.id % 2] : [0x5b3a24, 0x3b2a1e, 0x8a6a48, 0x2a211b][m.id % 4]), cloth);
       body.add(beast);
       const rider = RIDERS[look.kind] ? RIDERS[look.kind](m, look, gear, true) : humanoid(st, Object.assign({}, opts, { seated: 1 }));
       const seat = beast.userData.seat || [mk.look === 'warg' ? .65 : .78, -.05];

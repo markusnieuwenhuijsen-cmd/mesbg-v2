@@ -73,7 +73,12 @@ function P2D6Fail(n) { return 1 - P2D6(n); }
 function courageOdds(m) { const x = E(); if (x.courageAuto(m, 'terror')) return 1; const need = x.S(m).c - x.courageBonus(m, 'terror') - (x.isHero(m) ? Math.min(2, x.will(m)) : 0); return P2D6(need); }
 function value(m, side) {
   const x = E(), u = x.U(m);
-  let v = u.pts / 8 + (x.isCav(m) ? 1.4 : 0);
+  // a War Beast, a Siege Engine and their crew are worth what their entry costs
+  let pts = u.pts;
+  if (m.cmd != null && x.G.models[m.cmd]) pts = x.U(x.G.models[m.cmd]).pts;
+  else if (m.engine && m.vet != null && x.G.models[m.vet]) pts = x.U(x.G.models[m.vet]).pts;
+  else if (!pts && m.siegeOf != null) pts = 6;
+  let v = pts / 8 + (x.isCav(m) ? 1.4 : 0);
   const own = m.side === side;
   if (u.hero && !own) v *= W(side, 'heroTarget');
   if (m.general) v *= own ? 1.25 : 1.4;
@@ -540,7 +545,7 @@ async function movePhase(side) {
     let pickM = null, pickC = null;
     for (const m of x.alive(side)) {
       if (x.canActivate(m, true) && G.cur !== m.id) continue;
-      if (m.st.moved || m.prone || m.st.aiTried) continue;
+      if (m.st.moved || m.prone || m.st.aiTried || keepCrew(m)) continue;
       const c = bestCharge(m, side); if (c && c.v > W(side, 'chargeMin') && (!pickC || c.v > pickC.v)) { pickM = m; pickC = c; }
     }
     if (!pickM) break;
@@ -561,6 +566,8 @@ async function movePhase(side) {
   for (const m of later) { if (x.canActivate(m, true) && G.cur !== m.id) continue; await activate(m, side, true); await pause(); }
 }
 /* Skin-changer: the NPC fights as a Bear (F7-8, S8, D8, Terror, Monstrous Charge, Crushing Strength, Move 8") and stays one */
+/* the crew of a Siege Engine stay in base contact with it while it stands */
+function keepCrew(m) { const x = E(); if (m.siegeOf == null) return false; const e = x.G.models[m.siegeOf]; return !!(e && e.alive && x.edge(m, e) <= .1); }
 function wantForm(m) { const x = E(), u = x.U(m); return !!(x.flag(m, 'skinChanger') && u.form && UNITS[u.form].kw.includes('Bear')); }
 function rank(m) { const x = E(); if (x.isHero(m)) return 0; if (m.gear.missile && MISSILES[m.gear.missile].bow) return 3; if (m.gear.spear) return 2; return 1; }
 async function activate(m, side, allowCharge, mayWait) {
@@ -572,6 +579,8 @@ async function activate(m, side, allowCharge, mayWait) {
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
   if (wantForm(m) && x.canChangeForm(m)) { await x.changeForm(m); if (!m.alive) return; }
   if (m.prone) { await x.standUp(m, true); if (!m.alive) return; }
+  // siege crew stay with their engine to push or fire it
+  if (keepCrew(m)) { if (await x.beginActivation(m)) x.finishActivation(m); return; }
   // Berserk: Beorn the Bear charges whenever he can, the best charge he has
   if (allowCharge && !m.st.moved && x.berserkTarget(m)) { const c = bestCharge(m, side); await x.doCharge(m, c ? c.e : x.berserkTarget(m), true); x.finishActivation(m); return; }
   if (m.ablaze && !m.st.moved && !x.engaged(m)) { const c = allowCharge && bestCharge(m, side); if (!c || c.v < 1.5) { await x.smother(m, true); return; } }
@@ -614,7 +623,7 @@ async function shootPhase(side) {
   const x = E(), pause = () => x.sleep(x.FAST ? 0 : 260);
   for (const m of x.alive(side)) {
     if (onEnemySupply(m, side)) continue; // shooting would spoil the burning
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < 12; k++) {
       // Lurtz may still throw his shield when the bow cannot shoot (say, after moving more than half)
       if (x.canShoot(m) && x.shieldShootable && x.shieldShootable(m)) x.aimShield(m, true);
       if (x.canShoot(m)) break;
@@ -626,6 +635,11 @@ async function shootPhase(side) {
         const pHit = only6 ? 1 / 6 : (7 - Math.min(6, need)) / 6;
         const pass = .5 ** (info.l.pieces.length + info.inway.length);
         let v = pHit * pass * pW(Wm.s, x.partD(e, 'rider')) * value(e, side) / Math.max(1, e.w);
+        if (m.engine) {   // a Siege Engine: a Battlefield Target that is wounded is slain outright, and the Area Effect hits all round it
+          const st = x.flag(e, 'warBeast') || x.flag(e, 'colossal') || (e.engine && x.U(e).engine.large);
+          v = pHit * pW(Wm.s, x.partD(e, 'rider')) * value(e, side) / (st ? Math.max(1, e.w / 2) : 1);
+          if (x.U(m).engine.area && !st) v += x.alive().filter(o => o !== e && x.edge(o, e) <= 2).reduce((t, o) => t + (o.side === side ? -1.2 : .5) * pW(5, x.partD(o, 'rider')) * value(o, side) / Math.max(1, o.w), 0) * pHit;
+        }
         if (info.eng) v *= .45;
         if (info.inway.some(o => o.side === side)) v -= .3;
         if (Wm.breath) { // a gout of fire: count everyone within 2" of the target, and never burn yourself
@@ -737,6 +751,21 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     }
     return out;
   },
+  /* War Beasts and Siege Engines */
+  stampedeDir(b) {
+    const x = E(); let best = null;
+    for (let k = 0; k < 16; k++) {
+      const a = k / 16 * Math.PI * 2, p = x.tramplePath(b, a, x.S(b).mv);
+      let v = 0; for (const h of p.met) { const o = x.G.models[h.id]; v += (o.side === b.side ? 1 : -1) * value(o, x.other(b.side)); }
+      if (p.why === 'edge' && !p.met.length) v += 40;
+      if (p.why && p.why !== 'edge' && !p.met.length) v += 8;
+      if (!best || v > best.v) best = { a, v };
+    }
+    return best.a;
+  },
+  aimHowdah(m, b) { const x = E(), W = MISSILES[m.gear.missile] || { s: 10 }, s = m.engine ? x.U(m).engine.s : W.s; return pW(s, b.howdah.d) * 9 / b.howdah.w > pW(s, x.S(b).d) * 6 / b.w * 1.3 ? 'howdah' : 'rider'; },
+  siegeScatter(side, list, may) { if (may) { const t = list.filter(o => o.side !== side).sort((a, b) => value(b, side) - value(a, side))[0]; return t || null; } return list.slice().sort((a, b) => value(a, E().other(side)) - value(b, E().other(side)))[0]; },
+  siegeHeads(e, t) { const x = E(); return x.alive(t.side).filter(o => x.edge(o, t) <= 3 && !x.courageAuto(o, 'heads')).length >= 3; },
   bpa(w, rendable, opts, hurlable, sups, mawable = [], webable = []) {
     const x = E(), sw = x.S(w).s, a = x.S(w).a + (x.flag(w, 'monstrousCharge') && w.st.charged ? 1 : 0);
     const live = rendable.filter(l => l.alive); if (!live.length) return null;

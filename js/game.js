@@ -417,7 +417,7 @@ function buildArmies(roster) {
   }
   setupObjectives();
   deployAuto();
-  G.props = []; placeMirror(); placeDrums(); placeNests();
+  G.props = []; placeMirror(); placeDrums(); placeNests(); placeGreatEye();
   for (const m of G.models.filter(m => flag(m, 'fromTheDeep'))) { m.alive = 0; m.reserve = 1; }
 }
 function deployAuto() {
@@ -734,7 +734,7 @@ function placeMirror() {
 }
 const liveProps = () => (G && G.props || []).filter(o => !o.gone);
 /* markers on the ground that models may stand over: the shards of Narsil, a Cave Drake's Nest, a Gold Marker */
-const FLATPROP = ['shards', 'nest', 'gold'];
+const FLATPROP = ['shards', 'nest', 'gold', 'greatEye'];
 function moveMirror(o, x, z) {
   const gal = alive(o.owner).find(m => m.gear.mirror);
   if (gal && Math.hypot(x - gal.x, z - gal.z) - o.r - gal.r > 6) { refresh(); return flash('The Mirror must stand within 6″ of Galadriel.'); }
@@ -779,7 +779,7 @@ async function attackProps() {
   }
 }
 /* ================= Depths of Moria ================= */
-const propName = o => o.kind === 'nest' ? 'the Nest' : o.kind === 'gold' ? 'a Gold Marker' : o.kind === 'drum' ? (o.drumKind === 'blackshield' ? 'the Blackshield Drum' : 'the Goblin Drum') : 'the Mirror';
+const propName = o => o.kind === 'greatEye' ? 'the Great Eye Marker' : o.kind === 'nest' ? 'the Nest' : o.kind === 'gold' ? 'a Gold Marker' : o.kind === 'drum' ? (o.drumKind === 'blackshield' ? 'the Blackshield Drum' : 'the Goblin Drum') : 'the Mirror';
 const touchProp = (m, o) => Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= .12;
 const crewOf = o => alive(o.owner).filter(m => m.drumOf === o.id);
 const isDrummer = m => m.drumOf != null;
@@ -1270,8 +1270,9 @@ function intAuto(t, groups) { if (!flag(t, 'intellect')) return false; groups.pu
 function intTest(t, groups) {
   if (intAuto(t, groups)) return true;
   const fog = G.powers.some(p => p.key === 'fog' && G.models[p.caster].alive && G.models[p.caster].side !== t.side && edge(G.models[p.caster], t) <= 6) ? 1 : 0;
-  const r = [d6(), d6()], need = S(t).i, ok = r[0] + r[1] - fog >= need;
-  groups.push({ label: `Intelligence ${nm(t)} ${need}+${fog ? ' -1 Fog' : ''}`, side: t.side, dice: r, ok, res: ok ? 'passed' : 'failed' });
+  const eye = eyeNear(t) ? 1 : 0;
+  const r = [d6(), d6()], need = S(t).i, ok = r[0] + r[1] - fog - eye >= need;
+  groups.push({ label: `Intelligence ${nm(t)} ${need}+${fog ? ' -1 Fog' : ''}${eye ? ' -1 the Great Eye' : ''}`, side: t.side, dice: r, ok, res: ok ? 'passed' : 'failed' });
   return ok;
 }
 async function singSong(m, k, t) {
@@ -1338,6 +1339,15 @@ function objMesh(o) {
       for (const s of [-1, 1]) { d.add(part(new THREE.CylinderGeometry(.41, .41, .02, 18), hide, s * .32, 0, 0, 0, 0, Math.PI / 2)); d.add(part(new THREE.TorusGeometry(.4, .02, 4, 18), iron, s * .22, 0, 0, 0, Math.PI / 2, 0)); }
       for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; d.add(part(new THREE.BoxGeometry(.62, .02, .02), M(0x2a1e14), 0, Math.sin(a) * .405, Math.cos(a) * .405)); }
     }
+  } else if (o.kind === 'greatEye') { // the Great Eye: a lidless eye of fire, wreathed in flame, on a 25mm base of black rock
+    const rock = M(0x1e1a18, { roughness: 1, flatShading: true }), fire = M(0xff6a14, { emissive: 0xff5a0a, emissiveIntensity: 1.4, roughness: .4 }), gold = M(0xffc04a, { emissive: 0xffb030, emissiveIntensity: 1.5 }), slit = M(0x050303, { roughness: 1 });
+    g.add(part(new THREE.CylinderGeometry(.48, .5, .1, 16), rock, 0, .05, 0));
+    const ey = new THREE.Group(); ey.position.y = .75; g.add(ey); ey.userData.spin = 1;
+    const ball = part(new THREE.SphereGeometry(.3, 16, 12), fire, 0, 0, 0); ball.scale.set(1.5, .7, .35); ey.add(ball);
+    const iris = part(new THREE.SphereGeometry(.2, 14, 10), gold, 0, 0, .06); iris.scale.set(1.2, .62, .3); ey.add(iris);
+    ey.add(part(new THREE.BoxGeometry(.05, .26, .05), slit, 0, 0, .13));
+    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; const f = part(new THREE.ConeGeometry(.06, .3, 5), fire, Math.cos(a) * .48, Math.sin(a) * .24, 0, 0, 0, a - Math.PI / 2); ey.add(f); }
+    g.add(part(new THREE.CylinderGeometry(.04, .07, .55, 6), rock, 0, .35, 0));
   } else if (o.kind === 'nest') { // a ring of charred bones and stones around three great eggs
     const bone = M(0xd9ceb4, { roughness: .7 }), egg = M(0x6b5a45, { roughness: .5, metalness: .1 });
     g.add(part(new THREE.CylinderGeometry(.48, .5, .06, 14), dark, 0, .03, 0));
@@ -1380,7 +1390,7 @@ function updateObjVis() {
   const all = (G && G.obj || []).concat(G && G.props || []);
   for (const o of (G && G.props || []).filter(o => o.carried && !o.gone)) syncDrum(o);
   for (const o of (G && G.props || []).filter(o => o.kind === 'gold' && o.carrier != null && !o.gone)) { const c = G.models[o.carrier]; o.x = c.x; o.z = c.z; }
-  const sig = all.map(o => o.id + ':' + (o.gone ? 1 : 0) + (o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' ? ':' + o.x.toFixed(2) + o.z.toFixed(2) + (o.carrier != null ? 'c' : '') : '')).join(',') + '|' + (G && G.scen) + '|' + (G && G.powers || []).filter(p => p.key === 'vines').map(p => p.x.toFixed(1) + p.z.toFixed(1)).join(',');
+  const sig = all.map(o => o.id + ':' + (o.gone ? 1 : 0) + (o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' || o.kind === 'greatEye' ? ':' + o.x.toFixed(2) + o.z.toFixed(2) + (o.carrier != null ? 'c' : '') : '')).join(',') + '|' + (G && G.scen) + '|' + (G && G.powers || []).filter(p => p.key === 'vines').map(p => p.x.toFixed(1) + p.z.toFixed(1)).join(',');
   if (sig !== objSig) { objSig = sig; while (objG.children.length) objG.remove(objG.children[0]); for (const o of all) { const m = objMesh(o); m.userData.o = o.id; objG.add(m); } for (const p of G.powers.filter(p => p.key === 'vines')) { const v = vineMesh(p); objG.add(v); } }
   for (const g of objG.children) {
     const o = all.find(q => q.id === g.userData.o);
@@ -1651,7 +1661,8 @@ function courageBonus(m, why) {
   if (mGoblin(m) && (drumsDeep(side) || liveProps().some(o => o.kind === 'drum' && o.owner === side && drumPlaying(o)))) bonus++;
   const pen = G.powers.some(p => p.key === 'dismay' && G.models[p.caster].side !== side && G.models[p.caster].alive && edge(G.models[p.caster], m) <= 6)
     || drumsDeep(other(side)) || liveProps().some(o => o.kind === 'drum' && o.owner !== side && drumPlaying(o))
-    || (!flag(m, 'harbinger') && alive(other(side)).some(h => flag(h, 'harbinger') && edge(h, m) <= flag(h, 'harbinger')));   // a Harbinger ignores enemy Harbingers
+    || (!flag(m, 'harbinger') && alive(other(side)).some(h => flag(h, 'harbinger') && edge(h, m) <= flag(h, 'harbinger')))   // a Harbinger ignores enemy Harbingers
+    || eyeNear(m);   // The Great Eye (Army of the Great Eye)
   if (pen) bonus--;
   return bonus;
 }
@@ -2233,6 +2244,62 @@ function willOfEvilEnd() {
     banishWill(m);
   }
 }
+/* ================= The Great Eye (Army of the Great Eye) =================
+   A 25mm Great Eye Marker starts in the army's deployment zone. At the end of each Move Phase its owner rolls a D6: on a 2+ the owner
+   places it anywhere within 6" of where it was, on a 1 the opponent places it within 12". It never overlaps a model's base (models may end
+   on it). Friends treat it as a banner; enemies within 3" suffer -1 to Courage and Intelligence Tests. An enemy Ringbearer (not Sauron)
+   wearing the Ring within 3" of it in the End Phase is slain on a 3+. */
+const eyeNear = m => !!(G && G.props && G.props.some(o => o.kind === 'greatEye' && !o.gone && o.owner !== m.side && Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= 3 + 1e-6));
+const eyeClear = (x, z) => Math.abs(x) <= HALF - .5 && Math.abs(z) <= HALF - .5 && !G.models.some(m => m.alive && !hiddenM(m) && m.on == null && Math.hypot(x - m.x, z - m.z) < m.r + .5);
+function placeGreatEye() {
+  for (const side of ['good', 'evil']) {
+    if (G.sides[side].key !== 'AGE') continue;
+    const sg = edgeSg(side), cz = sg * (HALF - zoneDepth() / 2);
+    let x = 0, z = cz;
+    for (let k = 0; k < 300 && !eyeClear(x, z); k++) { const a = k * 2.39996, rr = .3 * Math.sqrt(k); x = Math.sin(a) * rr; z = cz + Math.cos(a) * rr * .5; }
+    G.props.push({ id: 450 + (side === 'good' ? 0 : 1), kind: 'greatEye', owner: side, x, z, r: .5 });
+  }
+}
+/* the spots it can go to: a ring of points within reach (and staying put), each with what it would do */
+function eyeSpots(o, reach) {
+  const out = [{ x: o.x, z: o.z, why: 'stays where it is' }];
+  for (let ring = 1; ring <= 4; ring++) for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, d = reach * ring / 4, x = o.x + Math.sin(a) * d, z = o.z + Math.cos(a) * d; if (eyeClear(x, z)) out.push({ x, z }); }
+  return out;
+}
+function eyeScore(o, p) {   // for the owner: how many enemies (Heroes and Ringbearers count more) it would watch over
+  let v = 0;
+  for (const m of alive(other(o.owner))) if (!m.engine && m.on == null && Math.hypot(m.x - p.x, m.z - p.z) - m.r - o.r <= 3) v += (m.ringOn ? 6 : 0) + (isHero(m) ? 2 : 1);
+  for (const m of alive(o.owner)) if (!m.engine && engaged(m) && Math.hypot(m.x - p.x, m.z - p.z) - m.r - o.r <= 3) v += .5;
+  return v;
+}
+async function moveGreatEye() {
+  for (const o of liveProps().filter(o => o.kind === 'greatEye')) {
+    const groups = [], r = d6(), mover = r >= 2 ? o.owner : other(o.owner), reach = r >= 2 ? 6 : 12;
+    groups.push({ label: 'The Great Eye', side: o.owner, dice: [r], ok: r >= 2, res: r >= 2 ? `${SIDE[o.owner].naam} moves it (6″)` : `Sauron is distracted: ${SIDE[mover].naam} moves it (12″)` });
+    tray('The Great Eye', groups);
+    const spots = eyeSpots(o, reach);
+    let p;
+    if (isAI(mover)) p = window.AI && AI.greatEye ? AI.greatEye(o, spots, mover) : spots.slice().sort((a, b) => (mover === o.owner ? -1 : 1) * (eyeScore(o, a) - eyeScore(o, b)))[0];
+    else {
+      // offer the useful spots: next to each enemy model in reach (for the owner) or as far from its own models as it can go (for the opponent)
+      const opts = [];
+      const add = (q, t) => { if (q && !opts.some(z => Math.hypot(z.x - q.x, z.z - q.z) < .8)) opts.push(Object.assign({ txt: t }, q)); };
+      add(spots[0], 'Leave it where it is');
+      const ranked = spots.slice(1).map(q => ({ q, v: eyeScore(o, q) })).sort((a, b) => mover === o.owner ? b.v - a.v : a.v - b.v);
+      for (const { q, v } of ranked.slice(0, 30)) { if (opts.length >= 7) break; const foes = alive(other(o.owner)).filter(m => m.on == null && !m.engine && Math.hypot(m.x - q.x, m.z - q.z) - m.r - o.r <= 3); add(q, `${fmt(Math.hypot(q.x - o.x, q.z - o.z))} away · watches ${foes.length ? foes.slice(0, 3).map(nm).join(', ') + (foes.length > 3 ? ` +${foes.length - 3}` : '') : 'no one'}`); }
+      const a = await ask(`<h3>The Great Eye</h3><p>${mover === o.owner ? 'Place' : 'Sauron is distracted: you place'} the Great Eye Marker within ${reach}″ of where it is. ${mover === o.owner ? 'Enemies within 3″ of it suffer −1 to Courage and Intelligence Tests; your models treat it as a banner.' : 'Move it away from your models.'}</p><div class="btnrow col">${opts.map((q, i) => `<button data-v="${i}" ${i ? '' : 'class="seal"'}>${esc(q.txt)}</button>`).join('')}</div>`, mover);
+      p = opts[+a.v] || spots[0];
+    }
+    if (p && (p.x !== o.x || p.z !== o.z)) { log(`${SIDE[mover].naam} moves the Great Eye ${fmt(Math.hypot(p.x - o.x, p.z - o.z))}.`, o.owner); o.x = p.x; o.z = p.z; }
+    G.ver++; refresh();
+  }
+}
+function greatEyeRing() {
+  for (const o of liveProps().filter(o => o.kind === 'greatEye')) for (const m of alive(other(o.owner)).filter(m => m.ringOn && m.uid !== 'sauron' && Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= 3 + 1e-6)) {
+    const r = d6(); tray('The Great Eye', [{ label: `${nm(m)} wears the Ring under the Eye (3+ he succumbs)`, side: o.owner, dice: [r], ok: r >= 3, res: r >= 3 ? 'succumbs' : 'resists' }]);
+    if (r >= 3) kill(m, 'succumbs to Sauron under the Great Eye');
+  }
+}
 /* ================= Siege Engines (Rules Manual 2024, p.150-153) =================
    An engine is a model (m.engine) that never Activates, has no Control Zone, is never Engaged and never counts as a model.
    Its crew (m.siegeOf = engine id; the Siege Veteran is a Minor Hero) work it from base contact. */
@@ -2413,12 +2480,12 @@ async function moveEngine(e, x, z, turnOnly) {
   const why = engineMoveWhy(e); if (why) return flash(`${nm(e)}: ${why}.`);
   const ps = enginePushers(e), mv = Math.min(...ps.map(o => S(o).mv)), ang = Math.atan2(x - e.x, z - e.z);
   let d = turnOnly ? 0 : Math.min(mv, Math.hypot(x - e.x, z - e.z));
-  const dx = Math.sin(ang), dz = Math.cos(ang), ok = k => {
-    const ex = e.x + dx * k, ez = e.z + dz * k;
-    if (blockedAt(ex, ez, e, 1) && !ps.some(o => Math.hypot(ex - o.x, ez - o.z) < o.r + e.r)) return false;
-    if (inDifficult(ex, ez)) return false;
-    for (const o of ps) if (blockedAt(o.x + dx * k, o.z + dz * k, o, 1, e)) return false;
-    return true;
+  // the engine and its pushers move as one group: try the whole group k inches on, then put it back
+  const dx = Math.sin(ang), dz = Math.cos(ang), grp = [e, ...ps], ok = k => {
+    for (const o of grp) { o.x += dx * k; o.z += dz * k; }
+    const bad = inDifficult(e.x, e.z) || grp.some(o => blockedAt(o.x, o.z, o, 1));
+    for (const o of grp) { o.x -= dx * k; o.z -= dz * k; }
+    return !bad;
   };
   // a straight push, stopped short of anything it cannot cross (Difficult Terrain, barriers, models)
   let go = 0; for (let k = .1; k <= d + 1e-6; k += .1) { if (!ok(k)) break; go = k; }
@@ -3447,6 +3514,7 @@ async function nextMove() {
     G.mv.sub = 'normal'; G.active = G.priority; G.cur = null; await stampedes(G.active); await aiEngines(G.active); return refresh();
   }
   if (G.active === G.priority) { G.active = other(G.priority); G.cur = null; await stampedes(G.active); await aiEngines(G.active); return refresh(); }
+  await moveGreatEye();
   await startShootPhase();
 }
 
@@ -3974,6 +4042,8 @@ function bannerFor(f, side) {
   if (imr) for (const i of ids) { const o = G.models[i]; if (o !== imr && kwHas(o, 'Dol Amroth') && edge(imr, o) <= 6 && canSee(o, imr)) out.add(i); }
   // Rule Through Fear (the Dark Marshal): friendly Warriors treat him as a banner with a range of 6"
   for (const dm of alive(side).filter(b => b.fx.ruleFear && !b.prone)) for (const i of ids) { const o = G.models[i]; if (!isHero(o) && edge(dm, o) <= 6 && (o === dm || canSee(o, dm))) out.add(i); }
+  // The Great Eye: friendly models treat the Great Eye Marker as a banner (3")
+  for (const o of liveProps().filter(o => o.kind === 'greatEye' && o.owner === side)) for (const i of ids) { const q = G.models[i]; if (Math.hypot(q.x - o.x, q.z - o.z) - q.r - o.r <= 3 + 1e-6) out.add(i); }
   // Followers of the Bear: a Beorning treats a friendly Bear model as a banner
   for (const i of ids) { const o = G.models[i]; if (flag(o, 'bearFollower') && alive(side).some(b => b !== o && kwHas(b, 'Bear') && !b.prone && edge(b, o) <= 3 && canSee(o, b))) out.add(i); }
   if (alive(side).some(b => !b.prone && (b.gear.banner || flag(b, 'bannerRange')) && ids.some(i => { const o = G.models[i], rng = flag(b, 'bannerRange') || 3; return edge(b, o) <= rng && (b === o || canSee(o, b)); }))) all();
@@ -4712,6 +4782,7 @@ async function endPhase() {
   disableEngines();
   await mirrorFate();
   willOfEvilEnd();
+  greatEyeRing();
   for (const s of ['good', 'evil']) { const left = alive(s); if (left.length === 1 && left[0].ringOn) kill(left[0], 'succumbs to the Ring and is lost (My Precious!)'); }
   const low = ['good', 'evil'].filter(s => standing(s) <= G.sides[s].start * .25 || !standing(s));
   for (const m of alive().filter(m => m.fx.enrage)) { const groups = []; log(`The rage leaves ${nm(m)}.`, m.side); await wound(m, 'rider', null, groups); tray('Enrage Beast', groups); }
@@ -5762,6 +5833,7 @@ window.ENGINE = {
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
   costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
+  moveGreatEye, greatEyeRing, eyeNear, eyeSpots, eyeScore, doSiegeShot, moveEngine, engineMoveWhy, siegeInfo, siegeFiring, disableEngines, inArc, flingBack,
   doTrample, runStampede, stampedes, stampedeTest, tramplePath, syncAboard, ridersOf, seatOf, chargedStr, howdahGone, beastSlain, fallFrom, aimHowdah, startMovePhase,
   unitWith, wound, knockDown, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, marauderLoss, marauderThrown, deathTouch, paralyse, paralyseRecover, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, ursineFury, greatResilience, doCrush, bannerFor, kitOf, passBanner, nextMove, heroIcon
 };

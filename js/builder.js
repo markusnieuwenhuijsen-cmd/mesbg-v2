@@ -70,6 +70,12 @@ const PRESETS = {
     { hero: 'mouth', opts: [], f: [['morannon_orc', 'sh', 4], ['mordor_orc', 'sp', 3], ['mordor_orc', 'bow', 2], ['mordor_orc', 'sh', 4]] },
     { hero: 'taskmaster', opts: [], f: [['mordor_orc', 'sh', 6], ['mordor_orc', 'sp', 4]] }
   ],
+  AGE: [
+    { hero: 'khamul', opts: ['horse'], f: [['mordor_orc', 'sh', 5], ['mordor_orc', 'sp', 3], ['mordor_orc', 'bow', 2]] },
+    { hero: 'gothmog', opts: [], f: [['mordor_uruk', '2h', 4], ['mordor_uruk', null, 4]] },
+    { hero: 'mordor_cap', opts: [], f: [['mordor_orc', 'sh', 1]] },
+    { hero: 'siege_bow', opts: [], f: [] }
+  ],
   WH: [
     { hero: 'saruman', opts: [], f: [['uruk_scout', 'sh', 4]] },
     { hero: 'grima', opts: [], f: [] },
