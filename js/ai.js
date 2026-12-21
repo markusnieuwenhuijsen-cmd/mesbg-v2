@@ -393,7 +393,7 @@ function spellOptions(m, side) {
           const onLine = o => { const t = Math.max(0, Math.min(5, (o.x - m.x) * dx + (o.z - m.z) * dz)); return o !== m && Math.hypot(o.x - (m.x + dx * t), o.z - (m.z + dz * t)) <= o.r + .1; };
           v = en.filter(onLine).length * .45 - fr.filter(onLine).length * .5; break;
         }
-        case 'fury_orc': case 'fury_uruk': case 'fury_moria': {
+        case 'fury_orc': case 'fury_uruk': case 'fury_moria': case 'fury_beast': {
           if (G.powers.some(p => p.key === key && p.caster === m.id)) break;
           const n = fr.filter(o => x.kwHas(o, POWERS[key].kw) && x.edge(m, o) <= 6).length;
           v = n * (G.sides[side].broken ? .35 : en.some(e => x.terrorOf(e, m)) ? .2 : .06); break;
@@ -477,6 +477,8 @@ async function movePhase(side) {
     for (const o of x.alive(side).filter(o => o.st.withMe === h.id)) { await activate(o, side, true); await pause(); }
     return;
   }
+  // Durbûrz's Will, when a mass of Goblins is just out of reach
+  for (const m of x.alive(side)) if (x.canWill(m) && window.AI.will(m)) { await x.durburzWill(m); await pause(); }
   // casters first
   // (a whole activation: a spell, the move, and if nothing was cast yet, a spell or Voice from the new spot)
   for (const m of x.alive(side).filter(m => x.U(m).powers)) { if (!x.canActivate(m, true)) { await activate(m, side, true); await pause(); } }
@@ -568,6 +570,15 @@ async function shootPhase(side) {
         let v = pHit * pass * pW(Wm.s, x.partD(e, 'rider')) * value(e, side) / Math.max(1, e.w);
         if (info.eng) v *= .45;
         if (info.inway.some(o => o.side === side)) v -= .3;
+        if (Wm.breath) { // a gout of fire: count everyone within 2" of the target, and never burn yourself
+          const near = x.G.models.filter(o => o.alive && o !== e && x.edge(o, e) <= 2);
+          // a model in the way may catch the fire instead: never risk the shooter or friends there either
+          const risky = [e].concat(info.inway).some(h => x.G.models.some(o => o.alive && o !== h && (o === m || o.side === side) && x.edge(o, h) <= 2));
+          if (risky) continue;
+          const hurt = o => Wm.breath === 'smaug' ? pW(10, x.partD(o, 'rider')) * value(o, side) / Math.max(1, o.w) : .35 * value(o, side) / Math.max(1, o.w);
+          v += near.reduce((s, o) => s + (x.flag(o, 'fireImmune') ? 0 : (o.side === side ? -1.3 : 1) * hurt(o)) * pHit * pass, 0);
+          if (info.eng) v -= .15;
+        }
         if (!best || v > best.v) best = { e, v };
       }
       // Lurtz: the shield (6", S4, To Hit re-rolled, knocks a 25mm model Prone) instead of the bow, when it does more
@@ -643,7 +654,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       if (best && best.v > 0) await x.hcMoveTo(m, 0, 0, best.e);
     }
   },
-  bpa(w, rendable, opts, hurlable, sups) {
+  bpa(w, rendable, opts, hurlable, sups, mawable = []) {
     const x = E(), sw = x.S(w).s, a = x.S(w).a + (x.flag(w, 'monstrousCharge') && w.st.charged ? 1 : 0);
     const live = rendable.filter(l => l.alive); if (!live.length) return null;
     const soft = live.slice().sort((p, q) => x.partD(p, 'rider') - x.partD(q, 'rider'))[0];
@@ -655,6 +666,15 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     if (opts.includes('hurl')) {
       const ht = hurlable.filter(l => l.alive).sort((p, q) => value(q, w.side) * pW(6, x.partD(q, 'rider')) - value(p, w.side) * pW(6, x.partD(p, 'rider')))[0];
       if (ht) { const v = 2 * pW(6, x.partD(ht, 'rider')) + .85 + (x.isCav(ht) ? .4 : 0) + (x.isHero(ht) ? .3 : 0); if (v > best.v * 1.1) best = { k: 'hurl', t: ht, v }; }
+    }
+    if (opts.includes('maw')) {
+      const mt = mawable.filter(l => l.alive).sort((p, q) => value(q, w.side) - value(p, w.side))[0];
+      if (mt) { const v = 5 / 6 * (x.isHero(mt) && x.might(mt) + (mt.fate || 0) > 0 ? .6 : 1) * Math.min(3, mt.w) * (x.isHero(mt) ? 1.4 : 1) + (w.w < w.wMax ? .3 : 0); if (v > best.v * 1.05) best = { k: 'maw', t: mt, v }; }
+    }
+    if (opts.includes('momentum')) {
+      const foes = x.alive(x.other(w.side)).filter(o => x.touching(o, w));
+      const v = foes.reduce((s, o) => s + pW(9, x.partD(o, 'rider')) + (x.isCav(o) ? pW(9, x.partD(o, 'mount')) * .5 : 0), 0);
+      if (v > best.v * 1.05) best = { k: 'momentum', v };
     }
     if (opts.includes('barge')) { const n = live.length + sups.length; const v = .12 * n + (strikes < .3 ? .35 : 0); if (v > best.v * 1.2) best = { k: 'barge', v }; }
     return best.k ? best : null;
@@ -774,6 +794,23 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       if (!best || v > best.v) best = { x: px, z: pz, v };
     }
     return best;
+  },
+  /* Master of the Dark Wild: let a Beast take the Wound when the Hero is in danger of dying */
+  darkWild(h, beasts) { const b = beasts.filter(o => o.alive).sort((p, q) => q.w - p.w)[0]; return b && (b.w > 1 || h.w <= 1) ? b : null; },
+  /* "I will not part with a single coin!": give the gold to tough, cheap models that can keep away from Smaug */
+  goldBearers(pool, n) {
+    const x = E();
+    const score = m => (x.isHero(m) ? -2 : 0) + x.S(m).d * .3 + x.S(m).mv * .15 + (m.gear.missile ? .4 : 0) - (x.isCav(m) ? 3 : 0) + Math.random() * .2;
+    return pool.slice().sort((a, b) => score(b) - score(a)).slice(0, n).map(m => m.id);
+  },
+  /* Callous Leadership: worth it when several Goblins fight this turn */
+  callous(d, near) { const x = E(); return near.filter(o => x.engaged(o)).length >= 3 || x.G.turn >= 8; },
+  /* Durbûrz's Will: when a mass of Goblins is still a little too far from the enemy */
+  will(m) {
+    const x = E(), side = m.side, en = x.alive(x.other(side)); if (!en.length) return false;
+    const gob = x.alive(side).filter(o => x.kwHas(o, 'Moria Goblin') && !x.engaged(o) && !o.st.act);
+    const close = gob.filter(o => { const d = Math.min(...en.map(e => x.edge(o, e))); return d > x.S(o).mv && d <= x.S(o).mv + 2; }).length;
+    return close >= 4 || (gob.length >= 6 && close >= 2 && x.G.turn >= 3);
   },
   palantir() { const x = E(); const close = x.alive('evil').some(m => x.alive('good').some(e => x.edge(m, e) <= 8)); return close || Math.random() < .15; },
   deceit(foes) { const x = E(); return foes.slice().sort((a, b) => (b.general ? 10 : 0) + x.will(b) - ((a.general ? 10 : 0) + x.will(a)))[0].id; },

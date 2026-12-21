@@ -30,6 +30,18 @@ const PRESETS = {
     { hero: 'gilgalad', opts: [], f: [['riv_w', 'kgshsp', 6], ['riv_w', 'bow', 3]] },
     { hero: 'cirdan', opts: [], f: [['riv_w', 'shsp', 6], ['riv_w', 'bow', 2], ['riv_w', 'sh', 4]] }
   ],
+  MO: [
+    { hero: 'durburz', opts: [], f: [['gob_w', 'sh', 6], ['gob_w', 'sp', 4], ['gob_w', null, 2], ['prowler', null, 2]] },
+    { hero: 'dragon', opts: ['breath'], f: [] },
+    { hero: 'gob_cap', opts: [], f: [['gob_w', 'sh', 4], ['gob_w', 'bow', 3], ['gob_w', 'sp', 4], ['gob_w', null, 1]] }
+  ],
+  DN: [
+    { hero: 'dragon', opts: ['breath', 'fly', 'hide'], f: [] },
+    { hero: 'cave_drake', opts: [], f: [] }
+  ],
+  DS: [
+    { hero: 'smaug', opts: [], f: [] }
+  ],
   DM: [
     { hero: 'balrog', opts: [], f: [['gob_w', 'sh', 6], ['gob_w', 'sp', 4], ['gob_w', null, 3]] },
     { hero: 'gob_shaman', opts: [], f: [['gob_w', 'bow', 2], ['gob_w', 'sh', 1], ['gob_w', null, 3]] }
@@ -107,7 +119,7 @@ function drawLists() {
       }).join('')}</div>`;
     }).join('');
   }
-  document.querySelectorAll('.tile.open').forEach(b => b.onclick = () => { const sd = b.dataset.side; if (R.lists[sd] !== b.dataset.list) { R.lists[sd] = b.dataset.list; R.sides[sd] = preset(b.dataset.list); } save(); drawLists(); });
+  document.querySelectorAll('.tile.open').forEach(b => b.onclick = () => { const sd = b.dataset.side; if (R.lists[sd] !== b.dataset.list) { R.lists[sd] = b.dataset.list; R.sides[sd] = preset(b.dataset.list); if (b.dataset.list === 'DS' && R.limit < 700) R.limit = 700; } save(); drawLists(); });
   $('armyPick').textContent = `${ARMY[R.lists.good].naam} against ${ARMY[R.lists.evil].naam} · ${R.limit} points${R.mode === 'npc' ? ` · you play ${R.you === 'good' ? 'Good' : 'Evil'}` : ''}`;
 }
 $('ptsLimit').onchange = e => { R.limit = +e.target.value; save(); drawLists(); };
@@ -171,6 +183,12 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (!uq('Rivendell')) err.push('The Last Alliance must include a unique Rivendell Hero (Gil-galad, Elrond or Erestor).');
   }
   if (key === 'LIN' && !wbs.some(w => w.hero === 'gilgalad')) err.push('Lindon must include Gil-galad, who is always the General.');
+  if (key === 'DN' && !wbs.some(w => w.hero === 'dragon')) err.push('Dragons of the North must include a Dragon as its General.');
+  if (key === 'DS' && !wbs.some(w => w.hero === 'smaug')) err.push('Desolator of the North must include Smaug.');
+  if (key === 'DN') { // Supreme Jealousy
+    const combos = wbs.filter(w => w.hero === 'dragon' && w.opts.length).map(w => w.opts.slice().sort().join('+'));
+    if (new Set(combos).size < combos.length) err.push('Supreme Jealousy: each Dragon must have a different combination of options.');
+  }
   if (key === 'LS' && !wbs.some(w => w.hero === 'lurtz')) err.push('Lurtz’s Scouts must include Lurtz, who is always the General.');
   if (key === 'US' && !wbs.some(w => w.hero === 'ugluk')) err.push('Uglúk’s Scouts must include Uglúk, who is always the General.');
   if (key === 'WH' && wbs.some(w => w.hero === 'grima') && !wbs.some(w => w.hero === 'saruman')) warn.push('Without Saruman, Gríma would join the enemy army (not yet in the engine).');
@@ -180,6 +198,8 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   if (key === 'LS') gen = wbs.find(w => w.hero === 'lurtz');
   if (key === 'US') gen = wbs.find(w => w.hero === 'ugluk');
   if (!gen) { let b = -1; for (const w of wbs) { const r = TIERS[A.heroes[w.hero]].rank; if (r > b && w.hero !== 'grima') { b = r; gen = w; } } }
+  // a Dragon may take up to two options; Beast of Legend lets the General of Dragons of the North take three
+  for (const w of wbs) if (UNITS[w.hero].flags.dragonOpts) { const max = key === 'DN' && w === gen ? 3 : 2; if (w.opts.length > max) err.push(`${w === gen && key === 'DN' ? 'The Dragon that is your General' : 'A Dragon'} may take at most ${max} options, now ${w.opts.length}.`); }
   return { pts, models, warriors, bows, bowLimit, throws, thrLimit, err, warn, gen: gen ? UNITS[gen.hero].name : '–', bp: key === 'LS' ? Math.floor(models * .66) : models / 2 };
 }
 
