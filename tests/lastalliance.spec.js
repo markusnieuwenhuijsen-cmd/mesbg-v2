@@ -5,13 +5,13 @@ const { test, expect, startSmall, dice, diceLeft } = require('./helpers');
 const LA = {
   good: { key: 'LA', gen: 'Elendil, High King of Gondor and Arnor', warbands: [
     { hero: 'elendil', opts: [], f: [{ uid: 'num_w', n: 2, opt: 'shsp' }] },
-    { hero: 'gilgalad', opts: [], f: [{ uid: 'riv_w', n: 2, opt: 'shsp' }] },
-    { hero: 'isildur', opts: [], f: [] },
+    { hero: 'gilgalad', opts: [], f: [{ uid: 'riv_w', n: 1, opt: 'shsp' }, { uid: 'riv_w', n: 1, opt: 'kg' }] },
+    { hero: 'isildur', opts: ['ring'], f: [] },
     { hero: 'elrond', opts: [], f: [] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
 };
-// model ids: 0 Elendil, 1-2 Warriors of Númenor, 3 Gil-galad, 4-5 Rivendell Warriors, 6 Isildur, 7 Elrond | 8 Orc Captain, 9-12 Orc Warriors
-const ELENDIL = 0, NUM = 1, GIL = 3, RIV = 4, ISILDUR = 6, ELROND = 7, ORC = 9, ORC2 = 10;
+// model ids: 0 Elendil, 1-2 Warriors of Númenor, 3 Gil-galad, 4 Rivendell Warrior, 5 King's Guard, 6 Isildur (with the Ring), 7 Elrond | 8 Orc Captain, 9-12 Orc Warriors
+const ELENDIL = 0, NUM = 1, GIL = 3, RIV = 4, KG = 5, ISILDUR = 6, ELROND = 7, ORC_CAP = 8, ORC = 9, ORC2 = 10;
 
 async function place(page, list) { for (const [id, x, z] of list) await page.evaluate(({ id, x, z }) => { const m = ENGINE.G.models[id]; m.x = x; m.z = z; ENGINE.G.ver++; }, { id, x, z }); }
 async function fight(page) {
@@ -148,5 +148,111 @@ test.describe('rules', () => {
     const r = await page.evaluate(async ({ e, a, b }) => { const G = ENGINE.G; await ENGINE.castResolve(G.models[e], 'bruinen', 4, 1, G.models[e]); return [G.models[a].prone, G.models[b].prone, G.models[a].alive, G.models[b].alive]; }, { e: ELROND, a: ORC, b: ORC2 });
     expect(r).toEqual([1, 1, 1, 1]);
     expect(await diceLeft(page)).toBe(0);
+  });
+
+  test('King’s Guard fight at Fight 6, only in Gil-galad’s warband', async ({ app }) => {
+    const { page } = app;
+    expect(await page.evaluate(({ a, b }) => [ENGINE.S(ENGINE.G.models[a]).f, ENGINE.S(ENGINE.G.models[b]).f], { a: RIV, b: KG })).toEqual([5, 6]);
+    const c = await page.evaluate(() => WTB.check('good', { good: [{ hero: 'isildur', opts: [], f: [] }, { hero: 'elrond', opts: [], f: [{ uid: 'riv_w', opt: 'kg', n: 1 }] }] }, { good: 'LA' }, 500));
+    expect(c.err.some(e => e.includes('Gil-galad'))).toBe(true);
+  });
+});
+
+test.describe('The One Ring', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: LA }); });
+
+  test('Isildur puts on the Ring: Invisible to the enemy, no Control Zone, see-through', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[ISILDUR, 0, 10], [ELROND, 3, 10], [ORC, 0, 4], [ORC_CAP, 3, 4]]);
+    const r = await page.evaluate(async ({ i, o }) => {
+      const G = ENGINE.G, m = G.models[i], e = G.models[o];
+      await ENGINE.ringPut(m); m.w = 2;
+      return { on: m.ringOn, seen: ENGINE.canSee(e, m), friendSees: ENGINE.canSee(G.models[0], m), cz: ENGINE.hasCZ(m), magic: ENGINE.canTarget(G.models[7], "renew", m) === "" };
+    }, { i: ISILDUR, o: ORC });
+    expect(r).toEqual({ on: 1, seen: false, friendSees: true, cz: false, magic: true });
+    // the figure turns see-through
+    expect(await page.evaluate(i => ENGINE.figureOpacity(i), ISILDUR)).toBeLessThan(.5);
+    expect(await page.evaluate(i => ENGINE.figureOpacity(i), ELENDIL)).toBe(1);
+  });
+
+  test('a model charging him must pass an Intelligence Test at -1 per full inch', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[ISILDUR, 0, 10], [ORC, 0, 6.5]]);    // 2.5" apart: -2
+    await page.evaluate(id => { ENGINE.G.models[id].ringOn = 1; ENGINE.G.active = 'evil'; ENGINE.G.priority = 'evil'; }, ISILDUR);
+    await dice(page, 4, 4);                                // 8 - 2 = 6, the Orc needs 8 (Intelligence 8+)
+    await page.evaluate(async ({ o, i }) => { await ENGINE.doCharge(ENGINE.G.models[o], ENGINE.G.models[i], true); }, { o: ORC, i: ISILDUR });
+    expect(await diceLeft(page)).toBe(0);
+    expect(await page.evaluate(({ o, i }) => ENGINE.touching(ENGINE.G.models[o], ENGINE.G.models[i]), { o: ORC, i: ISILDUR })).toBe(false);
+  });
+
+  test('Sauron’s Will: on a 1-2 the Ring drags him into the nearest enemy', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[ISILDUR, 0, 10], [ORC, 0, 6]]);
+    await page.evaluate(id => { const m = ENGINE.G.models[id]; m.ringOn = 1; m.M = 0; }, ISILDUR);
+    await dice(page, 2);
+    const r = await page.evaluate(async ({ i, o }) => { const G = ENGINE.G, m = G.models[i]; const ok = await ENGINE.beginActivation(m); return { ok, touching: ENGINE.touching(m, G.models[o]) }; }, { i: ISILDUR, o: ORC });
+    expect(r).toEqual({ ok: false, touching: true });
+  });
+
+  test('taking it off needs a Courage Test', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[ISILDUR, 0, 10]]);
+    await page.evaluate(id => { const m = ENGINE.G.models[id]; m.ringOn = 1; m.st.ringWill = 1; m.M = 0; m.W = 0; }, ISILDUR);
+    await dice(page, 1, 2, 2);                             // the 1 is re-rolled ("There were some who resisted"): 2 + 2 = 4, needs 4
+    expect(await page.evaluate(async id => { const m = ENGINE.G.models[id]; await ENGINE.ringOff(m); return m.ringOn; }, ISILDUR)).toBe(0);
+  });
+
+  test('My Precious!: the last model of his army, Invisible, is lost', async ({ app }) => {
+    const { page } = app;
+    const r = await page.evaluate(async id => {
+      const G = ENGINE.G; G.models.filter(m => m.side === 'good' && m.id !== id).forEach(m => { m.alive = 0; });
+      G.models[id].ringOn = 1; G.maxTurns = 1; await ENGINE.endPhase(); return G.models[id].alive;
+    }, ISILDUR);
+    expect(r).toBe(0);
+  });
+});
+
+test.describe('Heroic Challenge', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: LA }); });
+
+  test('only Heroes of the same or a higher tier within 6" can be challenged', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[ISILDUR, 0, 10], [ORC_CAP, 0, 5], [GIL, 10, 10]]);
+    const r = await page.evaluate(({ i, c, g }) => { const G = ENGINE.G; return [ENGINE.challengeTargets(G.models[c]).map(m => m.id), ENGINE.challengeTargets(G.models[i]).map(m => m.id)]; }, { i: ISILDUR, c: ORC_CAP, g: GIL });
+    expect(r).toEqual([[ISILDUR], []]);                    // the Orc Captain (Fortitude) may challenge Isildur (Valour), not the other way round
+  });
+
+  test('an accepted Challenge gives both +1 Attack and +1 To Wound, and they must charge each other', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[ISILDUR, 0, 10], [ORC_CAP, 0, 5]]);
+    await page.evaluate(({ i, c }) => { const G = ENGINE.G; G.ctrl.good = 'ai'; G.chal = []; }, { i: ISILDUR, c: ORC_CAP });
+    await page.evaluate(async c => { await ENGINE.issueChallenge(ENGINE.G.models[c]); }, ORC_CAP);
+    const r = await page.evaluate(({ i, c }) => { const G = ENGINE.G; G.ctrl.good = 'human'; return { chal: G.chal, foe: ENGINE.chalFoe(G.models[i], G.models[c]), must: (ENGINE.mustCharge(G.models[i]) || {}).id }; }, { i: ISILDUR, c: ORC_CAP });
+    expect(r.chal).toEqual([{ by: ORC_CAP, tgt: ISILDUR, acc: 1 }]);
+    expect(r.foe).toBe(true);
+    expect(r.must).toBe(ORC_CAP);
+    // a move elsewhere is refused while he can reach his foe
+    await page.evaluate(async i => { await ENGINE.doMove(ENGINE.G.models[i], 3, 12); }, ISILDUR);
+    expect(await page.evaluate(i => [ENGINE.G.models[i].x, ENGINE.G.models[i].z], ISILDUR)).toEqual([0, 10]);
+  });
+
+  test('a declined Challenge helps only the challenger', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[ISILDUR, 0, 10], [ORC_CAP, 0, 5]]);
+    await page.evaluate(() => { const G = ENGINE.G; G.chal = [{ by: 8, tgt: 6, acc: 0 }]; });
+    const r = await page.evaluate(({ i, c }) => { const G = ENGINE.G; return [ENGINE.chalFoe(G.models[c], G.models[i]), ENGINE.chalFoe(G.models[i], G.models[c]), ENGINE.mustCharge(G.models[i])]; }, { i: ISILDUR, c: ORC_CAP });
+    expect(r).toEqual([true, false, null]);
+  });
+
+  test('the Challenge foe faces an extra Attack and +1 To Wound, and slaying him returns a Might point', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[ISILDUR, 0, 10], [ORC_CAP, 0, 9]]);
+    await page.evaluate(() => { const G = ENGINE.G; G.chal = [{ by: 6, tgt: 8, acc: 0 }]; const o = G.models[8]; o.w = 1; o.F = 0; o.M = 0; G.models[6].M = 2; });
+    // Isildur rolls 4 Duel dice (3 Attacks + 1), the Orc Captain 2; then the first Strike: S5 vs D6 needs a 5, a 4 + 1 (Challenge) wounds
+    await dice(page, 6, 1, 1, 1, 2, 2, 4);
+    await fight(page);
+    expect(await diceLeft(page)).toBe(0);
+    const r = await page.evaluate(() => [ENGINE.G.models[8].alive, ENGINE.G.models[6].M]);
+    expect(r).toEqual([0, 3]);
   });
 });

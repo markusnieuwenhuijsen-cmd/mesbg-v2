@@ -638,7 +638,9 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
         const shooters = x.alive(side).filter(o => o.gear.missile && x.edge(o, m) <= 6).length;
         if (shooters >= 2) score('Heroic Accuracy', .5 + shooters * .1);
       } else {
-        const f = G.fights.find(f => f[side].includes(m.id)); if (!f) continue;
+        const ct = x.challengeTargets(m);
+        if (ct.length && x.might(m) >= 2 && ct.some(t => x.S(m).f + m.w >= x.S(t).f + t.w)) score('Heroic Challenge', 1.05);
+        const f = G.fights.find(f => f[side].includes(m.id)); if (!f) { if (pick) { const val = pick.v * W(side, 'heroicUse') - .6 + noise(side) * .2; if (val > .25) dec[m.id] = pick.h; } continue; }
         const ours = f[side].map(i => G.models[i]).filter(o => o.alive), theirs = f[x.other(side)].map(i => G.models[i]).filter(o => o.alive);
         const aD = ours.reduce((s, o) => s + attacksOf(o, o.st.charged, theirs), 0) + f.sup[side].length, bD = theirs.reduce((s, o) => s + attacksOf(o, o.st.charged, ours), 0) + f.sup[x.other(side)].length;
         const fa = Math.max(...ours.map(o => x.S(o).f)), fb = Math.max(...theirs.map(o => x.S(o).f));
@@ -648,7 +650,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
         if (pW(strengthOf(m), foeD) <= 1 / 3 && pWin >= .45) score('Heroic Strength', 1.0);
         if (pWin >= .7 && theirs.reduce((s, o) => s + o.w, 0) <= 2 && en.some(e => !theirs.includes(e) && x.edge(m, e) <= 6)) score('Heroic Combat', 1.1);
       }
-      if (phase === 'fight' && x.flag(m, 'demon') && opts.includes('Heroic Combat')) { dec[m.id] = 'Heroic Combat'; continue; }
+      if (phase === 'fight' && (x.flag(m, 'demon') || x.flag(m, 'narsil')) && opts.includes('Heroic Combat')) { dec[m.id] = 'Heroic Combat'; continue; }
       if (!pick) continue;
       const cost = 1, after = x.might(m) - cost;
       const val = pick.v * W(side, 'heroicUse') - cost * (.35 + .25 * W(side, 'mightKeep')) - (after < 1 ? .25 : 0) + noise(side) * .2;

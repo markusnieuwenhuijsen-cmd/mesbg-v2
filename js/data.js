@@ -592,7 +592,7 @@ const UNITS = {
     melee: { type: '2h', masterForged: 1, narsil: 1 }, gear: 'Heavy armour, Narsil',
     heroics: ['Heroic Challenge', 'Heroic Strength', 'Heroic Strike'],
     rules: ['Resistant to Magic', 'High King of Gondor and Arnor', 'Narsil'],
-    flags: { resistMagic: 1, standFast: 12, standFastKw: 'Númenor', narsil: 1 },
+    flags: { resistMagic: 1, standFast: 12, narsil: 1 },
     opts: [], look: { kind: 'man', style: 'elendil', height: 1.42 }
   },
   gilgalad: {
@@ -620,9 +620,9 @@ const UNITS = {
     kw: ['Man', 'Númenor', 'Infantry'], stats: [6, 7, 4, 5, 7, 3, 3, 4, 5], mwf: [3, 2, 2],
     melee: { type: 'hah' }, gear: 'Heavy armour, hand-and-a-half sword',
     heroics: ['Heroic Challenge', 'Heroic Strength', 'Heroic Strike'],
-    rules: ['Resistant to Magic', 'The Shards of Narsil'],
+    rules: ['Resistant to Magic', 'The Shards of Narsil', 'The One Ring'],
     flags: { resistMagic: 1, shards: 1 },
-    opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse' }],
+    opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse' }, { id: 'ring', naam: 'The One Ring', pts: 0, ring: 1 }],
     look: { kind: 'man', style: 'isildur', height: 1.38 }
   },
   erestor: {
@@ -652,11 +652,14 @@ const UNITS = {
   riv_w: {
     name: 'Rivendell Warrior', side: 'good', pts: 9, base: 25,
     kw: ['Elf', 'Rivendell', 'Infantry'], stats: [6, 5, 3, 3, 5, 1, 1, 5, 5], mwf: null,
-    melee: { type: 'hah', elven: 1 }, gear: 'Heavy armour, Elven-made hand-and-a-half weapon', rules: ['Woodland Creature'], flags: { woodland: 1 },
+    melee: { type: 'hah', elven: 1 }, gear: 'Heavy armour, Elven-made hand-and-a-half weapon', rules: ['Woodland Creature', 'King’s Guard'], flags: { woodland: 1 },
     opts: [{ id: 'banner', naam: 'Banner', pts: 25, banner: 1 },
            { id: 'bow', naam: 'Elf bow', pts: 2, missile: 'elfbow' },
            { id: 'shsp', naam: 'Shield and Elven spear', pts: 2, shield: 1, spear: 1 },
-           { id: 'sh', naam: 'Shield', pts: 1, shield: 1 }],
+           { id: 'sh', naam: 'Shield', pts: 1, shield: 1 },
+           { id: 'kg', naam: 'King’s Guard', pts: 1, kingsGuard: 1, onlyWith: ['gilgalad'] },
+           { id: 'kgsh', naam: 'King’s Guard with shield', pts: 2, kingsGuard: 1, shield: 1, onlyWith: ['gilgalad'] },
+           { id: 'kgshsp', naam: 'King’s Guard with shield and Elven spear', pts: 3, kingsGuard: 1, shield: 1, spear: 1, onlyWith: ['gilgalad'] }],
     look: { kind: 'elf', style: 'rivendell', height: 1.35 }
   },
   num_w: {
@@ -811,7 +814,7 @@ const ARMY = {
       ['Whirl of Steel', 'When a friendly Rivendell Infantry model that is not Engaged is charged, roll a D6: on a 6 the charger suffers a Wound (a Cavalry charger: 1-3 the Mount, 4+ the rider).'],
       ['“There were some who resisted”', 'Friendly models may re-roll 1s on Courage Tests.'],
       ['Strength of Númenor', 'While supporting or supported by a friendly Rivendell model, friendly Númenor models re-roll natural 1s To Wound when making Strikes.'],
-      ['Composition', 'The army must include a unique Númenor Hero (Elendil or Isildur) and a unique Rivendell Hero. Warriors of Númenor may only join Númenor Heroes, Rivendell Warriors only Rivendell Heroes.']
+      ['Composition', 'The army must include a unique Númenor Hero (Elendil or Isildur) and a unique Rivendell Hero. Warriors of Númenor may only join Númenor Heroes, Rivendell Warriors only Rivendell Heroes. Rivendell Warriors with Gil-galad may become King’s Guard.']
     ]
   },
   DM: {
@@ -841,10 +844,12 @@ const ARMY = {
 
 /* Short explanation per special rule for the model card. Second value: handled by the engine (1) or not yet (0). */
 const RULE_TEXT = {
-  'High King of Gondor and Arnor': ['Elendil’s Stand Fast! reaches 12", and friendly Númenor Heroes benefit from it too.', 1],
+  'High King of Gondor and Arnor': ['Elendil’s Stand Fast! reaches 12" instead of 6".', 1],
+  'The One Ring': ['If taken: during his Activation Isildur may put it on and becomes Invisible (he cannot be seen, shot or targeted by powers; a charger must pass an Intelligence Test at -1 per full inch; he has no Control Zone, gives no Stand Fast!, friends gain nothing from his Heroic Actions; fighting alone he halves the Fight of his foes). A mounted Isildur loses his horse. At the start of each later Activation, Sauron’s Will: on a 1-2 the enemy moves him (here: into the nearest enemy). Taking it off needs a Courage Test. If he is the last model of his army while wearing it, he is lost.', 1],
+  'King’s Guard': ['A Rivendell Warrior in Gil-galad’s warband may become King’s Guard (+1 point): Fight 6.', 1],
   'High King of the Elves': ['Gil-galad’s Stand Fast! reaches 12", and friendly Elf Heroes benefit from it too.', 1],
   'Lord of the West': ['Once per fight he may re-roll one of his Duel dice and one failed To Wound roll.', 1],
-  'Foresight of the Eldar': ['At the start of the battle roll a D6: that many Foresight points. Each point spent adds 1 to your Priority roll.', 1],
+  'Foresight of the Eldar': ['At the start of the battle roll a D6: that many Foresight points. Each point spent adds 1 to your Priority roll (to at most 6).', 1],
   'The Shards of Narsil': ['With Elendil in the army: where Elendil falls, Narsil is left on the ground. Once Isildur moves into contact with it he gains +1 To Wound with Strikes for the rest of the game.', 1],
   'Narsil': ['Master-forged two-handed weapon (no -1 on the Duel roll). Elendil may declare a Heroic Combat each Fight Phase without spending Might.', 1],
   'Aiglos': ['Elven spear: +1 To Wound when making Strikes.', 1],
@@ -1004,11 +1009,10 @@ const STATUS = {
     'Twin Elven Blades, pikes in two ranks, Mighty Blow, Oblivious to Pain, Expert Shot, crossbows, war drum, Fury, Bladewrath and Enrage Beast.',
     'Lothlórien (Tabletop Admiral game data 2026.12.18, Legacy included): Galadriel and the Mirror, Celeborn, Haldir, Rúmil, Orophin, the Stormcaller, captains, Galadhrim, Lothlórien Warriors, the Court Guard, Galadhrim Knights and Wood Elf Sentinels with their songs; Stalk Unseen for Elven cloaks, Unarmed, Lórien Guard, heavy armour and the powers Call Winds, Enchant Blades, Writhing Vines, Blessing of the Valar and Fog of Disarray.',
     'Depths of Moria (Tabletop Admiral game data 2026.12.18, Legacy included): the Balrog with Shadow and Flame, Flame of Udûn, Fiery Lash and a free Heroic Combat; the Watcher in the Water rising From the Deep with Grasping Tentacles (no water features yet); Goblin and Blackshield captains and shamans (Fury, Instill Fear, Collapse Rocks, Tremor); Goblin Warriors, Prowlers, Blackshields, Cave Trolls with chain, spear or hammer, and the Goblin and Blackshield Drums with their crews; Set Ablaze, Drums in the Deep and Dominion of the Balrog.',
-    'The Last Alliance (Armies of The Lord of the Rings 2024, Erestor as Legacy): Elendil with Narsil and his free Heroic Combat, Gil-galad with Aiglos, Elrond with Hadhafang, Vilya, Foresight of the Eldar and the powers Renew and Wrath of Bruinen, Isildur and the Shards of Narsil, Erestor and his Noldorin Daggers, the captains, Warriors of Númenor and Rivendell Warriors; Lord of the West, 12″ Stand Fast for the High Kings, Whirl of Steel, “There were some who resisted” and Strength of Númenor.'
+    'The Last Alliance (Armies of The Lord of the Rings 2024, Erestor as Legacy): Elendil with Narsil and his free Heroic Combat, Gil-galad with Aiglos, Elrond with Hadhafang, Vilya, Foresight of the Eldar and the powers Renew and Wrath of Bruinen, Isildur and the Shards of Narsil, Erestor and his Noldorin Daggers, the captains, Warriors of Númenor and Rivendell Warriors; Lord of the West, 12″ Stand Fast for the High Kings, King’s Guard, the One Ring for Isildur (Invisible, Sauron’s Will), Heroic Challenge for every army, Whirl of Steel, “There were some who resisted” and Strength of Númenor.'
   ],
   later: [
-    'Heroic Challenge and Heroic Shoot (Loose).',
-    'Isildur taking The One Ring (an option only without Elendil).',
+    'Heroic Shoot (Loose); moving through models while Invisible; the enemy player steering a Ringbearer by hand under Sauron’s Will.',
     'Large Target, and the free Strike of a Monster against the supporters of a model it slays.',
     'Defended positions (barriers, doorways), climbing, Make Way.',
     'Throwing weapons during a charge, dismounting.',
