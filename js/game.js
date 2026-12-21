@@ -2412,7 +2412,7 @@ async function resolveDuel() {
   await finalBlows(f, groups, notes);
   f.done = 1;
   let hcWin = null;
-  if (f.hc && f.hc.length && losers.every(l => !l.alive) && G.models[f.hc[0]].side === win) { hcWin = winners.filter(w => w.alive).map(w => w.id); notes.push('Heroic Combat succeeds: the winners may move or charge again.'); }
+  if (f.hc && f.hc.length && losers.every(l => !l.alive) && G.models[f.hc[0]].side === win) { hcWin = winners.filter(w => w.alive && (!G.models[f.hc[0]].ringOn || w.id === f.hc[0])).map(w => w.id); notes.push('Heroic Combat succeeds: the winners may move or charge again.'); }
   D.hcWin = hcWin;
   log(`${SIDE[win].naam} wins the Duel (${why}).`, win);
   tray('Duel', groups);
