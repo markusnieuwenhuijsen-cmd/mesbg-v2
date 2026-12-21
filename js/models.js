@@ -172,6 +172,9 @@ const STYLES = {
   drummer:       { skin: 0x8b8f78, body: 'dark', tabard: 0x2e2620, legs: 0x26211c, boots: 0x161311, helm: 'none', hair: 0x101010, hunch: .38, orc: 1, rags: 0x332a22, bareArms: 1, straps: 1, longHair: 1 },
   blackshield:   { skin: 0x8b8f78, body: 'dark', tabard: 0x121110, legs: 0x151312, boots: 0x0e0d0c, helm: 'orcCrest', hair: 0x101010, hunch: .3, orc: 1, plates: 1, pauldron: 1, ironArms: 1 },
   blackshieldCaptain: { skin: 0x8b8f78, body: 'dark', tabard: 0x121110, legs: 0x151312, boots: 0x0e0d0c, helm: 'orcCrest', hair: 0x101010, hunch: .26, orc: 1, plates: 1, pauldron: 1, ironArms: 1, cape: 0x1a1210 },
+  durburz:       { skin: 0x7f8670, body: 'dark', tabard: 0x4a1a12, legs: 0x26211c, boots: 0x161311, helm: 'orcCrest', hair: 0x101010, hunch: .3, orc: 1, pauldron: 1, plates: 1, rags: 0x4a1a12, cape: 0x2a1610, ironArms: 1 },
+  druzhag:       { skin: 0x8f9178, body: 'dark', tabard: 0x2e2a20, legs: 0x26211c, boots: 0x161311, helm: 'none', hair: 0x0c0c0c, hunch: .5, orc: 1, rags: 0x3a3426, bones: 1, fur: 0x3a3024, furCollar: 1, longHair: 1 },
+  groblog:       { skin: 0x8b8f78, body: 'dark', tabard: 0x121110, legs: 0x151312, boots: 0x0e0d0c, helm: 'orcCrest', hair: 0x101010, hunch: .24, orc: 1, plates: 1, pauldron: 1, ironArms: 1, cape: 0x2a1a12 },
   blackshieldShaman: { skin: 0x8b8f78, body: 'dark', tabard: 0x1a1612, legs: 0x151312, boots: 0x0e0d0c, helm: 'none', hair: 0x101010, hunch: .38, orc: 1, bones: 1, fur: 0x1e1a16, furCollar: 1, longHair: 1, plates: 1 },
   orcShaman:     { skin: 0x6f7a4c, body: 'dark', tabard: 0x4a3a24, legs: 0x2d261f, boots: 0x1b1714, helm: 'none', hair: 0x111111, hunch: .4, orc: 1, rags: 0x5a4a30, bones: 1, fur: 0x2a241e, furCollar: 1, longHair: 1 },
   urukShaman:    { skin: 0x3a2820, body: 0x2c231d, tabard: 0x2a1d16, legs: 0x1e1915, boots: 0x120f0d, helm: 'none', hair: 0x0d0b0a, hunch: .16, orc: 1, bareArms: 1, sleeve: 0x2c231d, handFace: 1, bones: 1, rags: 0x3a2a1e, longHair: 1 },
@@ -1166,6 +1169,87 @@ function watcher() {
   g.add(tent(.1, 1.2, 1.4, 5, .1)); g.add(tent(-.5, 1.1, 1.2, 6, .09));
   return g;
 }
+/* Dragons: a great winged wyrm (the Dragon, wings only when it can Fly), a wingless Cave Drake, and Smaug the Golden.
+   Built along +z (head forward), about 5.4 units from tail tip to snout before scaling to the base. */
+function dragonFig(style, r, wings) {
+  const P = { dragon: { hide: 0x3c4a2e, belly: 0x9a8a5a, horn: 0xd8ccae, eye: 0xffc23a },
+              drake:  { hide: 0x4a4038, belly: 0x8a7a62, horn: 0xcfc4a8, eye: 0xff8a2a },
+              smaug:  { hide: 0x7a2416, belly: 0xc89a48, horn: 0x2a201a, eye: 0xffd24a } }[style] || {};
+  const g = new THREE.Group(), k = r * 2.4 / 5.4;
+  const hide = M(P.hide, { map: leatherTex(), roughness: .55, metalness: style === 'smaug' ? .25 : .05 });
+  const belly = M(P.belly, { roughness: .6, metalness: style === 'smaug' ? .3 : 0 });
+  const horn = M(P.horn, { roughness: .45 });
+  const eye = M(P.eye, { emissive: P.eye, emissiveIntensity: 1.2 });
+  const mouth = M(0x5a1206, { emissive: style === 'drake' ? 0x000000 : 0xb3360c, emissiveIntensity: .7 });
+  const membrane = M(style === 'smaug' ? 0x8a3a22 : style === 'dragon' ? 0x55603e : 0x4a4038, { roughness: .8, side: THREE.DoubleSide, transparent: true, opacity: .93 });
+  const tube = (pts, r0, r1, mat) => {
+    const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), seg = 18, geo = new THREE.TubeGeometry(c, seg, r0, 8);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) { const ring = Math.floor(i / 9), t = Math.min(1, ring / seg), cp = c.getPointAt(t), f = (r0 + (r1 - r0) * t) / r0; pos.setXYZ(i, cp.x + (pos.getX(i) - cp.x) * f, cp.y + (pos.getY(i) - cp.y) * f, cp.z + (pos.getZ(i) - cp.z) * f); }
+    geo.computeVertexNormals(); return new THREE.Mesh(geo, mat);
+  };
+  const lowSlung = style === 'drake' ? -.25 : 0;
+  // body and belly
+  const torso = part(G3.sph(.62, 16, 12), hide, 0, 1.05 + lowSlung, 0); torso.scale.set(1.05, .85, 1.75); g.add(torso);
+  const under = part(G3.sph(.55, 14, 10), belly, 0, .92 + lowSlung, .1); under.scale.set(.9, .7, 1.55); g.add(under);
+  // neck and head
+  const neckEnd = style === 'drake' ? [0, 1.2, 1.85] : [0, 2.05, 1.75];
+  g.add(tube([[0, 1.2 + lowSlung, .8], [0, 1.6 + lowSlung * .5, 1.2], [0, neckEnd[1] - .1, neckEnd[2] - .2], neckEnd], .3, .17, hide));
+  const head = new THREE.Group(); head.position.set(...neckEnd); head.rotation.x = style === 'drake' ? .1 : .25; g.add(head);
+  const skull = part(G3.sph(.24, 14, 10), hide, 0, .02, 0); skull.scale.set(1, .8, 1.2); head.add(skull);
+  head.add(part(G3.box(.26, .12, .46), hide, 0, .02, .33));
+  head.add(part(G3.box(.22, .07, .42), belly, 0, -.1, .3, .18));
+  head.add(part(G3.box(.18, .03, .3), mouth, 0, -.05, .34, .1));
+  for (const s of [-1, 1]) {
+    head.add(part(G3.sph(.035, 8, 6), eye, s * .12, .1, .2));
+    head.add(limb([s * .1, .12, -.12], [s * .2, .25, -.5], .045, horn, .012));
+    if (style !== 'drake') head.add(limb([s * .16, .02, -.1], [s * .3, .08, -.34], .03, horn, .008));
+    for (let i = 0; i < 3; i++) head.add(part(G3.cone(.015, .07, 4), M(0xeee6d2), s * .08, -.09, .5 - i * .1, Math.PI));
+  }
+  // spines down neck, back and tail
+  for (let i = 0; i < 14; i++) { const t = i / 13, z = 1.45 - t * 3.2, y = (i < 4 ? 1.9 - t * 2.2 : 1.6 - (t - .3) * 1.6) + lowSlung; g.add(part(G3.cone(.06 - t * .03, .22 - t * .1, 4), horn, 0, Math.max(.45, y), z, -.35)); }
+  // tail, sweeping round to one side
+  g.add(tube([[0, 1.0 + lowSlung, -.9], [.15, .75 + lowSlung * .5, -1.7], [.6, .35, -2.4], [1.2, .15, -2.75], [1.7, .12, -2.6]], .32, .03, hide));
+  g.add(part(G3.cone(.1, .25, 4), horn, 1.78, .12, -2.58, 0, 0, -Math.PI / 2));
+  // four legs with claws
+  for (const [s, z, fore] of [[-1, .7, 1], [1, .7, 1], [-1, -.65, 0], [1, -.65, 0]]) {
+    const hx = s * .52, hy = 1.0 + lowSlung, kx = s * .78, ky = .55 + lowSlung * .5, fz = z + (fore ? .25 : -.05);
+    g.add(limb([hx, hy, z], [kx, ky, z + (fore ? -.12 : .2)], fore ? .17 : .22, hide, .13));
+    g.add(limb([kx, ky, z + (fore ? -.12 : .2)], [s * .74, .06, fz], .12, hide, .09));
+    for (let i = -1; i <= 1; i++) g.add(part(G3.cone(.035, .16, 4), horn, s * .74 + i * .07, .05, fz + .14, Math.PI / 2));
+  }
+  // wings: bony arms with a torn membrane between the fingers, half raised
+  if (wings) for (const s of [-1, 1]) {
+    const root = [s * .4, 1.55 + lowSlung, .45], elbow = [s * 1.25, 2.5, .05], tip = [s * 2.35, 2.75, -.55];
+    g.add(limb(root, elbow, .07, hide, .05)); g.add(limb(elbow, tip, .05, hide, .02));
+    const fingers = [[s * 2.2, 1.7, -1.1], [s * 1.75, 1.35, -1.25], [s * 1.2, 1.25, -1.15]];
+    for (const f of fingers) g.add(limb(elbow, f, .03, hide, .012));
+    const tri = (a, b, c) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c], 3)); geo.computeVertexNormals(); return new THREE.Mesh(geo, membrane); };
+    const chain = [tip, ...fingers, [s * .5, 1.35 + lowSlung, -.45], root];
+    for (let i = 0; i < chain.length - 1; i++) g.add(tri(elbow, chain[i], chain[i + 1]));
+  }
+  if (style === 'smaug') { // a glint of the hoard's gold and gems stuck in his belly
+    const gem = M(0xffe08a, { metalness: .9, roughness: .2, emissive: 0x4a3000 });
+    for (let i = 0; i < 14; i++) g.add(part(G3.sph(.035, 6, 5), gem, Math.sin(i * 2.4) * .4, .62 + (i % 4) * .05, -.4 + (i * .37 % 1.2)));
+  }
+  g.scale.setScalar(k);
+  return g;
+}
+/* the Dweller in the Dark: a pale, long-limbed thing that clings to the walls of the deep */
+function dweller() {
+  const g = new THREE.Group();
+  const skin = M(0xb8b2a2, { roughness: .45 }), dark = M(0x3a3630, { roughness: .6 }), eye = M(0xd8f0ff, { emissive: 0x6aa8d0, emissiveIntensity: 1 });
+  const body = part(G3.sph(.4, 14, 10), skin, 0, .75, -.1); body.scale.set(.9, .7, 1.3); g.add(body);
+  const head = part(G3.sph(.2, 12, 10), skin, 0, .95, .45); head.scale.set(1, .8, 1.1); g.add(head);
+  for (const s of [-1, 1]) { g.add(part(G3.sph(.045, 8, 6), eye, s * .09, 1.0, .62)); g.add(part(G3.sph(.03, 8, 6), eye, s * .05, 1.07, .6)); }
+  g.add(part(G3.box(.16, .03, .05), dark, 0, .87, .64));
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
+    const z = .35 - i * .32, kx = s * (.75 + (i % 2) * .1), ky = 1.25 - i * .06;
+    g.add(limb([s * .25, .8, z], [kx, ky, z + .1], .05, skin, .04));
+    g.add(limb([kx, ky, z + .1], [s * (1.05 + i * .04), .04, z + .25 - i * .1], .04, skin, .015));
+  }
+  return g;
+}
 const RIV = /rivendell|gilgalad|elrond|erestor/i;
 /* Bouwt een figuur voor een model in het spel. */
 function buildFigure(m) {
@@ -1225,6 +1309,8 @@ function buildFigure(m) {
   else if (look.kind === 'troll') body.add(troll(og, !m.noShield && look.style !== 'cave', look.style === 'cave'));
   else if (look.kind === 'balrog') body.add(balrog());
   else if (look.kind === 'watcher') body.add(watcher());
+  else if (look.kind === 'dragon') body.add(dragonFig(look.style, r, look.style === 'smaug' || (look.style === 'dragon' && (m.ux || []).includes('fly'))));
+  else if (look.kind === 'dweller') body.add(dweller());
   else {
     const mount = m.mount;
     if (mount) {
