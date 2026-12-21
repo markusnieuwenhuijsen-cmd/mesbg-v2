@@ -49,7 +49,7 @@ const preset = k => JSON.parse(JSON.stringify(PRESETS[k])).map(w => ({ hero: w.h
 const fresh = () => ({ legacy: true, limit: 500, scenario: 'to_the_death', mode: 'npc', you: 'good', lists: { good: 'MOTW', evil: 'WH' }, sides: { good: preset('MOTW'), evil: preset('WH') } });
 try { R = JSON.parse(localStorage.getItem('wartable-roster')); } catch (e) { }
 if (!R || !R.sides) R = fresh();
-R.mode = R.mode || 'npc'; R.you = R.you || 'good'; if (R.legacy == null) R.legacy = true;
+R.mode = R.mode || 'npc'; R.you = R.you || 'good'; if (!R.map || (R.map !== 'random' && !MAPS[R.map])) R.map = 'classic'; if (R.legacy == null) R.legacy = true;
 // drop options that are no longer in the lists (e.g. after a rules correction)
 for (const side of ['good', 'evil']) R.sides[side] = (R.sides[side] || []).filter(w => UNITS[w.hero]).map(w => {
   w.opts = (w.opts || []).filter(id => UNITS[w.hero].opts.some(o => o.id === id));
@@ -85,6 +85,7 @@ function drawLists() {
   $('ptsLimit').value = String(R.limit);
   $('scenario').innerHTML = SCENARIOS.map(s => `<option value="${esc(s.id)}" ${s.open ? '' : 'disabled'}>${esc(s.name)}${s.open ? '' : ' – coming'}</option>`).join('');
   $('scenario').value = R.scenario; { const sc = SCENARIOS.find(x => x.id === R.scenario); const a = $('scenAbout'); if (a) a.textContent = sc && sc.about || ''; }
+  $('battlefield').innerHTML = mapOptions(); $('battlefield').value = R.map; mapAbout();
   $('npcRow').hidden = R.mode !== 'npc';
   $('youSide').value = R.you; $('npcLevel').value = (window.AI && AI.brain.level) || 'veteran';
   $('armiesTitle').textContent = R.mode === 'npc' ? 'Choose the armies – against the NPC' : 'Choose the armies – two players';
@@ -103,6 +104,10 @@ function drawLists() {
 }
 $('ptsLimit').onchange = e => { R.limit = +e.target.value; save(); drawLists(); };
 $('scenario').onchange = e => { R.scenario = e.target.value; save(); const sc = SCENARIOS.find(x => x.id === R.scenario); const a = $('scenAbout'); if (a) a.textContent = sc && sc.about || ''; };
+/* the battlefields of js/maps.js, and a random one */
+function mapOptions() { return MAP_ORDER.map(k => `<option value="${esc(k)}">${esc(MAPS[k].name)}</option>`).join('') + '<option value="random">A random battlefield</option>'; }
+function mapAbout() { const a = $('mapAbout'); if (a) a.textContent = R.map === 'random' ? 'One of the battlefields, chosen when the battle starts.' : MAPS[R.map].about; }
+$('battlefield').onchange = e => { R.map = e.target.value; save(); mapAbout(); };
 $('youSide').onchange = e => { R.you = e.target.value; save(); drawLists(); };
 $('npcLevel').onchange = e => { window.AI && AI.setLevel(e.target.value); };
 $('toBuild').onclick = () => show('scrBuild');
@@ -276,7 +281,7 @@ $('legacyTog').onchange = e => { R.legacy = e.target.checked; save(); drawBuild(
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)); document.querySelector('.build').dataset.tab = b.dataset.tab; });
 document.querySelector('.build').dataset.tab = 'good';
 function rosterFrom(sides, lists, extra = {}) {
-  const roster = Object.assign({ limit: R.limit, scenario: R.scenario, sides: {} }, extra);
+  const roster = Object.assign({ limit: R.limit, scenario: R.scenario, map: R.map, sides: {} }, extra);
   for (const side of ['good', 'evil']) roster.sides[side] = { key: lists[side], warbands: sides[side], gen: check(side, sides, lists, 99999).gen };
   return roster;
 }
@@ -458,6 +463,6 @@ function drawRules() {
 }
 window.setResume = on => { $('mResume').hidden = !on; };
 $('buildBack').onclick = () => show(online() ? 'scrOnline' : 'scrArmies');
-window.WTB = { get R() { return R; }, check, show, save, drawBuild, preset, PRESETS };
+window.WTB = { get R() { return R; }, mapOptions, check, show, save, drawBuild, preset, PRESETS };
 show('scrMenu');
 }

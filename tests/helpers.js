@@ -44,13 +44,13 @@ const SMALL = {
    until a test puts it down with put(). Both sides are played by hand, so the NPC never acts,
    and the game starts in the Move Phase of turn 1 with Good to act. */
 async function startSmall(page, opts = {}) {
-  await page.evaluate(({ sides, scenario }) => {
-    window.startGame({ limit: 500, scenario, sides, ctrl: { good: 'human', evil: 'human' } }, { fast: true });
+  await page.evaluate(({ sides, scenario, map }) => {
+    window.startGame({ limit: 500, scenario, map, sides, ctrl: { good: 'human', evil: 'human' } }, { fast: true });
     const G = ENGINE.G;
     G.models.forEach((m, i) => { m.x = -20 + i * 2; m.z = m.side === 'good' ? 40 : -40; });
     G.turn = 1; G.priority = 'good'; G.active = 'good'; G.phase = 'move'; G.mv = { sub: 'normal', queue: [], hero: null }; G.ver++;
     document.getElementById('modal').hidden = true;
-  }, { sides: opts.sides || SMALL, scenario: opts.scenario || 'to_the_death' });
+  }, { sides: opts.sides || SMALL, scenario: opts.scenario || 'to_the_death', map: opts.map || 'classic' });
 }
 
 /* Queue dice results: the next d6 rolls return these values, in order. */

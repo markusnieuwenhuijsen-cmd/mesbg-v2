@@ -72,7 +72,8 @@ function attachConn(c) {
 
 /* ---------- host ---------- */
 async function host() {
-  const lobby = { limit: +$('onPts').value, scenario: $('onScen').value, hostSide: $('onSide').value };
+  const lobby = { limit: +$('onPts').value, scenario: $('onScen').value, map: $('onMap').value, hostSide: $('onSide').value };
+  if (B()) { B().R.map = lobby.map; B().save(); }
   S.role = 'host'; S.side = lobby.hostSide; S.lobby = lobby; S.ready = S.oppReady = false; S.myArmy = S.oppArmy = null; S.lost = false;
   S.code = newCode(); S.state = 'hosting'; draw();
   if (testMode()) { openBC(); return; }
@@ -120,7 +121,7 @@ function openBC() {
 function fail(msg) { closeAll(); S.state = 'error'; S.error = msg; draw(); }
 
 /* ---------- messages ---------- */
-function lobbyMsg() { return { t: 'lobby', limit: S.lobby.limit, scenario: S.lobby.scenario, hostSide: S.lobby.hostSide, hostReady: S.ready }; }
+function lobbyMsg() { return { t: 'lobby', limit: S.lobby.limit, scenario: S.lobby.scenario, map: S.lobby.map, hostSide: S.lobby.hostSide, hostReady: S.ready }; }
 function onData(m) {
   if (!m || typeof m !== 'object') return;
   if (m.t === 'piece') { const whole = takePiece(m); if (whole) onData(whole); return; }
@@ -140,7 +141,7 @@ function onData(m) {
   // guest
   if (m.t === 'full') return fail('This game already has two players.');
   if (m.t === 'lobby') {
-    S.lobby = { limit: m.limit, scenario: m.scenario, hostSide: m.hostSide }; S.side = other(m.hostSide); S.oppReady = !!m.hostReady;
+    S.lobby = { limit: m.limit, scenario: m.scenario, map: m.map, hostSide: m.hostSide }; S.side = other(m.hostSide); S.oppReady = !!m.hostReady;
     if (S.state === 'joining' || S.state === 'error') { S.state = 'lobby'; S.ready = false; }
     draw(); refreshBuild(); return;
   }
@@ -165,7 +166,7 @@ function maybeStart() {
   const sides = {}, lists = {};
   sides[S.side] = S.myArmy.warbands; lists[S.side] = S.myArmy.key;
   sides[other(S.side)] = S.oppArmy.warbands; lists[other(S.side)] = S.oppArmy.key;
-  const roster = { limit: S.lobby.limit, scenario: S.lobby.scenario, ctrl: { good: 'human', evil: 'human' }, sides: {} };
+  const roster = { limit: S.lobby.limit, scenario: S.lobby.scenario, map: S.lobby.map, ctrl: { good: 'human', evil: 'human' }, sides: {} };
   for (const s of ['good', 'evil']) roster.sides[s] = { key: lists[s], warbands: sides[s], gen: s === S.side ? S.myArmy.gen : S.oppArmy.gen };
   S.state = 'playing'; S.ready = S.oppReady = false;
   B().show(null);
@@ -199,6 +200,7 @@ function status() {
 }
 
 /* ---------- the online page ---------- */
+const mapName = k => k === 'random' ? 'a random battlefield' : (window.MAPS && MAPS[k] || MAPS.classic).name;
 function scenOptions() { return SCENARIOS.filter(s => s.open).map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''); }
 function draw() {
   const box = $('onBody'); if (!box) return;
@@ -210,6 +212,7 @@ function draw() {
         <div class="settings">
           <label>Points per army <select id="onPts">${[300, 400, 500, 600, 700, 800, 1000].map(n => `<option ${n === (R ? R.limit : 500) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
           <label>Scenario <select id="onScen">${scenOptions()}</select></label>
+          <label>Battlefield <select id="onMap">${B() ? B().mapOptions() : ''}</select></label>
           <label>You lead <select id="onSide"><option value="good">Good</option><option value="evil">Evil</option></select></label>
         </div>
         <button class="seal" id="onHost">Create a game</button></section>
@@ -218,6 +221,7 @@ function draw() {
         <button class="seal" id="onJoin">Join</button>${S.error && S.state === 'choose' ? `<p class="onerr">${esc(S.error)}</p>` : ''}</section>
     </div>
     <p class="fine">Both screens must be online at the same time. The screen that creates the game rolls all the dice, so both players always see the same table. A free public service (PeerJS) only introduces the two browsers to each other.</p>`;
+    if (R && R.map) $('onMap').value = R.map;
     $('onHost').onclick = host;
     $('onJoin').onclick = () => join($('onCode').value);
     $('onCode').onkeydown = e => { if (e.key === 'Enter') join(e.target.value); };
@@ -229,7 +233,7 @@ function draw() {
     box.innerHTML = `<div class="oncode"><p class="muted">Give your opponent this code</p><p class="bigcode">${S.code.split('').map(c => `<span>${c}</span>`).join('')}</p>
       ${link ? `<p><button id="onCopy">Copy invitation link</button></p>` : ''}
       <p class="waiting">${S.peer && !S.peer.open && !testMode() ? 'Opening the game…' : 'Waiting for your opponent to join…'}</p>
-      <p class="muted">${esc(SIDE_NAME[S.lobby.hostSide])} is yours · ${S.lobby.limit} points · ${esc((SCENARIOS.find(s => s.id === S.lobby.scenario) || {}).name || '')}</p>
+      <p class="muted">${esc(SIDE_NAME[S.lobby.hostSide])} is yours · ${S.lobby.limit} points · ${esc((SCENARIOS.find(s => s.id === S.lobby.scenario) || {}).name || '')} · ${esc(mapName(S.lobby.map))}</p>
       <button id="onCancel">Cancel</button></div>`;
     if (link) $('onCopy').onclick = async e => { try { await navigator.clipboard.writeText(`Join my War Table battle: ${link}`); e.target.textContent = 'Copied'; } catch (err) { prompt('Copy this link', link); } };
     $('onCancel').onclick = () => { closeAll(); S.state = 'choose'; draw(); };
@@ -239,7 +243,7 @@ function draw() {
   if (S.state === 'lobby') {
     const sc = (SCENARIOS.find(s => s.id === S.lobby.scenario) || {}).name || '';
     box.innerHTML = `<div class="oncode"><p class="ok">Connected · game ${esc(S.code)}</p>
-      <p class="lobbyline">You lead <b class="${S.side}">${SIDE_NAME[S.side]}</b>, your opponent leads <b class="${other(S.side)}">${SIDE_NAME[other(S.side)]}</b> · ${S.lobby.limit} points · ${esc(sc)}</p>
+      <p class="lobbyline">You lead <b class="${S.side}">${SIDE_NAME[S.side]}</b>, your opponent leads <b class="${other(S.side)}">${SIDE_NAME[other(S.side)]}</b> · ${S.lobby.limit} points · ${esc(sc)} · ${esc(mapName(S.lobby.map))}</p>
       <p class="muted">${S.ready ? 'Your army is ready.' : 'Your army is not ready yet.'} ${S.oppReady ? 'Your opponent is ready.' : 'Your opponent is still mustering.'}</p>
       <button class="seal" id="onMuster">Muster your army</button> <button id="onLeave">Leave</button></div>`;
     $('onMuster').onclick = muster;
