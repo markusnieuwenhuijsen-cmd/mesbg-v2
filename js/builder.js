@@ -22,6 +22,14 @@ const PRESETS = {
     { hero: 'elendil', opts: [], f: [['num_w', 'shsp', 6], ['num_w', 'bow', 2]] },
     { hero: 'elrond', opts: [], f: [['riv_w', 'shsp', 4], ['riv_w', 'bow', 2]] }
   ],
+  RIV: [
+    { hero: 'elrond', opts: [], f: [['riv_w', 'shsp', 4], ['riv_w', 'bow', 2], ['riv_knight', null, 2]] },
+    { hero: 'glorfindel', opts: [], f: [['riv_w', 'shsp', 4], ['riv_w', 'sh', 2]] }
+  ],
+  LIN: [
+    { hero: 'gilgalad', opts: [], f: [['riv_w', 'kgshsp', 6], ['riv_w', 'bow', 3]] },
+    { hero: 'cirdan', opts: [], f: [['riv_w', 'shsp', 6], ['riv_w', 'bow', 2], ['riv_w', 'sh', 4]] }
+  ],
   MO: [
     { hero: 'durburz', opts: [], f: [['gob_w', 'sh', 6], ['gob_w', 'sp', 4], ['gob_w', null, 2], ['prowler', null, 2]] },
     { hero: 'dragon', opts: ['breath'], f: [] },
@@ -62,9 +70,10 @@ const fresh = () => ({ legacy: true, limit: 500, scenario: 'to_the_death', mode:
 try { R = JSON.parse(localStorage.getItem('wartable-roster')); } catch (e) { }
 if (!R || !R.sides) R = fresh();
 R.mode = R.mode || 'npc'; R.you = R.you || 'good'; if (R.legacy == null) R.legacy = true;
+const optHere = (o, key) => !o.onlyIn || o.onlyIn.includes(key); // some options only exist in some army lists
 // drop options that are no longer in the lists (e.g. after a rules correction)
 for (const side of ['good', 'evil']) R.sides[side] = (R.sides[side] || []).filter(w => UNITS[w.hero]).map(w => {
-  w.opts = (w.opts || []).filter(id => UNITS[w.hero].opts.some(o => o.id === id));
+  w.opts = (w.opts || []).filter(id => UNITS[w.hero].opts.some(o => o.id === id && optHere(o, R.lists[side])));
   w.f = (w.f || []).filter(f => UNITS[f.uid]).map(f => { const u = UNITS[f.uid]; if (f.opt && !u.opts.some(o => o.id === f.opt)) f.opt = u.must ? u.opts[0].id : ''; if (!f.opt && u.must) f.opt = u.opts[0].id; return f; });
   return w;
 });
@@ -123,7 +132,6 @@ $('toBuild').onclick = () => show('scrBuild');
 const crewN = uid => UNITS[uid].crew ? UNITS[uid].crew[1] : 1;
 const optOf = (uid, id) => UNITS[uid].opts.find(o => o.id === id);
 /* some options are only available in certain army lists (Tabletop Admiral: availableIn) */
-const optHere = (o, key) => !o.onlyIn || o.onlyIn.includes(key);
 const heroPts = w => UNITS[w.hero].pts + w.opts.reduce((s, id) => s + (optOf(w.hero, id) || { pts: 0 }).pts, 0);
 const folPts = f => (UNITS[f.uid].pts + (f.opt ? optOf(f.uid, f.opt).pts : 0)) * f.n;
 function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
@@ -136,12 +144,12 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     pts += heroPts(w); models++;
     if (u.unique) { if (seen[w.hero]) err.push(`${u.name} may only be taken once.`); seen[w.hero] = 1; }
     if (w.opts.some(id => optOf(w.hero, id).mount)) cav++;
+    for (const id of w.opts) { const o = optOf(w.hero, id); if (o && !optHere(o, key)) err.push(`${u.name.split(',')[0]} cannot take ${o.naam} in ${A.naam}.`); }
     if (u.flags.eagle) eagles++;
     if (w.opts.includes('pippin')) { models++; if (!w.opts.includes('sfax')) err.push('Pippin can only come along if Gandalf rides Shadowfax.'); }
     if (u.companion) { models++; seen[u.companion] = 1; }
     for (const id of w.opts) { const o = optOf(w.hero, id); if (o && o.notWith && wbs.some(x => o.notWith.includes(x.hero))) err.push(`${u.name.split(',')[0]} cannot take ${o.naam} if the army includes ${o.notWith.map(h => UNITS[h].name.split(',')[0]).join(' or ')}.`); }
     if (u.legacy && !R.legacy) err.push(`${u.name} is a Legacy model; switch on Legacy models or remove him.`);
-    for (const id of w.opts) { const o = optOf(w.hero, id); if (o && !optHere(o, key)) err.push(`${u.name.split(',')[0]} cannot take ${o.naam} in ${A.naam}.`); }
     const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = TIERS[tier].max;
     if (n > max) err.push(`${u.name} (${TIERS[tier].naam}) may lead at most ${max} followers, now ${n}.`);
     for (const f of w.f) {
@@ -150,7 +158,9 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (fu.legacy && !R.legacy) err.push(`${fu.name} is a Legacy model; switch on Legacy models or remove them.`);
       pts += folPts(f); models += f.n * crewN(f.uid); warriors += f.n * crewN(f.uid);
       if (fu.must && !o) err.push(`${fu.name} must choose an equipment option.`);
-      if (o && o.missile && MISSILES[o.missile].bow) bows += f.n;
+      const mis = (o && o.missile) || fu.missile;
+      // Rivendell: with Elrond in the army, Rivendell Knights do not count towards the Bow Limit
+      if (mis && MISSILES[mis].bow && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond'))) bows += f.n;
       if (o && o.missile && MISSILES[o.missile].thrown) throws += f.n;
       if (fu.cavalry) cav += f.n;
       if (fu.flags.eagle) eagles += f.n;
@@ -172,6 +182,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (!uq('Númenor')) err.push('The Last Alliance must include Elendil or Isildur.');
     if (!uq('Rivendell')) err.push('The Last Alliance must include a unique Rivendell Hero (Gil-galad, Elrond or Erestor).');
   }
+  if (key === 'LIN' && !wbs.some(w => w.hero === 'gilgalad')) err.push('Lindon must include Gil-galad, who is always the General.');
   if (key === 'DN' && !wbs.some(w => w.hero === 'dragon')) err.push('Dragons of the North must include a Dragon as its General.');
   if (key === 'DS' && !wbs.some(w => w.hero === 'smaug')) err.push('Desolator of the North must include Smaug.');
   if (key === 'DN') { // Supreme Jealousy
@@ -183,6 +194,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   if (key === 'WH' && wbs.some(w => w.hero === 'grima') && !wbs.some(w => w.hero === 'saruman')) warn.push('Without Saruman, Gríma would join the enemy army (not yet in the engine).');
   let gen = null;
   if (key === 'MOTW') gen = wbs.find(w => w.hero === 'aragorn');
+  if (key === 'LIN') gen = wbs.find(w => w.hero === 'gilgalad');
   if (key === 'LS') gen = wbs.find(w => w.hero === 'lurtz');
   if (key === 'US') gen = wbs.find(w => w.hero === 'ugluk');
   if (!gen) { let b = -1; for (const w of wbs) { const r = TIERS[A.heroes[w.hero]].rank; if (r > b && w.hero !== 'grima') { b = r; gen = w; } } }

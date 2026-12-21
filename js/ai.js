@@ -85,7 +85,7 @@ function attacksOf(m, charging, foes) {
   if (charging && x.flag(m, 'monstrousCharge')) a++;
   return a;
 }
-function strengthOf(m) { const x = E(); let s = x.S(m).s; if (x.U(m).melee.glamdring) s++; return s; }
+function strengthOf(m) { const x = E(); let s = x.S(m).s; if (x.U(m).melee.glamdring) s++; if (m.gear.sting) s++; return s; }
 function defOf(m) { const x = E(); return x.S(m).d + (m.fx.shieldwall ? 1 : 0); }
 
 /* ---------- charges ---------- */
@@ -751,6 +751,8 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   },
   /* Drums in the Deep: beat them once fights are close (3+ Moria Goblins within 8" of an enemy), or late in the game */
   drumsDeep(side) { const x = E(), foes = x.alive(x.other(side)); return x.G.turn >= 8 || x.alive(side).filter(m => x.U(m).kw.includes('Moria Goblin') && foes.some(o => x.edge(m, o) <= 8)).length >= 3; },
+  /* Invoke the Bruinen: the best spot once it catches enough (worth about one model swept away), or anything from turn 8 */
+  bruinen(side, spots) { const x = E(), b = spots[0]; return b && (b.score >= 1 || x.G.turn >= 8) ? b : null; },
   /* Uglúk: slay an Orc Warrior when enough Uruk-hai are about to fight, or any Warrior when the army is Broken (Head Taker) */
   ugluk(m, orcs, anyW, broken) {
     const x = E(), en = x.alive(x.other(m.side));
