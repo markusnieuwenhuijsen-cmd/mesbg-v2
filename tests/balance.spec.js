@@ -2,16 +2,17 @@
 // Saruman's once-per-game Conjure Lightning. Official profiles and points are never changed here.
 const { test, expect, startSmall, put } = require('./helpers');
 
-test('every sample army is a legal list of 500 points or less', async ({ app }) => {
+// Desolator of the North is Smaug alone, 700 points: it can only be played at 700 points or more.
+test('every sample army is a legal list of 500 points or less (Smaug: 700)', async ({ app }) => {
   const res = await app.page.evaluate(() => Object.keys(WTB.PRESETS).map(key => {
-    const side = ARMY[key].side, sides = { [side]: WTB.preset(key) }, lists = { [side]: key };
-    const c = WTB.check(side, sides, lists, 500);
-    return { key, pts: c.pts, err: c.err };
+    const side = ARMY[key].side, sides = { [side]: WTB.preset(key) }, lists = { [side]: key }, lim = key === 'DS' ? 700 : 500;
+    const c = WTB.check(side, sides, lists, lim);
+    return { key, pts: c.pts, err: c.err, lim };
   }));
   for (const r of res) {
     expect(r.err, r.key).toEqual([]);
-    expect(r.pts, r.key).toBeLessThanOrEqual(500);
-    expect(r.pts, r.key).toBeGreaterThanOrEqual(480);
+    expect(r.pts, r.key).toBeLessThanOrEqual(r.lim);
+    expect(r.pts, r.key).toBeGreaterThanOrEqual(r.lim - 20);
   }
 });
 

@@ -55,7 +55,7 @@ for (const g of GOOD) for (const e of EVIL) for (const scenario of ['to_the_deat
       const side = key => {
         const A = ARMY[key], hero = Object.keys(A.heroes).find(h => UNITS[h] && !UNITS[h].unique && UNITS[h].hero) || Object.keys(A.heroes)[0];
         const w = A.warriors.find(u => UNITS[u] && !UNITS[u].hero && !UNITS[u].crew);
-        return { key, gen: UNITS[hero].name, warbands: [{ hero, opts: [], f: [{ uid: w, n: 8 }] }] };
+        return { key, gen: UNITS[hero].name, warbands: [{ hero, opts: [], f: w ? [{ uid: w, n: 8 }] : [] }] };
       };
       const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + (ENGINE.G && ENGINE.G.phase))), 100000);
       window.startGame({ limit: 500, scenario, sides: { good: side(g), evil: side(e) }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 3 },
