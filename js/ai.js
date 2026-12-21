@@ -379,6 +379,8 @@ function spellOptions(m, side) {
         }
         case 'bladewrath': v = x.engaged(t) || en.some(e => x.edge(t, e) <= x.S(t).mv) ? Math.max(0, 6 - x.S(t).s) * .25 * x.S(t).a : 0; break;
         case 'enrage': v = en.some(e => x.edge(t, e) <= x.S(t).mv + 1) ? .9 : 0; break;
+        case 'renew': v = t.w < t.wMax ? (x.isHero(t) ? .5 + value(t, side) * .1 : .3) : 0; break;
+        case 'bruinen': { const near = en.filter(e => x.edge(m, e) <= 3); v = near.length * .35 + near.filter(e => x.engaged(e)).length * .25 + near.filter(e => x.isCav(e)).length * .3; if (near.length < 2) v *= .5; break; }
         case 'enchant': v = !t.fx.enchant && (x.engaged(t) || en.some(e => x.edge(t, e) <= x.S(t).mv + 1)) ? .25 * x.S(t).a * (x.isHero(t) ? 1.4 : 1) : 0; break;
         case 'blessing': v = t.F0 != null && t.F < t.F0 ? .45 + (x.engaged(t) ? .4 : 0) : 0; break;
         case 'vines': v = G.priority === side && !G.powers.some(p => p.key === 'vines' && p.caster === m.id) && en.filter(e => x.edge(m, e) <= 10).length >= 3 ? .6 : 0; break;

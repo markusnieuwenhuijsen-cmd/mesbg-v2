@@ -187,7 +187,7 @@ function makeModel(side, uid, wb, gearOpts, extra = {}) {
   let mount = null;
   for (const o of gearOpts) {
     if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
-    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer']) if (o[k]) gear[k] = 1;
+    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance']) if (o[k]) gear[k] = 1;
     if (o.armour) gear.armour = o.armour;
     if (o.noPike) gear.noPike = 1;
     if (o.noShield) extra.noShield = 1;
@@ -319,6 +319,7 @@ function objStatus() {
 }
 function objTip(o) {
   if (o.kind === 'mirror') return o.gone ? 'The shattered Mirror of Galadriel' : `Mirror of Galadriel · Defence 8 · ${o.w}/3 Wounds · +1 to Priority if Galadriel or Celeborn touches it; in the End Phase one Hero within 6″ regains all Fate${G.phase === 'deploy' && mine(o.owner) ? ' · click it to move it' : ''}`;
+  if (o.kind === 'shards') return o.gone ? 'Isildur carries the shards of Narsil' : 'The shards of Narsil · Isildur takes them up by moving into contact: +1 To Wound with Strikes';
   const g = objCount(o, 'good', 3), e = objCount(o, 'evil', 3);
   if (o.kind === 'obj') return `Objective · within 3″: Good ${g}, Evil ${e}`;
   if (o.gone) return `Supplies of ${SIDE[o.side].naam} · burnt`;
@@ -362,7 +363,7 @@ async function mirrorFate() {
 }
 /* The Mirror is a Heavy Object (Defence 8, 3 Wounds): enemies touching it and not in a fight strike it in the Fight Phase */
 async function attackProps() {
-  for (const o of liveProps().filter(o => !o.carried)) {
+  for (const o of liveProps().filter(o => !o.carried && o.kind !== 'shards')) {
     const foes = alive(other(o.owner)).filter(m => Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= .12 && !engaged(m) && !m.prone && !m.fx.transfix && !m.st.knocked);
     if (!foes.length) continue;
     const groups = [];
@@ -648,7 +649,14 @@ function objMesh(o) {
   const top = new THREE.Group(), g = new THREE.Group(), y = heightAt(o.x, o.z);
   g.position.set(o.x, y, o.z); top.add(g);
   const stone = M(0x8d877c, { roughness: .95, flatShading: true }), dark = M(0x4f4a43, { roughness: 1, flatShading: true });
-  if (o.kind === 'mirror' && o.gone) {
+  if (o.kind === 'shards') { // the broken blade of Narsil lying in the grass
+    if (o.gone) return top;
+    const steel = M(0xd9dde2, { metalness: .9, roughness: .25 }), gold = M(0xd6ad52, { metalness: .9, roughness: .3 }), grip = M(0x3a281a, { roughness: .8 });
+    g.add(part(new THREE.BoxGeometry(.07, .025, .5), steel, 0, .03, .1, 0, .2, 0));
+    g.add(part(new THREE.BoxGeometry(.24, .04, .05), gold, -.05, .04, -.17, 0, .2, 0));
+    g.add(part(new THREE.CylinderGeometry(.022, .022, .2, 8), grip, -.08, .04, -.3, Math.PI / 2, 0, .2));
+    for (let i = 0; i < 4; i++) g.add(part(new THREE.BoxGeometry(.05, .02, .12 + i * .03), steel, .2 + Math.sin(i * 2.1) * .12, .02, .25 + Math.cos(i * 1.7) * .14, 0, i * 1.3, 0));
+  } else if (o.kind === 'mirror' && o.gone) {
     const pale = M(0xd8d2c2, { roughness: .8 }), silver = M(0xc9ccd0, { metalness: .8, roughness: .3 });
     g.add(part(new THREE.CylinderGeometry(.55, .7, .14, 14), pale, 0, .07, 0));
     g.add(part(new THREE.CylinderGeometry(.12, .2, .3, 10), pale, 0, .28, 0, .2, 0, .15));
@@ -727,7 +735,7 @@ function blockedAt(x, z, m, lowBlocks, ignore) {
   if (Math.abs(x) > HALF - m.r || Math.abs(z) > HALF - m.r) return 'board edge';
   const t = terrainBlock(x, z, m.r, lowBlocks); if (t) return t;
   if (G.obj) for (const o of G.obj) if (o.kind === 'supply' && !o.gone && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return 'supplies';
-  if (G.props) for (const o of G.props) if (!o.gone && !o.carried && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return propName(o);
+  if (G.props) for (const o of G.props) if (!o.gone && !o.carried && o.kind !== 'shards' && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return propName(o);
   for (const o of G.models) if (o.alive && o !== m && o !== ignore && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return 'another model';
   return '';
 }
@@ -962,13 +970,15 @@ async function courage(m, why, groups, opt = {}) {
   const autoWhy = opt.resolve ? 'Heroic Resolve' : courageAuto(m, why);
   if (autoWhy) { groups.push({ label: `Courage ${nm(m)}: ${autoWhy}`, side, dice: [], ok: true, res: 'passed' }); return true; }
   const bonus = courageBonus(m);
-  const r = [d6(), d6()]; let tot = r[0] + r[1] + bonus; const need = S(m).c; let used = '';
+  const r = [d6(), d6()]; let reroll = '';
+  if (G.sides[side].key === 'LA' && r.includes(1)) { for (let i = 0; i < 2; i++) if (r[i] === 1) r[i] = d6(); reroll = ', 1s re-rolled'; }
+  let tot = r[0] + r[1] + bonus; const need = S(m).c; let used = '';
   if (tot < need && isHero(m)) {
     const gap = need - tot;
     if (gap <= will(m) + might(m)) { const wv = Math.min(gap, will(m)); spendWill(m, wv); spendMight(m, gap - wv); tot += gap; used = ` (+${[wv ? wv + ' Will' : '', gap - wv ? (gap - wv) + ' Might' : ''].filter(Boolean).join(', ')})`; }
   }
   const ok = tot >= need;
-  groups.push({ label: `Courage ${nm(m)} ${need}+${bonus ? (bonus > 0 ? ' +' + bonus : ' ' + bonus) : ''}${used}`, side, dice: r, ok, res: ok ? 'passed' : 'failed' });
+  groups.push({ label: `Courage ${nm(m)} ${need}+${bonus ? (bonus > 0 ? ' +' + bonus : ' ' + bonus) : ''}${used}${reroll}`, side, dice: r, ok, res: ok ? 'passed' : 'failed' });
   if (ok) G.passed[m.id + why] = 1;
   return ok;
 }
@@ -986,6 +996,7 @@ async function woundRoll(o) {
   const rollOne = async n => {
     let v = d6(); if (o.natReroll && v === 1) v = d6();
     if (o.failReroll && Math.min(6, v + (o.mod || 0)) < n) v = d6();
+    if (o.once && !o.once.used && Math.min(6, v + (o.mod || 0)) < n) { o.once.used = 1; o.groups.push({ label: `${o.once.why}: ${nm(o.src)} re-rolls a ${Math.min(6, v + (o.mod || 0))} To Wound`, side: o.src.side, dice: [] }); v = d6(); }
     const nat = v; v = Math.min(6, v + (o.mod || 0));
     if (o.src && isHero(o.src) && !o.noMight && !hd && v < n) v = await askMight(o.src, v, n, 'To Wound roll');
     return { v, nat };
@@ -1017,7 +1028,7 @@ async function wound(t, part, src, groups) {
   }
   while (t.F > 0) {
     t.F--; let f = d6(); if (flag(t, 'narya') && f < 4) f = d6();
-    if (f < 4 && flag(t, 'nenya')) { groups.push({ label: `Nenya: ${nm(t)} re-rolls Fate`, side: t.side, dice: [f] }); f = d6(); }
+    if (f < 4 && (flag(t, 'nenya') || flag(t, 'vilya'))) { groups.push({ label: `${flag(t, 'vilya') ? 'Vilya' : 'Nenya'}: ${nm(t)} re-rolls Fate`, side: t.side, dice: [f] }); f = d6(); }
     if (f < 4) f = await askMight(t, f, 4, 'Fate roll');
     const ok = f >= 4; groups.push({ label: `Fate ${nm(t)}`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' });
     if (ok) { log(`${nm(t)} escapes a Wound thanks to Fate.`, t.side); return; }
@@ -1041,6 +1052,10 @@ function kill(m, how) {
   log(`${nm(m)} ${how || 'is slain'}.`, m.side);
   if (m.fx.pippin) log('Pippin falls together with Gandalf.', m.side);
   if (m.drumOf != null) takeUpDrum(m);
+  if (flag(m, 'narsil') && G.sides[m.side].key === 'LA' && G.models.some(o => o.side === m.side && o.alive && flag(o, 'shards'))) {
+    G.props = G.props || []; G.props.push({ id: 300 + G.props.length, kind: 'shards', owner: null, side: m.side, x: m.x, z: m.z, r: .35 });
+    log('Narsil breaks beneath its fallen king. If Isildur reaches the shards he may take them up.', m.side);
+  }
   visKill(m);
   G.powers = G.powers.filter(p => p.caster !== m.id);
 }
@@ -1079,11 +1094,13 @@ async function newTurn() {
     else use = (await ask(`<h3>The Palantír</h3><p>Once per game Saruman may look into the Palantír and automatically win the roll for Priority.</p><div class="btnrow"><button class="seal" data-v="y">Use it</button><button data-v="n">Keep it</button></div>`, 'evil')).v === 'y';
     if (use) { G.sides.evil.palantir = 1; auto = 'evil'; log('Saruman gazes into the Palantír.', 'evil'); }
   }
+  if (G.turn === 1) for (const s of ['good', 'evil']) { const el = alive(s).find(m => flag(m, 'foresight')); if (el) { G.sides[s].foresight = d6(); log(`Foresight of the Eldar: ${nm(el)} has ${G.sides[s].foresight} Foresight point${G.sides[s].foresight > 1 ? 's' : ''} to spend on Priority rolls.`, s); } }
   let winner;
   for (;;) {
     let g = d6(), e = d6();
     const mb = mirrorPrio(); if (mb === 'good') g++; else if (mb === 'evil') e++;
     if (mb && !auto) log(`The Mirror of Galadriel: ${SIDE[mb].naam} adds 1 to the Priority roll.`, mb);
+    if (!auto) { const add = await foresight(g, e); if (add.good) g += add.good; if (add.evil) e += add.evil; }
     if (auto) { winner = auto; tray(`Turn ${G.turn} · priority`, [{ label: 'Palantír', side: 'evil', dice: [], ok: true, res: 'Evil chooses' }]); break; }
     if (g !== e) { winner = g > e ? 'good' : 'evil'; tray(`Turn ${G.turn} · priority`, [{ label: mb === 'good' ? 'Good (+1 Mirror)' : 'Good', side: 'good', dice: [g] }, { label: mb === 'evil' ? 'Evil (+1 Mirror)' : 'Evil', side: 'evil', dice: [e] }, { label: 'Chooses priority', side: 'n', dice: [], ok: true, res: SIDE[winner].naam }]); break; }
     if (G.turn > 1) { winner = other(G.chooser); tray(`Turn ${G.turn} · priority`, [{ label: 'Good', side: 'good', dice: [g] }, { label: 'Evil', side: 'evil', dice: [e] }, { label: 'Tie: the other player chooses', side: 'n', dice: [], ok: true, res: SIDE[winner].naam }]); break; }
@@ -1099,6 +1116,25 @@ async function newTurn() {
   await fromTheDeep();
   drumStart();
   await startMovePhase();
+}
+/* Foresight of the Eldar: Elrond's player may spend Foresight points, each adding 1 to the Priority roll */
+async function foresight(g, e) {
+  const out = {};
+  for (const s of ['good', 'evil']) {
+    const sd = G.sides[s], el = alive(s).find(m => flag(m, 'foresight'));
+    if (!el || !sd.foresight) continue;
+    const mine = s === 'good' ? g : e, theirs = s === 'good' ? e : g, tieWins = G.turn > 1 && G.chooser && other(G.chooser) === s;
+    const need = theirs - mine + (tieWins ? 0 : 1);
+    if (need < 1 || need > sd.foresight) continue;
+    let use;
+    if (isAI(s)) use = need <= 2;
+    else use = (await ask(`<h3>Foresight of the Eldar</h3><p>${SIDE[s].naam} rolled <b>${mine}</b> for Priority against <b>${theirs}</b>. Spend ${need} of ${esc(nm(el).split(',')[0])}’s ${sd.foresight} Foresight point${sd.foresight > 1 ? 's' : ''} to win the roll?</p>
+      <div class="btnrow"><button class="seal" data-v="y">Spend ${need}</button><button data-v="n">Keep them</button></div>`, s)).v === 'y';
+    if (!use) continue;
+    sd.foresight -= need; out[s] = need;
+    log(`Foresight of the Eldar: ${SIDE[s].naam} spends ${need} point${need > 1 ? 's' : ''} and adds ${need} to the Priority roll (${sd.foresight} left).`, s);
+  }
+  return out;
 }
 function brokenNow(s) {
   if (isDM(s)) { const b = balrogOf(s); if (b) { if (!b.alive) return true; if (b.w >= 6) return false; } }
@@ -1120,7 +1156,8 @@ const HEROIC_TXT = {
   'Heroic Strength': 'Doubles his Strength for his Strikes this turn (max 10).',
   'Heroic Defence': 'He is only wounded on a natural 6 this Fight phase.'
 };
-function heroicCost(m, h) { if (h === 'Heroic Combat' && flag(m, 'demon')) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
+const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil'));
+function heroicCost(m, h) { if (h === 'Heroic Combat' && freeCombat(m)) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
 function canDeclare(m, h, phase) {
   if (!m.alive || !isHero(m) || m.fx.transfix || m.st.knocked) return false;
   if (!(UNIVERSAL.includes(h) || U(m).heroics.includes(h))) return false;
@@ -1146,7 +1183,7 @@ async function declareHeroics(phase) {
   }
   const humanCols = ['good', 'evil'].filter(s => !isAI(s) && (cols[s].length || (s === 'good' && frodoOK)));
   if (humanCols.length) {
-    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><span class="who" data-mid="${m.id}">${esc(nm(m).split(',')[0])}</span> <small title="${esc(mightTxt(m))}">${might(m)} Might${heroicCost(m) > 1 ? ' · costs 2 (Wormtongue)' : ''}${flag(m, 'demon') ? ' · Combat is free' : ''}</small></p>
+    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><span class="who" data-mid="${m.id}">${esc(nm(m).split(',')[0])}</span> <small title="${esc(mightTxt(m))}">${might(m)} Might${heroicCost(m) > 1 ? ' · costs 2 (Wormtongue)' : ''}${freeCombat(m) ? ' · Combat is free' : ''}</small></p>
         <div class="pills" role="radiogroup" aria-label="Heroic Action for ${esc(nm(m))}"><label><input type="radio" name="h${m.id}" value="" checked><span>No</span></label>${HEROIC[phase].filter(h => canDeclare(m, h, phase)).map(h => `<label title="${esc(HEROIC_TXT[h] || '')}"><input type="radio" name="h${m.id}" value="${h}"><span>${h.replace('Heroic ', '')}</span></label>`).join('')}</div><p class="hdesc"></p></div>`).join('') : '<p class="muted">No Heroes able to act now.</p>'}
         ${s === 'good' && frodoOK ? `<label class="ch frodo"><input type="checkbox" name="forFrodo"> “For Frodo!” – Aragorn rallies his men (once per game)</label>` : ''}</div>`;
     const phaseTxt = `${phase[0].toUpperCase() + phase.slice(1)} phase · 1 Might each`;
@@ -1214,13 +1251,13 @@ async function beginActivation(m, charging) {
     if (m.fx.hresolve) pass = await courage(m, 'broken', groups, { resolve: 1 });
     else if (m.general && m.tier === 'legend' && !sd.lastStand) { sd.lastStand = 1; groups.push({ label: `Last Stand ${nm(m)}`, side: m.side, dice: [], ok: true, res: 'stands firm' }); pass = true; }
     else {
-      const sf = G.standFast.find(s => { const h = G.models[s.id]; return h.alive && h !== m && edge(h, m) <= s.r && (!isHero(m) || s.heroes) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); });
+      const sf = G.standFast.find(s => { const h = G.models[s.id]; return h.alive && h !== m && edge(h, m) <= s.r && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); });
       if (sf) { groups.push({ label: `Stand Fast from ${nm(G.models[sf.id])}`, side: m.side, dice: [], ok: true, res: 'stays' }); pass = true; }
       else pass = await courage(m, 'broken', groups);
     }
     tray('Broken army', groups, true);
     if (!pass) { m.st.act = 2; kill(m, 'flees the battle'); refresh(); return false; }
-    if (isHero(m)) { G.standFast.push({ id: m.id, r: flag(m, 'curunir') ? 12 : flag(m, 'standFast') || 6, heroes: !!flag(m, 'curunir'), windlord: !!flag(m, 'windlord') }); log(`${nm(m)} calls: Stand Fast!`, m.side); }
+    if (isHero(m)) { G.standFast.push({ id: m.id, r: flag(m, 'curunir') ? 12 : flag(m, 'standFast') || 6, heroes: flag(m, 'curunir') ? true : flag(m, 'standFastKw') || false, windlord: !!flag(m, 'windlord') }); log(`${nm(m)} calls: Stand Fast!`, m.side); }
   }
   m.st.act = 1; G.cur = m.id;
   if (G.mv.sub === 'heroic' && G.mv.hero === m.id) {
@@ -1291,6 +1328,7 @@ async function doMove(m, x, z, forAI, quiet) {
   if (carry) undo[undo.length - 1].drum = carryDrum(m);
   animPath(m, pts);
   log(`${nm(m)} moves ${fmt(m.st.moved)}${stop ? ' and stops at the wall' : ''}.`, m.side);
+  if (takeShards(m)) undo[undo.length - 1].clean = false;
   if (!U(m).powers || m.st.cast) finishActivation(m);
   if (!quiet) afterAction();
   return true;
@@ -1342,14 +1380,41 @@ async function doCharge(m, e, forAI, pref) {
     }
     if (threw) { spot = chargeSpot(m, e, pref); if (!spot) { log(`${nm(e)} is no longer within reach.`, m.side); refresh(); return afterAction(); } }
   }
-  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), t: { id: e.id, rot: e.rot }, clean: !groups.length && !threw });
+  const whirl = [e, ...(spot.also || [])].filter(t => t.alive && G.sides[t.side].key === 'LA' && kwHas(t, 'Rivendell') && !isCav(t) && !engaged(t) && !t.st.whirled);
+  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), t: { id: e.id, rot: e.rot }, clean: !groups.length && !threw && !whirl.length });
   m.x = spot.x; m.z = spot.z; m.st.moved = spot.cost || .001; m.st.charged = 1; m.st.chargeTerrain = inWood(m.x, m.z);
   m.rot = Math.atan2(e.x - m.x, e.z - m.z); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); G.ver++;
   animPath(m, spot.pts);
   log(`${nm(m)} charges ${nm(e)}${spot.also && spot.also.length ? ' and ' + spot.also.map(nm).join(' and ') : ''} (${fmt(spot.cost)}).`, m.side);
+  if (takeShards(m)) undo[undo.length - 1].clean = false;
+  if (whirl.length) await whirlOfSteel(m, whirl);
   if (!U(m).powers || m.st.cast) finishActivation(m);
   afterAction();
   return true;
+}
+/* The Last Alliance: the Shards of Narsil. Isildur takes them up by ending a move in contact with them. */
+function takeShards(m) {
+  if (!flag(m, 'shards') || m.shardsHeld) return false;
+  const o = liveProps().find(p => p.kind === 'shards' && p.side === m.side && Math.hypot(m.x - p.x, m.z - p.z) - m.r - p.r <= .12);
+  if (!o) return false;
+  o.gone = 1; m.shardsHeld = 1; G.ver++;
+  log(`${nm(m)} takes up the shards of Narsil: +1 To Wound with Strikes for the rest of the battle.`, m.side);
+  return true;
+}
+/* The Last Alliance: Whirl of Steel. A Rivendell Infantry model that was not Engaged, charged for the first time this turn, rolls a D6: a 6 wounds the charger. */
+async function whirlOfSteel(m, list) {
+  const groups = [];
+  for (const t of list) {
+    if (!m.alive) break;
+    t.st.whirled = 1;
+    const r = d6(); groups.push({ label: `Whirl of Steel: ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'a Wound' : 'no harm' });
+    if (r !== 6) continue;
+    let part = 'rider';
+    if (isCav(m)) { const p = d6(); part = p <= 3 ? 'mount' : 'rider'; groups.push({ label: 'Mount or rider', side: t.side, dice: [p], ok: true, res: part === 'mount' ? MOUNTS[m.mount.key].naam : 'the rider' }); }
+    log(`Whirl of Steel: ${nm(t)} meets the charge of ${nm(m)} with a flash of blades.`, t.side);
+    await wound(m, part, t, groups);
+  }
+  tray('Whirl of Steel', groups); G.ver++;
 }
 function terrorOf(e, m) { return !!(flag(e, 'terror') || e.fx.lay || G.powers.some(p => p.key === 'terrifying' && p.caster === e.id) || (e.gear.brand && (isCav(m) || flag(m, 'beast')))); }
 const RING = Array.from({ length: 36 }, (_, i) => i / 36 * Math.PI * 2);
@@ -1583,6 +1648,7 @@ function canTarget(c, key, t) {
   if (P.spirit) return 'no Spirit models to banish';
   if (P.beast && !kwHas(t, 'Beast')) return 'not a Beast';
   if (key === 'collapse' && !inRuins(t)) return 'not in a ruin or among rocks';
+  if (key === 'renew' && t.w >= t.wMax) return 'has lost no Wounds';
   if (edge(c, t) > pw[1]) return `out of range (${pw[1]}″)`;
   if (t !== c && !canSee(c, t) && !(c.uid === 'saruman' && alive('evil').some(k => k.uid === 'crebain' && canSee(k, t)))) return 'no line of sight';
   return '';
@@ -1682,6 +1748,13 @@ async function applyPower(m, key, t, groups) {
       if (!t.prone) knockDown(t); break;
     }
     case 'enrage': t.fx.enrage = 1; break;
+    case 'renew': if (t.w < t.wMax) { t.w++; log(`${nm(t)} is healed: ${t.w} Wound${t.w > 1 ? 's' : ''}.`, m.side); } break;
+    case 'bruinen': {
+      const hit = alive(other(m.side)).filter(o => edge(o, m) <= 3);
+      if (!hit.length) { log('The waters rise, but no enemy stands within 3″.', m.side); break; }
+      for (const o of hit) { await woundRoll({ src: m, str: 2, tgt: o, groups, label: `Wrath of Bruinen S2 → ${nm(o)}`, noMight: 1 }); if (o.alive) knockDown(o); }
+      log(`The Wrath of Bruinen throws down ${hit.length} enem${hit.length === 1 ? 'y' : 'ies'}.`, m.side); break;
+    }
     case 'compel': G.compel = { caster: m.id, target: t.id }; if (!isAI(m.side)) flash(`Click where ${nm(t)} must go (max ${fmt(Math.ceil(S(t).mv / 2))}).`); break;
   }
   if (t && t !== m && t.side !== m.side) t.st.hexed = 1;
@@ -1832,7 +1905,7 @@ async function doShoot(m, e, opt = {}) {
     let mod = 0;
     if (flag(m, 'countLegolas') && alive('good').some(o => o.uid === 'gimli') && m.kills < (G.models.find(o => o.uid === 'gimli') || { kills: 0 }).kills) mod++;
     log(`${nm(m)} hits ${nm(tgt)}${tgt !== e ? ' (in the way)' : ''}${partTxt}.`, m.side);
-    await woundRoll({ src: m, str: W.s, tgt, part, mod, groups, label: `Wound S${W.s} → ${part === 'mount' ? MOUNTS[tgt.mount.key].naam : nm(tgt)}` });
+    await woundRoll({ src: m, str: W.s, tgt, part, mod, natReroll: !!(U(m).melee.noldorin && W.thrown), groups, label: `Wound S${W.s} → ${part === 'mount' ? MOUNTS[tgt.mount.key].naam : nm(tgt)}` });
     if (W.drag && tgt.alive && !(W.fire && flag(tgt, 'fireImmune'))) dragTo(tgt, m);
   } else if (!hit) log(`${nm(m)} misses.`, m.side);
   tray(opt.charge ? 'Thrown before the charge' : 'Shooting', groups);
@@ -2033,6 +2106,13 @@ function openCombat(f) {
       low.nat = nat; low.v = nat === 6 && D.use2h[low.mid] ? 6 : Math.max(1, nat - low.pen); used[lose] = 1;
       D.notes.push(`${SIDE[lose].naam} re-rolls with a banner: ${old} → ${low.v}.`);
     }
+    for (const side of ['good', 'evil']) {
+      const ld = leader(D); if (!ld || ld === side) continue;
+      const h = ms(side).find(m => flag(m, 'lordWest') && !m.fx.transfix && D.dice[side].some(d => d.mid === m.id)); if (!h) continue;
+      const low = D.dice[side].filter(d => d.mid === h.id).reduce((a, b) => a.v <= b.v ? a : b), old = low.v, nat = d6();
+      low.nat = nat; low.v = nat === 6 && D.use2h[low.mid] ? 6 : Math.max(1, nat - low.pen);
+      D.notes.push(`Lord of the West: ${nm(h)} re-rolls a ${old} → ${low.v}.`); log(`Lord of the West: ${nm(h)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
+    }
     G.duel = D;
     aiDuelMight();
     if (['good', 'evil'].some(s => !isAI(s))) renderDuel();
@@ -2200,17 +2280,17 @@ async function resolveDuel() {
         let m2 = mod;
         if (U(w).flags.hatred && kwHas(t, U(w).flags.hatred)) m2++;
         if (flag(w, 'countGimli') && alive('good').some(o => o.uid === 'legolas') && w.kills < (G.models.find(o => o.uid === 'legolas') || { kills: 0 }).kills) m2++;
-        m2 += lorienMod(w);
+        m2 += lorienMod(w) + allianceMod(w, t);
         if (flag(w, 'backstab') && trapped.has(t.id)) m2++;
         const vsMount = part === 'mount';
-        await woundRoll({ src: w, str, tgt: t, part, mod: m2, natReroll: natReroll || !!w.gear.lorienGuard || (vsMount && flag(w, 'slayHorses') && isCav(w)), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe), strike: 1, anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, groups, label: `${nm(w)} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}` });
+        await woundRoll({ src: w, str, tgt: t, part, mod: m2, once: lordWest(D, w), natReroll: natReroll || !!w.gear.lorienGuard || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe), strike: 1, anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, groups, label: `${nm(w)} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}` });
       }
     }
   }
   for (const id of f.sup[win]) {
     const s = G.models[id]; if (!s.alive || D.shielding[win]) continue;
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || losers.filter(x => x.alive).sort((a, b) => a.w - b.w)[0]; if (!t) break;
-    await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: (U(s).flags.hatred && kwHas(t, U(s).flags.hatred) ? 1 : 0) + lorienMod(s), natReroll: !!s.gear.lorienGuard, failReroll: !!s.fx.enchant, strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
+    await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: (U(s).flags.hatred && kwHas(t, U(s).flags.hatred) ? 1 : 0) + lorienMod(s) + allianceMod(s, t), natReroll: !!s.gear.lorienGuard || allianceRe(s, f), failReroll: !!s.fx.enchant, strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
   }
   await finalBlows(f, groups, notes);
   f.done = 1;
@@ -2221,6 +2301,24 @@ async function resolveDuel() {
   tray('Duel', groups);
   return finishDuel(win, why, notes, groups);
 }
+/* The Last Alliance: Aiglos, Hadhafang, the Shards of Narsil and the Elven lance (+1 To Wound in Strikes) */
+function allianceMod(w, t) {
+  const ud = U(w).melee; let k = 0;
+  if (ud.aiglos) k++;
+  if (ud.hadhafang && kwHas(t, 'Spirit')) k++;
+  if (w.shardsHeld) k++;
+  if (w.gear.lance && isCav(w) && w.st.charged) k++;
+  return k;
+}
+/* Re-roll natural 1s To Wound: Noldorin Daggers, and Strength of Númenor (supporting or supported by a Rivendell model) */
+function allianceRe(w, f) {
+  if (U(w).melee.noldorin) return true;
+  if (!f || !kwHas(w, 'Númenor') || G.sides[w.side].key !== 'LA') return false;
+  const sup = f.sup[w.side].includes(w.id), riv = id => { const o = G.models[id]; return o.alive && o !== w && kwHas(o, 'Rivendell') && touching(o, w); };
+  return sup ? f[w.side].some(riv) : f.sup[w.side].some(riv);
+}
+/* Lord of the West: once per fight one failed To Wound roll may be re-rolled */
+function lordWest(D, w) { if (!flag(w, 'lordWest')) return null; D.lotw = D.lotw || {}; return D.lotw[w.id] = D.lotw[w.id] || { why: 'Lord of the West' }; }
 /* Unarmed (-1 To Wound) and Battle Wisdom (+1 To Wound for Lothlórien Warriors near Celeborn) */
 function lorienMod(w) {
   let k = U(w).melee.unarmed ? -1 : 0;
@@ -2598,6 +2696,8 @@ function statusText(m) {
   if (isDrummer(m)) { const o = G.props.find(p => p.id === m.drumOf); if (o && !o.gone) bits.push(drumPlaying(o) ? 'the Drum is playing' : 'the Drum is silent'); }
   if (m.arrived === G.turn && G.phase === 'move') bits.push('just risen: no charge this turn');
   if (m.st.knocked) bits.push('cannot act this turn');
+  if (m.shardsHeld) bits.push('wields the shards of Narsil: +1 To Wound');
+  if (flag(m, 'foresight') && G.sides[m.side].foresight) bits.push(`${G.sides[m.side].foresight} Foresight point${G.sides[m.side].foresight > 1 ? 's' : ''} left`);
   if (G.phase === 'move') bits.push(m.st.moved ? `moved ${fmt(m.st.moved)}` : m.st.act === 2 ? 'done' : m.side === G.active ? 'can activate' : 'waiting');
   if (G.phase === 'shoot' && m.gear.missile) { const r = canShoot(m); bits.push(r && r !== 'not their turn' ? r : r ? '' : 'can shoot'); }
   const fx = [];
@@ -2846,7 +2946,7 @@ async function clickAt(model, pt, shift) {
   }
   const s = selM();
   if (G.phase === 'deploy') {
-    const prop = !model && pt ? liveProps().find(o => mine(o.owner) && Math.hypot(pt.x - o.x, pt.z - o.z) <= o.r + .2) : null;
+    const prop = !model && pt ? liveProps().find(o => o.owner && mine(o.owner) && Math.hypot(pt.x - o.x, pt.z - o.z) <= o.r + .2) : null;
     if (prop && !prop.carried) { G.propSel = prop.id; sel = null; clearGroup(); flash(prop.kind === 'drum' ? 'The Drum: click where it should stand, within 1″ of one of its Drummers.' : 'The Mirror: click where it should stand, within 6″ of Galadriel.'); G.ver++; return refresh(); }
     if (G.propSel != null && pt && !model) { const o = liveProps().find(q => q.id === G.propSel); G.propSel = null; if (o) return o.kind === 'drum' ? moveDrum(o, pt.x, pt.z) : moveMirror(o, pt.x, pt.z); }
     if (model) G.propSel = null;
@@ -3312,6 +3412,6 @@ window.ENGINE = {
   woundNeed, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
-  costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, get cam() { return { camera, controls }; }
+  costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, allianceMod, allianceRe, takeShards, get cam() { return { camera, controls }; }
 };
 }
