@@ -8,11 +8,18 @@ const SIDE = { good: { naam: 'Good', kleur: '#6d93d1', hex: 0x3c6bc0 }, evil: { 
 const other = s => s === 'good' ? 'evil' : 'good';
 const fmt = n => n.toFixed(1) + '″';
 /* tests can queue dice results in window.WT_TEST_DICE (see tests/); normal play never sets it */
-const d6 = () => { const q = window.WT_TEST_DICE; return q && q.length ? q.shift() : 1 + Math.floor(Math.random() * 6); };
+/* The dice follow from a random number that belongs to the battle (G.rng) and is saved with it: after a
+   refresh the same action rolls the same dice, so reloading the page is no way to roll again */
+const roll01 = () => {
+  if (!G || G.rng == null) return Math.random();
+  const a = G.rng = G.rng + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296;
+};
+const d6 = () => { const q = window.WT_TEST_DICE; return q && q.length ? q.shift() : 1 + Math.floor(roll01() * 6); };
 const d3 = () => Math.ceil(d6() / 2);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let FAST = false;
-const sleep = ms => new Promise(r => setTimeout(r, reduce || FAST ? 0 : ms));
+let asleep = 0;   // steps of the game that are waiting for a moment (see quiet())
+const sleep = ms => new Promise(r => { asleep++; setTimeout(() => { asleep--; r(); }, reduce || FAST ? 0 : ms); });
 const isAI = s => !!(G && G.ctrl && G.ctrl[s] === 'ai');
 const humanSide = () => NET ? NET.side : G && G.ctrl ? ['good', 'evil'].find(s => !isAI(s)) : null;
 /* who may act for a side on this screen: in an online game each screen has one side */
@@ -440,7 +447,7 @@ function sizeModel(m) {
 function buildArmies(roster) {
   // 'random' picks one of the battlefields; an unknown or missing map is the original table
   setMap(roster.map === 'random' ? MAP_ORDER[Math.floor(Math.random() * MAP_ORDER.length)] : roster.map);
-  G = { v: 3, map: MAP.id, turn: 0, phase: 'deploy', priority: null, chooser: null, active: 'good', roster, scen: roster.scenario, ctrl: roster.ctrl || { good: 'human', evil: 'human' },
+  G = { v: 3, map: MAP.id, turn: 0, phase: 'deploy', priority: null, chooser: null, active: 'good', roster, scen: roster.scenario, ctrl: Object.assign({ good: 'human', evil: 'human' }, roster.ctrl),
     maxTurns: roster.maxTurns || 0, guide: 1, models: [], sides: {}, fights: [], mv: null, cur: null, standFast: [], powers: [], fx: {}, log: [], over: null, passed: {}, dec: {}, ver: 1 };
   for (const side of ['good', 'evil']) {
     const r = roster.sides[side], A = ARMY[r.key];
@@ -5493,7 +5500,7 @@ function finishGame() {
   let win = vp.good === vp.evil ? null : vp.good > vp.evil ? 'good' : 'evil';
   if (!standing('good')) win = 'evil'; if (!standing('evil')) win = 'good';
   G.over = { win, vp, rows, notes: ['good', 'evil'].map(unbrokenWhy).filter(Boolean) }; G.phase = 'over';
-  recordBattle();
+  recordBattle(); if (!G.training) dropSave();
   log(win ? `${SIDE[win].naam} wins the battle, ${vp[win]} to ${vp[other(win)]} Victory Points.` : `A draw: ${vp.good} to ${vp.evil}.`, win || '');
   if (window.AI && (isAI('good') || isAI('evil'))) AI.endGame(G.over, G.ctrl, G.turn);
   refresh();
@@ -5527,6 +5534,7 @@ function aiPump() {
 async function aiStep() {
   if (!G || aiBusy || busy || !window.AI || G.phase === 'over' || !$('modal').hidden && !FAST) { if (G && !aiBusy && G.phase !== 'over' && (isAI('good') || isAI('evil'))) aiTimer = setTimeout(aiStep, 400); return; }
   const want = whoActs(); if (!want || !isAI(want)) return;
+  if (saveDue) saveBattle();   // the NPC is about to act: a good moment to keep the battle
   aiBusy = true; refresh();
   try {
     if (G.phase === 'deploy' && G.dep) {
@@ -5743,7 +5751,7 @@ function renderMarkers() {
     return `<button class="mk ${hc ? 'hc' : hcFirst ? 'wait' : ''}" data-f="${f.k}" aria-label="${hc ? `Heroic Combat by ${esc(who)}: resolve this fight first` : hcFirst ? `Fight ${i + 1}: waits for the Heroic Combat` : `Resolve fight ${i + 1}`}" title="${esc(F.good.map(nm).join(', '))} against ${esc(F.evil.map(nm).join(', '))}${hc ? ` · Heroic Combat by ${esc(who)}: resolve first` : hcFirst ? ' · waits until the Heroic Combat fights are done' : ''}">${SWORDS}<b>${hc ? '!' : i + 1}</b> ${F.good.length} v ${F.evil.length}${hc ? ' · Heroic Combat: first' : ''}</button>`; }).join('');
   if (!focusF) { if (open.length && !markHover) drawFightsOverview(open); else if (!open.length) clearG(fightG); }
 }
-function refresh() { if (!G) return; updateObjVis(); renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); }
+function refresh() { if (!G) return; updateObjVis(); renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); saveSoon(); }
 /* floating labels above the models: state (charged, support, no shooting) and key gear */
 const GEARSVG = {
   bow: '<path d="M6 3c7 3 7 15 0 18M6 3v18" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 12h13M15 9l4 3-4 3" fill="none" stroke="currentColor" stroke-width="1.8"/>',
@@ -6196,7 +6204,7 @@ function deployProblems(side, wb) {
 }
 $('hMenu').onclick = () => toMenu();
 $('turn').addEventListener('click', e => { if (e.target.closest('#objBar') && G && !busy && $('modal').hidden) showScore(); });
-function toMenu() { setTool(null); $('hud').hidden = true; $('modal').hidden = true; window.setResume(!!G && G.phase !== 'over' && !G.training); window.showScreen('scrMenu'); }
+function toMenu() { setTool(null); $('hud').hidden = true; $('modal').hidden = true; window.showScreen('scrMenu'); }
 $('markers').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; if (isGuest()) return NET.send({ t: 'fight', k: +b.dataset.f }); openCombat(G.fights[+b.dataset.f]); });
 function escape() { if (blocked()) return; if (G.compel && G.compel.done) { const d = G.compel.done; G.compel = null; d(); } if (G.pick || G.compel || G.lightning) { G.pick = null; G.compel = null; G.lightning = null; refresh(); } if (group.size || groupMode) { clearGroup(); groupMode = false; refresh(); } }
 addEventListener('keydown', e => {
@@ -6236,8 +6244,9 @@ frame();
 /* ================= Start and resume ================= */
 window.startGame = (roster, opts = {}) => {
   FAST = !!opts.fast; NET = opts.net || null; logHist = []; rollHist = []; actor = null; rsel = null; rgroup.clear(); netOverShown = false;
-  buildArmies(roster); sel = null; undo = []; G.training = !!opts.training; G.onOver = opts.onOver || null;
-  G.gid = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); G.started = Date.now();
+  if (!opts.training) dropSave();
+  buildArmies(roster); sel = null; undo = []; pending = null; G.training = !!opts.training; G.onOver = opts.onOver || null;
+  G.gid = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); G.started = Date.now(); G.rng = Math.floor(Math.random() * 2 ** 32) | 0;
   if (window.WTUSE && !G.training && !(isAI('good') && isAI('evil'))) {
     const mode = NET ? 'online' : (isAI('good') || isAI('evil')) ? 'npc' : 'hotseat';
     WTUSE.start(mode, G.scen, ['good', 'evil'].filter(s => !isAI(s)).map(s => G.sides[s].key));
@@ -6289,11 +6298,63 @@ window.WT_PORTRAIT = (side, uid, optIds = []) => {
   portraits.set(key, url);
   return url;
 };
-window.resumeGame = () => { if (!G) return; $('hud').hidden = false; refresh(); if (G.phase === 'over') showOver(); if (G.phase === 'deploy' && G.dep && $('modal').hidden) { G.dep.asking = 0; depContinue(); } };
+window.resumeGame = () => { if (!live() && !restoreBattle()) return; $('hud').hidden = false; refresh(); if (G.phase === 'over') showOver(); if (G.phase === 'deploy' && G.dep && $('modal').hidden) { G.dep.asking = 0; depContinue(); } };
 window.claude?.hot?.snapshot?.(() => (G && !busy && !G.duel && !G.training && !NET ? { G } : { G: null }));
-const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { G = d.G; setMap(G.map); G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; logHist = G.log.slice().reverse(); buildFigures(); setTimeout(() => window.setResume && window.setResume(true), 0); } };
+const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { takeBattle(d.G); setTimeout(() => window.refreshResume && window.refreshResume(), 0); } };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 
+
+/* ================= Keeping the battle: it is saved in this browser and survives a refresh ================= */
+const SAVE = 'wartable-battle';
+const live = () => !!G && G.phase !== 'over' && !G.training && !G.left;
+/* A battle can only be picked up between two actions. Everything the game waits for in the middle of one is
+   a dialog, a pause, a moving figure or a click on the table, so without any of those it is a safe moment. */
+const quiet = () => live() && ['deploy', 'move', 'shoot', 'fight'].includes(G.phase) && !busy && !aiBusy && !pending && !asleep && !tweens.length && !G.duel && !G.compel && !G.lightning && !G.placeW && !(G.phase === 'deploy' && G.dep && G.dep.asking);
+let saveDue = false, saveT = 0;
+function saveSoon() { if (!live() || isGuest()) return; saveDue = true; if (!saveT) saveT = setTimeout(saveTry, 60); }
+function saveTry() { saveT = 0; if (saveDue && live() && !saveBattle()) saveT = setTimeout(saveTry, 200); }
+function saveBattle() {
+  if (!quiet() || isGuest()) return false;
+  saveDue = false;
+  const rec = { at: Date.now(), g: G, log: logHist, rolls: rollHist, ai: window.AI && AI.keep ? AI.keep() : null, net: isHost() && window.WTNET ? WTNET.keep() : null };
+  const put = o => { try { localStorage.setItem(SAVE, JSON.stringify(o, (k, v) => k === 'onOver' || k === 'pick' ? undefined : v)); return true; } catch (e) { return false; } };
+  // a full browser store: keep the battle without the long list of rolls
+  if (!put(rec)) put(Object.assign(rec, { rolls: [], log: [] }));
+  try { sessionStorage.setItem('wartable-tab', 'battle'); } catch (e) { }
+  return true;
+}
+function dropSave() { saveDue = false; try { localStorage.removeItem(SAVE); } catch (e) { } }
+function readSave() {
+  let r = null; try { r = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { }
+  // a battle from a version of the game that no longer fits is left alone
+  if (!r || !r.g || r.g.v !== 3 || !Array.isArray(r.g.models) || !r.g.models.every(m => UNITS[m.uid]) || !['good', 'evil'].every(s => r.g.sides[s] && ARMY[r.g.sides[s].key])) return null;
+  return r;
+}
+function takeBattle(g, r = {}) {
+  FAST = false; NET = null; actor = null; sel = null; rsel = null; undo = []; group.clear(); rgroup.clear(); focusF = null; markHover = null; busy = false; pending = null; netOverShown = false;
+  spotCache.clear(); holdCache = null; objSig = '';
+  G = g; G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; if (G.rng == null) G.rng = Math.floor(Math.random() * 2 ** 32) | 0;
+  setMap(G.map);
+  logHist = r.log && r.log.length ? r.log : G.log.slice().reverse(); rollHist = r.rolls || [];
+  if (window.AI && AI.restore) AI.restore(r.ai, G.ctrl);
+  buildFigures(); renderLog();
+}
+function restoreBattle() {
+  const r = readSave(); if (!r) return false;
+  try { takeBattle(r.g, r); } catch (e) { console.warn('the saved battle could not be opened', e); G = null; dropSave(); return false; }
+  $('modal').hidden = true; tray('The battle goes on', [{ label: G.turn ? `Turn ${G.turn}, right where it was saved` : 'Deployment, right where it was saved', side: 'n', dice: [] }]);
+  if (r.net && window.WTNET) NET = WTNET.rehost(r.net);
+  homeCam((NET && NET.side) || humanSide() || 'good');
+  return true;
+}
+/* for the menu: the battle that Continue opens */
+window.WTSAVE = {
+  get live() { return live(); },
+  info() { const r = live() ? { g: G, at: Date.now() } : readSave(); return r && { at: r.at, turn: r.g.turn, good: r.g.sides.good.naam, evil: r.g.sides.evil.naam, online: !!r.net }; },
+  now: saveBattle, get quiet() { return quiet(); }
+};
+addEventListener('pagehide', () => { if (saveDue) saveBattle(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && saveDue) saveBattle(); });
 
 /* ================= The full log: every line and every roll, by turn ================= */
 const PH_NAME = { deploy: 'Deployment', priority: 'Priority', move: 'Move phase', shoot: 'Shoot phase', fight: 'Fight phase', end: 'End phase', over: 'After the battle' };
@@ -6332,7 +6393,7 @@ $('lvDice').onchange = () => renderLogView();
 const NETX = { undo: null, lookSel: null };
 const peerSide = () => NET ? other(NET.side) : null;
 function setSelFor(side, id) { if (isHost() && side === peerSide()) rsel = id; else sel = id; }
-const netJSON = () => JSON.stringify(G, (k, v) => (k === 'duel' || k === 'onOver') ? undefined : k === 'log' && Array.isArray(v) ? v.slice(0, 60) : v);
+const netJSON = () => JSON.stringify(G, (k, v) => (k === 'duel' || k === 'onOver' || k === 'rng') ? undefined : k === 'log' && Array.isArray(v) ? v.slice(0, 60) : v);
 let snapT = 0;
 function netSnapSoon() { if (!isHost() || snapT) return; snapT = setTimeout(netSnapNow, 30); }
 function netSnapNow() {
@@ -6437,7 +6498,7 @@ function netApply(m) {
   for (const e of G.log.slice().reverse()) if ((e.n || 0) > lastN) logHist.push(e);
   logViewSoon();
   renderLog(); clearPrev(); refresh();
-  if (G.phase === 'over' && G.over && !netOverShown) { netOverShown = true; recordBattle(); showOver(); }
+  if (G.phase === 'over' && G.over && !netOverShown) { netOverShown = true; if (window.WTNET) WTNET.over(); recordBattle(); showOver(); }
 }
 function netModal(m) {
   if (askOwner === 'local' && !$('modal').hidden) return;
@@ -6475,7 +6536,7 @@ window.WTGAME = {
   sig() { return G ? [G.ver, G.turn, G.phase, G.active, G.priority, G.cur, G.fights.filter(f => f.done).length].join('|') : ''; },
   get running() { return !!G && !!NET && G.phase !== 'over'; },
   get side() { return NET && NET.side; },
-  stop() { NET = null; }
+  stop() { if (G) G.left = 1; if (isHost()) dropSave(); NET = null; }
 };
 
 /* Engine interface for the NPC */
@@ -6487,7 +6548,7 @@ window.ENGINE = {
   doBackAway, startHcMove, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
-  costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
+  costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, d6, newTurn, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
   moveGreatEye, greatEyeRing, eyeNear, eyeSpots, eyeScore, doSiegeShot, moveEngine, engineMoveWhy, siegeInfo, siegeFiring, disableEngines, inArc, flingBack,
   doTrample, runStampede, stampedes, stampedeTest, tramplePath, syncAboard, ridersOf, seatOf, chargedStr, howdahGone, beastSlain, fallFrom, aimHowdah, startMovePhase,
   unitWith, wound, knockDown, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, marauderLoss, marauderThrown, deathTouch, paralyse, paralyseRecover, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, heroicOrder, startFightPhase, nextShoot, looseList, shootBar, ursineFury, greatResilience, doCrush, bannerFor, kitOf, passBanner, nextMove, heroIcon

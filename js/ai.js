@@ -1076,6 +1076,9 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       play[s] = { eps, scale, w: Object.fromEntries(KEYS.map(k => [k, clampW(k, brain.w[k] + eps[k] * scale * span(k))])) };
     }
   },
+  /* the style of play the NPC chose for this battle goes along with a saved battle */
+  keep: () => play,
+  restore(p, ctrl) { if (p && Object.keys(p).length) { training = false; play = p; } else AI.beginGame(ctrl, false); },
   endGame(over, ctrl, turns) {
     if (training) { lastResult = over; return; }
     const ai = ['good', 'evil'].filter(s => ctrl[s] === 'ai');

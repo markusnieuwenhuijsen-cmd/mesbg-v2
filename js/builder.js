@@ -122,8 +122,25 @@ $('mJournal').onclick = () => show('scrNpc');
 $('mRules').onclick = () => show('scrRules');
 $('mRecord').onclick = () => show('scrRecord');
 window.addEventListener('wt-record', () => { if (!$('scrRecord').hidden) drawRecord(); });
-$('mResume').onclick = () => { show(null); resumeGame(); };
+$('mResume').onclick = () => {
+  if (resumeKind() === 'seat') { show('scrOnline'); return WTNET.rejoin(); }
+  if (window.WTSAVE && WTSAVE.info()) { show(null); resumeGame(); }
+};
+/* what Continue opens: the battle on this screen or saved in this browser, or your place in an online game */
+function resumeKind() {
+  const b = window.WTSAVE && WTSAVE.info(), s = window.WTNET && WTNET.seat();
+  if (!s || (window.WTSAVE && WTSAVE.live)) return b ? 'battle' : '';
+  if (!b) return 'seat';
+  let tab = null; try { tab = sessionStorage.getItem('wartable-tab'); } catch (e) { }
+  return tab || (s.at > b.at ? 'seat' : 'battle');
+}
+window.refreshResume = () => {
+  const k = resumeKind(), b = k === 'battle' ? WTSAVE.info() : null;
+  $('mResume').disabled = !k;
+  $('mResumeNote').textContent = b ? `${b.turn ? 'Turn ' + b.turn : 'Deployment'} · ${b.good} against ${b.evil}${b.online ? ' · online' : ''}` : k === 'seat' ? `Rejoin online game ${WTNET.seat().code}` : 'No battle in progress';
+};
 function drawMenu() {
+  window.refreshResume();
   const b = window.AI && AI.brain;
   $('menuNpc').textContent = b ? `The NPC: generation ${b.gen} · ${b.vsHuman.w}–${b.vsHuman.l}–${b.vsHuman.d} against you · ${b.selfGames} training battles` : '';
 }
@@ -613,7 +630,6 @@ function drawRules() {
     <h3>Still to come</h3><ul>${STATUS.later.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
     <p>All other army lists are already listed, with a lock.</p>`;
 }
-window.setResume = on => { $('mResume').disabled = !on; $('mResumeNote').textContent = on ? 'Return to the battle' : 'No battle in progress'; };
 $('buildBack').onclick = () => show(online() ? 'scrOnline' : 'scrArmies');
 window.WTB = { get R() { return R; }, mapOptions, check, show, save, drawBuild, preset, PRESETS };
 show('scrMenu');

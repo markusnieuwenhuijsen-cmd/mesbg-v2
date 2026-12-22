@@ -58,15 +58,16 @@ function rawSend(m) {
   } catch (e) { console.warn('send failed', e); }
 }
 function closeAll() {
-  try { S.conn && S.conn.close(); } catch (e) { }
-  try { S.peer && S.peer.destroy(); } catch (e) { }
-  try { S.bc && S.bc.close(); } catch (e) { }
-  S.conn = S.peer = S.bc = null;
+  const { conn, peer, bc } = S;
+  S.conn = S.peer = S.bc = null;   // first, so that closing the old line is not taken for a lost connection
+  try { conn && conn.close(); } catch (e) { }
+  try { peer && peer.destroy(); } catch (e) { }
+  try { bc && bc.close(); } catch (e) { }
 }
 function attachConn(c) {
   S.conn = c;
   c.on('data', onData);
-  c.on('close', onClose);
+  c.on('close', () => { if (S.conn === c) onClose(); });
   c.on('error', e => console.warn('connection', e));
 }
 
@@ -76,19 +77,27 @@ async function host() {
   if (B()) { B().R.map = lobby.map; B().save(); }
   S.role = 'host'; S.side = lobby.hostSide; S.lobby = lobby; S.ready = S.oppReady = false; S.myArmy = S.oppArmy = null; S.lost = false;
   S.code = newCode(); S.state = 'hosting'; draw();
+  openHost();
+}
+/* open the game under its code; `again` keeps the code of a battle that goes on after a refresh */
+async function openHost(again) {
   if (testMode()) { openBC(); return; }
-  try { await loadPeer(); } catch (e) { return fail(e.message); }
+  const giveUp = msg => again ? retryHost() : fail(msg);
+  const retryHost = () => { closeAll(); setTimeout(() => { if (S.role === 'host' && S.state === 'playing' && !S.peer) openHost(true); }, 5000); };
+  try { await loadPeer(); } catch (e) { return giveUp(e.message); }
   const start = () => {
     S.peer = new Peer(PREFIX + S.code, { debug: 0 });
     S.peer.on('open', () => draw());
     S.peer.on('connection', c => {
-      if (S.conn && S.conn.open && S.conn !== c) { c.on('open', () => { c.send({ t: 'full' }); setTimeout(() => c.close(), 500); }); return; }
-      attachConn(c);
+      const key = c.metadata && c.metadata.key, back = key && key === S.guestKey;
+      if (S.conn && S.conn.open && S.conn !== c && !back) { c.on('open', () => { c.send({ t: 'full' }); setTimeout(() => c.close(), 500); }); return; }
+      const old = S.conn; S.guestKey = key || null; attachConn(c); if (old && old !== c) try { old.close(); } catch (e) { }
     });
     S.peer.on('disconnected', () => { try { S.peer.reconnect(); } catch (e) { } });
     S.peer.on('error', e => {
+      if (e.type === 'unavailable-id' && again) return retryHost();   // the service still holds the code for the page before the refresh
       if (e.type === 'unavailable-id') { S.peer.destroy(); S.code = newCode(); draw(); return start(); }
-      if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') return fail('The connection service cannot be reached right now. Try again in a moment.');
+      if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') return giveUp('The connection service cannot be reached right now. Try again in a moment.');
       console.warn('peer', e);
     });
   };
@@ -99,12 +108,14 @@ async function join(code) {
   code = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code.length !== 5) { S.error = 'A game code has 5 letters or digits.'; return draw(); }
   closeAll();
-  S.role = 'guest'; S.code = code; S.state = 'joining'; S.error = ''; S.lost = false; draw();
+  S.role = 'guest'; S.code = code; S.left = false; S.state = 'joining';
+  const kept = seat(); S.key = kept && kept.code === code ? kept.key : newCode() + newCode();   // shows the host that it is the same player who comes back
+  S.error = ''; S.lost = !!S.again; draw();
   if (testMode()) { openBC(); send({ t: 'hello', v: 1 }); return; }
   try { await loadPeer(); } catch (e) { return fail(e.message); }
   S.peer = new Peer({ debug: 0 });
   S.peer.on('open', () => {
-    const c = S.peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
+    const c = S.peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { key: S.key } });
     attachConn(c);
     c.on('open', () => send({ t: 'hello', v: 1 }));
   });
@@ -118,7 +129,23 @@ function openBC() {
   S.bc = new BroadcastChannel(PREFIX + S.code);
   S.bc.onmessage = e => { if (e.data && e.data.from !== S.role) onData(e.data.m); };
 }
-function fail(msg) { closeAll(); S.state = 'error'; S.error = msg; draw(); }
+function fail(msg) {
+  closeAll();
+  if (S.again) { S.state = 'playing'; S.lost = true; netBar(); return againSoon(); }   // the table stays; try once more in a moment
+  S.state = 'error'; S.error = msg; draw();
+}
+/* the guest's line dropped: ask for the game again by itself, for two minutes */
+let againT = 0;
+function againSoon() {
+  clearTimeout(againT);
+  if (Date.now() > S.again) { S.again = 0; return netBar(); }
+  againT = setTimeout(() => { if (S.role !== 'guest' || !S.lost) return; join(S.code); againT = setTimeout(againSoon, 12000); }, 3000);
+}
+/* the guest's place in a game, kept in this browser so that a refresh does not lose it */
+const SEAT = 'wartable-seat';
+function keepSeat() { try { localStorage.setItem(SEAT, JSON.stringify({ code: S.code, key: S.key, at: Date.now() })); sessionStorage.setItem('wartable-tab', 'seat'); } catch (e) { } }
+function dropSeat() { try { localStorage.removeItem(SEAT); } catch (e) { } }
+function seat() { try { const s = JSON.parse(localStorage.getItem(SEAT)); return s && /^[A-Z0-9]{5}$/.test(s.code) && Date.now() - s.at < 864e5 ? s : null; } catch (e) { return null; } }
 
 /* ---------- messages ---------- */
 function lobbyMsg() { return { t: 'lobby', limit: S.lobby.limit, scenario: S.lobby.scenario, map: S.lobby.map, hostSide: S.lobby.hostSide, hostReady: S.ready }; }
@@ -147,17 +174,17 @@ function onData(m) {
   }
   if (m.t === 'ready') { S.oppReady = !!m.ready; return refreshBuild(); }
   if (m.t === 'start') {
-    S.lobby = m.lobby || S.lobby; S.side = m.side; S.state = 'playing'; S.lost = false; netBar();
+    S.lobby = m.lobby || S.lobby; S.side = m.side; S.state = 'playing'; S.lost = false; S.again = 0; clearTimeout(againT); netBar(); keepSeat();
     B().show(null);
     WTGAME.guestStart({ role: 'guest', side: S.side, send }, m.snap);
     return;
   }
-  if (m.t === 'bye') return onClose();
+  if (m.t === 'bye') { if (m.left) { S.left = true; dropSeat(); } return onClose(); }
   if (window.WTGAME) WTGAME.guestMsg(m);
 }
 function onClose() {
   S.conn = null;
-  if (S.state === 'playing') { S.lost = true; netBar(); return; }
+  if (S.state === 'playing') { S.lost = true; if (S.role === 'guest' && !S.left) { S.again = Date.now() + 120000; againSoon(); } netBar(); return; }
   if (S.role === 'host' && (S.state === 'lobby')) { S.state = 'hosting'; S.oppReady = false; S.oppArmy = null; draw(); refreshBuild(); if (!$('scrBuild').hidden) B().show('scrOnline'); return; }
   if (S.role === 'guest' && S.state !== 'error') fail('The connection to the other screen was lost.');
 }
@@ -263,7 +290,7 @@ function muster() {
   b.save(); b.show('scrBuild');
 }
 function leave() {
-  send({ t: 'bye' });
+  send({ t: 'bye', left: 1 }); clearTimeout(againT); S.again = 0; if (S.role === 'guest') dropSeat();
   setTimeout(closeAll, 150);
   if (window.WTGAME && S.state === 'playing') WTGAME.stop();
   S.state = 'choose'; S.ready = S.oppReady = false; S.lost = false; netBar();
@@ -278,7 +305,9 @@ function netBar() {
   if (!S.lost) { bar.hidden = true; return; }
   bar.hidden = false;
   if (S.role === 'host') bar.innerHTML = `The connection to your opponent dropped. They can rejoin with the code <b>${esc(S.code)}</b>; the table waits.`;
-  else { bar.innerHTML = `The connection to the other screen dropped. <button id="netRejoin">Rejoin</button>`; $('netRejoin').onclick = () => join(S.code); }
+  else if (S.left) bar.innerHTML = 'Your opponent has left the game.';
+  else if (S.again) bar.innerHTML = 'The connection to the other screen dropped. Trying to get it back…';
+  else { bar.innerHTML = `The connection to the other screen dropped. <button id="netRejoin">Rejoin</button>`; $('netRejoin').onclick = () => { S.again = Date.now() + 120000; netBar(); join(S.code); }; }
 }
 
 /* ---------- interface for the menu and the army page ---------- */
@@ -286,9 +315,14 @@ window.WTNET = {
   get side() { return S.side; }, get ready() { return S.ready; }, get oppReady() { return S.oppReady; },
   get active() { return S.state === 'lobby' || S.state === 'playing'; },
   status, otherHTML, toggleReady, draw,
+  /* a refresh: the host opens the same code again and the battle goes on, the guest asks for it with the code */
+  keep: () => ({ code: S.code, side: S.side, lobby: S.lobby }),
+  rehost(n) { closeAll(); Object.assign(S, { role: 'host', code: n.code, side: n.side, lobby: n.lobby, state: 'playing', ready: false, oppReady: false, error: '', lost: true }); netBar(); openHost(true); return { role: 'host', side: S.side, send }; },
+  seat, rejoin() { const s = seat(); if (s) join(s.code); }, over: dropSeat,
   open() { if (S.state === 'error') S.state = 'choose'; draw(); }
 };
 addEventListener('beforeunload', () => { if (S.conn || S.bc) send({ t: 'bye' }); });
 const q = new URLSearchParams(location.search).get('join');
 if (q) { S.joinCode = q.toUpperCase().slice(0, 5); setTimeout(() => { if (B()) { B().show('scrOnline'); } }, 0); }
+if (window.refreshResume) refreshResume();
 }

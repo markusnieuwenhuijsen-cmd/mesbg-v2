@@ -25,9 +25,15 @@ async function openApp(page, opts = {}) {
     if (u.includes('fonts.googleapis.com')) return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
     return route.abort();
   });
+  // the save tests refresh the page: like the real site they need a web address, or the browser forgets the tab's own notes
+  if (opts.http) await page.route('http://wartable.test/**', route => {
+    const file = path.join(ROOT, new URL(route.request().url()).pathname);
+    if (!file.startsWith(ROOT) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
+    route.fulfill({ status: 200, contentType: { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css' }[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file) });
+  });
   // Fate is optional: by default the tests spend it without the prompt; tests of the prompt switch this off
-  await page.addInitScript(() => { try { localStorage.clear(); } catch (e) { } window.WT_TEST_FATE = 'auto'; });
-  await page.goto(APP_URL);
+  await page.addInitScript(() => { try { if (!sessionStorage.getItem('WT_KEEP')) localStorage.clear(); } catch (e) { } window.WT_TEST_FATE = 'auto'; });
+  await page.goto(opts.http ? 'http://wartable.test/index.html' : APP_URL);
   await page.waitForFunction(() => window.ENGINE && window.startGame && window.AI);
   // The rules do not need the 3D picture. Without a GPU (as on GitHub's test machines) drawing
   // it is slow, so the tests skip drawing unless they ask for it.
@@ -70,8 +76,9 @@ async function put(page, which, x, z) {
 
 const test = base.extend({
   render: [false, { option: true }],
-  app: async ({ page, render }, use) => {
-    const errors = await openApp(page, { render });
+  http: [false, { option: true }],
+  app: async ({ page, render, http }, use) => {
+    const errors = await openApp(page, { render, http });
     await use({ page, errors });
   }
 });
