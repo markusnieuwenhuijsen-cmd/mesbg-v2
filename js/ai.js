@@ -68,10 +68,17 @@ function duelWin(a, fa, b, fb) {
   return p;
 }
 const P2D6 = t => { let n = 0; for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a + b >= t) n++; return n / 36; };
+/* chance that 2D6 is below n (a failed test needing n+) */
+function P2D6Fail(n) { return 1 - P2D6(n); }
 function courageOdds(m) { const x = E(); if (x.courageAuto(m, 'terror')) return 1; const need = x.S(m).c - x.courageBonus(m, 'terror') - (x.isHero(m) ? Math.min(2, x.will(m)) : 0); return P2D6(need); }
 function value(m, side) {
   const x = E(), u = x.U(m);
-  let v = u.pts / 8 + (x.isCav(m) ? 1.4 : 0);
+  // a War Beast, a Siege Engine and their crew are worth what their entry costs
+  let pts = u.pts;
+  if (m.cmd != null && x.G.models[m.cmd]) pts = x.U(x.G.models[m.cmd]).pts;
+  else if (m.engine && m.vet != null && x.G.models[m.vet]) pts = x.U(x.G.models[m.vet]).pts;
+  else if (!pts && m.siegeOf != null) pts = 6;
+  let v = pts / 8 + (x.isCav(m) ? 1.4 : 0);
   const own = m.side === side;
   if (u.hero && !own) v *= W(side, 'heroTarget');
   if (m.general) v *= own ? 1.25 : 1.4;
@@ -436,7 +443,13 @@ function spellOptions(m, side) {
           const onLine = o => { const t = Math.max(0, Math.min(5, (o.x - m.x) * dx + (o.z - m.z) * dz)); return o !== m && Math.hypot(o.x - (m.x + dx * t), o.z - (m.z + dz * t)) <= o.r + .1; };
           v = en.filter(onLine).length * .45 - fr.filter(onLine).length * .5; break;
         }
-        case 'fury_orc': case 'fury_uruk': case 'fury_moria': case 'fury_beast': {
+        case 'drain': v = !x.engaged(t) && x.S(t).c < 10 ? (x.isHero(t) ? value(t, side) * .06 : 0) + (en.some(e => x.terrorOf(m, e)) ? .15 : 0) + (G.sides[x.other(side)].broken ? .3 : 0) : 0; break;
+        case 'blackdart': { const part = x.isCav(t) ? x.easier(6, t) : 'rider'; v = pW(6, x.partD(t, part)) * (part === 'mount' ? 1.2 : value(t, side) / Math.max(1, t.w) * (t.F ? .6 : 1)); break; }
+        case 'wither': v = x.S(t).s <= 1 ? value(t, side) : x.isHero(t) || x.isMonster(t) ? value(t, side) * .08 : 0; break;
+        case 'aura': v = !G.powers.some(p => p.key === key && p.caster === m.id) ? fr.filter(o => x.edge(m, o) <= 6).length * (G.sides[side].broken ? .25 : .05) : 0; break;
+        case 'panic': v = x.isCav(t) ? value(t, side) * .25 + .8 : 0; break;
+        case 'banish': v = (x.isHero(t) ? value(t, side) / Math.max(1, t.w) : 1) * (t.F ? .6 : 1); break;
+        case 'fury_orc': case 'fury_uruk': case 'fury_moria': case 'fury_beast': case 'fury_mordor': {
           if (G.powers.some(p => p.key === key && p.caster === m.id)) break;
           const n = fr.filter(o => x.kwHas(o, POWERS[key].kw) && x.edge(m, o) <= 6).length;
           v = n * (G.sides[side].broken ? .35 : en.some(e => x.terrorOf(e, m)) ? .2 : .06); break;
@@ -467,7 +480,7 @@ async function castFor(m, side, noVoice) {
   if (x.castable(m, true) !== 'ok') return;
   if (onEnemySupply(m, side)) return;
   const opts = spellOptions(m, side).filter(o => !(noVoice && o.voice)); if (!opts.length) return;
-  const willNow = x.will(m);
+  const willNow = x.castWill(m);   // a Ringwraith never spends its last Will point
   let best = null;
   for (const o of opts) {
     if (o.voice) { const sc = o.v * W(side, 'magic'); if (!best || sc > best.sc) best = Object.assign({ sc }, o); continue; }
@@ -532,7 +545,7 @@ async function movePhase(side) {
     let pickM = null, pickC = null;
     for (const m of x.alive(side)) {
       if (x.canActivate(m, true) && G.cur !== m.id) continue;
-      if (m.st.moved || m.prone || m.st.aiTried) continue;
+      if (m.st.moved || m.prone || m.st.aiTried || keepCrew(m)) continue;
       const c = bestCharge(m, side); if (c && c.v > W(side, 'chargeMin') && (!pickC || c.v > pickC.v)) { pickM = m; pickC = c; }
     }
     if (!pickM) break;
@@ -553,6 +566,8 @@ async function movePhase(side) {
   for (const m of later) { if (x.canActivate(m, true) && G.cur !== m.id) continue; await activate(m, side, true); await pause(); }
 }
 /* Skin-changer: the NPC fights as a Bear (F7-8, S8, D8, Terror, Monstrous Charge, Crushing Strength, Move 8") and stays one */
+/* the crew of a Siege Engine stay in base contact with it while it stands */
+function keepCrew(m) { const x = E(); if (m.siegeOf == null) return false; const e = x.G.models[m.siegeOf]; return !!(e && e.alive && x.edge(m, e) <= .1); }
 function wantForm(m) { const x = E(), u = x.U(m); return !!(x.flag(m, 'skinChanger') && u.form && UNITS[u.form].kw.includes('Bear')); }
 function rank(m) { const x = E(); if (x.isHero(m)) return 0; if (m.gear.missile && MISSILES[m.gear.missile].bow) return 3; if (m.gear.spear) return 2; return 1; }
 async function activate(m, side, allowCharge, mayWait) {
@@ -564,6 +579,8 @@ async function activate(m, side, allowCharge, mayWait) {
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
   if (wantForm(m) && x.canChangeForm(m)) { await x.changeForm(m); if (!m.alive) return; }
   if (m.prone) { await x.standUp(m, true); if (!m.alive) return; }
+  // siege crew stay with their engine to push or fire it
+  if (keepCrew(m)) { if (await x.beginActivation(m)) x.finishActivation(m); return; }
   // Berserk: Beorn the Bear charges whenever he can, the best charge he has
   if (allowCharge && !m.st.moved && x.berserkTarget(m)) { const c = bestCharge(m, side); await x.doCharge(m, c ? c.e : x.berserkTarget(m), true); x.finishActivation(m); return; }
   if (m.ablaze && !m.st.moved && !x.engaged(m)) { const c = allowCharge && bestCharge(m, side); if (!c || c.v < 1.5) { await x.smother(m, true); return; } }
@@ -606,7 +623,7 @@ async function shootPhase(side) {
   const x = E(), pause = () => x.sleep(x.FAST ? 0 : 260);
   for (const m of x.alive(side)) {
     if (onEnemySupply(m, side)) continue; // shooting would spoil the burning
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < 12; k++) {
       // Lurtz may still throw his shield when the bow cannot shoot (say, after moving more than half)
       if (x.canShoot(m) && x.shieldShootable && x.shieldShootable(m)) x.aimShield(m, true);
       if (x.canShoot(m)) break;
@@ -618,6 +635,11 @@ async function shootPhase(side) {
         const pHit = only6 ? 1 / 6 : (7 - Math.min(6, need)) / 6;
         const pass = .5 ** (info.l.pieces.length + info.inway.length);
         let v = pHit * pass * pW(Wm.s, x.partD(e, 'rider')) * value(e, side) / Math.max(1, e.w);
+        if (m.engine) {   // a Siege Engine: a Battlefield Target that is wounded is slain outright, and the Area Effect hits all round it
+          const st = x.flag(e, 'warBeast') || x.flag(e, 'colossal') || (e.engine && x.U(e).engine.large);
+          v = pHit * pW(Wm.s, x.partD(e, 'rider')) * value(e, side) / (st ? Math.max(1, e.w / 2) : 1);
+          if (x.U(m).engine.area && !st) v += x.alive().filter(o => o !== e && x.edge(o, e) <= 2).reduce((t, o) => t + (o.side === side ? -1.2 : .5) * pW(5, x.partD(o, 'rider')) * value(o, side) / Math.max(1, o.w), 0) * pHit;
+        }
         if (info.eng) v *= .45;
         if (info.inway.some(o => o.side === side)) v -= .3;
         if (Wm.breath) { // a gout of fire: count everyone within 2" of the target, and never burn yourself
@@ -664,6 +686,8 @@ function combatOptions(side, ours, theirs, f) {
     else if (t === 'hah' && pWin > .62 && pW(strengthOf(m), foeD) < .5) out['two' + m.id] = true;
     if (t === 'gimli' && pW(x.S(m).s, foeD) <= 1 / 3) out['gim' + m.id] = '2h';
     if (x.flag(m, 'unhinged') && m.st.charged && pWin >= .5) out['unh' + m.id] = true;
+    // Reckless Fighter: -1 Defence, +1 Strength, when the extra Strength wounds more easily and the foes find him no easier to wound
+    if (x.flag(m, 'reckless')) { const st = x.S(m), foeS = Math.max(0, ...theirs.map(o => x.S(o).s)); if (pW(st.s + 1, foeD) > pW(st.s, foeD) && (pWin > .5 || pW(foeS, st.d - 1) <= pW(foeS, st.d))) out['reck' + m.id] = true; }
     if (t === 'twin') out['twin' + m.id] = pWin < .3 && bD >= aD + 2 ? 'parry' : pW(x.S(m).s, foeD) <= 1 / 3 && pWin > .55 ? 'hah' : 'three';
   }
   const canShield = ours.every(m => (m.gear.shield || x.U(m).shieldBase || m.gear.lightShield || m.gear.woodSpear || (x.flag(m, 'pikeShield') && m.gear.pike)) && !x.isCav(m));
@@ -727,7 +751,22 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     }
     return out;
   },
-  bpa(w, rendable, opts, hurlable, sups, mawable = []) {
+  /* War Beasts and Siege Engines */
+  stampedeDir(b) {
+    const x = E(); let best = null;
+    for (let k = 0; k < 16; k++) {
+      const a = k / 16 * Math.PI * 2, p = x.tramplePath(b, a, x.S(b).mv);
+      let v = 0; for (const h of p.met) { const o = x.G.models[h.id]; v += (o.side === b.side ? 1 : -1) * value(o, x.other(b.side)); }
+      if (p.why === 'edge' && !p.met.length) v += 40;
+      if (p.why && p.why !== 'edge' && !p.met.length) v += 8;
+      if (!best || v > best.v) best = { a, v };
+    }
+    return best.a;
+  },
+  aimHowdah(m, b) { const x = E(), W = MISSILES[m.gear.missile] || { s: 10 }, s = m.engine ? x.U(m).engine.s : W.s; return pW(s, b.howdah.d) * 9 / b.howdah.w > pW(s, x.S(b).d) * 6 / b.w * 1.3 ? 'howdah' : 'rider'; },
+  siegeScatter(side, list, may) { if (may) { const t = list.filter(o => o.side !== side).sort((a, b) => value(b, side) - value(a, side))[0]; return t || null; } return list.slice().sort((a, b) => value(a, E().other(side)) - value(b, E().other(side)))[0]; },
+  siegeHeads(e, t) { const x = E(); return x.alive(t.side).filter(o => x.edge(o, t) <= 3 && !x.courageAuto(o, 'heads')).length >= 3; },
+  bpa(w, rendable, opts, hurlable, sups, mawable = [], webable = []) {
     const x = E(), sw = x.S(w).s, a = x.S(w).a + (x.flag(w, 'monstrousCharge') && w.st.charged ? 1 : 0);
     const live = rendable.filter(l => l.alive); if (!live.length) return null;
     const soft = live.slice().sort((p, q) => x.partD(p, 'rider') - x.partD(q, 'rider'))[0];
@@ -754,6 +793,10 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       const v = foes.reduce((s, o) => s + pW(9, x.partD(o, 'rider')) + (x.isCav(o) ? pW(9, x.partD(o, 'mount')) * .5 : 0), 0);
       if (v > best.v * 1.05) best = { k: 'momentum', v };
     }
+    if (opts.includes('web')) {   // Caught in a Web: an S8 hit, and a survivor is Paralysed
+      const wt = webable.filter(l => l.alive).sort((p, q) => value(q, w.side) - value(p, w.side))[0];
+      if (wt) { const p = pW(8, x.partD(wt, 'rider')), v = (p * Math.min(1, 1 / wt.w) + (1 - p * Math.min(1, 1 / wt.w)) * .7) * (x.isHero(wt) ? 1.4 : 1); if (v > best.v * 1.05) best = { k: 'web', t: wt, v }; }
+    }
     if (opts.includes('barge')) { const n = live.length + sups.length; const v = .12 * n + (strikes < .3 ? .35 : 0); if (v > best.v * 1.2) best = { k: 'barge', v }; }
     return best.k ? best : null;
   },
@@ -771,10 +814,97 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     return gap <= 1 && left >= reserve;
   },
   resist(t, caster, key, best, free) {
-    const x = E(), harm = { transfix: 2, compel: 1.5, flameburst: 2, blast: 1.8, curse: 1, staffbroken: 2.6, foil: .6 }[key] || 1, w = x.will(t);
+    const x = E(), harm = { transfix: 2, compel: 1.5, flameburst: 2, blast: 1.8, curse: 1, staffbroken: 2.6, foil: .6, blackdart: 1.8, wither: 1.5, panic: 1.8, banish: 2 }[key] || 1, w = x.castWill(t);
     if (best >= 6) return harm >= 2 && w >= 2 ? 1 : 0;
     if (harm >= 2) return Math.min(w, best >= 5 ? 2 : 1);
     return w >= 3 ? 1 : 0;
+  },
+  /* ----- Minas Morgul and The Black Gate ----- */
+  // Morgul Blade: worth drawing on a Hero or a many-Wound model it can hurt
+  morgulBlade(w, tg, trapped) {
+    const x = E(), side = w.side;
+    let best = null;
+    for (const t of tg) {
+      const part = x.isCav(t) ? x.easier(x.U(w).stats[3], t) : 'rider', p = pW(x.isCav(w) ? x.U(w).stats[3] : x.S(w).s, x.partD(t, part));
+      const worth = (t.w >= 2 || x.isHero(t) ? value(t, side) : 0) * p * (trapped.has(t.id) ? 1.6 : 1);
+      if (worth > 1.2 && (!best || worth > best.v)) best = { t, v: worth };
+    }
+    return best ? best.t : null;
+  },
+  crownFire(m) { const x = E(); return x.G.fights.some(f => f[m.side].includes(m.id) && f[x.other(m.side)].length >= 1); },
+  // Temptation of Sauron: the enemy most likely to fail whose move helps us most
+  temptTarget(side, pool) {
+    const x = E(), fr = x.alive(side);
+    let best = null;
+    for (const t of pool) {
+      const pFail = Math.max(0, Math.min(1, P2D6Fail(x.S(t).i)));
+      const near = fr.some(f => x.edge(f, t) <= x.S(t).mv + 1), v = pFail * value(t, side) * (near ? 1 : .5) * (x.isHero(t) ? 1.3 : 1);
+      if (!best || v > best.v) best = { t, v };
+    }
+    return best && best.v > .4 ? best.t : null;
+  },
+  temptMove(t, charges) {
+    const x = E(), side = x.other(t.side);
+    // drag it into a fight it is likely to lose: our best fighter, ideally where friends can join
+    let best = null;
+    for (const c of charges) {
+      if (x.isCav(t) || x.isMonster(t)) break;   // never hand the enemy a Cavalry or Monster charge
+      const help = x.alive(side).filter(o => o !== c.e && x.edge(o, c.e) <= 4).length;
+      const v = (x.S(c.e).f - x.S(t).f) * .4 + help * .5 + x.S(c.e).a * .2;
+      if (!best || v > best.v) best = { charge: c.e, v };
+    }
+    if (best && best.v > .8) return best;
+    // else lead it away from the fight, back towards its own edge
+    const L = Math.hypot(t.x, t.z) || 1, mv = x.S(t).mv, foeEdge = x.edgeSg ? x.edgeSg(t.side) : (t.side === 'good' ? 1 : -1);
+    for (const k of [1, .75, .5, .25]) {
+      const px = t.x, pz = t.z + foeEdge * mv * k;
+      if (Math.abs(pz) > x.HALF - t.r || x.blockedAt(px, pz, t)) continue;
+      const q = x.findPath(t, px, pz, 'move'); if (!q.err && q.cost <= mv + 1e-6) return { x: px, z: pz };
+    }
+    return null;
+  },
+  fellLight(m, pool) {
+    const x = E(), side = m.side;
+    let best = null;
+    for (const t of pool) {
+      const pFail = P2D6Fail(x.S(t).i), v = pFail * (value(t, side) * (x.isHero(t) ? 1.2 : 1) + (x.isCav(t) ? 1 : 0));
+      if (!best || v > best.v) best = { t, v };
+    }
+    return best && best.v > .3 && P2D6Fail(x.S(best.t).i) > .12 ? best.t : null;
+  },
+  shadowPawn(k, wraiths) {
+    const x = E(), w = wraiths.slice().sort((a, b) => ((x.U(b).mwf || [0, 0])[1] - b.W) - ((x.U(a).mwf || [0, 0])[1] - a.W))[0];
+    return w && w.W <= 2 && (x.U(w).mwf || [0, 0])[1] - w.W >= 3 ? w : null;
+  },
+  /* the named Ringwraiths' Will abilities (Army of the Great Eye): only with Will to spare (3 or more) */
+  wraithWill(m, k) {
+    const x = E(); if (x.will(m) < 3) return null;
+    const foes = x.alive(x.other(m.side)), near = (o, r) => x.edge(o, m) <= r;
+    if (k === 'mimicry') {
+      const st = x.S(m), gain = o => { const t = x.S(o); return Math.max(0, t.f - st.f) * .6 + Math.max(0, t.a - st.a) * 1.2 + Math.max(0, t.s - st.s) * .5; };
+      const o = foes.filter(o => x.touching(o, m)).sort((a, b) => gain(b) - gain(a))[0];
+      return o && gain(o) >= 1 ? String(o.id) : null;
+    }
+    if (k === 'essenceLeech') return x.S(m).a <= 2 ? 'a' : 'f';
+    if (k === 'pall') return foes.filter(o => o.gear.missile && !x.engaged(o)).length >= 3 ? 'y' : null;
+    if (k === 'sapFort') return foes.some(o => x.isHero(o) && x.might(o) > 0 && near(o, 12)) ? 'y' : null;
+    if (k === 'miasma') return foes.filter(o => !x.isHero(o) && near(o, 12)).length >= x.alive(m.side).filter(o => !x.isHero(o) && near(o, 12)).length + 2 ? 'y' : null;
+    if (k === 'arcanaLeech') return x.alive(m.side).filter(o => o !== m && x.U(o).powers && near(o, 6)).length >= 1 ? 'y' : null;
+    if (k === 'poisonMaster') return x.alive(m.side).filter(o => x.flag(o, 'poisoned') && near(o, 6)).length >= 3 ? 'y' : null;
+    if (k === 'ruleFear') return x.alive(m.side).filter(o => !x.isHero(o) && near(o, 6) && x.engaged(o)).length >= 3 ? 'y' : null;
+    return null;
+  },
+  /* Master of Battle after a failed roll: pay for the same Heroic Action only when it is a Heroic Move or Combat and Might is plentiful */
+  masterOfBattle(g, h, phase) { const x = E(); return x.might(g) >= 2 && (h === 'Heroic Move' || (h === 'Heroic Combat' && phase === 'fight')); },
+  orcTime(g, orcs) { return orcs.length >= 3; },
+  /* She is always hungry: a cheap friend is eaten only when an enemy is within her reach this turn */
+  shelobFeed(m, food) {
+    const x = E(); if (!x.alive(x.other(m.side)).some(e => x.edge(e, m) <= x.S(m).mv)) return null;
+    return food.filter(o => !x.isHero(o)).sort((a, b) => value(a, m.side) - value(b, m.side))[0] || null;
+  },
+  heartDark(k, orcs) {
+    const x = E(); if (k.W > 1) return null;
+    return orcs.filter(o => !x.engaged(o)).sort((a, b) => x.edge(k, b) - x.edge(k, a))[0] || null;
   },
   compelTarget(t, full) {
     const x = E(), side = x.other(t.side), fr = x.alive(side), half = full ? x.S(t).mv : Math.ceil(x.S(t).mv / 2), strong = full || value(t, side) > 5;
