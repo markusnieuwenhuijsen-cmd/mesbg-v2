@@ -1291,6 +1291,23 @@ function backAwaySpot(l, winners, opts = {}) {
   }
   return best;
 }
+/* a loser with no line open, whose only way out is over the edge of a drop: where it lands and how far it falls, or null */
+function dropSpot(l, winners) {
+  if (l.prone) return null;
+  for (const a of backDirs(l, winners)) {
+    const x = l.x + Math.sin(a) * BACK, z = l.z + Math.cos(a) * BACK;
+    if (!clearOfFoes(l, x, z) || inTheWay(l, l.x, l.z, x, z, l.r, null).length) continue;
+    let overEdge = false, clear = true;
+    for (let i = 1; i <= 10 && clear; i++) {
+      const r = blockedAt(l.x + (x - l.x) * i / 10, l.z + (z - l.z) * i / 10, l, 1);
+      if (r === 'ledge' || r === 'the edge of the ledge') overEdge = true; else if (r) clear = false;
+    }
+    if (!clear || !overEdge || blockedAt(x, z, l, 0, null, true)) continue;
+    const drop = heightAt(l.x, l.z) - heightAt(x, z);
+    if (drop > 0) return { x, z, drop };
+  }
+  return null;
+}
 /* move a model that Backs Away (and the friends that Make Way for it) */
 function doBackAway(l, sp, notes) {
   for (const w of sp.mw || []) {
@@ -3450,7 +3467,7 @@ async function doMove(m, x, z, forAI, quiet) {
   if (flag(m, 'warBeast')) return doTrample(m, x, z, { forAI });
   const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
   if (m.st.moved) return flash(`${nm(m)} has already moved.`);
-  if (m.prone) return flash(`${nm(m)} is Prone: choose Stand up first.`);
+  if (m.prone) return crawl(m, x, z);   // a Prone model may only Crawl (Rules Manual p.18), or Stand Up
   if (m.on != null && !(await rappelDown(m, x, z))) return;   // Rappelling Lines: climb down from the Howdah first
   const mc = mustCharge(m);
   if (mc) { if (forAI || isAI(m.side)) return doCharge(m, mc, forAI); return flash(`${nm(m)} accepted a Heroic Challenge and must charge ${nm(mc)}.`); }
@@ -3478,6 +3495,27 @@ async function doMove(m, x, z, forAI, quiet) {
   const foe = stop && landedFoe(m, run); if (foe) return landCharge(m, foe);
   if (!U(m).powers || m.st.cast) finishActivation(m);
   if (!quiet) afterAction();
+  return true;
+}
+/* the length of a path (a list of [x, z] points) */
+const polyLen = pts => pts.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1]), 0);
+/* Crawling (Rules Manual p.18): a Prone model Moves up to 1″ whatever the terrain, never by a Jump, Leap or Climb.
+   It cannot Charge; to do anything else it must Stand Up. */
+async function crawl(m, x, z) {
+  const p = findPath(m, x, z, 'move');
+  if (p.err) return flash('Cannot go there: ' + p.err);
+  const d = polyLen(p.pts);
+  if (d > 1 + 1e-6) return flash(`${nm(m)} is Prone: a Crawl is 1″ at most (${fmt(d)}″ asked).`);
+  if (crossings(m, p.pts).length) return flash(`${nm(m)} is Prone and cannot Jump, Leap or Climb.`);
+  if (!await beginActivation(m)) return;
+  const last = p.pts[p.pts.length - 1], prev = p.pts[p.pts.length - 2] || [m.x, m.z];
+  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: false, grp: undoGrp });
+  m.rot = Math.atan2(last[0] - prev[0], last[1] - prev[1]);
+  m.x = last[0]; m.z = last[1]; m.st.moved = (m.st.walked || 0) + d || .001; G.ver++;
+  animPath(m, p.pts);
+  log(`${nm(m)} crawls ${fmt(d)}″ and is still Prone.`, m.side);
+  if (!U(m).powers || m.st.cast) finishActivation(m);
+  afterAction();
   return true;
 }
 async function landCharge(m, foe) {
@@ -4181,7 +4219,8 @@ async function applyPower(m, key, t, groups) {
       const hit = alive(other(m.side)).filter(o => edge(o, m) <= 3);
       if (!hit.length) { log('The waters rise, but no enemy stands within 3″.', m.side); break; }
       for (const o of hit) {
-        await woundRoll({ src: m, str: 2, tgt: o, groups, label: `Wrath of Bruinen S2 → ${nm(o)}`, noMight: 1 });
+        const wet = AREAS.some(a => a.kind === 'water' && Math.hypot(o.x - a.x, o.z - a.z) < a.r);   // in a water feature: a Strength 8 hit instead
+        await woundRoll({ src: m, str: wet ? 8 : 2, tgt: o, groups, label: `Wrath of Bruinen S${wet ? 8 : 2} → ${nm(o)}`, noMight: 1 });
         if (!o.alive) continue;
         const flying = isCav(o); knockDown(o);
         // Cavalry count as Knocked Flying (Thrown Rider Table): the rider also suffers a Strength 3 hit
@@ -4895,6 +4934,7 @@ async function resolveDuel() {
   }
   // the losing player Backs Away each model in turn; one that is boxed in by a fellow loser tries again once that one has moved
   let pending = [];
+  const falls = [];   // losers with nowhere to Back Away but over a drop: they fall after the Strikes
   if (held) for (const l of losers) if (l.prone) { trapped.add(l.id); notes.push(`${nm(l)} is Prone and counts as Trapped.`); }
   for (const l of (held || ender && !hurled ? [] : losers.filter(l => l !== hurled && l !== adapted))) {
     // two Immovable models (War Beasts, Smaug…): the smaller one Backs Away; same size, a D6: 1-3 Evil's, 4+ Good's
@@ -4926,6 +4966,7 @@ async function resolveDuel() {
     const sp = backAwaySpot(l, winners);
     if (sp) doBackAway(l, sp, notes);
     else if (flag(l, 'agility')) notes.push(`${nm(l)} cannot Back Away, but Preternatural Agility: he never counts as Trapped.`);
+    else if (dropSpot(l, winners)) { falls.push({ l, sp: dropSpot(l, winners) }); notes.push(`${nm(l)} has nowhere to Back Away but over the edge: he will fall once the Strikes are made.`); }
     else { trapped.add(l.id); notes.push(`${nm(l)} cannot Back Away and is Trapped: double Strikes.`); }
   }
   G.ver++;
@@ -5068,6 +5109,15 @@ async function resolveDuel() {
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || sl.filter(x => x.alive).sort((a, b) => a.w - b.w)[0]; if (!t) break;
     if (!await pastBarrier(s, t)) continue;
     await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f), natReroll: !!s.gear.lorienGuard || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: !!(U(s).flags.bane && kwHas(t, U(s).flags.bane)), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
+  }
+  // pushed over the edge of a drop (Rules Manual p.33-34): the Strikes came first, now the model falls (p.17)
+  for (const { l, sp } of falls) {
+    if (!l.alive) continue;
+    doBackAway(l, { x: sp.x, z: sp.z, mw: [] }, notes);
+    const n = 1 + Math.max(0, Math.floor(sp.drop - l.height));
+    log(`${nm(l)} falls over the edge (${n} Strength 3 hit${n > 1 ? 's' : ''}).`, l.side);
+    for (let i = 0; i < n && l.alive; i++) await woundRoll({ str: 3, tgt: l, noMight: 1, groups, label: `Falling S3 → ${nm(l)}` });
+    if (l.alive) { l.prone = 1; setProne(l); G.ver++; }
   }
   await afterStrikes(f, win, trapped, groups, notes);
   await finalBlows(f, groups, notes);
@@ -6550,7 +6600,7 @@ window.ENGINE = {
   get G() { return G; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
-  doBackAway, startHcMove, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
+  doBackAway, dropSpot, crawl, polyLen, startHcMove, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
   costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, d6, newTurn, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
