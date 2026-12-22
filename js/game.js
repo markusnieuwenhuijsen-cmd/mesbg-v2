@@ -1080,6 +1080,11 @@ function inRuins(m) {
   const near = (list, r) => list.some(w => m.x > w[0] - r && m.x < w[2] + r && m.z > w[1] - r && m.z < w[3] + r);
   return near(WALLS, m.r + 1) || near(LOWWALLS, m.r + 1) || ROCKS.some(([x, z, rr]) => Math.hypot(m.x - x, m.z - z) <= rr + m.r + 1);
 }
+/* knocked Prone by a Magical Power or special rule: a Cavalry model is Knocked Flying, so its rider takes a Strength 3 hit (Thrown Rider Table) */
+async function knockOver(o, groups, src) {
+  const flying = isCav(o); knockDown(o);
+  if (flying && o.alive && o.prone) await woundRoll({ src, str: 3, tgt: o, part: 'rider', groups, label: `Knocked Flying S3 → ${nm(o)}`, noMight: 1 });
+}
 async function tremorLine(m, groups) {
   const foe = alive(other(m.side)).sort((a, b) => cdist(a, m) - cdist(b, m))[0]; if (!foe) return;
   const n = d3() + 3, L = cdist(foe, m) || 1, dx = (foe.x - m.x) / L, dz = (foe.z - m.z) / L;
@@ -1092,7 +1097,7 @@ async function tremorLine(m, groups) {
     if (Math.hypot(o.x - (ax + (bx - ax) * t), o.z - (az + (bz - az) * t)) <= o.r + .05) under.add(o);
   }
   for (const o of [...under]) for (const q of alive()) if (q !== m && q.side !== o.side && touching(q, o)) under.add(q);
-  for (const o of under) { await woundRoll({ src: m, str: 4, tgt: o, groups, label: `Tremor S4 → ${nm(o)}` }); if (o.alive) knockDown(o); }
+  for (const o of under) { if (flag(o, 'fly')) continue; await woundRoll({ src: m, str: 4, tgt: o, groups, label: `Tremor S4 → ${nm(o)}` }); if (o.alive) await knockOver(o, groups, m); }
   log(`The ground splits for ${fmt(n)}: ${under.size} model${under.size === 1 ? '' : 's'} thrown down.`, m.side);
 }
 /* ================= Lothlórien: Enchanting Song (Wood Elf Sentinel) ================= */
@@ -3514,8 +3519,7 @@ async function crawl(m, x, z) {
   m.x = last[0]; m.z = last[1]; m.st.moved = (m.st.walked || 0) + d || .001; G.ver++;
   animPath(m, p.pts);
   log(`${nm(m)} crawls ${fmt(d)}″ and is still Prone.`, m.side);
-  if (!U(m).powers || m.st.cast) finishActivation(m);
-  afterAction();
+  afterAction();   // the activation stays open: Stand Up may follow in the same Move (Rules Manual p.18, Example 18)
   return true;
 }
 async function landCharge(m, foe) {
@@ -4030,7 +4034,9 @@ async function standUp(m, forAI) {
   if (canActivate(m, forAI) && G.cur !== m.id) return flash(canActivate(m, forAI));
   if (!m.prone) return;
   if (!await beginActivation(m)) return;
-  m.prone = 0; m.st.stood = 1; setProne(m); G.ver++; log(`${nm(m)} stands up.`, m.side); afterAction();
+  m.prone = 0; m.st.stood = 1; setProne(m); G.ver++; log(`${nm(m)} stands up.`, m.side);
+  if (m.st.moved) finishActivation(m);   // after a Crawl, standing up is all the Moving he can do (p.18)
+  afterAction();
 }
 async function endSideActivation() {
   if (G.cur != null) finishActivation(G.models[G.cur]);
@@ -4184,20 +4190,26 @@ async function applyPower(m, key, t, groups) {
     case 'terrifying': case 'dismay': G.powers.push({ caster: m.id, key, dur: 'e' }); break;
     case 'fortify': G.powers.push({ caster: m.id, key, dur: 'e', target: t.id }); break;
     case 'transfix': t.fx.transfix = 1; if (G.cur === t.id) G.cur = null; break;
-    case 'strengthen': t.W++; break;
+    case 'strengthen': { const wMax = (U(t).mwf || [0, 0])[1]; if (t.W < wMax) t.W++; break; }   // regains a Will point spent: never above its maximum
     case 'curse': if (t.F > 0) t.F--; break;
-    case 'foil': { const n = G.powers.length; G.powers = G.powers.filter(p => !(p.caster === t.id && p.dur === 'e')); log(G.powers.length < n ? 'The lasting power is broken.' : 'There was no lasting power to break.', m.side); break; }
+    case 'foil': {   // one Exhaustion power the target cast ends; the caster's side picks which if there are several
+      const mine = G.powers.filter(p => p.caster === t.id && p.dur === 'e');
+      let pick = mine[0] || null;
+      if (mine.length > 1 && !isAI(m.side)) { const r = await ask(`<h3>Foil Magic</h3><p>Which lasting power of ${esc(nm(t))} ends?</p><div class="btnrow col">${mine.map((p, i) => `<button data-v="${i}">${esc(POWERS[p.key].naam)}</button>`).join('')}</div>`, m.side); pick = mine[+r.v] || mine[0]; }
+      if (pick) { G.powers = G.powers.filter(p => p !== pick); log(`The lasting power ${POWERS[pick.key].naam} is broken.`, m.side); } else log('There was no lasting power to break.', m.side);
+      break;
+    }
     case 'staffbroken': t.staff = 0; t.freeW = 0; log(`The staff of ${nm(t)} shatters.`, m.side); break;
-    case 'flameburst': { const cav = isCav(t); await woundRoll({ src: m, str: 6, tgt: t, groups, label: 'Flameburst S6' }); if (cav && t.alive && isCav(t)) await woundRoll({ src: m, str: 6, tgt: t, part: 'mount', groups, label: 'Flameburst S6 → mount' }); break; }
+    case 'flameburst': { if (flag(t, 'fireImmune')) { groups.push({ label: `${nm(t)}: immune to fire`, side: t.side, dice: [] }); break; } const cav = isCav(t); await woundRoll({ src: m, str: 6, tgt: t, groups, label: 'Flameburst S6' }); if (cav && t.alive && isCav(t)) await woundRoll({ src: m, str: 6, tgt: t, part: 'mount', groups, label: 'Flameburst S6 → mount' }); break; }
     case 'blast': {
       await woundRoll({ src: m, str: 5, tgt: t, groups, label: 'Sorcerous Blast S5' });
-      if (t.alive) knockDown(t);
+      if (t.alive) await knockOver(t, groups, m);
       if (engaged(t)) for (const o of G.models.filter(o => o.alive && o !== t && touching(o, t))) if (S(o).s <= 5) knockDown(o);
       break;
     }
     case 'fury_orc': case 'fury_uruk': case 'fury_moria': case 'fury_beast': case 'fury_spider': case 'fury_mordor': case 'fury_east': G.powers.push({ caster: m.id, key, dur: 'e' }); break;
     case 'instill': G.powers.push({ caster: m.id, key, dur: 't' }); log('Enemies within 6″ are Fearful this turn: they must pass a Courage Test to charge.', m.side); break;
-    case 'collapse': await woundRoll({ src: m, str: 7, tgt: t, groups, label: 'Collapse Rocks S7' }); if (t.alive) knockDown(t); break;
+    case 'collapse': await woundRoll({ src: m, str: 7, tgt: t, groups, label: 'Collapse Rocks S7' }); if (t.alive) await knockOver(t, groups, m); break;
     case 'tremor': await tremorLine(m, groups); break;
     case 'bladewrath': t.fx.bladewrath = 1; break;
     case 'enchant': t.fx.enchant = 1; break;
@@ -4222,9 +4234,7 @@ async function applyPower(m, key, t, groups) {
         const wet = AREAS.some(a => a.kind === 'water' && Math.hypot(o.x - a.x, o.z - a.z) < a.r);   // in a water feature: a Strength 8 hit instead
         await woundRoll({ src: m, str: wet ? 8 : 2, tgt: o, groups, label: `Wrath of Bruinen S${wet ? 8 : 2} → ${nm(o)}`, noMight: 1 });
         if (!o.alive) continue;
-        const flying = isCav(o); knockDown(o);
-        // Cavalry count as Knocked Flying (Thrown Rider Table): the rider also suffers a Strength 3 hit
-        if (flying && o.alive) await woundRoll({ src: m, str: 3, tgt: o, part: 'rider', groups, label: `Knocked Flying S3 → ${nm(o)}`, noMight: 1 });
+        await knockOver(o, groups, m);   // Cavalry count as Knocked Flying: the rider also suffers a Strength 3 hit
       }
       log(`The Wrath of Bruinen throws down ${hit.length} enem${hit.length === 1 ? 'y' : 'ies'}.`, m.side); break;
     }
@@ -5086,6 +5096,7 @@ async function resolveDuel() {
         if (flag(w, 'backstab') && trapped.has(t.id)) m2++;
         if (hordesOfMordor(w, f, win)) m2++;
         const vsMount = part === 'mount', ancient = !!(flag(w, 'ancientEnemies') && kwHas(t, flag(w, 'ancientEnemies')));
+        if (vsMount && w.gear.pike && t.st.charged) m2++;   // Pike (p.79): +1 To Wound against the Mount of a Cavalry model that Charged
         await woundRoll({ src: w, str, tgt: t, part, mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || orcTime(w), strike: 1,
           cleave: !!flag(w, 'cleave'), bane: !!(U(w).flags.bane && kwHas(t, U(w).flags.bane)), anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
     };
