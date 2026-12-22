@@ -118,7 +118,7 @@ test.describe('Monsters', () => {
     await page.evaluate(() => { ENGINE.G.phase = 'fight'; ENGINE.pairCombats(); });
     expect(await page.evaluate(() => ENGINE.G.fights[0].sup.good.length)).toBe(1);
     await page.evaluate(() => { window.AI.bpa = () => null; ENGINE.G.ctrl.evil = 'ai'; });
-    await page.evaluate(() => { Math.random = () => .99; });   // every roll a 6: the higher Fight or the roll-off decides, Strikes slay
+    await page.evaluate(() => { Math.random = () => .99; ENGINE.G.rng = null; });   // every roll a 6 (rolls after the queue use Math.random, not the saved seed): the higher Fight or the roll-off decides, Strikes slay
     await dice(page, 1, 1, 6, 6, 6);
     await page.evaluate(() => { window.__f = ENGINE.openCombat(ENGINE.G.fights[0]); });
     for (let i = 0; i < 10; i++) { await page.waitForTimeout(60); await page.evaluate(() => { const b = !document.getElementById('modal').hidden && (document.querySelector('#duelGo') || document.querySelector('#duelClose') || document.querySelector('#box .seal')); if (b) { b.disabled = false; b.click(); } }); }
