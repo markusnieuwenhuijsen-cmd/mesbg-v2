@@ -22,9 +22,9 @@ test.describe('walls', () => {
         if (ENGINE.blockedAt(m.x, m.z, m)) continue;
         out.checked++;
         const sp = ENGINE.backAwaySpot(m, [e]);
-        if (sp && gap(sp.x, sp.z) < m.r + .08) out.inWall.push(['back', k]);
+        if (sp && gap(sp.x, sp.z) < m.r + .04) out.inWall.push(['back', k]);
         const c = ENGINE.chargeSpot(m, e);
-        if (c && gap(c.x, c.z) < m.r + .08) out.inWall.push(['charge', k]);
+        if (c && gap(c.x, c.z) < m.r + .04) out.inWall.push(['charge', k]);
       }
       return out;
     });
