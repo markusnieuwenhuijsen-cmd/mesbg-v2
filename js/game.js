@@ -244,7 +244,8 @@ function setMap(key) {
   buildTerrain();
 }
 function terrainBlock(x, z, r, lowToo) {
-  for (const w of WALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 'wall';
+  // a ruined wall is drawn a little thicker and slightly turned, so a base keeps 0.1″ clear of its drawn face
+  for (const w of WALLS) if (x > w[0] - r - .1 && x < w[2] + r + .1 && z > w[1] - r - .1 && z < w[3] + r + .1) return 'wall';
   if (lowToo) for (const w of LOWWALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 'low wall';
   if (lowToo && LEDGES.length && ledgeEdge(x, z, r)) return 'ledge';
   for (const [tx, tz] of TREES) if (Math.hypot(x - tx, z - tz) < .35 + r) return 'tree';
