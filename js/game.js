@@ -8,11 +8,18 @@ const SIDE = { good: { naam: 'Good', kleur: '#6d93d1', hex: 0x3c6bc0 }, evil: { 
 const other = s => s === 'good' ? 'evil' : 'good';
 const fmt = n => n.toFixed(1) + '″';
 /* tests can queue dice results in window.WT_TEST_DICE (see tests/); normal play never sets it */
-const d6 = () => { const q = window.WT_TEST_DICE; return q && q.length ? q.shift() : 1 + Math.floor(Math.random() * 6); };
+/* The dice follow from a random number that belongs to the battle (G.rng) and is saved with it: after a
+   refresh the same action rolls the same dice, so reloading the page is no way to roll again */
+const roll01 = () => {
+  if (!G || G.rng == null) return Math.random();
+  const a = G.rng = G.rng + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296;
+};
+const d6 = () => { const q = window.WT_TEST_DICE; return q && q.length ? q.shift() : 1 + Math.floor(roll01() * 6); };
 const d3 = () => Math.ceil(d6() / 2);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let FAST = false;
-const sleep = ms => new Promise(r => setTimeout(r, reduce || FAST ? 0 : ms));
+let asleep = 0;   // steps of the game that are waiting for a moment (see quiet())
+const sleep = ms => new Promise(r => { asleep++; setTimeout(() => { asleep--; r(); }, reduce || FAST ? 0 : ms); });
 const isAI = s => !!(G && G.ctrl && G.ctrl[s] === 'ai');
 const humanSide = () => NET ? NET.side : G && G.ctrl ? ['good', 'evil'].find(s => !isAI(s)) : null;
 /* who may act for a side on this screen: in an online game each screen has one side */
@@ -22,10 +29,22 @@ const isHost = () => !!NET && NET.role === 'host';
 
 /* ================= Terrain: the battlefield (the maps themselves are in js/maps.js) ================= */
 // These arrays are filled in place by setMap, so everything that holds them sees the chosen map.
-const HILLS = [], WALLS = [], LOWWALLS = [], AREAS = [], TREES = [], ROCKS = [];
-const LOWH = .55;
+const HILLS = [], WALLS = [], LOWWALLS = [], AREAS = [], TREES = [], ROCKS = [], LEDGES = [], DOORS = [];
 let MAP = null;
-function heightAt(x, z) { let h = 0; for (const k of HILLS) h += k.h * Math.exp(-2.2 * ((x - k.x) ** 2 + (z - k.z) ** 2) / (k.r * k.r)); return h; }
+function groundAt(x, z) { let h = 0; for (const k of HILLS) h += k.h * Math.exp(-2.2 * ((x - k.x) ** 2 + (z - k.z) ** 2) / (k.r * k.r)); return h; }
+/* DOORS: the gaps in ruined walls that one model can hold, [x0, z0, x1, z1]
+   LEDGES: flat-topped rocks and terraces with sheer sides, [x0, z0, x1, z1, height] */
+const ledgeAt = (x, z) => { for (const l of LEDGES) if (x > l[0] && x < l[2] && z > l[1] && z < l[3]) return l; return null; };
+const levelAt = (x, z) => { const l = LEDGES.length ? ledgeAt(x, z) : null; return l ? l[4] : 0; };
+const heightAt = (x, z) => groundAt(x, z) + levelAt(x, z);
+/* does a base of radius r hang over the edge of a ledge (or press into its side)? */
+function ledgeEdge(x, z, r) {
+  for (const l of LEDGES) {
+    const dx = Math.max(l[0] - x, 0, x - l[2]), dz = Math.max(l[1] - z, 0, z - l[3]);
+    if (dx || dz ? Math.hypot(dx, dz) < r - .005 : Math.min(x - l[0], l[2] - x, z - l[1], l[3] - z) < r - .005) return l;
+  }
+  return null;
+}
 /* Difficult Terrain areas, looked up through 2″ buckets so path finding stays quick on maps with many of them */
 const AB = 2, ABN = BOARD / AB; let areaBuckets = [];
 function bucketAreas() {
@@ -114,17 +133,36 @@ const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: .9 }
 const terrG = new THREE.Group(); scene.add(terrG);
 const tAdd = o => { terrG.add(o); return o; };
 function wallMeshes(list, kind, pre, th) {
-  list.forEach(([x0, z0, x1, z1, h], i) => {
+  list.forEach(([x0, z0, x1, z1, h, look], i) => {
     const pid = pre + i, long = (x1 - x0) > (z1 - z0), len = long ? x1 - x0 : z1 - z0, thick = long ? z1 - z0 : x1 - x0, n = Math.max(1, Math.round(len / .45)), seg = len / n;
     for (let j = 0; j < n; j++) {
       const hh = kind === 'ruin' ? h * (.72 + .28 * Math.sin(j * .9 + i * 2)) * (.82 + .18 * rnd()) : h * (.85 + .3 * rnd());
       const cx = long ? x0 + seg * (j + .5) : (x0 + x1) / 2, cz = long ? (z0 + z1) / 2 : z0 + seg * (j + .5);
       // the blocks overlap a little: a hairline crack between two of them must not let a sight line through
-      const m = part(new THREE.BoxGeometry(long ? seg * 1.06 : thick * 1.1, hh, long ? thick * 1.1 : seg * 1.06), stoneMat, cx, heightAt(cx, cz) + hh / 2 - .05, cz);
-      m.rotation.y = (rnd() - .5) * .06; tAdd(m); addLos(m, kind, pid);
+      const m = part(new THREE.BoxGeometry(long ? seg * 1.06 : thick * 1.1, hh, long ? thick * 1.1 : seg * 1.06), look === 'hedge' ? M(th.bush, { flatShading: true, roughness: 1 }) : look === 'barricade' ? M(j % 2 ? 0x7a5a3a : 0x6a4c30, { flatShading: true, roughness: 1 }) : stoneMat, cx, heightAt(cx, cz) + hh / 2 - .05, cz);
+      m.rotation.y = (rnd() - .5) * .06; tAdd(m); addLos(m, look || kind, pid);
+      if (look === 'barricade') { const s = part(new THREE.CylinderGeometry(.035, .06, h * 1.5, 5), M(0x6b4a2e, { roughness: 1 }), cx, heightAt(cx, cz) + h * .55, cz); s.rotation.set(long ? (j % 2 ? .6 : -.6) : 0, 0, long ? 0 : (j % 2 ? .6 : -.6)); tAdd(s); }
+      if (look === 'hedge') for (let k = 0; k < 5; k++) { const s = part(new THREE.IcosahedronGeometry(.17 + rnd() * .12, 0), M(k % 2 ? th.bush : th.moss, { flatShading: true, roughness: 1 }), cx + (rnd() - .5) * seg, heightAt(cx, cz) + h * (.25 + rnd() * .65), cz + (rnd() < .5 ? -1 : 1) * .14); s.rotation.set(rnd() * 3, rnd() * 3, 0); tAdd(s); }
       if (kind === 'ruin' && rnd() < .35) tAdd(part(new THREE.BoxGeometry(seg * .9, .06, thick * 1.2), M(th.moss, { roughness: 1 }), cx, heightAt(cx, cz) + hh - .02, cz));
     }
   });
+}
+/* a ledge: a block of rock or masonry with a flat top, its sides rough enough to climb */
+const topMeshes = [];
+function ledgeMeshes(th) {
+  topMeshes.length = 0;
+  for (const [x0, z0, x1, z1, h] of LEDGES) {
+    const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, y = groundAt(cx, cz);
+    tAdd(part(new THREE.BoxGeometry(w, h + .5, d), stoneMat, cx, y + h / 2 - .25, cz));
+    const top = tAdd(part(new THREE.BoxGeometry(w + .06, .06, d + .06), M(th.ledgeTop || th.moss, { roughness: 1 }), cx, y + h - .02, cz)); top.castShadow = false; topMeshes.push(top);
+    // footholds: stones sticking out of the sides
+    const n = Math.round((w + d) * 1.6);
+    for (let i = 0; i < n; i++) {
+      const alongX = rnd() < w / (w + d), sg = rnd() < .5 ? -1 : 1, a = (rnd() - .5) * .92, s = .1 + rnd() * .16;
+      const b = part(new THREE.DodecahedronGeometry(s), stoneMat, alongX ? cx + a * w : cx + sg * w / 2, y + .1 + rnd() * (h - .25), alongX ? cz + sg * d / 2 : cz + a * d);
+      b.rotation.set(rnd() * 3, rnd() * 3, 0); tAdd(b);
+    }
+  }
 }
 function treeMeshes(th) {
   TREES.forEach(([x, z, kind], i) => {
@@ -158,12 +196,12 @@ function buildTerrain() {
   if (groundMat.map) groundMat.map.dispose();
   groundMat.map = canvasTex(1024, (x, S) => paintGround(x, S, th)); groundMat.needsUpdate = true;
   const p = gGeo.attributes.position, col = gGeo.attributes.color;
-  for (let i = 0; i < p.count; i++) { const h = heightAt(p.getX(i), p.getZ(i)); p.setY(i, h); const k = .92 + h * .06; col.setXYZ(i, k, k, k * .97); }
+  for (let i = 0; i < p.count; i++) { const h = groundAt(p.getX(i), p.getZ(i)); p.setY(i, h); const k = .92 + h * .06; col.setXYZ(i, k, k, k * .97); }
   p.needsUpdate = col.needsUpdate = true; gGeo.computeVertexNormals(); gGeo.computeBoundingSphere(); gGeo.computeBoundingBox();
   stoneMat.color.set(th.stone);
   const L = th.light; hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2]; sun.color.set(L.sun[0]); sun.intensity = L.sun[1];
   scene.background.set(L.fog[0]); scene.fog.color.set(L.fog[0]); scene.fog.near = L.fog[1]; scene.fog.far = L.fog[2];
-  wallMeshes(WALLS, 'ruin', 'w', th); wallMeshes(LOWWALLS, 'low wall', 'l', th);
+  wallMeshes(WALLS, 'ruin', 'w', th); wallMeshes(LOWWALLS, 'low wall', 'l', th); ledgeMeshes(th);
   for (const d of th.debris || []) for (let i = 0; i < d.n; i++) { const a = rnd() * 6.28, x = d.x + Math.cos(a) * (d.rx[0] + rnd() * (d.rx[1] - d.rx[0])), z = d.z + Math.sin(a) * (d.rz[0] + rnd() * (d.rz[1] - d.rz[0])), s = .12 + rnd() * .22;
     if (terrainBlock(x, z, .1)) continue; const r = part(new THREE.DodecahedronGeometry(s), stoneMat, x, heightAt(x, z) + s * .4, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); tAdd(r); }
   treeMeshes(th);
@@ -201,18 +239,18 @@ function setMap(key) {
   if (MAP === mp) return;
   MAP = mp;
   const fill = (arr, src) => { arr.length = 0; for (const s of src || []) arr.push(Array.isArray(s) ? s.slice() : Object.assign({}, s)); };
-  fill(HILLS, mp.hills); fill(WALLS, mp.walls); fill(LOWWALLS, mp.lowWalls); fill(AREAS, mp.areas); fill(TREES, mp.trees); fill(ROCKS, mp.rocks);
+  fill(HILLS, mp.hills); fill(WALLS, mp.walls); fill(LOWWALLS, mp.lowWalls); fill(AREAS, mp.areas); fill(TREES, mp.trees); fill(ROCKS, mp.rocks); fill(LEDGES, mp.ledges); fill(DOORS, mp.doors);
   bucketAreas(); gridCache = null;
   buildTerrain();
 }
 function terrainBlock(x, z, r, lowToo) {
   for (const w of WALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 'wall';
   if (lowToo) for (const w of LOWWALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 'low wall';
+  if (lowToo && LEDGES.length && ledgeEdge(x, z, r)) return 'ledge';
   for (const [tx, tz] of TREES) if (Math.hypot(x - tx, z - tz) < .35 + r) return 'tree';
   for (const [rx, rz, rr] of ROCKS) if (Math.hypot(x - rx, z - rz) < rr + r * .9) return 'rock';
   return '';
 }
-function onLowWall(x, z, r) { for (const w of LOWWALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 1; return 0; }
 
 /* ================= State ================= */
 let G = null;
@@ -249,9 +287,23 @@ const balrogOf = s => G.models.find(m => m.side === s && flag(m, 'goblinMastery'
 const mGoblin = m => kwHas(m, 'Moria Goblin');
 const cdist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const edge = (a, b) => cdist(a, b) - a.r - b.r;
-const touching = (a, b) => a.on == null && b.on == null && !a.engine && !b.engine && edge(a, b) <= .06;   // nor is a Siege Engine (it is never Engaged)   // a model riding a War Beast is never in base contact
+const touching = (a, b) => a.on == null && b.on == null && !a.engine && !b.engine && !kin(a, b) && ((edge(a, b) <= .06 && sameLevel(a, b)) || linked(a, b));   // nor is a Siege Engine (it is never Engaged)   // a model riding a War Beast is never in base contact
+/* A Traitor Within (Gríma): while m.traitor is set the enemy treats him as a friend and he ignores them in turn. kin: such a pair */
+const kin = (a, b) => a.side !== b.side && !!(a.traitor || b.traitor);
+const foesOf = side => alive(other(side)).filter(o => !o.traitor);   // the enemies an army may pick a fight with
+function unmask(m, why) {
+  if (!m || !m.traitor) return;
+  m.traitor = 0; G.ver++;
+  log(`${nm(m)} ${why}: the enemy no longer treats him as a friend.`, m.side); flash(`${nm(m)} is unmasked!`);
+}
+const sameLevel = (a, b) => !LEDGES.length || Math.abs(levelAt(a.x, a.z) - levelAt(b.x, b.z)) < .3;
+/* Defended positions: an attacker who charged over a Barrier (or up at a ledge) counts as being in base contact with the defender.
+   G.links holds { a: attacker, d: defender, ax, az, dx, dz } and a link lasts for as long as both stand where they stood;
+   with door: 1 he stands in a Doorway: the two touch as usual, and the link says from which side he was charged. */
+const linkOn = L => { const a = G.models[L.a], d = G.models[L.d]; return a.alive && d.alive && a.x === L.ax && a.z === L.az && d.x === L.dx && d.z === L.dz; };
+const linked = (a, b) => !!(G && G.links && G.links.length && G.links.some(L => !L.door && ((L.a === a.id && L.d === b.id) || (L.a === b.id && L.d === a.id)) && linkOn(L)));
 const engaged = m => m.alive && G.models.some(o => o.alive && o.side !== m.side && touching(m, o));
-const hasCZ = m => m.alive && !m.prone && !engaged(m) && !m.ringOn && m.on == null && !m.engine;
+const hasCZ = m => m.alive && !m.traitor && !m.prone && !engaged(m) && !m.ringOn && m.on == null && !m.engine;
 const selM = () => sel == null ? null : G.models[sel];
 const nm = m => U(m).name;
 const isHero = m => !!U(m).hero;
@@ -395,7 +447,7 @@ function sizeModel(m) {
 function buildArmies(roster) {
   // 'random' picks one of the battlefields; an unknown or missing map is the original table
   setMap(roster.map === 'random' ? MAP_ORDER[Math.floor(Math.random() * MAP_ORDER.length)] : roster.map);
-  G = { v: 3, map: MAP.id, turn: 0, phase: 'deploy', priority: null, chooser: null, active: 'good', roster, scen: roster.scenario, ctrl: roster.ctrl || { good: 'human', evil: 'human' },
+  G = { v: 3, map: MAP.id, turn: 0, phase: 'deploy', priority: null, chooser: null, active: 'good', roster, scen: roster.scenario, ctrl: Object.assign({ good: 'human', evil: 'human' }, roster.ctrl),
     maxTurns: roster.maxTurns || 0, guide: 1, models: [], sides: {}, fights: [], mv: null, cur: null, standFast: [], powers: [], fx: {}, log: [], over: null, passed: {}, dec: {}, ver: 1 };
   for (const side of ['good', 'evil']) {
     const r = roster.sides[side], A = ARMY[r.key];
@@ -482,7 +534,7 @@ function deployWarband(side, wb) {
    its models are not drawn and cannot be touched. */
 const hiddenM = m => !!(G && G.phase === 'deploy' && m.undeployed);
 const wbsOf = side => [...new Set(G.models.filter(m => m.side === side).map(m => m.wb))];
-const depLeft = side => wbsOf(side).filter(wb => !G.dep.done[side].includes(wb));
+const depLeft = side => wbsOf(side).filter(wb => !G.dep.done[side].includes(wb) && !(G.dep.tr && side === 'evil' && wb === G.dep.tr.wb));
 const capOf = (side, wb) => G.models.find(m => m.side === side && m.wb === wb && m.captain);
 /* a Mirror, Drum or Nest stays off the table with its Warband */
 function propHidden(o) {
@@ -493,6 +545,9 @@ function propHidden(o) {
   if (o.kind === 'nest') { const d = own.filter(m => flag(m, 'nest')); return d.length > 0 && d.every(hiddenM); }
   return false;
 }
+/* the edge a model deploys from, and the model it must stay within 6″ of: Gríma the traitor belongs to an enemy Warband here */
+const zoneSide = m => m.traitor ? other(m.side) : m.side;
+const leaderOf = m => m.traitor && G.dep && G.dep.tr ? G.models[G.dep.tr.hero] : G.models.find(o => o.side === m.side && o.wb === m.wb && o.captain);
 const canDeployNow = m => !G.dep || !!(G.dep.cur && m.side === G.dep.cur.side && m.wb === G.dep.cur.wb && !m.undeployed);
 function rollOff(title) {
   const t = [];
@@ -568,6 +623,11 @@ async function depContinue() {
   }
   if (D.stage === 'warbands') {
     if (D.cur) return refresh();
+    if (!D.trAsked) {
+      D.trAsked = 1;
+      const g = alive('evil').find(o => flag(o, 'wormtongue'));
+      if (g) { D.asking = 1; refresh(); await chooseTraitor(g); if (!alive0()) return; D.asking = 0; }
+    }
     const side = D.who, left = depLeft(side);
     if (!left.length) return depFinish();
     let wb = left[0];
@@ -582,6 +642,32 @@ async function depContinue() {
     log(`${SIDE[side].naam} deploys the Warband of ${nm(capOf(side, wb))}.`, side);
     refresh();
   }
+}
+/* A Traitor Within: before either Army deploys Gríma's player picks: with Saruman's Warband, or among the enemy with a Hero of theirs.
+   Without Saruman only the second is open to him. */
+async function chooseTraitor(g) {
+  const s = alive(g.side).find(o => o.uid === 'saruman'), hs = alive(other(g.side)).filter(o => isHero(o) && o.on == null && !o.reserve);
+  let hero = null;
+  if (!hs.length) { if (!s) return; }
+  else if (isAI(g.side)) { const id = window.AI && AI.traitor ? AI.traitor(g, hs, s) : null; hero = hs.find(o => o.id === id) || (s ? null : hs[0]); }
+  else {
+    const r = await ask(`<h3>A Traitor Within</h3><p>Where does ${esc(nm(g))} deploy?${s ? '' : ' Without Saruman he hides among the enemy.'}</p><p class="sub">Among the enemy they take him for a friend: they cannot charge or shoot him, though they can target him with Magical Powers. That ends when he charges, burns supplies, or Saruman suffers a Wound.</p>
+      <div class="btnrow col">${s ? '<button class="seal" data-v="s">With Saruman’s Warband</button>' : ''}${hs.map(o => `<button data-v="${o.id}">Among the enemy, with ${esc(nm(o))}</button>`).join('')}</div>`, g.side);
+    hero = r.v === 's' ? null : hs.find(o => o.id === +r.v) || null;
+  }
+  if (!hero) { if (s) { g.wb = s.wb; g.captain = 0; log(`${nm(g)} deploys with Saruman.`, g.side); } return; }
+  g.traitor = 1; G.dep.tr = { id: g.id, wb: g.wb, hero: hero.id };
+  log(`A Traitor Within: ${nm(g)} hides among the enemy, with ${nm(hero)}.`, g.side); G.ver++;
+}
+/* Gríma is set down near the Hero he serves, once that Hero's Warband stands */
+function revealTraitor(g, h) {
+  g.undeployed = 0; g.x = 1000; g.z = 1000;
+  for (let k = 0; k < 400; k++) {
+    const a = k * 2.39996, d = h.r + g.r + .3 + k / 400 * 5.4, x = h.x + Math.sin(a) * d, z = h.z + Math.cos(a) * d;
+    if (!inZone(zoneSide(g), x, z, g.r) || blockedAt(x, z, g, 1) || foesOf(g.side).some(o => Math.hypot(o.x - x, o.z - z) - o.r - g.r <= .06)) continue;
+    g.x = x; g.z = z; g.rot = h.rot; snap(g); break;
+  }
+  G.ver++;
 }
 /* a Warband comes onto the table at its default spot; models that would stand on terrain, on a friend or outside the zone are placed afresh */
 function revealWarband(side, wb) {
@@ -609,6 +695,7 @@ function depHint() {
   const D = G.dep, w = D.cur ? D.cur.side : D.who, who = w ? SIDE[w].naam : '';
   if (D.stage === 'objectives') return `Domination: ${who} places objective ${G.obj.length + 1} of 5. Click a spot at least 12″ from the other objectives and 6″ from every table edge.`;
   if (D.stage === 'zone') return `${who} won the deployment roll-off and picks a deployment zone.`;
+  if (D.stage === 'warbands' && D.cur && D.tr && D.cur.side !== G.models[D.tr.hero].side && D.cur.wb === D.tr.wb) return `A Traitor Within: place ${nm(G.models[D.tr.id])} within 6″ of ${nm(G.models[D.tr.hero])}, inside the enemy deployment zone. Press the button when he stands where you want him.`;
   if (D.stage === 'warbands' && D.cur) { const n = depLeft('good').length + depLeft('evil').length - 1; return `${who} deploys the Warband of ${nm(capOf(D.cur.side, D.cur.wb))}: within ${zoneDepth()}″ of the own edge and 6″ of the Captain. Then press Warband placed${n ? ` (${n} more Warband${n > 1 ? 's' : ''} to come)` : ''}.`; }
   return 'Deployment.';
 }
@@ -616,6 +703,12 @@ function depDone(side) {
   const D = G.dep; if (!D || !D.cur || D.cur.side !== side) return false;
   const { wb } = D.cur, bad = deployProblems(side, wb); if (bad) { flash(bad); return false; }
   D.done[side].push(wb); D.cur = null; undo = []; sel = null; clearGroup(); G.propSel = null;
+  const T = D.tr;
+  if (T && !T.done && G.models[T.hero].side === side && G.models[T.hero].wb === wb) {   // now Gríma joins that Warband
+    T.done = 1; D.cur = { side: other(side), wb: T.wb }; revealTraitor(G.models[T.id], G.models[T.hero]);
+    log(`${nm(G.models[T.id])} slips in among the Warband of ${nm(G.models[T.hero])}.`, other(side)); refresh(); return true;
+  }
+  if (T && T.done && side !== G.models[T.hero].side && wb === T.wb) side = other(side);   // the turn goes on as if that Warband had just been placed
   D.who = depLeft(other(side)).length ? other(side) : side;
   if (!depLeft('good').length && !depLeft('evil').length) { depFinish(); return true; }
   depContinue();
@@ -714,7 +807,7 @@ async function burnSupplies() {
   const ids = fightingIds();
   for (const o of objLive()) {
     const who = alive(other(o.side)).find(m => onObj(m, o) && canBurn(m, ids)); if (!who) continue;
-    o.gone = 1; o.by = who.side; G.ver++;
+    o.gone = 1; o.by = who.side; G.ver++; unmask(who, 'burns the supplies');
     log(`${nm(who)} sets a Supply Marker of ${SIDE[o.side].naam} on fire.`, who.side);
     tray('End Phase · supplies', [{ label: 'Supply Marker destroyed', side: who.side, dice: [], ok: true, res: nm(who) }]);
   }
@@ -1072,7 +1165,7 @@ function reclaimGold(o, sm) {
 }
 /* a model moving into base contact with a dropped Gold Marker picks it up (Cavalry must dismount, so cannot); Smaug reclaims it */
 function goldPickup(m, pts) {
-  if (!m.alive) return;
+  if (!m.alive || m.st.ringDrag) return;
   for (const o of liveProps().filter(o => o.kind === 'gold' && o.carrier == null)) {
     const near = (x, z) => Math.hypot(x - o.x, z - o.z) - o.r - m.r <= .12;
     let hit = near(m.x, m.z);
@@ -1157,13 +1250,15 @@ function backLineOk(m, x0, z0, x1, z1) {
   }
   return true;
 }
-const clearOfFoes = (m, x, z) => !alive(other(m.side)).some(e => Math.hypot(x - e.x, z - e.z) - e.r - m.r <= .06);
+const clearOfFoes = (m, x, z) => !alive(other(m.side)).some(e => !kin(m, e) && Math.hypot(x - e.x, z - e.z) - e.r - m.r <= .06);
 // where a friend standing in the way can step to, the least distance it must, so the loser's line is open
-function makeWaySpot(o, l, x1, z1, taken) {
+/* Make Way (Rules Manual p.51): up to 1", also when Prone; not when Engaged or kept from moving. Barge: up to the full 3" */
+const canMakeWay = o => !engaged(o) && o.on == null && !o.engine && !flag(o, 'warBeast') && !o.fx.transfix && !o.paralysed && !o.st.knocked;
+function makeWaySpot(o, l, x1, z1, taken, max = 1) {
   const dx = x1 - l.x, dz = z1 - l.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
   const dirs = [[-uz, ux], [uz, -ux], [ux, uz]];
   for (let k = 0; k < 8; k++) dirs.push([Math.sin(k * Math.PI / 4), Math.cos(k * Math.PI / 4)]);
-  for (let d = .05; d <= 3.001; d += .05) {
+  for (let d = .05; d <= max + .001; d += .05) {
     for (const [ax, az] of dirs) {
       const x = o.x + ax * d, z = o.z + az * d;
       const t = Math.max(0, Math.min(1, ((x - l.x) * dx + (z - l.z) * dz) / (L * L)));
@@ -1180,7 +1275,7 @@ function makeWaySpot(o, l, x1, z1, taken) {
 function backAwaySpot(l, winners, opts = {}) {
   if (l.prone) return null;
   const dirs = backDirs(l, winners);
-  const free = (o) => o.side === l.side && !o.prone && !engaged(o) && !(opts.noMakeWay);
+  const free = (o) => o.side === l.side && canMakeWay(o) && !(opts.noMakeWay);
   let best = null;
   for (const a of dirs) {
     const x = l.x + Math.sin(a) * BACK, z = l.z + Math.cos(a) * BACK;
@@ -1210,6 +1305,7 @@ function cannotGetOut(f) {
   for (const side of ['good', 'evil']) {
     if (G.sides[side].key !== 'MO') continue;
     const mine = f[side].map(i => G.models[i]).filter(m => m.alive), foes = f[other(side)].map(i => G.models[i]).filter(m => m.alive);
+    const B = barrierOf(f); if (B && B.safe && B.d.side !== side) continue;   // a defender does not have to Back Away
     for (const g of mine.filter(mGoblin)) if (foes.some(e => touching(e, g) && !flag(e, 'immovable') && (e.prone || !backAwaySpot(e, mine)))) out.add(g.id);
   }
   return out;
@@ -1223,18 +1319,24 @@ async function marauderLoss(t) {
   G.ver++;
 }
 /* the Warg is slain: every Goblin still riding dismounts as a Goblin Warrior and rolls on the Thrown Rider chart */
-async function marauderThrown(t, groups) {
-  const g = t.gob, kit = []; t.gob = null;
+/* the Goblins of a Warg Marauder on foot; at: where the first one is put when they dismount */
+function marauderSplit(t, at) {
+  const g = t.gob, kit = [], cx = t.x, cz = t.z; t.gob = null;
   if (g.sh) kit.push('sh'); for (let i = 0; i < g.bows; i++) kit.push('bow');
   t.uid = 'gob_w'; t.mount = null; t.w = t.wMax = 1; t.gear = kit[0] === 'sh' ? { shield: 1 } : { missile: 'orcbow' }; sizeModel(t); refigure(t);
+  if (at) { t.x = at.x; t.z = at.z; }   // dismounting: placed beside the Warg
   const riders = [t];
   for (const opt of kit.slice(1)) {
     const n = makeModel(t.side, 'gob_w', t.wb, [UNITS.gob_w.opts.find(o => o.id === opt)], { fromMarauder: t.id });
     n.x = t.x + 30; n.z = t.z;
-    spot: for (let ring = 0; ring < 4; ring++) for (let k = 0; k < 16; k++) { const d = t.r + n.r + .05 + ring * 1.05, ang = k / 16 * Math.PI * 2 + ring * .2, x = t.x + Math.sin(ang) * d, z = t.z + Math.cos(ang) * d; if (!blockedAt(x, z, n, 1)) { n.x = x; n.z = z; break spot; } }
+    spot: for (let ring = 0; ring < 4; ring++) for (let k = 0; k < 16; k++) { const d = t.r + n.r + .05 + ring * 1.05, ang = k / 16 * Math.PI * 2 + ring * .2, x = cx + Math.sin(ang) * d, z = cz + Math.cos(ang) * d; if (!blockedAt(x, z, n, 1) && (!at || clearOfFoes(n, x, z))) { n.x = x; n.z = z; break spot; } }
     n.rot = t.rot;
     G.sides[t.side].start++; refigure(n); riders.push(n);
   }
+  return riders;
+}
+async function marauderThrown(t, groups) {
+  const riders = marauderSplit(t);
   log(`The Warg Marauder’s Warg is slain: ${riders.length} Goblin${riders.length > 1 ? 's' : ''} tumble${riders.length > 1 ? '' : 's'} to the ground.`, t.side);
   for (const m of riders) {
     const r = d6();
@@ -1429,12 +1531,18 @@ function refigure(m) {
 function setProne(m) { const g = objs[m.id]; if (!g) return; const b = g.userData.body; b.rotation.x = m.prone ? -1.45 : 0; b.position.y = m.prone ? .25 : .13; b.position.z = m.prone ? -.35 * m.height / 1.3 : 0; }
 
 /* ================= Blocking, line of sight ================= */
-function blockedAt(x, z, m, lowBlocks, ignore) {
+/* Invisible (the One Ring): models of either side may move through him, and he moves through anyone and ignores enemy Control Zones,
+   as long as nobody ends on top of somebody else. Ringwraiths and Sauron (Will of Evil) are not fooled. */
+const unseen = (m, o) => !!(m.ringOn && !flag(o, 'willOfEvil')) || kin(m, o);
+const passes = (m, o) => unseen(m, o) || unseen(o, m);
+/* through: models that m may pass through do not count (never for the spot where a move ends) */
+function blockedAt(x, z, m, lowBlocks, ignore, through) {
   if (Math.abs(x) > HALF - m.r || Math.abs(z) > HALF - m.r) return 'board edge';
   const t = terrainBlock(x, z, m.r, lowBlocks); if (t) return t;
+  if (!through && m.height) { const e = onEdge(m, x, z); if (e) return e; }
   if (G.obj) for (const o of G.obj) if (o.kind === 'supply' && !o.gone && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return 'supplies';
   if (G.props) for (const o of G.props) if (!o.gone && !o.carried && !FLATPROP.includes(o.kind) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return propName(o);
-  for (const o of G.models) if (o.alive && o !== m && o !== ignore && o.on == null && !hiddenM(o) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return 'another model';
+  for (const o of G.models) if (o.alive && o !== m && o !== ignore && o.on == null && !hiddenM(o) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02 && !(through && passes(m, o))) return 'another model';
   return '';
 }
 const losRay = new THREE.Raycaster();
@@ -1445,11 +1553,11 @@ function los(a, b) {
   const pts = [[0, .92], [0, .65], [0, .38], [W, .7], [-W, .7], [W * .5, .22], [-W * .5, .22]];
   const rays = [], pieces = new Map(); let vis = 0;
   const ignoreNear = [];
-  for (const mesh of losMeshes) { if (mesh.userData.label !== 'low wall' && mesh.userData.label !== 'rock') continue; const p = mesh.position; if (Math.hypot(p.x - a.x, p.z - a.z) < a.r + .55) ignoreNear.push(mesh.userData.pid); }
+  for (const mesh of losMeshes) { if (!['low wall', 'rock', 'hedge', 'barricade'].includes(mesh.userData.label)) continue; const p = mesh.position; if (Math.hypot(p.x - a.x, p.z - a.z) < a.r + .55) ignoreNear.push(mesh.userData.pid); }
   for (const [o, y] of pts) {
     const tp = new V(b.x + px * o, hb + .13 + y * H, b.z + pz * o), dir = tp.clone().sub(eye), dist = dir.length(); dir.normalize();
     let block = null;
-    for (let s = 1; s < 30; s++) { const q = eye.clone().addScaledVector(dir, dist * s / 30); if (q.y < heightAt(q.x, q.z) - .02) { block = { pid: 'hill', label: 'hill' }; break; } }
+    for (let s = 1; s < 30; s++) { const q = eye.clone().addScaledVector(dir, dist * s / 30); if (q.y < heightAt(q.x, q.z) - .02) { const lg = q.y >= groundAt(q.x, q.z) - .02; block = { pid: lg ? 'ledge' : 'hill', label: lg ? 'ledge' : 'hill' }; break; } }
     if (!block) { losRay.set(eye, dir); losRay.near = 0; losRay.far = dist - .05;
       for (const h of losRay.intersectObjects(losMeshes, false)) { if (ignoreNear.includes(h.object.userData.pid)) continue; block = { pid: h.object.userData.pid, label: h.object.userData.label }; break; } }
     if (block) pieces.set(block.pid, block.label); else vis++;
@@ -1466,7 +1574,116 @@ const canSee = (a, b) => !(b.ringOn && a.side !== b.side && b.alive && !flag(a, 
 const GS = .5, GN = BOARD / GS;
 let gridCache = null;
 setMap('classic');   // the table shown behind the menus, until a game picks its own battlefield
-function needJump(m) { return !isCav(m) && !flag(m, 'fly') && !flag(m, 'spectralWalk') && !flag(m, 'swift') && m.height / 2 < LOWH; }   // Swift Movement ignores Obstacles   // Spectral Walk always passes Jump Tests
+/* Obstacles (Rules Manual p.31-34): a model steps over anything up to half its own height, takes a Jump Test for anything up to its
+   height and a Climb Test for anything higher (Cavalry cannot climb). Low walls, hedges and barricades are crossed; ledges have a top. */
+const obstacle = (m, h) => h > m.height / 2 + 1e-6;
+const skipsTests = m => !!((flag(m, 'fly') && !m.prone) || flag(m, 'swift') || flag(m, 'spectralWalk'));   // Swift Movement ignores Obstacles, Spectral Walk always passes
+const inRect = (w, x, z, r = 0) => x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r;
+const wallUnder = (m, x, z, r = 0) => LOWWALLS.find(w => obstacle(m, w[4]) && inRect(w, x, z, r)) || null;
+/* a spot where a model cannot stand: astride an Obstacle or half over the edge of a ledge */
+const onEdge = (m, x, z) => wallUnder(m, x, z, m.r) ? 'low wall' : LEDGES.length && ledgeEdge(x, z, m.r) ? 'the edge of the ledge' : '';
+/* the path in steps of 0.1", with the leg each step belongs to */
+function samples(pts) {
+  const out = [{ x: pts[0][0], z: pts[0][1], i: 1 }];
+  for (let i = 1; i < pts.length; i++) { const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .1)); for (let k = 1; k <= n; k++) out.push({ x: x0 + (x1 - x0) * k / n, z: z0 + (z1 - z0) * k / n, i }); }
+  return out;
+}
+/* the Obstacles a path crosses, in order: { j: step, kind: 'jump' | 'climb', h, down } */
+function crossings(m, pts, s) {
+  if ((flag(m, 'fly') && !m.prone) || (!LEDGES.length && !LOWWALLS.some(w => obstacle(m, w[4])))) return [];
+  s = s || samples(pts);
+  const out = []; let w0 = wallUnder(m, s[0].x, s[0].z), l0 = levelAt(s[0].x, s[0].z);
+  for (let j = 1; j < s.length; j++) {
+    const w = wallUnder(m, s[j].x, s[j].z), l = levelAt(s[j].x, s[j].z);
+    if (w && w !== w0) out.push({ j, kind: w[4] <= m.height + 1e-6 ? 'jump' : 'climb', h: w[4], what: w[5] || 'low wall' });
+    const dh = Math.abs(l - l0);
+    if (l > l0 ? obstacle(m, dh) : dh > m.height + 1e-6) out.push({ j, kind: dh <= m.height + 1e-6 ? 'jump' : 'climb', h: dh, down: l < l0, what: 'ledge' });
+    w0 = w; l0 = l;
+  }
+  return out;
+}
+/* climbing counts the height as Difficult Terrain; Swift Movement and Spectral Walk only the height itself; a jump costs nothing extra */
+const crossCost = (m, c) => flag(m, 'swift') ? c.h : c.kind === 'climb' ? c.h * (flag(m, 'spectralWalk') ? 1 : 2) : 0;
+/* does the straight line from (x0, z0) to (x1, z1) cut through the rectangle? */
+function cutsRect(w, x0, z0, x1, z1) {
+  let a = 0, b = 1; const dx = x1 - x0, dz = z1 - z0;
+  for (const [p, d, lo, hi] of [[x0, dx, w[0], w[2]], [z0, dz, w[1], w[3]]]) {
+    if (Math.abs(d) < 1e-9) { if (p <= lo || p >= hi) return false; continue; }
+    let t0 = (lo - p) / d, t1 = (hi - p) / d; if (t0 > t1) [t0, t1] = [t1, t0];
+    a = Math.max(a, t0); b = Math.min(b, t1); if (a >= b) return false;
+  }
+  return true;
+}
+/* ---------- Defended positions (Rules Manual p.54-57) ----------
+   A Barrier protects whoever stands against it when it is at least half the attacker's height and the defender can see over it;
+   a ledge does the same for whoever stands at its edge, unless it is taller than the attacker (then he cannot be charged from below). */
+const barrierFor = (m, h) => h >= m.height / 2 - 1e-6;
+const atWall = (e, w) => { const dx = Math.max(w[0] - e.x, 0, e.x - w[2]), dz = Math.max(w[1] - e.z, 0, e.z - w[3]); const d = Math.hypot(dx, dz); return d > 0 && d <= e.r + .12; };
+const canDefend = e => e.alive && !e.prone && e.on == null && !e.engine && !flag(e, 'warBeast');
+const defendsWall = (e, w, m) => canDefend(e) && barrierFor(m, w[4]) && e.height * .88 > w[4] && atWall(e, w);
+function defendsLedge(e, m) {   // the ledge on whose edge e stands above m, or null
+  if (!LEDGES.length || !canDefend(e)) return null;
+  const l = ledgeAt(e.x, e.z); if (!l || !barrierFor(m, l[4]) || l[4] > m.height + 1e-6) return null;
+  return Math.min(e.x - l[0], l[2] - e.x, e.z - l[1], l[3] - e.z) <= e.r + .12 ? l : null;
+}
+/* the enemies whose Control Zone reaches over a Barrier against m: he cannot cross it there */
+let holdCache = null;
+function holders(m) {
+  const key = m.id + '|' + G.ver; if (holdCache && holdCache.key === key) return holdCache.v;
+  const v = [];
+  if (LOWWALLS.length || LEDGES.length) for (const e of alive(other(m.side))) {
+    if (!hasCZ(e) || unseen(m, e)) continue;
+    for (const w of LOWWALLS) if (defendsWall(e, w, m)) v.push({ e, w });
+    const l = defendsLedge(e, m); if (l) v.push({ e, l });
+  }
+  holdCache = { key, v }; return v;
+}
+/* may m's centre not pass here because the Barrier under it is defended? up: he is climbing onto a ledge at this step */
+const heldAt = (m, x, z, up) => { for (const o of holders(m)) if ((o.w ? inRect(o.w, x, z) : up && o.l === up) && Math.hypot(x - o.e.x, z - o.e.z) - o.e.r - m.r < 1) return o.e; return null; };
+/* a Control Zone stops at impassable terrain and at Obstacles, except where its owner defends them */
+function czStops(e, x, z, m) {
+  for (const w of WALLS) if (cutsRect(w, e.x, e.z, x, z)) return true;
+  for (const w of LOWWALLS) if (obstacle(m, w[4]) && cutsRect(w, e.x, e.z, x, z) && !defendsWall(e, w, m)) return true;
+  if (LEDGES.length && obstacle(m, Math.abs(levelAt(e.x, e.z) - levelAt(x, z)))) return !(levelAt(e.x, e.z) > levelAt(x, z) && defendsLedge(e, m));
+  return false;
+}
+/* a Doorway: only one model may charge a defender from each side of it. Returns the Doorway e holds against m, or null */
+const doorAxis = D => D[2] - D[0] > D[3] - D[1] ? 'x' : 'z';
+function doorOf(e, m) {
+  if (!DOORS.length || !canDefend(e)) return null;
+  for (const D of DOORS) {
+    const ax = doorAxis(D), lo = ax === 'x' ? D[0] : D[1], hi = ax === 'x' ? D[2] : D[3], p = ax === 'x' ? e.x : e.z;
+    if (!inRect(D, e.x, e.z, .3) || p < lo || p > hi) continue;
+    if (4 * e.r <= hi - lo) continue;                                        // two such models fit side by side: too big to defend
+    if (Math.max(p - e.r - lo, hi - p - e.r) >= 2 * m.r) continue;           // m could squeeze past without touching him
+    return D;
+  }
+  return null;
+}
+const doorSide = (D, x, z) => Math.sign(doorAxis(D) === 'x' ? z - (D[1] + D[3]) / 2 : x - (D[0] + D[2]) / 2) || 1;
+const doorTaken = (D, e, x, z) => !!(G.links && G.links.some(L => L.door && L.d === e.id && linkOn(L) && doorSide(D, L.ax, L.az) === doorSide(D, x, z)));
+/* where m stands to charge e over a Barrier or up at a ledge: against the far side of it, as close to him as possible */
+function overSpot(m, e) {
+  if (!LOWWALLS.length && !LEDGES.length) return null;
+  if ((G.links || []).some(L => !L.door && L.d === e.id && linkOn(L))) return null;   // only a single model may charge over it
+  const budget = moveBudget(m) - (drumBonus(m) ? 3 : 0), gap = .01, spots = [];
+  const sides = (w, out) => {   // the point on the other side of the wall, or below the edge he stands on
+    if (e.x > w[0] - .2 && e.x < w[2] + .2) spots.push(...[[w[1], -1], [w[3], 1]].filter(([z, sg]) => out ? Math.abs(e.z - z) <= e.r + .12 : Math.sign((w[1] + w[3]) / 2 - e.z) === sg).map(([z, sg]) => ({ z: z + sg * (m.r + gap), x: e.x, ax: 'x', lo: w[0], hi: w[2] })));
+    if (e.z > w[1] - .2 && e.z < w[3] + .2) spots.push(...[[w[0], -1], [w[2], 1]].filter(([x, sg]) => out ? Math.abs(e.x - x) <= e.r + .12 : Math.sign((w[0] + w[2]) / 2 - e.x) === sg).map(([x, sg]) => ({ x: x + sg * (m.r + gap), z: e.z, ax: 'z', lo: w[1], hi: w[3] })));
+  };
+  for (const w of LOWWALLS) if (defendsWall(e, w, m)) sides(w, false);
+  const l = defendsLedge(e, m); if (l && !sameLevel(m, e)) sides(l, true);
+  let best = null;
+  for (const s of spots) for (let k = 0; k <= 12; k++) {
+    const off = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .15, x = s.x + (s.ax === 'x' ? off : 0), z = s.z + (s.ax === 'z' ? off : 0), p0 = s.ax === 'x' ? x : z;
+    if (p0 < s.lo - .2 || p0 > s.hi + .2 || Math.hypot(x - m.x, z - m.z) > budget + 1e-6 || blockedAt(x, z, m, 0) || endTether(m, x, z)) continue;
+    if (alive(e.side).some(o => o !== e && o.on == null && Math.hypot(x - o.x, z - o.z) - o.r - m.r <= .06 && Math.abs(levelAt(x, z) - levelAt(o.x, o.z)) < .3)) continue;
+    const p = Math.hypot(x - m.x, z - m.z) < .02 ? { pts: [[m.x, m.z], [x, z]], cost: 0 } : findPath(m, x, z, 'charge'); if (p.err || p.cost > budget + 1e-6) continue;
+    if (!best || p.cost < best.cost) best = { x, z, cost: p.cost, pts: p.pts, also: [], over: 1 };
+    break;
+  }
+  return best;
+}
 function costMul(m, x, z) {
   const vine = G && G.powers.some(p => p.key === 'vines' && G.models[p.caster].side !== m.side && Math.hypot(x - p.x, z - p.z) <= 3.5 + m.r);
   if (flag(m, 'fly') || flag(m, 'spectralWalk')) return 1;   // Spectral Walk: never slowed by Difficult Terrain
@@ -1481,28 +1698,39 @@ function buildGrid(m, mode) {
   const key = m.id + mode + G.ver;
   if (gridCache && gridCache.key === key) return gridCache;
   const blk = new Uint8Array(GN * GN), en = alive(other(m.side)).filter(e => e !== m);
-  const czs = en.filter(hasCZ), startIn = czs.filter(e => edge(m, e) < 1);   // Control Zones do not change while the grid is built
+  const czs = en.filter(e => hasCZ(e) && !unseen(m, e)), startIn = czs.filter(e => edge(m, e) < 1 && !czStops(e, m.x, m.z, m));   // Control Zones do not change while the grid is built
   for (let gx = 0; gx < GN; gx++) for (let gz = 0; gz < GN; gz++) {
     const x = -HALF + (gx + .5) * GS, z = -HALF + (gz + .5) * GS;
-    let b = blockedAt(x, z, m, 0) ? 1 : 0;
+    let b = blockedAt(x, z, m, 0, null, 1) ? 1 : 0;
+    if (!b && heldAt(m, x, z, ledgeAt(x, z))) b = 1;
     if (!b && mode === 'move') for (const e of czs) {
       const ed = Math.hypot(x - e.x, z - e.z) - e.r - m.r;
-      if (ed < 1) { if (startIn.includes(e)) { if (ed < edge(m, e) - .05) { b = 1; break; } } else { b = 1; break; } }
+      if (ed < 1 && !czStops(e, x, z, m)) { if (startIn.includes(e)) { if (ed < edge(m, e) - .05) { b = 1; break; } } else { b = 1; break; } }
     }
     blk[gx * GN + gz] = b;
   }
   return (gridCache = { key, blk });
 }
 function segClear(m, x0, z0, x1, z1, mode, target) {
-  const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1)), en = alive(other(m.side));
-  const startIn = en.filter(e => hasCZ(e) && edge(m, e) < 1);
+  const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1)), en = alive(other(m.side)).filter(e => !unseen(m, e));
+  const startIn = en.filter(e => hasCZ(e) && edge(m, e) < 1 && !czStops(e, m.x, m.z, m));
+  let lv = levelAt(x0, z0), rim = LEDGES.length && ledgeEdge(x0, z0, m.r) ? -1 : null;
   for (let i = 1; i <= n; i++) {
     const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
-    const r = blockedAt(x, z, m, 0, target); if (r) return r;
+    const r = blockedAt(x, z, m, 0, target, 1); if (r) return r;
+    let up = null;
+    if (LEDGES.length) {
+      const l = levelAt(x, z), on = ledgeEdge(x, z, m.r);
+      if (l !== lv && isCav(m) && Math.abs(l - lv) > m.height) return 'too high for a mount';
+      if (l > lv) up = ledgeAt(x, z);
+      if (on && rim == null) rim = lv; else if (!on && rim != null) { if (rim === l) return 'the ledge'; rim = null; }   // over the edge, never along it
+      lv = l;
+    }
+    const held = heldAt(m, x, z, up); if (held) return `${nm(held)} defends the ${up ? 'ledge' : 'barrier'}`;
     if (mode === 'move') for (const e of en) {
       if (!hasCZ(e)) continue;
       const ed = Math.hypot(x - e.x, z - e.z) - e.r - m.r;
-      if (ed < 1 - 1e-3) { if (!startIn.includes(e)) return 'Control Zone of ' + nm(e); if (ed < edge(m, e) - .05) return 'closer to ' + nm(e); }
+      if (ed < 1 - 1e-3 && !czStops(e, x, z, m)) { if (!startIn.includes(e)) return 'Control Zone of ' + nm(e); if (ed < edge(m, e) - .05) return 'closer to ' + nm(e); }
     }
   }
   return '';
@@ -1511,22 +1739,19 @@ function pathCost(m, pts) {
   let c = 0;
   for (let i = 1; i < pts.length; i++) { const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1));
     for (let k = 0; k < n; k++) { const t = (k + .5) / n; c += d / n * costMul(m, x0 + (x1 - x0) * t, z0 + (z1 - z0) * t); } }
+  for (const k of crossings(m, pts)) c += crossCost(m, k);
   return c;
 }
-function crossesLow(pts) {
-  for (let i = 1; i < pts.length; i++) { const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1));
-    for (let k = 0; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; if (onLowWall(x, z, 0)) return { i, k, n }; } }
-  return null;
-}
 function findPath(m, tx, tz, mode, target) {
+  const end = blockedAt(tx, tz, m, 0, target); if (end) return { err: end };
+  // whoever ignores Control Zones may still not end in base contact without charging
+  if (mode === 'move' && (m.ringOn || m.traitor) && alive(other(m.side)).some(e => e.on == null && !e.engine && !touching(m, e) && Math.hypot(tx - e.x, tz - e.z) - e.r - m.r <= .06)) return { err: 'in base contact: charge instead' };
   if (flag(m, 'fly') && !m.prone) {
-    const r = blockedAt(tx, tz, m, 0, target); if (r) return { err: r };
     if (inWood(tx, tz)) return { err: 'cannot land in the woods' };
-    if (mode === 'move' && alive(other(m.side)).some(e => hasCZ(e) && Math.hypot(tx - e.x, tz - e.z) - e.r - m.r < 1)) return { err: 'lands in a Control Zone: charge instead' };
+    if (mode === 'move' && alive(other(m.side)).some(e => hasCZ(e) && !unseen(m, e) && Math.hypot(tx - e.x, tz - e.z) - e.r - m.r < 1)) return { err: 'lands in a Control Zone: charge instead' };
     return { pts: [[m.x, m.z], [tx, tz]], cost: Math.hypot(tx - m.x, tz - m.z) };
   }
   if (!segClear(m, m.x, m.z, tx, tz, mode, target)) { const pts = [[m.x, m.z], [tx, tz]]; return { pts, cost: pathCost(m, pts) }; }
-  const end = blockedAt(tx, tz, m, 0, target); if (end) return { err: end };
   const grid = buildGrid(m, mode).blk;
   const ci = (x, z) => [Math.max(0, Math.min(GN - 1, Math.floor((x + HALF) / GS))), Math.max(0, Math.min(GN - 1, Math.floor((z + HALF) / GS)))];
   const [sx, sz] = ci(m.x, m.z), [ex, ez] = ci(tx, tz);
@@ -1547,7 +1772,13 @@ function findPath(m, tx, tz, mode, target) {
       if (!dx && !dz) continue;
       const nx = cx + dx, nz = cz + dz; if (nx < 0 || nz < 0 || nx >= GN || nz >= GN) continue;
       const ni = nx * GN + nz; if (closed[ni] || (grid[ni] && ni !== ex * GN + ez)) continue;
-      const g2 = gscore[cur] + Math.hypot(dx, dz) * GS * costMul(m, -HALF + (nx + .5) * GS, -HALF + (nz + .5) * GS);
+      const wx = -HALF + (nx + .5) * GS, wz = -HALF + (nz + .5) * GS;
+      let g2 = gscore[cur] + Math.hypot(dx, dz) * GS * costMul(m, wx, wz);
+      if (LEDGES.length) {   // climbing costs its height; hugging the rim is to be avoided
+        const dh = Math.abs(levelAt(wx, wz) - levelAt(-HALF + (cx + .5) * GS, -HALF + (cz + .5) * GS));
+        if (dh > m.height + 1e-6) { if (isCav(m)) continue; g2 += crossCost(m, { kind: 'climb', h: dh }); }
+        if (ledgeEdge(wx, wz, m.r)) g2 += .6;
+      }
       if (g2 > lim) continue;
       if (g2 < gscore[ni]) { gscore[ni] = g2; from[ni] = cur; push(g2 + h(ni), ni); }
     }
@@ -1863,6 +2094,7 @@ async function wound(t, part, src, groups, opt = {}) {
   // Plenty of Orcs: the Great Beast's Commander losing his last Wound while riding it costs the Howdah a Wound instead
   if (flag(t, 'plentyOrcs') && t.on != null && t.w <= 1) { const b = G.models[t.on]; if (b && b.alive && b.howdah && b.howdah.w > 0) { log(`Plenty of Orcs: another Orc takes command; the Howdah of ${nm(b)} suffers the Wound.`, t.side); return wound(b, 'howdah', src, groups); } }
   t.w--; t.lost++;
+  if (t.uid === 'saruman') for (const o of alive(t.side)) unmask(o, 'is betrayed by the Wound Saruman suffers');
   if (t.gob && t.w > 0) await marauderLoss(t);
   if (opt.slay && t.w > 0) { log(`${nm(t)} cannot survive the Wound and is slain outright.`, t.side); t.lost += t.w; t.w = 0; }
   if (opt.morgul && t.w > 0) { log(`The Morgul Blade: ${nm(t)} loses all remaining Wounds.`, t.side); t.lost += t.w; t.w = 0; }
@@ -2064,13 +2296,14 @@ function unbrokenWhy(s) {
 function casualties(s) { return G.models.filter(m => m.side === s && !m.alive && !m.reserve && !m.engine).length + G.models.filter(m => m.side === s && m.fx.pippin && (!m.alive || !isCav(m))).length; }
 
 /* ---------- heroic actions ---------- */
-const HEROIC = { move: ['Heroic Move', 'Heroic March', 'Heroic Resolve', 'Heroic Channelling'], shoot: ['Heroic Accuracy'], fight: ['Heroic Combat', 'Heroic Strike', 'Heroic Strength', 'Heroic Defence', 'Heroic Challenge'] };
-const UNIVERSAL = ['Heroic Move', 'Heroic Combat'];
+const HEROIC = { move: ['Heroic Move', 'Heroic March', 'Heroic Resolve', 'Heroic Channelling'], shoot: ['Heroic Shoot', 'Heroic Accuracy'], fight: ['Heroic Combat', 'Heroic Strike', 'Heroic Strength', 'Heroic Defence', 'Heroic Challenge'] };
+const UNIVERSAL = ['Heroic Move', 'Heroic Shoot', 'Heroic Combat'];
 const HEROIC_TXT = {
   'Heroic Move': 'Acts first in the Move phase; friends within 6″ may move with him (With Me!).',
   'Heroic March': 'He and friends within 6″ move 3″ further (5″ when mounted or flying); he may not charge.',
   'Heroic Resolve': 'Friends within 6″ get a free Resist dice; he passes Courage tests for a Broken army.',
   'Heroic Channelling': 'His next power is cast as if he rolled a 6.',
+  'Heroic Shoot': 'Shoots before everyone else. He may shout Loose!: friends within 6″ then shoot with him, or not at all this phase.',
   'Heroic Accuracy': 'He gains Sharpshooter and re-rolls failed In The Way tests.',
   'Heroic Combat': 'His fight is resolved first; if every enemy falls, he may move or charge again.',
   'Heroic Strike': 'Adds D3 to his Fight value for this phase.',
@@ -2085,6 +2318,7 @@ function canDeclare(m, h, phase) {
   if (!(UNIVERSAL.includes(h) || U(m).heroics.includes(h))) return false;
   if (might(m) < heroicCost(m, h) && !rightHandOK(m, h)) return false;
   if (phase === 'move' && ['Heroic Move', 'Heroic March'].includes(h) && engaged(m)) return false;
+  if (h === 'Heroic Shoot') return phase === 'shoot' && !engaged(m) && (!shootBar(m) || (!m.ringOn && looseList(m).length > 0));   // only offered when it lets somebody shoot
   if (phase === 'shoot' && engaged(m) && !flag(m, 'deadlyShot')) return false;
   if (h === 'Heroic Challenge') return phase === 'fight' && challengeTargets(m).length > 0;
   if (phase === 'fight' && !engaged(m) && !G.fights.some(f => f.sup.good.includes(m.id) || f.sup.evil.includes(m.id))) return false;
@@ -2092,10 +2326,10 @@ function canDeclare(m, h, phase) {
   return true;
 }
 const prioLine = () => G.priority ? `<p class="prioline"><b class="${G.priority}">${SIDE[G.priority].naam}</b> has Priority this turn${G.prioWho && G.prioWho !== G.priority ? ` (${SIDE[G.prioWho].naam} won the roll and gave it away)` : G.prioWho ? ` (won the roll)` : ''}${G.phase === 'move' ? ' and moves first' : G.phase === 'shoot' ? ' and shoots first' : ' and chooses the order of the fights'}.</p>` : '';
-/* Whips of the Master: a friendly Hero within 6" of a Taskmaster (the Taskmaster himself too) makes a Heroic Move or March free on a 4+.
+/* Whips of the Master: a friendly Hero within 6" of a Taskmaster (the Taskmaster himself too) makes a Heroic Move, March or Shoot free on a 4+.
    Returns true when the Might point is not spent, false after a failed roll, null when the rule does not apply. */
 function whipsFree(m, h, groups) {
-  if ((h !== 'Heroic Move' && h !== 'Heroic March') || heroicCost(m, h) < 1 || !alive(m.side).some(o => flag(o, 'whips') && edge(o, m) <= 6)) return null;
+  if (!['Heroic Move', 'Heroic March', 'Heroic Shoot'].includes(h) || heroicCost(m, h) < 1 || !alive(m.side).some(o => flag(o, 'whips') && edge(o, m) <= 6)) return null;
   const r = d6(), ok = r >= 4;
   groups.push({ label: `Whips of the Master: ${nm(m)} (4+)`, side: m.side, dice: [r], ok, res: ok ? 'free' : 'Might spent' });
   return ok;
@@ -2631,7 +2865,7 @@ function tramplePath(b, ang, dist, done = []) {
   for (let d = step; d <= dist + 1e-6; d += step) {
     const nx = b.x + dx * d, nz = b.z + dz * d;
     if (Math.abs(nx) > HALF - b.r || Math.abs(nz) > HALF - b.r) { why = 'edge'; break; }
-    const tb = terrainBlock(nx, nz, b.r, 0); if (tb) { why = tb; break; }
+    const tb = terrainBlock(nx, nz, b.r, 0) || (LEDGES.length && !ledgeAt(b.x, b.z) && ledgeEdge(nx, nz, b.r) ? 'ledge' : ''); if (tb) { why = tb; break; }   // a War Beast does not climb
     const ar = areaAt(nx, nz); if (ar && ar.kind === 'wood') { why = 'woods'; break; }
     const pr = (G.props || []).find(o => !o.gone && !o.carried && !FLATPROP.includes(o.kind) && Math.hypot(nx - o.x, nz - o.z) < o.r + b.r - .02); if (pr) { why = propName(pr); break; }
     for (const o of G.models) if (o.alive && o !== b && o.on == null && !seen.has(o.id) && !hiddenM(o) && Math.hypot(nx - o.x, nz - o.z) < o.r + b.r - .02) { seen.add(o.id); met.push({ id: o.id, x, z, beast: !!flag(o, 'warBeast'), done: done.includes(o.id) }); }
@@ -2992,17 +3226,18 @@ async function startMovePhase() {
   for (const [id, h] of Object.entries(dec)) { const m = G.models[id];
     if (h === 'Heroic Resolve') m.fx.hresolve = 1; if (h === 'Heroic Channelling') m.fx.hchannel = 1; if (h === 'Heroic March') m.fx.hmarch = 1; }
   const movers = Object.entries(dec).filter(([, h]) => h === 'Heroic Move').map(([id]) => +id);
-  const queue = [];
-  if (movers.length) {
-    const gs = movers.filter(i => G.models[i].side === 'good'), es = movers.filter(i => G.models[i].side === 'evil');
-    let first = gs.length ? 'good' : 'evil';
-    if (gs.length && es.length) { const r = d6(); first = r >= 4 ? 'good' : 'evil'; tray('Heroic Move – who goes first?', [{ label: `${SIDE[G.priority].naam} rolls`, side: G.priority, dice: [r], ok: true, res: SIDE[first].naam + ' first' }]); }
-    const lists = { good: gs, evil: es }; let s = first;
-    while (lists.good.length || lists.evil.length) { if (lists[s].length) queue.push(lists[s].shift()); s = other(s); }
-  }
+  const queue = heroicOrder(movers, 'Heroic Move');
   G.mv = { sub: queue.length ? 'heroic' : 'normal', queue, hero: null };
   if (queue.length) nextHeroicMover(); else { G.active = G.priority; G.cur = null; await stampedes(G.active); await aiEngines(G.active); }
   refresh();
+}
+/* Heroic Actions of the same kind on both sides: the player with Priority rolls, 1-3 Evil goes first, 4+ Good, and they alternate */
+function heroicOrder(ids, what) {
+  const lists = { good: ids.filter(i => G.models[i].side === 'good'), evil: ids.filter(i => G.models[i].side === 'evil') }, queue = [];
+  let s = lists.good.length ? 'good' : 'evil';
+  if (lists.good.length && lists.evil.length) { const r = d6(); s = r >= 4 ? 'good' : 'evil'; tray(`${what} – who goes first?`, [{ label: `${SIDE[G.priority].naam} rolls`, side: G.priority, dice: [r], ok: true, res: SIDE[s].naam + ' first' }]); }
+  while (lists.good.length || lists.evil.length) { if (lists[s].length) queue.push(lists[s].shift()); s = other(s); }
+  return queue;
 }
 function nextHeroicMover() {
   const id = G.mv.queue.shift(), h = G.models[id];
@@ -3100,7 +3335,7 @@ function heroicFor(h, o) {
   if (flag(o, 'berserk') && !kwHas(h, 'Bear')) return false;
   return true;
 }
-function finishActivation(m) { if (!m) return; if (m.st.act === 1) m.st.act = 2; if (G.cur === m.id) G.cur = null; }
+function finishActivation(m) { if (!m) return; if (m.st.walked && !m.st.moved) m.st.moved = m.st.walked; if (m.st.act === 1) { m.st.act = 2; G.lastAct = m.id; } if (G.cur === m.id) G.cur = null; }
 function canActivate(m, forAI) {
   if (G.phase !== 'move' || !m.alive || m.side !== G.active || (busy && !forAI)) return 'not their turn';
   if (m.st.act === 2) return 'already activated';
@@ -3121,12 +3356,12 @@ function canActivate(m, forAI) {
 }
 const drumBonus = m => !!(m.gear.drum && !m.st.marched && !m.fx.hmarch && m.st.atDouble == null && G.mv && G.mv.sub !== 'heroic');
 function moveBudget(m) {
-  if (G.phase === 'fight' && G.hcMove && G.hcMove.ids.includes(m.id)) return hcMv(m);   // a Heroic Combat or Barge move
+  if (G.phase === 'fight' && G.hcMove && G.hcMove.ids.includes(m.id)) return hcMv(m) - (m.st.hcWalked || 0);   // a Heroic Combat or Barge move
   let mv = S(m).mv;
   if (m.st.atDouble != null || m.fx.hmarch || drumBonus(m)) mv += isCav(m) || flag(m, 'fly') ? 5 : 3;
   if (m.st.stood) mv -= Math.ceil(S(m).mv / 2);
   if (carrying(m) && !flag(m, 'burly')) mv = Math.floor(mv / 2);
-  return mv;
+  return Math.max(0, mv - (m.st.walked || 0));   // what he has already walked: up to a throw, or while still mounted
 }
 function endTether(m, x, z) {
   if (m.siegeOf != null) { const e = G.models[m.siegeOf]; if (e && e.alive && Math.hypot(x - e.x, z - e.z) - e.r - m.r > 6) return `siege crew must stay within 6″ of the ${nm(e)}`; }
@@ -3156,6 +3391,61 @@ async function rappelDown(m, x, z) {
   log(`${nm(m)} climbs down the Howdah’s ropes.`, m.side); tray('Rappelling Lines', groups); G.ver++;
   return true;
 }
+/* The Jump and Climb Tests along a path (Rules Manual p.32-34): 1 - he fails and his Activation ends (a climber falls Prone);
+   2-5 - he gets across and stops there; 6 - he carries on. Returns the path he really follows. */
+async function obstacleTests(m, pts, charging) {
+  const res = { pts, stop: 0, landed: 0, fell: 0, why: '' }, s = samples(pts), cs = crossings(m, pts, s);
+  if (!cs.length) return res;
+  m.st.jumped = 1;   // whoever Jumps or Climbs cannot shoot this turn
+  if (skipsTests(m)) return res;
+  const cut = j => pts.slice(0, s[j].i).concat([[s[j].x, s[j].z]]), groups = [];
+  const bonus = (flag(m, 'supremeAgility') ? 2 : 0) + (flag(m, 'caveDweller') ? 1 : 0), why = [flag(m, 'supremeAgility') && '+2 Supreme Agility', flag(m, 'caveDweller') && '+1 Cave Dweller'].filter(Boolean).join(', ');
+  const mtn = flag(m, 'mountain') || (mGoblin(m) && G.sides[m.side].key === 'MO');
+  for (const c of cs) {
+    const T = c.kind === 'jump' ? 'Jump Test' : 'Climb Test', over = c.what === 'ledge' ? (c.down ? 'down the ledge' : 'up the ledge') : 'over the ' + c.what;
+    let r = Math.min(6, d6() + bonus);
+    if (r === 1 && mtn) { groups.push({ label: `Mountain Dweller: ${nm(m)} re-rolls the ${T}`, side: m.side, dice: [1] }); r = Math.min(6, d6() + bonus); }
+    if (r === 1 && isHero(m)) r = await askMight(m, r, 2, T);
+    else if (r === 5 && charging && isHero(m)) r = await askMight(m, r, 6, T);
+    groups.push({ label: `${T}: ${nm(m)} ${over}${why ? ` (${why})` : ''}`, side: m.side, dice: [r], ok: r > 1, res: r === 1 ? (c.kind === 'climb' ? 'falls' : 'stumbles') : r < 6 ? 'across, stops' : 'carries on' });
+    if (r === 6) continue;
+    let j = c.j;
+    const bad = q => onEdge(m, q.x, q.z);
+    if (r === 1 && !(c.kind === 'climb' && c.down)) { j--; while (j > 0 && bad(s[j])) j--; res.why = c.kind === 'climb' ? 'and falls' : `and stops at the ${c.what}`; }
+    else { while (j < s.length - 1 && (bad(s[j]) || blockedAt(s[j].x, s[j].z, m))) j++; res.landed = 1; res.why = r === 1 ? 'and falls' : `and stops ${c.what === 'ledge' ? (c.down ? 'below the ledge' : 'on the ledge') : 'behind the ' + c.what}`; }
+    res.pts = j > 0 ? cut(j) : [pts[0], pts[0].slice()]; res.stop = 1;
+    if (r === 1) { res.landed = 0; res.fell = c.kind === 'climb' ? (c.down ? 1 + Math.max(0, Math.floor(c.h - m.height)) : -1) : 0; res.failed = 1; }
+    break;
+  }
+  tray(cs[0].kind === 'jump' ? 'Jump' : 'Climb', groups);
+  return res;
+}
+/* what follows a failed test: the Activation ends; a climber lies Prone at the foot, hurt if he came from above */
+async function afterObstacle(m, run) {
+  if (run.failed && isCav(m) && !run.fell) {   // a rider whose Mount refuses the Obstacle is Knocked Flying
+    const groups = []; log(`${nm(m)} is thrown from the saddle.`, m.side);
+    if (m.gob) await marauderThrown(m, groups);
+    else { m.mount = null; sizeModel(m); refigure(m); m.prone = 1; m.st.knocked = 1; setProne(m); await woundRoll({ str: 3, tgt: m, noMight: 1, groups, label: `Knocked Flying S3 → ${nm(m)}` }); }
+    tray('Knocked Flying', groups);
+  }
+  if (run.fell) {
+    m.prone = 1; snap(m);
+    if (run.fell > 0) { const groups = []; for (let i = 0; i < run.fell && m.alive; i++) await woundRoll({ str: 3, tgt: m, noMight: 1, groups, label: `Falling S3 → ${nm(m)}` }); tray('Falling', groups); }
+  }
+  if (run.failed) { m.st.act = 2; if (G.cur === m.id) G.cur = null; G.ver++; }
+}
+/* across an Obstacle and now inside a Control Zone: the closest such enemy must be charged, if the rest of the Move allows it */
+function landedFoe(m, run) {
+  if (!run.landed || !m.alive || m.st.atDouble != null || engaged(m)) return null;
+  return alive(other(m.side)).filter(e => hasCZ(e) && !unseen(m, e) && edge(m, e) < 1 && !czStops(e, m.x, m.z, m)).sort((a, b) => edge(m, a) - edge(m, b)).find(e => chargeSpot(m, e)) || null;
+}
+/* a charge over a Barrier, or at a model in a Doorway, is remembered for as long as both stand where they are */
+function linkCharge(m, e, spot) {
+  const door = !spot.over && doorOf(e, m); if (!spot.over && !door) return;
+  G.links = (G.links || []).filter(linkOn);
+  G.links.push(Object.assign({ a: m.id, d: e.id, ax: m.x, az: m.z, dx: e.x, dz: e.z }, door ? { door: 1 } : {}));
+  m.st.overCharge = 1;
+}
 async function doMove(m, x, z, forAI, quiet) {
   if (flag(m, 'warBeast')) return doTrample(m, x, z, { forAI });
   const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
@@ -3173,39 +3463,85 @@ async function doMove(m, x, z, forAI, quiet) {
   if (p.cost > moveBudget(m) + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(moveBudget(m))}.`);
   const t = endTether(m, x, z); if (t) return flash(t);
   if (!await beginActivation(m)) return;
-  let pts = p.pts, stop = 0;
-  if (needJump(m)) {
-    const c = crossesLow(pts);
-    if (c) {
-      const groups = [], cave = flag(m, 'caveDweller') ? 1 : 0, mtn = flag(m, 'mountain') || (mGoblin(m) && G.sides[m.side].key === 'MO');
-      let r = Math.min(6, d6() + cave);
-      if (r === 1 && mtn) { groups.push({ label: `Mountain Dweller: ${nm(m)} re-rolls the Jump Test`, side: m.side, dice: [1] }); r = Math.min(6, d6() + cave); }
-      if (r === 1 && isHero(m)) r = await askMight(m, r, 2, 'Jump Test');
-      groups.push({ label: `Jumping the low wall – ${nm(m)}${cave ? ' (+1 Cave Dweller)' : ''}`, side: m.side, dice: [r], ok: r > 1, res: r === 1 ? 'stumbles' : r < 6 ? 'over, stops' : 'bounds across' });
-      tray('Jump', groups);
-      const seg = pts[c.i], prev = pts[c.i - 1], fx = k => [prev[0] + (seg[0] - prev[0]) * k / c.n, prev[1] + (seg[1] - prev[1]) * k / c.n];
-      if (r === 1) { let k = c.k, q = fx(k); while (k > 0 && onLowWall(q[0], q[1], m.r)) { k--; q = fx(k); } pts = pts.slice(0, c.i).concat([q]); stop = 1; }
-      else if (r < 6) { let k = c.k, q = fx(k); while (k < c.n && (onLowWall(q[0], q[1], m.r) || blockedAt(q[0], q[1], m))) { k++; q = fx(k); } pts = pts.slice(0, c.i).concat([q]); stop = 1; }
-      m.st.jumped = 1;
-    }
-  }
+  const run = await obstacleTests(m, p.pts), pts = run.pts, stop = run.stop, was = m.st.walked || 0;
   const last = pts[pts.length - 1], carry = carrying(m);
-  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: !stop && !m.st.jumped, grp: undoGrp });
+  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: !stop && !m.st.jumped && !m.st.walked, grp: undoGrp });
   m.rot = Math.atan2(last[0] - pts[pts.length - 2][0], last[1] - pts[pts.length - 2][1]);
-  m.x = last[0]; m.z = last[1]; m.st.moved = pathCost(m, pts) || .001; G.ver++;
+  m.x = last[0]; m.z = last[1]; m.st.moved = was + pathCost(m, pts) || .001; G.ver++;
   if (carry) undo[undo.length - 1].drum = carryDrum(m);
   animPath(m, pts);
-  log(`${nm(m)} moves ${fmt(m.st.moved)}${stop ? ' and stops at the wall' : ''}.`, m.side);
+  log(`${nm(m)} moves ${fmt(m.st.moved)}${stop ? ' ' + run.why : ''}.`, m.side);
   goldPickup(m, pts);
   if (takeShards(m)) undo[undo.length - 1].clean = false;
   if (flag(m, 'fellLight')) { undo[undo.length - 1].clean = false; await fellLight(m); }
+  if (stop) await afterObstacle(m, run);
+  const foe = stop && landedFoe(m, run); if (foe) return landCharge(m, foe);
   if (!U(m).powers || m.st.cast) finishActivation(m);
   if (!quiet) afterAction();
   return true;
 }
+async function landCharge(m, foe) {
+  log(`${nm(m)} lands in the Control Zone of ${nm(foe)} and must charge.`, m.side);
+  m.st.walked = m.st.moved; m.st.moved = 0;
+  await doCharge(m, foe, true);
+  if (!m.st.moved) { m.st.moved = m.st.walked; finishActivation(m); }
+  return true;
+}
+/* where a thrower halts on his way into a charge: the first spot along the path 1" from the target; on the spot if he is that close already */
+function throwStop(m, e, pts) {
+  if (edge(m, e) <= 1) return { x: m.x, z: m.z, cost: 0, pts: null };
+  const s = samples(pts); let k = s.findIndex(q => Math.hypot(q.x - e.x, q.z - e.z) - m.r - e.r <= 1.001); if (k < 0) k = s.length - 1;
+  while (k > 0 && (onEdge(m, s[k].x, s[k].z) || blockedAt(s[k].x, s[k].z, m, 0))) k--;
+  if (!k) return { x: m.x, z: m.z, cost: 0, pts: null };
+  const way = pts.slice(0, s[k].i).concat([[s[k].x, s[k].z]]);
+  return crossings(m, way).length ? null : { x: s[k].x, z: s[k].z, cost: pathCost(m, way), pts: way };   // nobody throws after a Jump or a Climb
+}
+/* ---------- Dismounting (Rules Manual p.69) ----------
+   At any point of its Move a Cavalry model may Dismount: the rider is placed in base contact with where the Mount stands, not touching
+   an enemy, and carries on on foot with his own Move less what he rode. There is no unridden Mount on the table, so it is removed. */
+function canDismount(m) {
+  if (!G || G.phase !== 'move' || !m.alive || !isCav(m) || m.side !== G.active || m.prone || m.on != null || engaged(m) || m.st.charged || m.st.knocked || m.paralysed || m.fx.transfix || m.st.atDouble === m.id) return false;
+  if (m.st.act === 2) return !!(G.lastAct === m.id && G.cur == null && m.st.moved);   // he has just ridden: the last model to move
+  return G.cur === m.id || !canActivate(m);
+}
+function dismountSpot(m, r, px, pz) {
+  const a0 = Math.atan2(px - m.x, pz - m.z), R = m.r + r + .01, probe = { r, id: m.id, side: m.side, height: U(m).look.height, st: {}, fx: {}, uid: m.uid };
+  for (let k = 0; k < 36; k++) {
+    const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 18, x = m.x + Math.sin(a) * R, z = m.z + Math.cos(a) * R;
+    if (terrainBlock(x, z, r, 1) || Math.abs(x) > HALF - r || Math.abs(z) > HALF - r || levelAt(x, z) !== levelAt(m.x, m.z) || onEdge(probe, x, z)) continue;
+    if (G.models.some(o => o.alive && o !== m && o.on == null && Math.hypot(o.x - x, o.z - z) < o.r + r + (o.side === m.side ? -.02 : .06))) continue;
+    return { x, z, a };
+  }
+  return null;
+}
+async function doDismount(m, px, pz) {
+  G.dismount = null;
+  if (!canDismount(m)) return refresh();
+  const footR = m.gob ? UNITS.gob_w.base / 50 : U(m).base / 50, sp = dismountSpot(m, footR, px, pz);
+  if (!sp) { refresh(); return flash(`${nm(m)}: there is no room to dismount.`); }
+  if (m.st.act !== 2 && !await beginActivation(m)) return;
+  const rode = m.st.moved || m.st.walked || 0, mount = MOUNTS[m.mount.key].naam;
+  let riders = [m];
+  if (m.gob) riders = marauderSplit(m, sp);
+  else {
+    m.mount = null; delete m.gear.lance;   // a lance is dropped; a war spear is kept
+    if (!isHero(m) && m.gear.shield && m.gear.missile && MISSILES[m.gear.missile].bow) {
+      const v = isAI(m.side) ? 'bow' : (await ask(`<h3>Dismount</h3><p>On foot ${esc(nm(m))} can carry a shield or a bow, not both. Which one does he keep?</p><div class="btnrow"><button class="seal" data-v="shield">The shield</button><button data-v="bow">The bow</button></div>`, m.side)).v;
+      if (v === 'shield') delete m.gear.missile; else delete m.gear.shield;
+    }
+    m.x = sp.x; m.z = sp.z; sizeModel(m); refigure(m);
+  }
+  m.rot = sp.a; snap(m); undo.length = 0;
+  for (const o of riders) { o.st.walked = rode; o.st.moved = 0; o.st.act = o === m ? 1 : 0; o.st.dismounted = 1; }
+  G.cur = m.id; setSelFor(m.side, m.id); G.ver++;
+  log(`${riders.length > 1 ? `The Goblins of ${nm(m)}` : nm(m)} dismount${riders.length > 1 ? '' : 's'}; the ${mount} leaves the battle. ${fmt(moveBudget(m))} of Move left.`, m.side);
+  if (moveBudget(m) < .05) for (const o of riders) finishActivation(o);
+  refresh(); return true;
+}
 async function doCharge(m, e, forAI, pref) {
   if (flag(m, 'warBeast')) return doTrample(m, e.x, e.z, { forAI });
   if (e.on != null) return flash(`${nm(e)} rides a War Beast and cannot be charged.`);
+  if (e.traitor && e.side !== m.side) return flash(`A Traitor Within: ${SIDE[m.side].naam} takes ${nm(e)} for a friend and cannot charge him.`);
   if (e.engine) return flash(`A Siege Engine cannot be charged: move a model into base contact and, if it does nothing else this turn, it disables the engine in the End Phase.`);
   const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
   if (m.st.moved) return flash(`${nm(m)} has already moved.`);
@@ -3234,23 +3570,29 @@ async function doCharge(m, e, forAI, pref) {
     const ok = await courage(m, 'fearful', groups); tray(G.fx.thunder === m.side ? 'Call Thunder' : 'Instill Fear', groups);
     if (!ok) { m.st.noMove = 1; m.st.act = 2; G.cur = null; log(`${nm(m)} dares not charge.`, m.side); return afterAction(); }
   }
-  if (terrorOf(e, m)) {
+  if (terrorOf(e, m) && !m.st.ringDrag) {
     const ok = await courage(m, 'terror', groups, { vs: e }); tray('Terror', groups);
     if (!ok) { m.st.noMove = 1; m.st.act = 2; G.cur = null; if (flag(e, 'visage')) m.st.visage = 1; log(`${nm(m)} freezes in terror before ${nm(e)}${flag(e, 'visage') ? ' (Visage of Terror: no shooting, and no Heroic Combat move, this turn)' : ''}.`, m.side); return afterAction(); }
   }
-  // a throwing weapon may be hurled at the model about to be charged, instead of in the Shoot Phase
+  // a throwing weapon may be hurled at the model about to be charged (Rules Manual p.107): the thrower halts 1" away, throws
+  // without the -1 for moving, then completes the charge, or goes on with the rest of his Move if the target falls
   let threw = false;
   const tKey = flag(m, 'trollChain') ? 'chain' : shieldReady(m) && !(m.gear.missile && MISSILES[m.gear.missile].thrown) ? 'shieldthrow' : m.gear.missile, TW = tKey && MISSILES[tKey];
-  if (TW && TW.thrown && !engaged(m) && !m.st.shots && !m.st.threw) {
-    const keep = m.gear.missile; m.gear.missile = tKey; if (tKey === 'shieldthrow') m.gear.missileKeep = keep;
-    const info = shotInfo(m, e);
+  if (TW && TW.thrown && !engaged(m) && !m.st.shots && !m.st.threw && !m.st.jumped) {
+    const keep = m.gear.missile, x0 = m.x, z0 = m.z, halt = throwStop(m, e, spot.pts);
+    m.gear.missile = tKey; if (tKey === 'shieldthrow') m.gear.missileKeep = keep;
+    if (halt) { m.x = halt.x; m.z = halt.z; G.ver++; }
+    const info = halt ? shotInfo(m, e) : { err: 'no room' };
+    if (halt) { m.x = x0; m.z = z0; G.ver++; }
     if (!info.err) {
       let go;
       if (isAI(m.side)) go = window.AI && AI.throwOnCharge ? AI.throwOnCharge(m, e, info) : true;
-      else go = (await ask(`<h3>Throw before the charge?</h3><p class="sub">${esc(nm(m).split(',')[0])} may hurl the ${esc(TW.naam)} (S${TW.s}) at ${esc(nm(e).split(',')[0])} before charging. It then cannot shoot in the Shoot Phase this turn.</p>
+      else go = (await ask(`<h3>Throw during the charge?</h3><p class="sub">${esc(nm(m).split(',')[0])} may halt 1″ from ${esc(nm(e).split(',')[0])}, hurl the ${esc(TW.naam)} (S${TW.s}) and then finish the charge. It then cannot shoot in the Shoot Phase this turn.</p>
         <div class="btnrow"><button class="seal" data-v="y">Throw, then charge</button><button data-v="n">Just charge</button></div>`, m.side)).v === 'y';
       if (go) {
         threw = true;
+        undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: false });
+        if (halt.cost) { m.x = halt.x; m.z = halt.z; m.st.walked = (m.st.walked || 0) + halt.cost; G.ver++; animPath(m, halt.pts); if (!FAST) await sleep(500); }
         await doShoot(m, e, { charge: true });
         m.st.shots = Math.max(1, shotsAllowed(m)); m.st.threw = 1;
       }
@@ -3258,22 +3600,34 @@ async function doCharge(m, e, forAI, pref) {
     if (!flag(m, 'trollChain')) m.gear.missile = keep;
     delete m.gear.missileKeep;
     if (threw && !m.alive) return afterAction();
-    if (threw && !e.alive) { log(`${nm(e)} falls before the charge: ${nm(m)} may still move or charge another enemy.`, m.side); G.ver++; refresh(); return afterAction(); }
+    if (threw && !e.alive) { log(`${nm(e)} falls before the charge: ${nm(m)} may still move or charge another enemy (${fmt(moveBudget(m))} left).`, m.side); G.ver++; refresh(); return afterAction(); }
     if (threw && touching(m, e)) {
-      m.st.charged = 1; m.st.moved = .001; m.st.chargeTerrain = inDifficult(m.x, m.z); if (G.mv && G.mv.sub === 'heroic') m.st.hmCharge = 1;
+      m.st.charged = 1; m.st.moved = (m.st.walked || 0) + .001; m.st.chargeTerrain = inDifficult(m.x, m.z); if (G.mv && G.mv.sub === 'heroic') m.st.hmCharge = 1;
       m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); G.ver++;
       log(`${nm(e)} is dragged into base contact: the charge is made without ${nm(m)} taking a step.`, m.side);
       if (!U(m).powers || m.st.cast) finishActivation(m);
       afterAction(); return true;
     }
-    if (threw) { spot = chargeSpot(m, e, pref); if (!spot) { log(`${nm(e)} is no longer within reach.`, m.side); refresh(); return afterAction(); } }
+    if (threw) { spot = chargeSpot(m, e, pref); if (!spot) { log(`${nm(e)} is no longer within reach.`, m.side); finishActivation(m); refresh(); return afterAction(); } }
   }
+  const run = await obstacleTests(m, spot.pts, 1), was = m.st.walked || 0;
+  if (run.stop) {   // the charge breaks off at the Obstacle
+    const pts = run.pts, last = pts[pts.length - 1];
+    undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: false });
+    m.x = last[0]; m.z = last[1]; m.st.moved = was + pathCost(m, pts) || .001; G.ver++; animPath(m, pts);
+    log(`${nm(m)} sets out to charge ${nm(e)} ${run.why}.`, m.side);
+    await afterObstacle(m, run);
+    const foe = landedFoe(m, run); if (foe) return landCharge(m, foe);
+    if (!U(m).powers || m.st.cast) finishActivation(m);
+    afterAction(); return true;
+  }
+  unmask(m, 'charges');
   const whirl = [e, ...(spot.also || [])].filter(t => t.alive && G.sides[t.side].key === 'LA' && kwHas(t, 'Rivendell') && !isCav(t) && !engaged(t) && !t.st.whirled);
-  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), t: { id: e.id, rot: e.rot }, clean: !groups.length && !threw && !whirl.length });
-  m.x = spot.x; m.z = spot.z; m.st.moved = spot.cost || .001; m.st.charged = 1; m.st.chargeTerrain = inDifficult(m.x, m.z); if (G.mv && G.mv.sub === 'heroic') m.st.hmCharge = 1;
-  m.rot = Math.atan2(e.x - m.x, e.z - m.z); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); G.ver++;
+  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), t: { id: e.id, rot: e.rot }, clean: !groups.length && !threw && !whirl.length && !m.st.jumped && !was });
+  m.x = spot.x; m.z = spot.z; m.st.moved = was + spot.cost || .001; m.st.charged = 1; m.st.chargeTerrain = inDifficult(m.x, m.z); if (G.mv && G.mv.sub === 'heroic') m.st.hmCharge = 1;
+  m.rot = Math.atan2(e.x - m.x, e.z - m.z); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); linkCharge(m, e, spot); G.ver++;
   animPath(m, spot.pts);
-  log(`${nm(m)} charges ${nm(e)}${spot.also && spot.also.length ? ' and ' + spot.also.map(nm).join(' and ') : ''} (${fmt(spot.cost)}).`, m.side);
+  log(`${nm(m)} charges ${nm(e)}${spot.also && spot.also.length ? ' and ' + spot.also.map(nm).join(' and ') : ''} (${fmt(spot.cost)})${spot.over || (G.links || []).some(L => L.a === m.id && linkOn(L)) ? ', who defends his position' : ''}.`, m.side);
   goldPickup(m, spot.pts);
   if (takeShards(m)) undo[undo.length - 1].clean = false;
   if (whirl.length) await whirlOfSteel(m, whirl);
@@ -3292,7 +3646,7 @@ const chalFoe = (m, t) => !!(G && G.chal && G.chal.some(c => chalLive(c) && ((c.
 function challengeTargets(m) {
   const L = chalList();
   if (m.ringOn || L.some(c => chalLive(c) && (c.by === m.id || (c.acc && c.tgt === m.id)))) return [];
-  return alive(other(m.side)).filter(e => isHero(e) && !e.ringOn && tierRank(e) >= tierRank(m) && edge(m, e) <= 6
+  return foesOf(m.side).filter(e => isHero(e) && !e.ringOn && tierRank(e) >= tierRank(m) && edge(m, e) <= 6
     && !L.some(c => chalLive(c) && c.acc && (c.by === e.id || c.tgt === e.id))
     && !L.some(c => !c.acc && c.by === e.id && c.tgt === m.id));
 }
@@ -3336,7 +3690,7 @@ function canChangeForm(m) {
 /* where the new form goes: in base contact with the old one, on open ground, not touching an enemy; towards pref (or the nearest enemy) if possible */
 function formSpot(m, nu, pref) {
   const r2 = UNITS[nu].base / 50, probe = { r: r2 }, R = m.r + r2 + .01;
-  const foe = pref || alive(other(m.side)).filter(e => !e.ringOn).sort((a, b) => cdist(a, m) - cdist(b, m))[0];
+  const foe = pref || foesOf(m.side).filter(e => !e.ringOn).sort((a, b) => cdist(a, m) - cdist(b, m))[0];
   const a0 = foe ? Math.atan2(foe.x - m.x, foe.z - m.z) : m.rot;
   for (let k = 0; k < 32; k++) {
     const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 16, x = m.x + Math.sin(a) * R, z = m.z + Math.cos(a) * R;
@@ -3365,7 +3719,7 @@ async function changeForm(m, pref) {
 function berserkTarget(m) {
   if (!flag(m, 'berserk') || !m.alive || m.st.formed || m.st.moved || m.prone || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || m.st.noMove) return null;
   let best = null;
-  for (const e of alive(other(m.side))) {
+  for (const e of foesOf(m.side)) {
     if (e.ringOn || edge(m, e) > moveBudget(m) + .2 || !canSee(m, e)) continue;
     const sp = chargeSpot(m, e); if (!sp || endTether(m, sp.x, sp.z)) continue;
     if (!best || sp.cost < best.c) best = { e, c: sp.cost };
@@ -3404,8 +3758,9 @@ async function sauronsWill(m) {
   groups.push({ label: `Sauron’s Will: ${nm(m)} (${need}+${need > 3 ? ', Call of Morgul' : ''})`, side: m.side, dice: [r], ok: r >= need, res: r >= need ? 'keeps control' : 'the Ring pulls him' });
   tray('The One Ring', groups);
   if (r >= need) return true;
-  log(`Sauron’s Will: the Ring drags ${nm(m)} towards the enemy.`, other(m.side));
   m.st.ringDrag = 1;
+  if (!isAI(other(m.side))) { await steerRingbearer(m, other(m.side)); if (undo.length) undo[undo.length - 1].clean = false; finishActivation(m); afterAction(); return false; }
+  log(`Sauron’s Will: the Ring drags ${nm(m)} towards the enemy.`, other(m.side));
   const foe = alive(other(m.side)).filter(e => !e.ringOn).sort((a, b) => cdist(a, m) - cdist(b, m))[0];
   let done = false;
   if (foe && chargeSpot(m, foe) && canSee(m, foe)) done = await doCharge(m, foe, true);
@@ -3415,6 +3770,16 @@ async function sauronsWill(m) {
   }
   finishActivation(m); afterAction();
   return false;
+}
+/* Sauron's Will, with a human opponent: that player makes the Ringbearer's move, and may make him Charge (he passes the Terror
+   Test). He cannot be made to take off the Ring, pick anything up or leave the table. */
+async function steerRingbearer(m, s) {
+  log(`Sauron’s Will: ${SIDE[s].naam} moves ${nm(m)} this Activation.`, s);
+  const mv = moveBudget(m), charges = alive(s).filter(e => canSee(m, e) && !touching(m, e)).map(e => ({ e, sp: chargeSpot(m, e) })).filter(o => o.sp).sort((a, b) => a.sp.cost - b.sp.cost).slice(0, 8);
+  const r = await ask(`<h3>Sauron’s Will</h3><p>The Ring has mastered ${esc(nm(m))}. You move him this Activation, up to ${fmt(mv)}, or make him charge one of your models.</p><div class="btnrow col">${charges.map(o => `<button data-v="c${o.e.id}">Charge ${esc(nm(o.e))} (${fmt(o.sp.cost)})</button>`).join('')}<button class="seal" data-v="m">Move him: click a spot</button><button data-v="n">Leave him where he is</button></div>`, s);
+  if (r.v[0] === 'c') return void await doCharge(m, G.models[+r.v.slice(1)], true);
+  if (r.v !== 'm') return;
+  await new Promise(done => { G.compel = { caster: alive(s)[0].id, target: m.id, full: 3, done }; G.ver++; refresh(); flash(`Click where ${nm(m)} must go (max ${fmt(mv)}).`); });
 }
 /* see-through while the Ring is worn */
 function setGhost(m) {
@@ -3427,7 +3792,7 @@ function setGhost(m) {
 }
 /* The Last Alliance: the Shards of Narsil. Isildur takes them up by ending a move in contact with them. */
 function takeShards(m) {
-  if (!flag(m, 'shards') || m.shardsHeld) return false;
+  if (!flag(m, 'shards') || m.shardsHeld || m.st.ringDrag) return false;
   const o = liveProps().find(p => p.kind === 'shards' && p.side === m.side && Math.hypot(m.x - p.x, m.z - p.z) - m.r - p.r <= 1 + 1e-6);
   if (!o) return false;
   o.gone = 1; m.shardsHeld = 1; G.ver++;
@@ -3456,12 +3821,13 @@ const spotCache = new Map();
 function contactSpots(m, e, gap, pref, mode, ok) {
   const budget = moveBudget(m) - (mode === 'charge' && drumBonus(m) ? 3 : 0), key = [m.id, e.id, gap, mode, G.ver, budget, pref ? Math.round(pref.x * 4) + ',' + Math.round(pref.z * 4) : ''].join('|');
   if (spotCache.has(key)) return spotCache.get(key);
+  const door = mode === 'charge' ? doorOf(e, m) : null;
   const ring = RING.map(a => ({ x: e.x + Math.sin(a) * (e.r + m.r + gap), z: e.z + Math.cos(a) * (e.r + m.r + gap) }));
   if (mode === 'charge') {
     // spots in base contact with the target and a second enemy next to it, so one charge can reach both
     const R1 = e.r + m.r + gap;
     for (const o of alive(e.side)) {
-      if (o === e) continue;
+      if (o === e || o.traitor) continue;
       const R2 = o.r + m.r + gap, d = Math.hypot(o.x - e.x, o.z - e.z);
       if (d >= R1 + R2 || d <= Math.abs(R1 - R2)) continue;
       const a = (R1 * R1 - R2 * R2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, R1 * R1 - a * a)), ux = (o.x - e.x) / d, uz = (o.z - e.z) / d;
@@ -3471,6 +3837,7 @@ function contactSpots(m, e, gap, pref, mode, ok) {
   const cands = ring
     .map(c => Object.assign(c, { d: Math.hypot(c.x - m.x, c.z - m.z), p: pref ? Math.hypot(c.x - pref.x, c.z - pref.z) : 0 }))
     .filter(c => c.d <= budget + 1e-6 || (c.d < .02))
+    .filter(c => (!LEDGES.length || Math.abs(levelAt(c.x, c.z) - levelAt(e.x, e.z)) < .3) && !(door && doorTaken(door, e, c.x, c.z)))
     .filter(c => !blockedAt(c.x, c.z, m, 0, mode === 'charge' ? e : null) && (!ok || ok(c)));
   cands.sort((a, b) => pref ? a.p - b.p : a.d - b.d);
   let best = null;
@@ -3479,14 +3846,19 @@ function contactSpots(m, e, gap, pref, mode, ok) {
     const p = c.d < .02 ? { pts: [[m.x, m.z], [c.x, c.z]], cost: 0 } : findPath(m, c.x, c.z, mode, mode === 'charge' ? e : null);
     if (p.err || p.cost > budget + 1e-6) continue;
     if (endTether(m, c.x, c.z)) continue;
-    if (!best || (!pref && p.cost < best.cost)) best = { x: c.x, z: c.z, cost: p.cost, pts: p.pts, also: mode === 'charge' ? alive(e.side).filter(o => o !== e && Math.hypot(c.x - o.x, c.z - o.z) - o.r - m.r < .03) : [] };
+    if (!best || (!pref && p.cost < best.cost)) best = { x: c.x, z: c.z, cost: p.cost, pts: p.pts, also: mode === 'charge' ? alive(e.side).filter(o => o !== e && !o.traitor && Math.hypot(c.x - o.x, c.z - o.z) - o.r - m.r < .03) : [] };
     if (pref) break;
   }
   if (spotCache.size > 300) spotCache.clear();
   spotCache.set(key, best);
   return best;
 }
-function chargeSpot(m, e, pref) { if (e.engine || e.on != null) return null; return contactSpots(m, e, .005, pref, 'charge'); }
+function chargeSpot(m, e, pref) {
+  if (e.engine || e.on != null || (e.traitor && e.side !== m.side)) return null;
+  const s = contactSpots(m, e, .005, pref, 'charge'), o = overSpot(m, e); if (!s || !o) return s || o;
+  if (pref) return Math.hypot(pref.x - o.x, pref.z - o.z) < Math.hypot(pref.x - s.x, pref.z - s.z) ? o : s;
+  return crossings(m, s.pts).length ? o : s;   // round the Barrier when he can, over it when he would have to jump or climb
+}
 const canSpear = m => !!(m.gear.spear || (flag(m, 'spearMastery') && m.gear.missile === 'tspear'));
 /* a friend this spear can support: in combat (or just charged), and the spot behind must not touch an enemy */
 function supportSpot(m, f, pref) {
@@ -3609,7 +3981,7 @@ async function groupMove(px, pz) {
 function snapTarget(s, pt) {
   if (!pt) return null;
   const gapTo = o => Math.hypot(pt.x - o.x, pt.z - o.z) - o.r - s.r;
-  const e = s.st.atDouble == null && !s.prone ? alive(other(s.side)).filter(o => gapTo(o) < .9).sort((a, b) => gapTo(a) - gapTo(b))[0] : null;
+  const e = s.st.atDouble == null && !s.prone ? foesOf(s.side).filter(o => gapTo(o) < .9).sort((a, b) => gapTo(a) - gapTo(b))[0] : null;
   const f = canSpear(s) ? alive(s.side).filter(o => o !== s && engaged(o) && gapTo(o) < .7).sort((a, b) => gapTo(a) - gapTo(b))[0] : null;
   if (f && (!e || gapTo(f) <= gapTo(e))) return { kind: 'support', o: f };
   if (e) return { kind: 'charge', o: e };
@@ -3874,9 +4246,10 @@ function knockDown(o) {
   o.prone = 1; setProne(o); G.ver++;
 }
 async function doCompel(x, z) {
-  const c = G.compel, t = G.models[c.target], p = findPath(t, x, z, c.full ? 'move' : 'charge'), half = c.full ? S(t).mv : Math.ceil(S(t).mv / 2);
+  const c = G.compel, t = G.models[c.target], p = findPath(t, x, z, c.full ? 'move' : 'charge'), half = c.full === 3 ? moveBudget(t) : c.full ? S(t).mv : Math.ceil(S(t).mv / 2);
   if (p.err) return flash('Cannot go there: ' + p.err);
   if (p.cost > half + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(half)}.`);
+  if (c.full === 3) { if (await doMove(t, x, z, true, true)) { G.compel = null; refresh(); c.done(); } return; }
   if (c.full && alive(other(t.side)).some(o => hasCZ(o) && edge(o, { x, z, r: t.r }) <= 1 + 1e-6)) return flash(c.full === 2 ? 'A move into a Control Zone must be a charge.' : 'The Madrigal cannot lead it into an enemy Control Zone.');
   if (engaged(t)) { G.compel = null; return flash('A model in combat cannot be led away.'); }
   t.x = x; t.z = z; t.st.compelled = 1; if (c.full === 1) { t.st.moved = p.cost; t.st.act = 2; } if (c.full === 2) t.st.moved = p.cost || .001; G.ver++;
@@ -3916,20 +4289,61 @@ function boltFx(pt) {
 
 /* ---------- shoot phase ---------- */
 async function startShootPhase() {
-  G.phase = 'shoot'; G.cur = null; refresh();
+  for (const m of G.models) if (m.st.walked && !m.st.moved) m.st.moved = m.st.walked;
+  G.dismount = null; G.phase = 'shoot'; G.cur = null; refresh();
   for (const m of G.models) m.st.mvdMove = !!m.st.moved; // for Defensive Stance: who moved in this Move Phase
   const dec = await declareHeroics('shoot');
   for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Accuracy') G.models[id].fx.haccuracy = 1;
   await andFlame();
   for (const m of alive().filter(m => flag(m, 'tentacles'))) { m.st.tentN = d6(); tray('Shoot Phase · Grasping Tentacles', [{ label: `${nm(m)}: D6 shots`, side: m.side, dice: [m.st.tentN], ok: true, res: `${m.st.tentN} shot${m.st.tentN > 1 ? 's' : ''}` }]); }
   for (const m of alive().filter(m => flag(m, 'trollChain'))) m.gear.missile = m.st.moved ? 'chain' : 'trollstones';
-  G.active = G.priority; refresh();
+  const queue = heroicOrder(Object.entries(dec).filter(([, h]) => h === 'Heroic Shoot').map(([id]) => +id), 'Heroic Shoot');
+  G.sh = { sub: queue.length ? 'heroic' : 'normal', queue, hero: null };
+  G.active = G.priority;
+  if (queue.length) await nextHeroicShooter();
+  refresh();
+}
+/* Heroic Shoot (Rules Manual p.81): the Hero shoots before everybody else. He may shout Loose!: every friend within 6" may then
+   shoot too, in any order and at different targets, but whoever does not cannot shoot later in the phase. */
+const looseList = h => alive(h.side).filter(o => o !== h && !o.engine && heroReach(h, o) <= 6 && heroicFor(h, o) && !shootBar(o));
+async function nextHeroicShooter() {
+  for (;;) {
+    if (!G.sh.queue.length) { G.sh.sub = 'normal'; G.sh.hero = null; G.active = G.priority; return; }
+    const id = G.sh.queue.shift(), h = G.models[id];
+    if (!h.alive || engaged(h) || h.fx.transfix || h.st.knocked) { log(`The Heroic Shoot of ${nm(h)} is lost.`, h.side); continue; }
+    G.sh.hero = id; G.active = h.side;
+    if (!isAI(h.side)) setSelFor(h.side, id);
+    log(`${nm(h)} shoots first thanks to a Heroic Shoot.`, h.side);
+    const list = h.ringOn ? [] : looseList(h);   // nobody can heed an Invisible Hero
+    let loose = list.length > 0;
+    if (loose && isAI(h.side)) loose = window.AI && AI.loose ? AI.loose(h, list) : true;
+    else if (loose) loose = (await ask(`<h3>${esc(nm(h).split(',')[0])}: Loose!</h3><p>${list.length} friend${list.length > 1 ? 's' : ''} within 6″ can shoot: ${esc([...new Set(list.map(nm))].join(', '))}. If he shouts Loose!, they shoot now, together with him; whoever does not shoot now cannot shoot later this phase.</p>
+      <div class="btnrow"><button class="seal" data-v="y">Loose!</button><button data-v="n">Only he shoots</button></div>`, h.side)).v === 'y';
+    if (loose) {
+      for (const o of list) { o.st.loosed = id; if (flag(o, 'cunningMind')) await cunningMind(o, 'shoots with a friend’s Heroic Action'); }
+      log(`${nm(h)} shouts: Loose! ${list.length} friend${list.length > 1 ? 's' : ''} may shoot with him.`, h.side);
+    }
+    if (!loose && shootBar(h)) { log(`${nm(h)} has nobody to shoot with him.`, h.side); continue; }
+    refresh(); return;
+  }
+}
+/* the Hero and those he called have had their shots */
+function endHeroicShoot() {
+  const id = G.sh.hero, h = G.models[id]; if (h) h.st.looseDone = 1;
+  for (const m of alive()) if (m.st.loosed === id) m.st.looseDone = 1;
 }
 const shotsAllowed = m => flag(m, 'orcArchers') ? (m.howdah ? m.howdah.w : 0) : m.gob && isCav(m) ? m.gob.bows : flag(m, 'tentacles') ? (m.st.tentN || 0) : flag(m, 'deadlyShot') ? 3 : flag(m, 'expertShot') ? 2 : 1;
 function combatOf(m) { return G.models.filter(o => o.alive && o.side !== m.side && touching(o, m)).map(o => o.id).sort().join(','); }
 function canShoot(m) {
   if (G.phase !== 'shoot' || m.side !== G.active || !m.alive) return 'not their turn';
-  if (m.engine) return engineCanShoot(m);
+  if (m.engine) return G.sh && G.sh.sub === 'heroic' ? 'only the Hero and those he called shoot now' : engineCanShoot(m);
+  if (G.sh && G.sh.sub === 'heroic' && m.id !== G.sh.hero && m.st.loosed !== G.sh.hero) return 'only the Hero and those he called shoot now';
+  return shootBar(m);
+}
+/* why a model cannot shoot in this Shoot Phase, whoever's turn it is */
+function shootBar(m) {
+  if (m.engine) return 'a Siege Engine';
+  if (m.st.looseDone) return 'had his chance with the Heroic Shoot';
   const g = m.gear.missile; if (!g) return 'no missile weapon';
   const W = MISSILES[g];
   if ((m.st.shots || 0) >= shotsAllowed(m)) return 'has already shot';
@@ -3952,9 +4366,10 @@ function canShoot(m) {
 function shotInfo(m, e) {
   if (m.engine) return siegeInfo(m, e);
   const W = MISSILES[m.gear.missile], l = los(m, e), r = edge(m, e);
-  let err = '';
+  let err = kin(m, e) ? `${nm(e.traitor ? e : m)} is taken for a friend (A Traitor Within)` : '';
   const eng = engaged(e) && !touching(m, e);
-  if (r > W.r) err = `out of range (${W.r}″)`;
+  if (err) ;
+  else if (r > W.r) err = `out of range (${W.r}″)`;
   else if (!l.vis) err = 'no line of sight';
   else if (eng && m.side === 'good' && !flag(m, 'pinpoint') && !flag(e, 'colossal')) err = 'Good never shoots into a fight';
   else if (eng && flag(m, 'pinpoint') && (m.st.shots || 0) > 0) err = 'Pinpoint Shot must be his only shot this phase';
@@ -3965,9 +4380,10 @@ function shotInfo(m, e) {
     .filter(q => q.t * L > m.r && (1 - q.t) * L > e.r * .5 && q.t < 1 && q.d < q.o.r + (m.r * (1 - q.t) + e.r * q.t))
     .filter(q => !(q.o.side === m.side && touching(q.o, m) && q.o.r <= m.r && !engaged(q.o)))
     .filter(q => !(eng && touching(q.o, e)))
-    .filter(q => !flag(e, 'largeTarget') || isMonster(q.o))
+    .filter(q => !flag(e, 'largeTarget') || isMonster(q.o) || q.o.engine)   // Large Target: only Monsters, Siege Engines and War Beasts can be In The Way
     .sort((a, b) => a.t - b.t).map(q => q.o);
   if (!err && m.side === 'good' && inway.some(o => o.side === 'good' || G.models.some(f => f.alive && f.side === 'good' && touching(f, o)))) err = 'a friend is in the way';
+  if (!err && inway.some(o => o.traitor && o.side !== m.side)) err = 'Gríma, whom they take for a friend, is in the way';
   return { err, r, l, inway, eng };
 }
 function shootNeed(m, e) {
@@ -4089,7 +4505,11 @@ function arrowFx(a, b) {
   g.quaternion.setFromUnitVectors(new V(0, 1, 0), p1.clone().sub(p0).normalize()); scene.add(g);
   tween(380, k => { g.position.lerpVectors(p0, p1, k); g.position.y += Math.sin(k * Math.PI) * .8; }, () => { scene.remove(g); g.geometry.dispose(); });
 }
-async function nextShoot() { if (G.active === G.priority) { G.active = other(G.priority); return refresh(); } await startFightPhase(); }
+async function nextShoot() {
+  if (G.sh && G.sh.sub === 'heroic') { endHeroicShoot(); await nextHeroicShooter(); return refresh(); }
+  if (G.active === G.priority) { G.active = other(G.priority); return refresh(); }
+  await startFightPhase();
+}
 
 /* ---------- fight phase ---------- */
 async function startFightPhase() {
@@ -4115,6 +4535,18 @@ async function startFightPhase() {
   if (!G.fights.length) log('No fights this turn.');
   refresh();
 }
+/* the defended position a fight is over, if any. safe: nobody else reaches either of them on his own side, so the Barrier counts;
+   cross: the attacker may take the place of a defender he slays (Rules Manual p.55-56) */
+function barrierOf(f) {
+  for (const L of G.links || []) {
+    if (!linkOn(L)) continue;
+    const a = G.models[L.a], d = G.models[L.d];
+    if (!f[a.side].includes(a.id) || !f[d.side].includes(d.id)) continue;
+    const foesOfA = f[d.side].some(i => i !== d.id && G.models[i].alive && touching(G.models[i], a)), foesOfD = f[a.side].some(i => i !== a.id && G.models[i].alive && touching(G.models[i], d));
+    return { a, d, what: L.door ? 'doorway' : levelAt(d.x, d.z) ? 'ledge' : 'barrier', x: d.x, z: d.z, safe: !foesOfA && !foesOfD, cross: !foesOfA };
+  }
+  return null;
+}
 function pairCombats() {
   const ms = alive().filter(m => engaged(m)), adj = new Map(ms.map(m => [m.id, []]));
   for (const a of ms) for (const b of ms) if (a.id < b.id && a.side !== b.side && touching(a, b)) { adj.get(a.id).push(b.id); adj.get(b.id).push(a.id); }
@@ -4122,7 +4554,7 @@ function pairCombats() {
   for (const m of ms) { if (seen.has(m.id)) continue; const ids = [], st = [m.id]; seen.add(m.id);
     while (st.length) { const c = st.pop(); ids.push(c); for (const n of adj.get(c)) if (!seen.has(n)) { seen.add(n); st.push(n); } } comps.push(ids); }
   G.fights = [];
-  const add = (good, evil) => G.fights.push({ k: G.fights.length, good, evil, done: 0, sup: { good: [], evil: [] } });
+  const add = (good, evil) => G.fights.push({ k: G.fights.length, good, evil, done: 0, sup: { good: [], evil: [] }, supOf: {} });   // supOf: which fighter each supporter stands behind
   for (const ids of comps) {
     const g = ids.filter(i => G.models[i].side === 'good'), e = ids.filter(i => G.models[i].side === 'evil');
     if (g.length === 1 || e.length === 1) { add(g, e); continue; }
@@ -4148,7 +4580,7 @@ function pairCombats() {
     if (!sp || engaged(m) || m.prone || m.fx.transfix || m.st.shot || m.st.knocked) continue;
     const friend = alive(m.side).find(o => o !== m && engaged(o) && touching(o, m) && !supported.has(o.id) && !o.ringOn && !onlyVsInvisible(o)); if (!friend) continue;
     const f = G.fights.find(f => f[m.side].includes(friend.id)); if (!f) continue;
-    f.sup[m.side].push(m.id); supported.add(friend.id);
+    f.sup[m.side].push(m.id); f.supOf[m.id] = friend.id; supported.add(friend.id);
   }
   // a pike may support a friend who is supporting with a pike (second rank)
   const pikeUsed = new Set();
@@ -4156,7 +4588,8 @@ function pairCombats() {
     if (!m.gear.pike || engaged(m) || m.prone || m.fx.transfix || m.st.knocked || G.fights.some(f => f.sup[m.side].includes(m.id))) continue;
     const front = alive(m.side).find(o => o !== m && o.gear.pike && !engaged(o) && touching(o, m) && !pikeUsed.has(o.id) && G.fights.some(f => f.sup[m.side].includes(o.id)));
     if (!front) continue;
-    G.fights.find(f => f.sup[m.side].includes(front.id)).sup[m.side].push(m.id); pikeUsed.add(front.id);
+    const f = G.fights.find(f => f.sup[m.side].includes(front.id));
+    f.sup[m.side].push(m.id); f.supOf[m.id] = f.supOf[front.id]; pikeUsed.add(front.id);
   }
   // Shieldwall; The Gleaming Horde (Easterlings) gives it on horseback too, to Heroes without a shield as well
   const sw = m => !m.prone && ((flag(m, 'shieldwall') && hasShield(m) && !isCav(m)) || (flag(m, 'gleaming') && isCav(m) && (hasShield(m) || isHero(m))));
@@ -4199,7 +4632,7 @@ function bannerFor(f, side) {
   return out.size ? out : null;
 }
 const readied = foes => foes.some(o => flag(o, 'readied') || alive(o.side).some(r => flag(r, 'readied') && !engaged(r) && touching(r, o)));
-const cavCharging = (m, foes) => isCav(m) && m.st.charged && !m.st.chargeTerrain && !m.fx.transfix && foes.every(o => !isCav(o) && kwHas(o, 'Infantry')) && !readied(foes);
+const cavCharging = (m, foes) => isCav(m) && m.st.charged && !m.st.overCharge && !m.st.chargeTerrain && !m.fx.transfix && foes.every(o => !isCav(o) && kwHas(o, 'Infantry')) && !readied(foes);
 /* opens a fight and returns a promise that resolves when it is closed */
 /* ---------- showing a fight on the board ---------- */
 const fightG = new THREE.Group(); scene.add(fightG);
@@ -4281,6 +4714,7 @@ function openCombat(f) {
     const shielding = { good: !!vals.shield_good, evil: !!vals.shield_evil };
     for (const side of ['good', 'evil']) { const tw = ms(side).filter(m => mType(m) === 'twin'); if (tw.length && tw.length === ms(side).length && tw.every(m => twinOf(m.id) === 'parry')) shielding[side] = true; }
     const D = { f, dice: { good: [], evil: [] }, use2h: {}, shielding, notes: [], done, twin: {}, cno: cannotGetOut(f), unh: {} };
+    const wall = barrierOf(f); if (wall && wall.safe) D.notes.push(`${nm(wall.d)} defends the ${wall.what}: ${nm(wall.a)} needs a 4+ for every Strike to get past it, and is the one who Backs Away.`);
     for (const side of ['good', 'evil']) for (const m of ms(side)) if (vals['reck' + m.id] && flag(m, 'reckless') && !m.fx.transfix) { m.st.reckless = 1; D.notes.push(`Reckless Fighter: ${nm(m)} drops his guard (-1 Defence, +1 Strength) for this Combat.`); log(`${nm(m)} fights recklessly (-1 Defence, +1 Strength).`, side); }
     for (const id of D.cno) D.notes.push(`“We cannot get out, they are coming.”: ${nm(G.models[id])} has +1 Fight against a foe with nowhere to go.`);
     for (const side of ['good', 'evil']) for (const m of ms(side)) if (vals['unh' + m.id] && flag(m, 'unhinged') && m.st.charged && !m.fx.transfix) { D.unh[m.id] = 1; D.notes.push(`Unhinged Charge: ${nm(m)} takes -1 on his Duel dice.`); log(`${nm(m)} declares an Unhinged Charge.`, side); }
@@ -4429,6 +4863,7 @@ async function resolveDuel() {
   }
   const lose = other(win), winners = ms(win), losers = ms(lose);
   f.lost = lose;
+  const B = barrierOf(f), held = !!(B && B.safe);   // a defended position
   const contacts = new Map(winners.map(w => [w.id, losers.filter(l => touching(w, l))]));
   const trapped = new Set(), notes = [];
   // Brutal Power Attacks are chosen before anyone Backs Away (Rules Manual p.91)
@@ -4436,7 +4871,7 @@ async function resolveDuel() {
   for (const w of winners) {
     if (ender || !isMonster(w) || flag(w, 'warBeast') || w.prone || w.fx.transfix || D.shielding[win] || w.st.knocked || w.st.bpa) continue;
     if (losers.some(l => l.alive && flag(l, 'gondolin') && touching(w, l))) { notes.push(`Armour of Gondolin: ${nm(w)} cannot use a Brutal Power Attack.`); continue; }
-    const inHc = !!(f.hc && f.hc.includes(w.id)), hurlable = losers.filter(l => S(l).s < S(w).s && !flag(l, 'immovable'));
+    const inHc = held || !!(f.hc && f.hc.includes(w.id)), hurlable = losers.filter(l => S(l).s < S(w).s && !flag(l, 'immovable'));
     const tg0 = losers.filter(l => touching(w, l)), rendable = (tg0.length ? tg0 : losers).filter(l => !l.gear.mithril), mawable = flag(w, 'maw') ? losers.filter(l => !isCav(l) && U(l).base === 25) : [];
     const crushable = tg0.length ? tg0 : losers;
     const opts = (rendable.length ? ['rend'] : []).concat(flag(w, 'crushing') ? ['crush'] : []).concat(inHc ? [] : ['barge']).concat(!inHc && hurlable.length ? ['hurl'] : []).concat(mawable.length ? ['maw'] : []).concat(flag(w, 'momentum') && tg0.length ? ['momentum'] : []).concat(flag(w, 'webBpa') ? ['web'] : []);
@@ -4450,7 +4885,7 @@ async function resolveDuel() {
   if (ender && bpa[ender.id].k === 'barge') await doBarge(ender, losers.concat(f.sup[lose].map(i => G.models[i]).filter(m => m.alive)), notes);
   // Adaptive Fighter (Gorbag): he backs one enemy away in the direction he chooses, before the others
   let adapted = null;
-  const gorb = !ender && winners.find(w => flag(w, 'adaptive') && w.alive && !w.prone && !w.fx.transfix && !w.st.knocked);
+  const gorb = !ender && !held && winners.find(w => flag(w, 'adaptive') && w.alive && !w.prone && !w.fx.transfix && !w.st.knocked);
   if (gorb) {
     const cand = losers.filter(l => l.alive && !l.prone && !flag(l, 'immovable') && l !== hurled);
     const pickL = cand.slice().sort((a, b) => (isHero(b) - isHero(a)) || (S(b).f - S(a).f))[0];
@@ -4460,7 +4895,8 @@ async function resolveDuel() {
   }
   // the losing player Backs Away each model in turn; one that is boxed in by a fellow loser tries again once that one has moved
   let pending = [];
-  for (const l of (ender && !hurled ? [] : losers.filter(l => l !== hurled && l !== adapted))) {
+  if (held) for (const l of losers) if (l.prone) { trapped.add(l.id); notes.push(`${nm(l)} is Prone and counts as Trapped.`); }
+  for (const l of (held || ender && !hurled ? [] : losers.filter(l => l !== hurled && l !== adapted))) {
     // two Immovable models (War Beasts, Smaug…): the smaller one Backs Away; same size, a D6: 1-3 Evil's, 4+ Good's
     const big = flag(l, 'immovable') && winners.find(w => flag(w, 'immovable') && touching(w, l));
     if (big) {
@@ -4547,6 +4983,13 @@ async function resolveDuel() {
     mblade[w.id] = t.id; w.morgulUsed = 1;
     notes.push(`${nm(w)} strikes ${nm(t)} with the Morgul Blade: a Wound slays outright.`); log(`${nm(w)} draws the Morgul Blade against ${nm(t)}.`, win);
   }
+  // over a Barrier: an In The Way Test for every Strike of the attacker and of those who support him
+  const pastBarrier = async (w, t) => {
+    if (!held || w.side !== B.a.side) return true;
+    let r = d6(); if (r < 4) r = await askMight(w, r, 4, 'In The Way Test');
+    groups.push({ label: `In The Way: ${nm(w)} → ${nm(t)} (4+)`, side: w.side, dice: [r], ok: r >= 4, res: r >= 4 ? 'past the barrier' : 'hits the barrier' });
+    return r >= 4;
+  };
   // the winning player chooses whom each model strikes
   const aim = {}, autoPick = (tg) => tg.filter(x => x.alive).sort((a, b) => (trapped.has(b.id) - trapped.has(a.id)) || (a.w - b.w))[0];
   if (!D.shielding[win]) {
@@ -4587,11 +5030,8 @@ async function resolveDuel() {
     const pick = () => { if (mb) return mb.alive ? mb : null; const a = aim[w.id] != null ? tg.find(x => x.id === aim[w.id] && x.alive) : null; return a || autoPick(tg); };
     const first = pick();
     if (first && trapped.size) notes.push(`${nm(w)}: ${attacks} Attack${attacks > 1 ? 's' : ''} – each one against a Prone or Trapped model counts as two Strikes.`);
-    for (let i = 0; i < attacks; i++) {
-      let t = pick(); if (!t) break;
-      const n = trapped.has(t.id) ? 2 : 1;
-      for (let k = 0; k < n; k++) {
-        if (!t.alive) { t = pick(); if (!t) break; }   // a Strike left over goes to the next model
+    const strikeAt = async (t, free) => {
+        if (!await pastBarrier(w, t)) return;
         const part = isCav(t) ? easier(str, t) : 'rider';
         let m2 = mod;
         m2 += hatredOf(w, t);
@@ -4601,17 +5041,32 @@ async function resolveDuel() {
         if (hordesOfMordor(w, f, win)) m2++;
         const vsMount = part === 'mount', ancient = !!(flag(w, 'ancientEnemies') && kwHas(t, flag(w, 'ancientEnemies')));
         await woundRoll({ src: w, str, tgt: t, part, mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || orcTime(w), strike: 1,
-          cleave: !!flag(w, 'cleave'), bane: !!(U(w).flags.bane && kwHas(t, U(w).flags.bane)), anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}` });
+          cleave: !!flag(w, 'cleave'), bane: !!(U(w).flags.bane && kwHas(t, U(w).flags.bane)), anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
+    };
+    for (let i = 0; i < attacks; i++) {
+      let t = pick(); if (!t) break;
+      const n = trapped.has(t.id) ? 2 : 1;
+      for (let k = 0; k < n; k++) {
+        if (!t.alive) { t = pick(); if (!t) break; }   // a Strike left over goes to the next model
+        await strikeAt(t);
+        // Monsters in Combat (Rules Manual p.89): a Strike that slays gives one free Strike against each model that was Supporting the slain one
+        if (t.alive || !w.alive || !isMonster(w) || flag(w, 'warBeast')) continue;
+        for (const s of f.sup[lose].filter(id => (f.supOf || {})[id] === t.id).map(id => G.models[id]).filter(o => o.alive)) {
+          log(`${nm(w)} strikes on at ${nm(s)}, who was supporting ${nm(t)}.`, w.side);
+          await strikeAt(s, 1);
+        }
       }
     }
   }
   for (const id of f.sup[win]) {
     const s = G.models[id]; if (!s.alive || D.shielding[win]) continue;
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || sl.filter(x => x.alive).sort((a, b) => a.w - b.w)[0]; if (!t) break;
+    if (!await pastBarrier(s, t)) continue;
     await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f), natReroll: !!s.gear.lorienGuard || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: !!(U(s).flags.bane && kwHas(t, U(s).flags.bane)), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
   }
   await afterStrikes(f, win, trapped, groups, notes);
   await finalBlows(f, groups, notes);
+  if (B && B.a.alive) await afterBarrier(B, notes);
   f.done = 1;
   let hcWin = null;
   if (f.hc && f.hc.length && losers.every(l => !l.alive) && G.models[f.hc[0]].side === win) { hcWin = winners.filter(w => w.alive && !w.st.visage && (!G.models[f.hc[0]].ringOn || w.id === f.hc[0])).map(w => w.id); notes.push('Heroic Combat succeeds: the winners may move or charge again.');
@@ -4620,6 +5075,19 @@ async function resolveDuel() {
   log(`${SIDE[win].naam} wins the Duel (${why}).`, win);
   tray('Duel', groups);
   return finishDuel(win, why, notes, groups);
+}
+/* once the Strikes over a Barrier are done: the attacker Backs Away, whoever won; if the defender is slain he may cross and take his place */
+async function afterBarrier(B, notes) {
+  const { a, d } = B;
+  if (d.alive) {
+    if (!B.safe || a.prone || flag(a, 'immovable')) return;
+    const sp = backAwaySpot(a, [d]); if (sp) { doBackAway(a, sp, notes); notes.push(`${nm(a)} Backs Away from the defended position.`); }
+    G.ver++; return;
+  }
+  if (!B.cross || a.prone || a.fx.transfix || a.st.knocked || flag(a, 'warBeast') || blockedAt(B.x, B.z, a, 0)) return;
+  if (!isAI(a.side) && (await ask(`<h3>Cross over?</h3><p>${esc(nm(d))} is slain. ${esc(nm(a))} may cross and take the place he defended.</p><div class="btnrow"><button class="seal" data-v="y">Cross over</button><button data-v="n">Stay here</button></div>`, a.side)).v !== 'y') return;
+  const x0 = a.x, z0 = a.z; a.x = B.x; a.z = B.z; animPath(a, [[x0, z0], [a.x, a.z]]); G.ver++;
+  notes.push(`${nm(a)} crosses and takes the place of ${nm(d)}.`); log(`${nm(a)} crosses over and takes the place of ${nm(d)}.`, a.side);
 }
 /* Brutal Power Attacks that replace a model's Strikes without ending the fight: Rend, Gaping Maw, Unstoppable Momentum */
 async function doBpaStrike(w, ch, groups, notes) {
@@ -4835,6 +5303,16 @@ function pushOut(m, fromX, fromZ, dist) {
     if (ok > best.d + 1e-6) best = { d: ok, x: m.x + sx * ok, z: m.z + sz * ok };
     if (ok >= dist - .05) break;
   }
+  if (best.d < dist - .05) {   // friends in the way may Make Way, up to 3" for a Barge (one of them, or two with Phalanx)
+    for (const da of [0, .3, -.3, .6, -.6, .9, -.9, 1.25, -1.25, 1.57, -1.57, 1.9, -1.9]) {
+      const x = m.x + Math.sin(base + da) * dist, z = m.z + Math.cos(base + da) * dist;
+      if (!clearOfFoes(m, x, z) || !backLineOk(m, m.x, m.z, x, z)) continue;
+      const way = inTheWay(m, m.x, m.z, x, z, m.r, null); if (!way.length || !way.every(o => o.side === m.side && canMakeWay(o))) continue;
+      if (way.length > 1 && !(way.length === 2 && flag(m, 'phalanx') && !isCav(m) && way.every(o => flag(o, 'phalanx')))) continue;
+      const mw = []; for (const o of way) { const sp = makeWaySpot(o, m, x, z, mw, 3); if (!sp) break; mw.push(sp); }
+      if (mw.length === way.length) return { d: dist, x, z, mw };
+    }
+  }
   return best;
 }
 async function doBarge(w, movers, notes) {
@@ -4843,6 +5321,7 @@ async function doBarge(w, movers, notes) {
   for (const l of movers) {
     if (!l.alive) continue;
     const p = pushOut(l, w.x, w.z, 3), x0 = l.x, z0 = l.z;
+    for (const q of p.mw || []) { const o = G.models[q.id], ox = o.x, oz = o.z; o.x = q.x; o.z = q.z; animPath(o, [[ox, oz], [o.x, o.z]]); notes.push(`${nm(o)} Makes Way for ${nm(l)}.`); }
     l.x = p.x; l.z = p.z; animPath(l, [[x0, z0], [l.x, l.z]]);
     if (p.d < 2.95) { if (!l.prone) knockDown(l); notes.push(`${nm(l)} cannot go back the full 3″ (only ${fmt(p.d)}) and is knocked Prone.`); }
   }
@@ -4854,7 +5333,7 @@ async function doHurl(w, h, lose, notes, groups) {
   const sup = flag(w, 'intellect'), t2 = sup ? [] : [d6(), d6()], need = S(w).i, pass = sup || t2[0] + t2[1] >= need;
   groups.push({ label: `Intelligence ${nm(w)} ${sup ? '(Superior Intellect)' : need + '+'}`, side: w.side, dice: t2, ok: pass, res: pass ? 'passed: it picks the target' : 'failed: the enemy picks the target' });
   G.hurlT = G.hurlT || [];
-  const cands = alive(lose).filter(e => e !== h && !G.hurlT.includes(e.id) && edge(w, e) <= dist + 1e-6 && canSee(w, e)).sort((a, b) => edge(w, a) - edge(w, b));
+  const cands = alive(lose).filter(e => e !== h && !e.traitor && !G.hurlT.includes(e.id) && edge(w, e) <= dist + 1e-6 && canSee(w, e)).sort((a, b) => edge(w, a) - edge(w, b));
   const chooser = pass ? w.side : lose;
   let t = null;
   if (cands.length) {
@@ -4908,13 +5387,23 @@ async function doHurl(w, h, lose, notes, groups) {
 function startHcMove(ids, mv, what) { G.hcMove = { ids: ids.slice(), all: ids.slice(), mv: mv || 0, what: what || 'Heroic Combat' }; if (!isAI(G.models[ids[0]].side)) { setSelFor(G.models[ids[0]].side, ids[0]); log(mv ? `${nm(G.models[ids[0]])} may move ${mv}″ or charge again – or press Done.` : 'Choose where the Heroic Combat winners go, or press Done.'); } refresh(); }
 const hcMv = m => (G.hcMove && G.hcMove.mv) || S(m).mv;
 async function hcMoveTo(m, x, z, e) {
-  const p = e ? chargeSpot(m, e) : findPath(m, x, z, 'move');
+  let p = e ? chargeSpot(m, e) : findPath(m, x, z, 'move');
   if (!p || p.err) return flash('Cannot go there' + (p && p.err ? ': ' + p.err : '.'));
-  if (p.cost > hcMv(m) + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(hcMv(m))}.`);
+  if (p.cost > moveBudget(m) + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(moveBudget(m))}.`);
   if (e && !canSee(m, e)) return flash('No line of sight to that enemy.');
-  m.x = e ? p.x : x; m.z = e ? p.z : z; G.ver++;
+  const run = await obstacleTests(m, p.pts, !!e);
+  if (run.stop) {
+    const last = run.pts[run.pts.length - 1]; m.x = last[0]; m.z = last[1]; G.ver++; animPath(m, run.pts); log(`${nm(m)} moves ${run.why}.`, m.side);
+    await afterObstacle(m, run); m.st.hcWalked = (m.st.hcWalked || 0) + pathCost(m, run.pts);
+    const foe = landedFoe(m, run); if (foe) { log(`${nm(m)} lands in the Control Zone of ${nm(foe)} and must charge.`, m.side); return hcMoveTo(m, 0, 0, foe); }
+    m.st.hcWalked = 0; return hcMoveDone(m);
+  }
+  m.st.hcWalked = 0; m.x = e ? p.x : x; m.z = e ? p.z : z; if (e) linkCharge(m, e, p); G.ver++;
   if (e && G.hcMove.what === 'Barge') m.st.charged = 1;
   animPath(m, p.pts); goldPickup(m, p.pts); log(`${nm(m)} ${e ? 'charges ' + nm(e) : 'moves'} after the ${G.hcMove.what === 'Barge' ? 'Barge' : 'Heroic Combat'}.`, m.side);
+  hcMoveDone(m);
+}
+function hcMoveDone(m) {
   G.hcMove.ids = G.hcMove.ids.filter(i => i !== m.id);
   if (!G.hcMove.ids.length) endHcMove(); else setSelFor(m.side, G.hcMove.ids[0]);
   afterAction();
@@ -5011,7 +5500,7 @@ function finishGame() {
   let win = vp.good === vp.evil ? null : vp.good > vp.evil ? 'good' : 'evil';
   if (!standing('good')) win = 'evil'; if (!standing('evil')) win = 'good';
   G.over = { win, vp, rows, notes: ['good', 'evil'].map(unbrokenWhy).filter(Boolean) }; G.phase = 'over';
-  recordBattle();
+  recordBattle(); if (!G.training) dropSave();
   log(win ? `${SIDE[win].naam} wins the battle, ${vp[win]} to ${vp[other(win)]} Victory Points.` : `A draw: ${vp.good} to ${vp.evil}.`, win || '');
   if (window.AI && (isAI('good') || isAI('evil'))) AI.endGame(G.over, G.ctrl, G.turn);
   refresh();
@@ -5031,6 +5520,7 @@ function showOver() {
 /* ================= Flow: one step forward, for player and NPC ================= */
 async function advance() {
   if (!G) return;
+  if (G.compel && G.compel.done) return escape();   // leave the model where it stands
   if (G.phase === 'deploy') { const bad = deployProblems(); if (bad) return flash(bad); undo = []; placeMirror(); await goldSetup(); G.phase = 'priority'; return newTurn(); }
   if (G.phase === 'move') { G.compel = null; G.pick = null; G.lightning = null; return nextMove(); }
   if (G.phase === 'shoot') return nextShoot();
@@ -5044,6 +5534,7 @@ function aiPump() {
 async function aiStep() {
   if (!G || aiBusy || busy || !window.AI || G.phase === 'over' || !$('modal').hidden && !FAST) { if (G && !aiBusy && G.phase !== 'over' && (isAI('good') || isAI('evil'))) aiTimer = setTimeout(aiStep, 400); return; }
   const want = whoActs(); if (!want || !isAI(want)) return;
+  if (saveDue) saveBattle();   // the NPC is about to act: a good moment to keep the battle
   aiBusy = true; refresh();
   try {
     if (G.phase === 'deploy' && G.dep) {
@@ -5066,6 +5557,7 @@ async function aiStep() {
 }
 function whoActs() {
   if (!G) return null;
+  if (G.compel && G.compel.done) return G.models[G.compel.caster].side;   // the enemy player moves this model, whoever is active
   if (G.phase === 'deploy') return G.dep && G.dep.stage !== 'done' ? (G.dep.cur ? G.dep.cur.side : G.dep.who) : isAI('good') && isAI('evil') ? 'good' : null;
   if (G.phase === 'move' || G.phase === 'shoot') return G.active;
   if (G.phase === 'fight') { if (G.hcMove) return G.models[G.hcMove.ids[0]].side; return G.fights.some(f => !f.done) ? G.priority : G.priority; }
@@ -5089,10 +5581,11 @@ function renderHint() {
   else if (G.phase === 'deploy' && G.dep) t = depHint();
   else if (G.phase === 'deploy') t = `Deployment: move your models within ${zoneDepth()}″ of your edge and within 6″ of their Captain. Click a model, then a spot; the Group button places several at once.`;
   else if (G.lightning) t = 'Conjure Lightning: click a point at least 12″ from your own models.';
-  else if (G.compel) t = `${G.compel.full ? 'Eldamar Madrigal' : 'Compel'}: click where ${nm(G.models[G.compel.target])} must go.`;
+  else if (G.compel) t = `${['Compel', 'Eldamar Madrigal', 'Temptation of Sauron', 'Sauron’s Will'][G.compel.full || 0]}: click where ${nm(G.models[G.compel.target])} must go.`;
   else if (G.pick) t = `${G.pick.key.startsWith('song_') ? SONGS[G.pick.key.slice(5)][0] : POWERS[G.pick.key].naam}: click the target within ${G.pick.rng}″.`;
   else if (G.hcMove) t = G.hcMove.what === 'Barge' ? `Barge: ${nm(G.models[G.hcMove.ids[0]])} may move ${G.hcMove.mv}″ – click a spot, or an enemy to charge.` : 'Heroic Combat: click where the Hero goes, or an enemy to charge.';
   else if (G.phase === 'move') t = G.mv && G.mv.sub === 'heroic' ? `${nm(G.models[G.mv.hero])} acts first (Heroic Move), then his With Me group.` : (group.size > 1 ? (matchMedia('(pointer: coarse)').matches ? `Group of ${groupList().length}: tap the board to move them together. The Group button clears it.` : `Group of ${groupList().length}: click the board to move them together (Esc clears).`) : `${G.active === G.priority ? side + ' has Priority and activates first.' : side + ' activates.'} Pick a model, click the board to move or an enemy to charge. ${matchMedia('(pointer: coarse)').matches ? 'Select formation on the card moves a group.' : 'Shift+drag selects a group.'} The Group button selects several models.`);
+  else if (G.phase === 'shoot' && G.sh && G.sh.sub === 'heroic') t = `Heroic Shoot: ${nm(G.models[G.sh.hero])} shoots first${alive(G.active).some(m => m.st.loosed === G.sh.hero) ? ', with every friend he called (Loose!)' : ''}. Pick a shooter and a target, then press Heroic Shoot done.`;
   else if (G.phase === 'shoot') t = alive(G.active).some(m => !canShoot(m)) ? `${side} shoots. Pick a shooter and point at an enemy to see the line of sight.` : `${side} has nobody who can shoot.`;
   else if (G.phase === 'fight') { const n = G.fights.filter(f => !f.done).length, hc = G.fights.filter(f => !f.done && f.hc && f.hc.length).length; t = !n ? 'All fights are resolved.' : hc ? `Heroic Combat: resolve the red fight${hc > 1 ? 's' : ''} marked ! first (${hc} of ${n} left). The other fights wait.` : `${SIDE[G.priority].naam} chooses the order: click a fight (${n} left).`; }
   h.textContent = t;
@@ -5112,9 +5605,10 @@ function renderTop() {
   else if (blocked()) lab = 'Opponent is playing…';
   else if (G.phase === 'deploy' && G.dep) lab = G.dep.stage === 'warbands' && G.dep.cur ? 'Warband placed' : G.dep.stage === 'objectives' ? 'Place an objective' : 'Deployment';
   else if (G.phase === 'deploy') lab = 'Deployment done';
+  else if (G.compel && G.compel.done) lab = 'Leave it there';
   else if (G.hcMove) lab = G.hcMove.what === 'Barge' ? 'Done with the Barge' : 'Done with Heroic Combat';
   else if (G.phase === 'move') lab = G.mv && G.mv.sub === 'heroic' ? 'Heroic Move done' : `${SIDE[G.active].naam}: end activations`;
-  else if (G.phase === 'shoot') lab = `${SIDE[G.active].naam}: end shooting`;
+  else if (G.phase === 'shoot') lab = G.sh && G.sh.sub === 'heroic' ? 'Heroic Shoot done' : `${SIDE[G.active].naam}: end shooting`;
   else if (G.phase === 'fight') { const o = G.fights.filter(f => !f.done).length; lab = o ? `${o} fight${o > 1 ? 's' : ''} left` : 'End turn'; dis = dis || o > 0; }
   else if (G.phase === 'priority' || G.phase === 'end') { lab = 'One moment'; dis = true; }
   n.textContent = lab; n.disabled = dis;
@@ -5142,6 +5636,7 @@ function statusText(m) {
   if (m.arrived === G.turn && G.phase === 'move') bits.push('just risen: no charge this turn');
   if (m.st.knocked) bits.push('cannot act this turn');
   if (m.shardsHeld) bits.push('wields the shards of Narsil: +1 To Wound');
+  if (m.traitor) bits.push('A Traitor Within: the enemy takes him for a friend, until he charges, burns supplies or Saruman is wounded');
   if (m.ringOn) bits.push('wears the One Ring: Invisible');
   { const g = (G.props || []).find(o => o.kind === 'gold' && o.carrier === m.id && !o.gone); if (g) bits.push('carries a piece of Smaug’s gold'); }
   if (flag(m, 'smaug') && G.goldDone) bits.push(`has reclaimed ${G.sides[m.side].goldBack || 0} of 3 Gold Markers`);
@@ -5185,6 +5680,7 @@ function renderCard() {
     if (canRing(m) && m.ringOn && !m.st.ringStuck) acts.push(`<button data-act="ringOff" title="Needs a Courage Test.">Take off the Ring</button>`);
     if (canChangeForm(m)) acts.push(`<button data-act="form" class="seal" title="Skin-changer: the ${formName(U(m).form)} is placed in base contact; Wounds, Might, Will and Fate stay the same. He then carries on with his Activation.">Change into a ${formName(U(m).form)}</button>`);
     if (fireOK(m)) acts.push(`<button data-act="fire" class="seal" title="Once per game: while Uglúk lives, friendly models within 3″ of this objective count as two (Dominant (2)).">Get a fire going</button>`);
+    if (canDismount(m)) acts.push(`<button data-act="dismount" aria-pressed="${G.dismount === m.id}" title="The rider is placed next to his mount and carries on on foot, with his own Move less what he rode. The mount leaves the battle for good.">${G.dismount === m.id ? 'Click where he steps down' : 'Dismount'}</button>`);
     if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
     if (groupable(m)) {
       const n = groupList().length;
@@ -5232,6 +5728,7 @@ async function cardAct(act, m) {
   if (act === 'ringOff') await ringOff(m);
   if (act === 'carry') { m.st.carry = m.st.carry ? 0 : 1; G.ver++; refresh(); }
   if (act === 'done') { if (berserkTarget(m)) return flash(`${nm(m)} is Berserk: he can charge an enemy, so he must.`); finishActivation(m); afterAction(); }
+  if (act === 'dismount' && canDismount(m)) { G.dismount = G.dismount === m.id ? null : m.id; G.ver++; refresh(); if (G.dismount != null) flash(`Click on which side of the ${MOUNTS[m.mount.key].naam} ${nm(m)} steps down. Press the button again to stay mounted.`); }
   if (act === 'form') await changeForm(m);
   if (act === 'formation') selectFormation(m);
   if (act === 'ungroup') { clearGroup(); refresh(); }
@@ -5254,7 +5751,7 @@ function renderMarkers() {
     return `<button class="mk ${hc ? 'hc' : hcFirst ? 'wait' : ''}" data-f="${f.k}" aria-label="${hc ? `Heroic Combat by ${esc(who)}: resolve this fight first` : hcFirst ? `Fight ${i + 1}: waits for the Heroic Combat` : `Resolve fight ${i + 1}`}" title="${esc(F.good.map(nm).join(', '))} against ${esc(F.evil.map(nm).join(', '))}${hc ? ` · Heroic Combat by ${esc(who)}: resolve first` : hcFirst ? ' · waits until the Heroic Combat fights are done' : ''}">${SWORDS}<b>${hc ? '!' : i + 1}</b> ${F.good.length} v ${F.evil.length}${hc ? ' · Heroic Combat: first' : ''}</button>`; }).join('');
   if (!focusF) { if (open.length && !markHover) drawFightsOverview(open); else if (!open.length) clearG(fightG); }
 }
-function refresh() { if (!G) return; updateObjVis(); renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); }
+function refresh() { if (!G) return; updateObjVis(); renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); saveSoon(); }
 /* floating labels above the models: state (charged, support, no shooting) and key gear */
 const GEARSVG = {
   bow: '<path d="M6 3c7 3 7 15 0 18M6 3v18" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 12h13M15 9l4 3-4 3" fill="none" stroke="currentColor" stroke-width="1.8"/>',
@@ -5396,7 +5893,7 @@ function tipShow(e, t, bad) {
 const pickRay = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function pick(e) {
   const r = cv.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); pickRay.setFromCamera(ndc, camera);
-  const hm = pickRay.intersectObjects(hitMeshes.filter(h => G.models[h.userData.mid] && G.models[h.userData.mid].alive && !hiddenM(G.models[h.userData.mid])), false)[0], g = pickRay.intersectObject(ground, false)[0];
+  const hm = pickRay.intersectObjects(hitMeshes.filter(h => G.models[h.userData.mid] && G.models[h.userData.mid].alive && !hiddenM(G.models[h.userData.mid])), false)[0], g = pickRay.intersectObjects([ground, ...topMeshes], false)[0];
   return { model: hm ? G.models[hm.object.userData.mid] : null, pt: g ? g.point : null };
 }
 function select(id) { sel = id; clearPrev(); refresh(); }
@@ -5418,6 +5915,7 @@ async function click(e) {
   return clickAt(model, pt, !!e.shiftKey || groupMode);
 }
 async function clickAt(model, pt, shift) {
+  if (G.dismount != null) { const d = G.models[G.dismount]; if (!d || !canDismount(d)) G.dismount = null; else { if (pt && mine(d.side) && !busy) await doDismount(d, pt.x, pt.z); return; } }
   if (G.placeW) { if (pt && mine(G.models[G.placeW.id].side)) clickWatcher(pt); return; }
   if (G.phase === 'over' || blocked()) { if (model) select(model.id); return; }
   if (G.lightning && pt) { if (!mine('evil')) return; return doLightning(pt); }
@@ -5488,7 +5986,7 @@ async function clickAt(model, pt, shift) {
 function deployMove(m, x, z) {
   if (m.on != null) m = G.models[m.on];
   if (m.engine && HALF - Math.abs(z) + m.r > 6 + 1e-6) return flash('A Siege Engine is deployed wholly within 6″ of your table edge.');
-  if (!inZone(m.side, x, z, m.r)) return flash(`Outside your deployment zone (${zoneDepth()}″ from your edge).`);
+  if (!inZone(zoneSide(m), x, z, m.r)) return flash(`Outside your deployment zone (${zoneDepth()}″ from your edge).`);
   if (blockedAt(x, z, m)) return flash('There is no room there.');
   const cap = G.models.find(o => o.side === m.side && o.wb === m.wb && o.captain);
   // a War Beast's Commander rides it: his warband deploys round the Beast (within 12" of the Royal War Mûmak: High King of the South)
@@ -5507,7 +6005,7 @@ function hover(e) {
   if (tool === 'measure') { if (meas.a && !meas.b && pt) { drawMeasure(pt); tipShow(e, fmt(Math.hypot(pt.x - meas.a.x, pt.z - meas.a.z))); } return; }
   if (busy || blocked()) return;
   if (G.lightning && pt) { const near = alive('evil').find(o => Math.hypot(o.x - pt.x, o.z - pt.z) - o.r < 12); prevG.add(loop3(pt.x, pt.z, 2, near ? 0xd8432f : 0xdfeaff, .9)); return tipShow(e, near ? `too close to ${nm(near)}` : 'lightning here', !!near); }
-  if (G.compel && pt) { const t = G.models[G.compel.target], full = G.compel.full, p = findPath(t, pt.x, pt.z, full ? 'move' : 'charge'), half = full ? S(t).mv : Math.ceil(S(t).mv / 2), bad = p.err || p.cost > half; if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0x9fb8ff)); prevG.add(ghost(t, pt.x, pt.z, !bad)); return tipShow(e, p.err ? p.err : fmt(p.cost) + ' / ' + fmt(half), !!bad); }
+  if (G.compel && pt) { const t = G.models[G.compel.target], full = G.compel.full, p = findPath(t, pt.x, pt.z, full ? 'move' : 'charge'), half = full === 3 ? moveBudget(t) : full ? S(t).mv : Math.ceil(S(t).mv / 2), bad = p.err || p.cost > half; if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0x9fb8ff)); prevG.add(ghost(t, pt.x, pt.z, !bad)); return tipShow(e, p.err ? p.err : fmt(p.cost) + ' / ' + fmt(half), !!bad); }
   if (G.pick && model) { const c = G.models[G.pick.caster], why = G.pick.key.startsWith('song_') ? songTarget(c, G.pick.key.slice(5), model) : canTarget(c, G.pick.key, model); return tipShow(e, `${nm(model)} · ${fmt(edge(c, model))}${why ? ' · ' + why : ''}`, !!why); }
   const s = selM();
   if (G.phase === 'deploy' && G.dep && G.dep.stage === 'objectives' && pt && !model && mine(G.dep.who)) { const why = objSpotWhy(pt.x, pt.z); prevG.add(loop3(pt.x, pt.z, OBJR + .1, why ? 0xd8432f : 0xf3e3b5, .95)); prevG.add(loop3(pt.x, pt.z, OBJR + 3, why ? 0xd8432f : 0xf3e3b5, .35)); return tipShow(e, why ? `Not here: ${why}` : `Place objective ${G.obj.length + 1} here`, !!why); }
@@ -5547,7 +6045,7 @@ function hover(e) {
     const supT = model && model.side === s.side && model !== s && canSpear(s) && (engaged(model) || (s.gear.pike && model.gear.pike && supportingNow(model))) ? model : sn && sn.kind === 'support' ? sn.o : null;
     if (chargeT) {
       const sees = canSee(s, chargeT), c = sees ? chargeSpot(s, chargeT, pt) : null;
-      if (c) { prevG.add(line3(groundLine(c.pts), 0xffc760), ghost(s, c.x, c.z, true), loop3(chargeT.x, chargeT.z, chargeT.r + .08, 0xffc760, .9)); for (const o of c.also) prevG.add(loop3(o.x, o.z, o.r + .08, 0xffc760, .9)); tipShow(e, `Charge ${nm(chargeT)}${c.also.length ? ' and ' + c.also.map(nm).join(' and ') : ''} · ${fmt(c.cost)}${terrorOf(chargeT, s) ? ' · Terror test' : ''}`); }
+      if (c) { prevG.add(line3(groundLine(c.pts), 0xffc760), ghost(s, c.x, c.z, true), loop3(chargeT.x, chargeT.z, chargeT.r + .08, 0xffc760, .9)); for (const o of c.also) prevG.add(loop3(o.x, o.z, o.r + .08, 0xffc760, .9)); tipShow(e, `Charge ${nm(chargeT)}${c.also.length ? ' and ' + c.also.map(nm).join(' and ') : ''} · ${fmt(c.cost)}${c.over ? ' · over the barrier: he defends' : ''}${!skipsTests(s) && crossings(s, c.pts).length ? ' · Jump or Climb Test' : ''}${terrorOf(chargeT, s) ? ' · Terror test' : ''}`); }
       else tipShow(e, sees ? `${nm(chargeT)} is out of reach for a charge` : 'No line of sight: cannot charge', true);
     } else if (supT) {
       const c = supportSpot(s, supT, pt);
@@ -5557,9 +6055,9 @@ function hover(e) {
       const p = findPath(s, pt.x, pt.z, 'move'), b = moveBudget(s), t = !p.err ? endTether(s, pt.x, pt.z) : '', bad = p.err || p.cost > b + 1e-6 || t;
       if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0xf3e3b5));
       prevG.add(ghost(s, pt.x, pt.z, !bad));
-      const jump = p.pts && needJump(s) && crossesLow(p.pts);
+      const cr = p.pts && !skipsTests(s) ? crossings(s, p.pts) : [], jump = cr.length ? (cr[0].kind === 'climb' ? 'Climb Test' : 'Jump Test') : '';
       const Wb = s.gear.missile && MISSILES[s.gear.missile], noShot = Wb && Wb.bow && !p.err && p.cost > S(s).mv / 2 + 1e-6;
-      tipShow(e, p.err ? p.err : `${fmt(p.cost)} / ${fmt(b)}${noShot ? ' · cannot shoot after this' : Wb && Wb.bow ? ' · can still shoot' : ''}${t ? ' · ' + t : ''}${jump ? ' · Jump Test' : ''}${p.pts && (() => { const a = p.pts.map(q => areaAt(q[0], q[1])).find(a => a && costMul(s, a.x, a.z) !== 1); return a ? ` · ${a.kind === 'wood' ? 'woods count' : TERRAIN_NAME[a.kind] + ' counts'} double` : ''; })()}`, !!bad);
+      tipShow(e, p.err ? p.err : `${fmt(p.cost)} / ${fmt(b)}${noShot ? ' · cannot shoot after this' : Wb && Wb.bow ? ' · can still shoot' : ''}${t ? ' · ' + t : ''}${jump ? ' · ' + jump : ''}${p.pts && (() => { const a = p.pts.map(q => areaAt(q[0], q[1])).find(a => a && costMul(s, a.x, a.z) !== 1); return a ? ` · ${a.kind === 'wood' ? 'woods count' : TERRAIN_NAME[a.kind] + ' counts'} double` : ''; })()}`, !!bad);
     }
   }
   if (G.phase === 'shoot' && !canShoot(s) && model && model.side !== s.side) {
@@ -5669,7 +6167,7 @@ function homeCam(side) {
 }
 $('tCam').onclick = () => { setTool(null); homeCam(humanSide() || 'good'); };
 $('next').onclick = async () => {
-  if (!G || busy || aiBusy) return;
+  if (!G || busy || (aiBusy && !(G.compel && G.compel.done))) return;
   if (G.phase === 'over') return toMenu();
   if (blocked()) return;
   $('next').disabled = true;
@@ -5677,7 +6175,7 @@ $('next').onclick = async () => {
   try { await pressNext(); } finally { refresh(); }
 };
 async function pressNext() {
-  if (!G || busy || aiBusy || G.phase === 'over' || blocked()) return;
+  if (!G || busy || (aiBusy && !(G.compel && G.compel.done)) || G.phase === 'over' || blocked()) return;
   if (G.phase === 'deploy' && G.dep) {
     const D = G.dep;
     if (D.stage === 'warbands' && D.cur && mine(D.cur.side)) return depDone(D.cur.side);
@@ -5698,15 +6196,15 @@ function deployProblems(side, wb) {
     if (side && m.side !== side) continue;
     if (wb != null && m.wb !== wb) continue;
     if (hiddenM(m)) continue;
-    const cap = G.models.find(o => o.side === m.side && o.wb === m.wb && o.captain);
-    if (!inZone(m.side, m.x, m.z, m.r)) return `${nm(m)} stands outside the deployment zone.`;
+    const cap = leaderOf(m);
+    if (!inZone(zoneSide(m), m.x, m.z, m.r)) return `${nm(m)} stands outside the deployment zone.`;
     if (cap !== m && Math.hypot(m.x - cap.x, m.z - cap.z) - cap.r - m.r > 6) return `${nm(m)} stands more than 6″ from ${nm(cap)}.`;
   }
   return '';
 }
 $('hMenu').onclick = () => toMenu();
 $('turn').addEventListener('click', e => { if (e.target.closest('#objBar') && G && !busy && $('modal').hidden) showScore(); });
-function toMenu() { setTool(null); $('hud').hidden = true; $('modal').hidden = true; window.setResume(!!G && G.phase !== 'over' && !G.training); window.showScreen('scrMenu'); }
+function toMenu() { setTool(null); $('hud').hidden = true; $('modal').hidden = true; window.showScreen('scrMenu'); }
 $('markers').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; if (isGuest()) return NET.send({ t: 'fight', k: +b.dataset.f }); openCombat(G.fights[+b.dataset.f]); });
 function escape() { if (blocked()) return; if (G.compel && G.compel.done) { const d = G.compel.done; G.compel = null; d(); } if (G.pick || G.compel || G.lightning) { G.pick = null; G.compel = null; G.lightning = null; refresh(); } if (group.size || groupMode) { clearGroup(); groupMode = false; refresh(); } }
 addEventListener('keydown', e => {
@@ -5746,8 +6244,9 @@ frame();
 /* ================= Start and resume ================= */
 window.startGame = (roster, opts = {}) => {
   FAST = !!opts.fast; NET = opts.net || null; logHist = []; rollHist = []; actor = null; rsel = null; rgroup.clear(); netOverShown = false;
-  buildArmies(roster); sel = null; undo = []; G.training = !!opts.training; G.onOver = opts.onOver || null;
-  G.gid = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); G.started = Date.now();
+  if (!opts.training) dropSave();
+  buildArmies(roster); sel = null; undo = []; pending = null; G.training = !!opts.training; G.onOver = opts.onOver || null;
+  G.gid = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); G.started = Date.now(); G.rng = Math.floor(Math.random() * 2 ** 32) | 0;
   if (window.WTUSE && !G.training && !(isAI('good') && isAI('evil'))) {
     const mode = NET ? 'online' : (isAI('good') || isAI('evil')) ? 'npc' : 'hotseat';
     WTUSE.start(mode, G.scen, ['good', 'evil'].filter(s => !isAI(s)).map(s => G.sides[s].key));
@@ -5799,11 +6298,63 @@ window.WT_PORTRAIT = (side, uid, optIds = []) => {
   portraits.set(key, url);
   return url;
 };
-window.resumeGame = () => { if (!G) return; $('hud').hidden = false; refresh(); if (G.phase === 'over') showOver(); if (G.phase === 'deploy' && G.dep && $('modal').hidden) { G.dep.asking = 0; depContinue(); } };
+window.resumeGame = () => { if (!live() && !restoreBattle()) return; $('hud').hidden = false; refresh(); if (G.phase === 'over') showOver(); if (G.phase === 'deploy' && G.dep && $('modal').hidden) { G.dep.asking = 0; depContinue(); } };
 window.claude?.hot?.snapshot?.(() => (G && !busy && !G.duel && !G.training && !NET ? { G } : { G: null }));
-const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { G = d.G; setMap(G.map); G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; logHist = G.log.slice().reverse(); buildFigures(); setTimeout(() => window.setResume && window.setResume(true), 0); } };
+const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { takeBattle(d.G); setTimeout(() => window.refreshResume && window.refreshResume(), 0); } };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 
+
+/* ================= Keeping the battle: it is saved in this browser and survives a refresh ================= */
+const SAVE = 'wartable-battle';
+const live = () => !!G && G.phase !== 'over' && !G.training && !G.left;
+/* A battle can only be picked up between two actions. Everything the game waits for in the middle of one is
+   a dialog, a pause, a moving figure or a click on the table, so without any of those it is a safe moment. */
+const quiet = () => live() && ['deploy', 'move', 'shoot', 'fight'].includes(G.phase) && !busy && !aiBusy && !pending && !asleep && !tweens.length && !G.duel && !G.compel && !G.lightning && !G.placeW && !(G.phase === 'deploy' && G.dep && G.dep.asking);
+let saveDue = false, saveT = 0;
+function saveSoon() { if (!live() || isGuest()) return; saveDue = true; if (!saveT) saveT = setTimeout(saveTry, 60); }
+function saveTry() { saveT = 0; if (saveDue && live() && !saveBattle()) saveT = setTimeout(saveTry, 200); }
+function saveBattle() {
+  if (!quiet() || isGuest()) return false;
+  saveDue = false;
+  const rec = { at: Date.now(), g: G, log: logHist, rolls: rollHist, ai: window.AI && AI.keep ? AI.keep() : null, net: isHost() && window.WTNET ? WTNET.keep() : null };
+  const put = o => { try { localStorage.setItem(SAVE, JSON.stringify(o, (k, v) => k === 'onOver' || k === 'pick' ? undefined : v)); return true; } catch (e) { return false; } };
+  // a full browser store: keep the battle without the long list of rolls
+  if (!put(rec)) put(Object.assign(rec, { rolls: [], log: [] }));
+  try { sessionStorage.setItem('wartable-tab', 'battle'); } catch (e) { }
+  return true;
+}
+function dropSave() { saveDue = false; try { localStorage.removeItem(SAVE); } catch (e) { } }
+function readSave() {
+  let r = null; try { r = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { }
+  // a battle from a version of the game that no longer fits is left alone
+  if (!r || !r.g || r.g.v !== 3 || !Array.isArray(r.g.models) || !r.g.models.every(m => UNITS[m.uid]) || !['good', 'evil'].every(s => r.g.sides[s] && ARMY[r.g.sides[s].key])) return null;
+  return r;
+}
+function takeBattle(g, r = {}) {
+  FAST = false; NET = null; actor = null; sel = null; rsel = null; undo = []; group.clear(); rgroup.clear(); focusF = null; markHover = null; busy = false; pending = null; netOverShown = false;
+  spotCache.clear(); holdCache = null; objSig = '';
+  G = g; G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; if (G.rng == null) G.rng = Math.floor(Math.random() * 2 ** 32) | 0;
+  setMap(G.map);
+  logHist = r.log && r.log.length ? r.log : G.log.slice().reverse(); rollHist = r.rolls || [];
+  if (window.AI && AI.restore) AI.restore(r.ai, G.ctrl);
+  buildFigures(); renderLog();
+}
+function restoreBattle() {
+  const r = readSave(); if (!r) return false;
+  try { takeBattle(r.g, r); } catch (e) { console.warn('the saved battle could not be opened', e); G = null; dropSave(); return false; }
+  $('modal').hidden = true; tray('The battle goes on', [{ label: G.turn ? `Turn ${G.turn}, right where it was saved` : 'Deployment, right where it was saved', side: 'n', dice: [] }]);
+  if (r.net && window.WTNET) NET = WTNET.rehost(r.net);
+  homeCam((NET && NET.side) || humanSide() || 'good');
+  return true;
+}
+/* for the menu: the battle that Continue opens */
+window.WTSAVE = {
+  get live() { return live(); },
+  info() { const r = live() ? { g: G, at: Date.now() } : readSave(); return r && { at: r.at, turn: r.g.turn, good: r.g.sides.good.naam, evil: r.g.sides.evil.naam, online: !!r.net }; },
+  now: saveBattle, get quiet() { return quiet(); }
+};
+addEventListener('pagehide', () => { if (saveDue) saveBattle(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && saveDue) saveBattle(); });
 
 /* ================= The full log: every line and every roll, by turn ================= */
 const PH_NAME = { deploy: 'Deployment', priority: 'Priority', move: 'Move phase', shoot: 'Shoot phase', fight: 'Fight phase', end: 'End phase', over: 'After the battle' };
@@ -5842,7 +6393,7 @@ $('lvDice').onchange = () => renderLogView();
 const NETX = { undo: null, lookSel: null };
 const peerSide = () => NET ? other(NET.side) : null;
 function setSelFor(side, id) { if (isHost() && side === peerSide()) rsel = id; else sel = id; }
-const netJSON = () => JSON.stringify(G, (k, v) => (k === 'duel' || k === 'onOver') ? undefined : k === 'log' && Array.isArray(v) ? v.slice(0, 60) : v);
+const netJSON = () => JSON.stringify(G, (k, v) => (k === 'duel' || k === 'onOver' || k === 'rng') ? undefined : k === 'log' && Array.isArray(v) ? v.slice(0, 60) : v);
 let snapT = 0;
 function netSnapSoon() { if (!isHost() || snapT) return; snapT = setTimeout(netSnapNow, 30); }
 function netSnapNow() {
@@ -5947,7 +6498,7 @@ function netApply(m) {
   for (const e of G.log.slice().reverse()) if ((e.n || 0) > lastN) logHist.push(e);
   logViewSoon();
   renderLog(); clearPrev(); refresh();
-  if (G.phase === 'over' && G.over && !netOverShown) { netOverShown = true; recordBattle(); showOver(); }
+  if (G.phase === 'over' && G.over && !netOverShown) { netOverShown = true; if (window.WTNET) WTNET.over(); recordBattle(); showOver(); }
 }
 function netModal(m) {
   if (askOwner === 'local' && !$('modal').hidden) return;
@@ -5985,7 +6536,7 @@ window.WTGAME = {
   sig() { return G ? [G.ver, G.turn, G.phase, G.active, G.priority, G.cur, G.fights.filter(f => f.done).length].join('|') : ''; },
   get running() { return !!G && !!NET && G.phase !== 'over'; },
   get side() { return NET && NET.side; },
-  stop() { NET = null; }
+  stop() { if (G) G.left = 1; if (isHost()) dropSave(); NET = null; }
 };
 
 /* Engine interface for the NPC */
@@ -5993,14 +6544,14 @@ window.ENGINE = {
   poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
   get G() { return G; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart,
-  woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
+  woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, startHcMove, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
-  costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
+  costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, d6, newTurn, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
   moveGreatEye, greatEyeRing, eyeNear, eyeSpots, eyeScore, doSiegeShot, moveEngine, engineMoveWhy, siegeInfo, siegeFiring, disableEngines, inArc, flingBack,
   doTrample, runStampede, stampedes, stampedeTest, tramplePath, syncAboard, ridersOf, seatOf, chargedStr, howdahGone, beastSlain, fallFrom, aimHowdah, startMovePhase,
-  unitWith, wound, knockDown, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, marauderLoss, marauderThrown, deathTouch, paralyse, paralyseRecover, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, ursineFury, greatResilience, doCrush, bannerFor, kitOf, passBanner, nextMove, heroIcon
+  unitWith, wound, knockDown, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, marauderLoss, marauderThrown, deathTouch, paralyse, paralyseRecover, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, heroicOrder, startFightPhase, nextShoot, looseList, shootBar, ursineFury, greatResilience, doCrush, bannerFor, kitOf, passBanner, nextMove, heroIcon
 };
 
 }
