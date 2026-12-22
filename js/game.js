@@ -4725,7 +4725,7 @@ function openCombat(f) {
         let a = S(m).a;
         if (mType(m) === 'gimli' && vals['gim' + m.id] !== '2h') a = 3;
         if (mType(m) === 'twin' && twinOf(m.id) === 'three') a = 3;
-        if (cavCharging(m, ms(other(side)))) a++;
+        if (!(wall && wall.safe) && cavCharging(m, ms(other(side)))) a++;   // no Extra Attack for a charge into a model defending a Barrier
         if (flag(m, 'monstrousCharge') && m.st.charged) a++;   // a Fell Beast rider gets both this and the Cavalry charge bonus
         if (ms(other(side)).some(t => touching(m, t) && chalFoe(m, t))) a++;
         if (shielding[side]) a *= 2;
@@ -4939,13 +4939,18 @@ async function resolveDuel() {
     tray('Duel', groups);
     return finishDuel(win, why, notes, groups);
   }
-  const cav = winners.find(m => cavCharging(m, losers));
+  // a Cavalry model that is knocked Prone is Knocked Flying: its rider takes a Strength 3 hit (see below)
+  const mounted = losers.filter(l => l.alive && isCav(l) && !l.prone).map(l => l.id);
+  // no Knock to the Ground against a model defending a Barrier (Cavalry Charge, Rules Manual)
+  const cav = !held && winners.find(m => cavCharging(m, losers));
   if (cav) for (const l of losers) if (!isMonster(l) && S(l).s < 6 && !l.prone && kwHas(l, 'Infantry') && !flag(l, 'immovable')) { knockDown(l); if (!l.prone) continue; trapped.add(l.id); notes.push(`${nm(l)} is knocked Prone by ${nm(cav)}'s charge (Knock to the Ground, Rules Manual p.73): Strikes against it are doubled.`); }
   const mc = winners.find(m => flag(m, 'monstrousCharge') && m.st.charged);
   if (mc) for (const l of losers) if (S(l).s < S(mc).s && !l.prone && !flag(l, 'immovable')) { knockDown(l); if (!l.prone) continue; trapped.add(l.id); notes.push(`${nm(l)} is knocked to the ground by ${nm(mc)} (Monstrous Charge).`); }
   // Irresistible Force: a War Beast that Trampled into this fight and wins it knocks Prone every loser with Strength up to its own
   const irr = winners.find(w => flag(w, 'warBeast') && w.st.charged);
   if (irr) for (const l of losers) if (l.alive && S(l).s <= S(irr).s && !l.prone && !flag(l, 'immovable')) { knockDown(l); if (l.prone) { trapped.add(l.id); notes.push(`${nm(l)} is knocked Prone by ${nm(irr)} (Irresistible Force).`); } }
+  // Knocked Flying (Thrown Rider Table): a rider knocked Prone by Monstrous Charge, Irresistible Force... takes one Strength 3 hit
+  for (const id of mounted) { const l = G.models[id]; if (l.alive && l.prone && !isCav(l)) await woundRoll({ str: 3, tgt: l, noMight: 1, groups, label: `Knocked Flying S3 → ${nm(l)}` }); }
   // "Let's put a maggot hole in your belly": Grishnákh alone (no supporters) knocks one 25mm enemy Prone on a 4+
   const gri = winners.find(w => flag(w, 'maggotHole') && w.alive && !w.prone && !w.fx.transfix && !w.st.knocked);
   if (gri && winners.length === 1 && !f.sup[win].some(i => G.models[i].alive) && !D.shielding[win]) {
@@ -5023,7 +5028,7 @@ async function resolveDuel() {
     let attacks = mb && isCav(w) ? U(w).stats[5] : S(w).a;
     if (ud.type === 'gimli' && !D.use2h[w.id]) attacks = 3;
     if (ud.type === 'twin' && D.twin && D.twin[w.id] === 'three') attacks = 3;
-    if (cavCharging(w, losers)) attacks++;
+    if (!held && cavCharging(w, losers)) attacks++;
     if (flag(w, 'monstrousCharge') && w.st.charged) attacks++;
     if (losers.some(t => touching(w, t) && chalFoe(w, t))) attacks++;
     if (flag(w, 'whirl') && D.dice[win].some(d => d.mid === w.id && d.nat === 6)) { attacks *= 2; notes.push(`Whirl of Blades: ${nm(w)} rolled a natural 6 and strikes twice as often.`); log(`Whirl of Blades: ${nm(w)} strikes twice as often.`, w.side); }
