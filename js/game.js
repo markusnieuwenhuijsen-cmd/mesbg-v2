@@ -22,10 +22,22 @@ const isHost = () => !!NET && NET.role === 'host';
 
 /* ================= Terrain: the battlefield (the maps themselves are in js/maps.js) ================= */
 // These arrays are filled in place by setMap, so everything that holds them sees the chosen map.
-const HILLS = [], WALLS = [], LOWWALLS = [], AREAS = [], TREES = [], ROCKS = [];
-const LOWH = .55;
+const HILLS = [], WALLS = [], LOWWALLS = [], AREAS = [], TREES = [], ROCKS = [], LEDGES = [], DOORS = [];
 let MAP = null;
-function heightAt(x, z) { let h = 0; for (const k of HILLS) h += k.h * Math.exp(-2.2 * ((x - k.x) ** 2 + (z - k.z) ** 2) / (k.r * k.r)); return h; }
+function groundAt(x, z) { let h = 0; for (const k of HILLS) h += k.h * Math.exp(-2.2 * ((x - k.x) ** 2 + (z - k.z) ** 2) / (k.r * k.r)); return h; }
+/* DOORS: the gaps in ruined walls that one model can hold, [x0, z0, x1, z1]
+   LEDGES: flat-topped rocks and terraces with sheer sides, [x0, z0, x1, z1, height] */
+const ledgeAt = (x, z) => { for (const l of LEDGES) if (x > l[0] && x < l[2] && z > l[1] && z < l[3]) return l; return null; };
+const levelAt = (x, z) => { const l = LEDGES.length ? ledgeAt(x, z) : null; return l ? l[4] : 0; };
+const heightAt = (x, z) => groundAt(x, z) + levelAt(x, z);
+/* does a base of radius r hang over the edge of a ledge (or press into its side)? */
+function ledgeEdge(x, z, r) {
+  for (const l of LEDGES) {
+    const dx = Math.max(l[0] - x, 0, x - l[2]), dz = Math.max(l[1] - z, 0, z - l[3]);
+    if (dx || dz ? Math.hypot(dx, dz) < r - .005 : Math.min(x - l[0], l[2] - x, z - l[1], l[3] - z) < r - .005) return l;
+  }
+  return null;
+}
 /* Difficult Terrain areas, looked up through 2″ buckets so path finding stays quick on maps with many of them */
 const AB = 2, ABN = BOARD / AB; let areaBuckets = [];
 function bucketAreas() {
@@ -114,17 +126,36 @@ const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: .9 }
 const terrG = new THREE.Group(); scene.add(terrG);
 const tAdd = o => { terrG.add(o); return o; };
 function wallMeshes(list, kind, pre, th) {
-  list.forEach(([x0, z0, x1, z1, h], i) => {
+  list.forEach(([x0, z0, x1, z1, h, look], i) => {
     const pid = pre + i, long = (x1 - x0) > (z1 - z0), len = long ? x1 - x0 : z1 - z0, thick = long ? z1 - z0 : x1 - x0, n = Math.max(1, Math.round(len / .45)), seg = len / n;
     for (let j = 0; j < n; j++) {
       const hh = kind === 'ruin' ? h * (.72 + .28 * Math.sin(j * .9 + i * 2)) * (.82 + .18 * rnd()) : h * (.85 + .3 * rnd());
       const cx = long ? x0 + seg * (j + .5) : (x0 + x1) / 2, cz = long ? (z0 + z1) / 2 : z0 + seg * (j + .5);
       // the blocks overlap a little: a hairline crack between two of them must not let a sight line through
-      const m = part(new THREE.BoxGeometry(long ? seg * 1.06 : thick * 1.1, hh, long ? thick * 1.1 : seg * 1.06), stoneMat, cx, heightAt(cx, cz) + hh / 2 - .05, cz);
-      m.rotation.y = (rnd() - .5) * .06; tAdd(m); addLos(m, kind, pid);
+      const m = part(new THREE.BoxGeometry(long ? seg * 1.06 : thick * 1.1, hh, long ? thick * 1.1 : seg * 1.06), look === 'hedge' ? M(th.bush, { flatShading: true, roughness: 1 }) : look === 'barricade' ? M(th.trunk, { flatShading: true, roughness: 1 }) : stoneMat, cx, heightAt(cx, cz) + hh / 2 - .05, cz);
+      m.rotation.y = (rnd() - .5) * .06; tAdd(m); addLos(m, look || kind, pid);
+      if (look === 'barricade') { const s = part(new THREE.CylinderGeometry(.035, .06, h * 1.5, 5), M(0x6b4a2e, { roughness: 1 }), cx, heightAt(cx, cz) + h * .55, cz); s.rotation.set(long ? (j % 2 ? .6 : -.6) : 0, 0, long ? 0 : (j % 2 ? .6 : -.6)); tAdd(s); }
+      if (look === 'hedge') { const s = part(new THREE.IcosahedronGeometry(.26, 0), M(th.bush, { flatShading: true, roughness: 1 }), cx, heightAt(cx, cz) + h * .8, cz); s.rotation.y = rnd() * 3; tAdd(s); }
       if (kind === 'ruin' && rnd() < .35) tAdd(part(new THREE.BoxGeometry(seg * .9, .06, thick * 1.2), M(th.moss, { roughness: 1 }), cx, heightAt(cx, cz) + hh - .02, cz));
     }
   });
+}
+/* a ledge: a block of rock or masonry with a flat top, its sides rough enough to climb */
+const topMeshes = [];
+function ledgeMeshes(th) {
+  topMeshes.length = 0;
+  for (const [x0, z0, x1, z1, h] of LEDGES) {
+    const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, y = groundAt(cx, cz);
+    tAdd(part(new THREE.BoxGeometry(w, h + .5, d), stoneMat, cx, y + h / 2 - .25, cz));
+    const top = tAdd(part(new THREE.BoxGeometry(w + .06, .06, d + .06), M(th.ledgeTop || th.moss, { roughness: 1 }), cx, y + h - .02, cz)); top.castShadow = false; topMeshes.push(top);
+    // footholds: stones sticking out of the sides
+    const n = Math.round((w + d) * 1.6);
+    for (let i = 0; i < n; i++) {
+      const alongX = rnd() < w / (w + d), sg = rnd() < .5 ? -1 : 1, a = (rnd() - .5) * .92, s = .1 + rnd() * .16;
+      const b = part(new THREE.DodecahedronGeometry(s), stoneMat, alongX ? cx + a * w : cx + sg * w / 2, y + .1 + rnd() * (h - .25), alongX ? cz + sg * d / 2 : cz + a * d);
+      b.rotation.set(rnd() * 3, rnd() * 3, 0); tAdd(b);
+    }
+  }
 }
 function treeMeshes(th) {
   TREES.forEach(([x, z, kind], i) => {
@@ -158,12 +189,12 @@ function buildTerrain() {
   if (groundMat.map) groundMat.map.dispose();
   groundMat.map = canvasTex(1024, (x, S) => paintGround(x, S, th)); groundMat.needsUpdate = true;
   const p = gGeo.attributes.position, col = gGeo.attributes.color;
-  for (let i = 0; i < p.count; i++) { const h = heightAt(p.getX(i), p.getZ(i)); p.setY(i, h); const k = .92 + h * .06; col.setXYZ(i, k, k, k * .97); }
+  for (let i = 0; i < p.count; i++) { const h = groundAt(p.getX(i), p.getZ(i)); p.setY(i, h); const k = .92 + h * .06; col.setXYZ(i, k, k, k * .97); }
   p.needsUpdate = col.needsUpdate = true; gGeo.computeVertexNormals(); gGeo.computeBoundingSphere(); gGeo.computeBoundingBox();
   stoneMat.color.set(th.stone);
   const L = th.light; hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2]; sun.color.set(L.sun[0]); sun.intensity = L.sun[1];
   scene.background.set(L.fog[0]); scene.fog.color.set(L.fog[0]); scene.fog.near = L.fog[1]; scene.fog.far = L.fog[2];
-  wallMeshes(WALLS, 'ruin', 'w', th); wallMeshes(LOWWALLS, 'low wall', 'l', th);
+  wallMeshes(WALLS, 'ruin', 'w', th); wallMeshes(LOWWALLS, 'low wall', 'l', th); ledgeMeshes(th);
   for (const d of th.debris || []) for (let i = 0; i < d.n; i++) { const a = rnd() * 6.28, x = d.x + Math.cos(a) * (d.rx[0] + rnd() * (d.rx[1] - d.rx[0])), z = d.z + Math.sin(a) * (d.rz[0] + rnd() * (d.rz[1] - d.rz[0])), s = .12 + rnd() * .22;
     if (terrainBlock(x, z, .1)) continue; const r = part(new THREE.DodecahedronGeometry(s), stoneMat, x, heightAt(x, z) + s * .4, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); tAdd(r); }
   treeMeshes(th);
@@ -201,18 +232,18 @@ function setMap(key) {
   if (MAP === mp) return;
   MAP = mp;
   const fill = (arr, src) => { arr.length = 0; for (const s of src || []) arr.push(Array.isArray(s) ? s.slice() : Object.assign({}, s)); };
-  fill(HILLS, mp.hills); fill(WALLS, mp.walls); fill(LOWWALLS, mp.lowWalls); fill(AREAS, mp.areas); fill(TREES, mp.trees); fill(ROCKS, mp.rocks);
+  fill(HILLS, mp.hills); fill(WALLS, mp.walls); fill(LOWWALLS, mp.lowWalls); fill(AREAS, mp.areas); fill(TREES, mp.trees); fill(ROCKS, mp.rocks); fill(LEDGES, mp.ledges); fill(DOORS, mp.doors);
   bucketAreas(); gridCache = null;
   buildTerrain();
 }
 function terrainBlock(x, z, r, lowToo) {
   for (const w of WALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 'wall';
   if (lowToo) for (const w of LOWWALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 'low wall';
+  if (lowToo && LEDGES.length && ledgeEdge(x, z, r)) return 'ledge';
   for (const [tx, tz] of TREES) if (Math.hypot(x - tx, z - tz) < .35 + r) return 'tree';
   for (const [rx, rz, rr] of ROCKS) if (Math.hypot(x - rx, z - rz) < rr + r * .9) return 'rock';
   return '';
 }
-function onLowWall(x, z, r) { for (const w of LOWWALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 1; return 0; }
 
 /* ================= State ================= */
 let G = null;
@@ -249,7 +280,13 @@ const balrogOf = s => G.models.find(m => m.side === s && flag(m, 'goblinMastery'
 const mGoblin = m => kwHas(m, 'Moria Goblin');
 const cdist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const edge = (a, b) => cdist(a, b) - a.r - b.r;
-const touching = (a, b) => a.on == null && b.on == null && !a.engine && !b.engine && edge(a, b) <= .06;   // nor is a Siege Engine (it is never Engaged)   // a model riding a War Beast is never in base contact
+const touching = (a, b) => a.on == null && b.on == null && !a.engine && !b.engine && ((edge(a, b) <= .06 && sameLevel(a, b)) || linked(a, b));   // nor is a Siege Engine (it is never Engaged)   // a model riding a War Beast is never in base contact
+const sameLevel = (a, b) => !LEDGES.length || Math.abs(levelAt(a.x, a.z) - levelAt(b.x, b.z)) < .3;
+/* Defended positions: an attacker who charged over a Barrier (or up at a ledge) counts as being in base contact with the defender.
+   G.links holds { a: attacker, d: defender, ax, az, dx, dz } and a link lasts for as long as both stand where they stood;
+   with door: 1 he stands in a Doorway: the two touch as usual, and the link says from which side he was charged. */
+const linkOn = L => { const a = G.models[L.a], d = G.models[L.d]; return a.alive && d.alive && a.x === L.ax && a.z === L.az && d.x === L.dx && d.z === L.dz; };
+const linked = (a, b) => !!(G && G.links && G.links.length && G.links.some(L => !L.door && ((L.a === a.id && L.d === b.id) || (L.a === b.id && L.d === a.id)) && linkOn(L)));
 const engaged = m => m.alive && G.models.some(o => o.alive && o.side !== m.side && touching(m, o));
 const hasCZ = m => m.alive && !m.prone && !engaged(m) && !m.ringOn && m.on == null && !m.engine;
 const selM = () => sel == null ? null : G.models[sel];
@@ -1159,11 +1196,13 @@ function backLineOk(m, x0, z0, x1, z1) {
 }
 const clearOfFoes = (m, x, z) => !alive(other(m.side)).some(e => Math.hypot(x - e.x, z - e.z) - e.r - m.r <= .06);
 // where a friend standing in the way can step to, the least distance it must, so the loser's line is open
-function makeWaySpot(o, l, x1, z1, taken) {
+/* Make Way (Rules Manual p.51): up to 1", also when Prone; not when Engaged or kept from moving. Barge: up to the full 3" */
+const canMakeWay = o => !engaged(o) && o.on == null && !o.engine && !flag(o, 'warBeast') && !o.fx.transfix && !o.paralysed && !o.st.knocked;
+function makeWaySpot(o, l, x1, z1, taken, max = 1) {
   const dx = x1 - l.x, dz = z1 - l.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
   const dirs = [[-uz, ux], [uz, -ux], [ux, uz]];
   for (let k = 0; k < 8; k++) dirs.push([Math.sin(k * Math.PI / 4), Math.cos(k * Math.PI / 4)]);
-  for (let d = .05; d <= 3.001; d += .05) {
+  for (let d = .05; d <= max + .001; d += .05) {
     for (const [ax, az] of dirs) {
       const x = o.x + ax * d, z = o.z + az * d;
       const t = Math.max(0, Math.min(1, ((x - l.x) * dx + (z - l.z) * dz) / (L * L)));
@@ -1180,7 +1219,7 @@ function makeWaySpot(o, l, x1, z1, taken) {
 function backAwaySpot(l, winners, opts = {}) {
   if (l.prone) return null;
   const dirs = backDirs(l, winners);
-  const free = (o) => o.side === l.side && !o.prone && !engaged(o) && !(opts.noMakeWay);
+  const free = (o) => o.side === l.side && canMakeWay(o) && !(opts.noMakeWay);
   let best = null;
   for (const a of dirs) {
     const x = l.x + Math.sin(a) * BACK, z = l.z + Math.cos(a) * BACK;
@@ -1210,6 +1249,7 @@ function cannotGetOut(f) {
   for (const side of ['good', 'evil']) {
     if (G.sides[side].key !== 'MO') continue;
     const mine = f[side].map(i => G.models[i]).filter(m => m.alive), foes = f[other(side)].map(i => G.models[i]).filter(m => m.alive);
+    const B = barrierOf(f); if (B && B.safe && B.d.side !== side) continue;   // a defender does not have to Back Away
     for (const g of mine.filter(mGoblin)) if (foes.some(e => touching(e, g) && !flag(e, 'immovable') && (e.prone || !backAwaySpot(e, mine)))) out.add(g.id);
   }
   return out;
@@ -1223,18 +1263,24 @@ async function marauderLoss(t) {
   G.ver++;
 }
 /* the Warg is slain: every Goblin still riding dismounts as a Goblin Warrior and rolls on the Thrown Rider chart */
-async function marauderThrown(t, groups) {
-  const g = t.gob, kit = []; t.gob = null;
+/* the Goblins of a Warg Marauder on foot; at: where the first one is put when they dismount */
+function marauderSplit(t, at) {
+  const g = t.gob, kit = [], cx = t.x, cz = t.z; t.gob = null;
   if (g.sh) kit.push('sh'); for (let i = 0; i < g.bows; i++) kit.push('bow');
   t.uid = 'gob_w'; t.mount = null; t.w = t.wMax = 1; t.gear = kit[0] === 'sh' ? { shield: 1 } : { missile: 'orcbow' }; sizeModel(t); refigure(t);
+  if (at) { t.x = at.x; t.z = at.z; }   // dismounting: placed beside the Warg
   const riders = [t];
   for (const opt of kit.slice(1)) {
     const n = makeModel(t.side, 'gob_w', t.wb, [UNITS.gob_w.opts.find(o => o.id === opt)], { fromMarauder: t.id });
     n.x = t.x + 30; n.z = t.z;
-    spot: for (let ring = 0; ring < 4; ring++) for (let k = 0; k < 16; k++) { const d = t.r + n.r + .05 + ring * 1.05, ang = k / 16 * Math.PI * 2 + ring * .2, x = t.x + Math.sin(ang) * d, z = t.z + Math.cos(ang) * d; if (!blockedAt(x, z, n, 1)) { n.x = x; n.z = z; break spot; } }
+    spot: for (let ring = 0; ring < 4; ring++) for (let k = 0; k < 16; k++) { const d = t.r + n.r + .05 + ring * 1.05, ang = k / 16 * Math.PI * 2 + ring * .2, x = cx + Math.sin(ang) * d, z = cz + Math.cos(ang) * d; if (!blockedAt(x, z, n, 1) && (!at || clearOfFoes(n, x, z))) { n.x = x; n.z = z; break spot; } }
     n.rot = t.rot;
     G.sides[t.side].start++; refigure(n); riders.push(n);
   }
+  return riders;
+}
+async function marauderThrown(t, groups) {
+  const riders = marauderSplit(t);
   log(`The Warg Marauder’s Warg is slain: ${riders.length} Goblin${riders.length > 1 ? 's' : ''} tumble${riders.length > 1 ? '' : 's'} to the ground.`, t.side);
   for (const m of riders) {
     const r = d6();
@@ -1437,6 +1483,7 @@ const passes = (m, o) => unseen(m, o) || unseen(o, m);
 function blockedAt(x, z, m, lowBlocks, ignore, through) {
   if (Math.abs(x) > HALF - m.r || Math.abs(z) > HALF - m.r) return 'board edge';
   const t = terrainBlock(x, z, m.r, lowBlocks); if (t) return t;
+  if (!through && m.height) { const e = onEdge(m, x, z); if (e) return e; }
   if (G.obj) for (const o of G.obj) if (o.kind === 'supply' && !o.gone && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return 'supplies';
   if (G.props) for (const o of G.props) if (!o.gone && !o.carried && !FLATPROP.includes(o.kind) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return propName(o);
   for (const o of G.models) if (o.alive && o !== m && o !== ignore && o.on == null && !hiddenM(o) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02 && !(through && passes(m, o))) return 'another model';
@@ -1450,11 +1497,11 @@ function los(a, b) {
   const pts = [[0, .92], [0, .65], [0, .38], [W, .7], [-W, .7], [W * .5, .22], [-W * .5, .22]];
   const rays = [], pieces = new Map(); let vis = 0;
   const ignoreNear = [];
-  for (const mesh of losMeshes) { if (mesh.userData.label !== 'low wall' && mesh.userData.label !== 'rock') continue; const p = mesh.position; if (Math.hypot(p.x - a.x, p.z - a.z) < a.r + .55) ignoreNear.push(mesh.userData.pid); }
+  for (const mesh of losMeshes) { if (!['low wall', 'rock', 'hedge', 'barricade'].includes(mesh.userData.label)) continue; const p = mesh.position; if (Math.hypot(p.x - a.x, p.z - a.z) < a.r + .55) ignoreNear.push(mesh.userData.pid); }
   for (const [o, y] of pts) {
     const tp = new V(b.x + px * o, hb + .13 + y * H, b.z + pz * o), dir = tp.clone().sub(eye), dist = dir.length(); dir.normalize();
     let block = null;
-    for (let s = 1; s < 30; s++) { const q = eye.clone().addScaledVector(dir, dist * s / 30); if (q.y < heightAt(q.x, q.z) - .02) { block = { pid: 'hill', label: 'hill' }; break; } }
+    for (let s = 1; s < 30; s++) { const q = eye.clone().addScaledVector(dir, dist * s / 30); if (q.y < heightAt(q.x, q.z) - .02) { const lg = q.y >= groundAt(q.x, q.z) - .02; block = { pid: lg ? 'ledge' : 'hill', label: lg ? 'ledge' : 'hill' }; break; } }
     if (!block) { losRay.set(eye, dir); losRay.near = 0; losRay.far = dist - .05;
       for (const h of losRay.intersectObjects(losMeshes, false)) { if (ignoreNear.includes(h.object.userData.pid)) continue; block = { pid: h.object.userData.pid, label: h.object.userData.label }; break; } }
     if (block) pieces.set(block.pid, block.label); else vis++;
@@ -1471,7 +1518,116 @@ const canSee = (a, b) => !(b.ringOn && a.side !== b.side && b.alive && !flag(a, 
 const GS = .5, GN = BOARD / GS;
 let gridCache = null;
 setMap('classic');   // the table shown behind the menus, until a game picks its own battlefield
-function needJump(m) { return !isCav(m) && !flag(m, 'fly') && !flag(m, 'spectralWalk') && !flag(m, 'swift') && m.height / 2 < LOWH; }   // Swift Movement ignores Obstacles   // Spectral Walk always passes Jump Tests
+/* Obstacles (Rules Manual p.31-34): a model steps over anything up to half its own height, takes a Jump Test for anything up to its
+   height and a Climb Test for anything higher (Cavalry cannot climb). Low walls, hedges and barricades are crossed; ledges have a top. */
+const obstacle = (m, h) => h > m.height / 2 + 1e-6;
+const skipsTests = m => !!((flag(m, 'fly') && !m.prone) || flag(m, 'swift') || flag(m, 'spectralWalk'));   // Swift Movement ignores Obstacles, Spectral Walk always passes
+const inRect = (w, x, z, r = 0) => x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r;
+const wallUnder = (m, x, z, r = 0) => LOWWALLS.find(w => obstacle(m, w[4]) && inRect(w, x, z, r)) || null;
+/* a spot where a model cannot stand: astride an Obstacle or half over the edge of a ledge */
+const onEdge = (m, x, z) => wallUnder(m, x, z, m.r) ? 'low wall' : LEDGES.length && ledgeEdge(x, z, m.r) ? 'the edge of the ledge' : '';
+/* the path in steps of 0.1", with the leg each step belongs to */
+function samples(pts) {
+  const out = [{ x: pts[0][0], z: pts[0][1], i: 1 }];
+  for (let i = 1; i < pts.length; i++) { const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .1)); for (let k = 1; k <= n; k++) out.push({ x: x0 + (x1 - x0) * k / n, z: z0 + (z1 - z0) * k / n, i }); }
+  return out;
+}
+/* the Obstacles a path crosses, in order: { j: step, kind: 'jump' | 'climb', h, down } */
+function crossings(m, pts, s) {
+  if ((flag(m, 'fly') && !m.prone) || (!LEDGES.length && !LOWWALLS.some(w => obstacle(m, w[4])))) return [];
+  s = s || samples(pts);
+  const out = []; let w0 = wallUnder(m, s[0].x, s[0].z), l0 = levelAt(s[0].x, s[0].z);
+  for (let j = 1; j < s.length; j++) {
+    const w = wallUnder(m, s[j].x, s[j].z), l = levelAt(s[j].x, s[j].z);
+    if (w && w !== w0) out.push({ j, kind: w[4] <= m.height + 1e-6 ? 'jump' : 'climb', h: w[4], what: w[5] || 'low wall' });
+    const dh = Math.abs(l - l0);
+    if (l > l0 ? obstacle(m, dh) : dh > m.height + 1e-6) out.push({ j, kind: dh <= m.height + 1e-6 ? 'jump' : 'climb', h: dh, down: l < l0, what: 'ledge' });
+    w0 = w; l0 = l;
+  }
+  return out;
+}
+/* climbing counts the height as Difficult Terrain; Swift Movement and Spectral Walk only the height itself; a jump costs nothing extra */
+const crossCost = (m, c) => flag(m, 'swift') ? c.h : c.kind === 'climb' ? c.h * (flag(m, 'spectralWalk') ? 1 : 2) : 0;
+/* does the straight line from (x0, z0) to (x1, z1) cut through the rectangle? */
+function cutsRect(w, x0, z0, x1, z1) {
+  let a = 0, b = 1; const dx = x1 - x0, dz = z1 - z0;
+  for (const [p, d, lo, hi] of [[x0, dx, w[0], w[2]], [z0, dz, w[1], w[3]]]) {
+    if (Math.abs(d) < 1e-9) { if (p <= lo || p >= hi) return false; continue; }
+    let t0 = (lo - p) / d, t1 = (hi - p) / d; if (t0 > t1) [t0, t1] = [t1, t0];
+    a = Math.max(a, t0); b = Math.min(b, t1); if (a >= b) return false;
+  }
+  return true;
+}
+/* ---------- Defended positions (Rules Manual p.54-57) ----------
+   A Barrier protects whoever stands against it when it is at least half the attacker's height and the defender can see over it;
+   a ledge does the same for whoever stands at its edge, unless it is taller than the attacker (then he cannot be charged from below). */
+const barrierFor = (m, h) => h >= m.height / 2 - 1e-6;
+const atWall = (e, w) => { const dx = Math.max(w[0] - e.x, 0, e.x - w[2]), dz = Math.max(w[1] - e.z, 0, e.z - w[3]); const d = Math.hypot(dx, dz); return d > 0 && d <= e.r + .12; };
+const canDefend = e => e.alive && !e.prone && e.on == null && !e.engine && !flag(e, 'warBeast');
+const defendsWall = (e, w, m) => canDefend(e) && barrierFor(m, w[4]) && e.height * .88 > w[4] && atWall(e, w);
+function defendsLedge(e, m) {   // the ledge on whose edge e stands above m, or null
+  if (!LEDGES.length || !canDefend(e)) return null;
+  const l = ledgeAt(e.x, e.z); if (!l || !barrierFor(m, l[4]) || l[4] > m.height + 1e-6) return null;
+  return Math.min(e.x - l[0], l[2] - e.x, e.z - l[1], l[3] - e.z) <= e.r + .12 ? l : null;
+}
+/* the enemies whose Control Zone reaches over a Barrier against m: he cannot cross it there */
+let holdCache = null;
+function holders(m) {
+  const key = m.id + '|' + G.ver; if (holdCache && holdCache.key === key) return holdCache.v;
+  const v = [];
+  if (LOWWALLS.length || LEDGES.length) for (const e of alive(other(m.side))) {
+    if (!hasCZ(e) || unseen(m, e)) continue;
+    for (const w of LOWWALLS) if (defendsWall(e, w, m)) v.push({ e, w });
+    const l = defendsLedge(e, m); if (l) v.push({ e, l });
+  }
+  holdCache = { key, v }; return v;
+}
+/* may m's centre not pass here because the Barrier under it is defended? up: he is climbing onto a ledge at this step */
+const heldAt = (m, x, z, up) => { for (const o of holders(m)) if ((o.w ? inRect(o.w, x, z) : up && o.l === up) && Math.hypot(x - o.e.x, z - o.e.z) - o.e.r - m.r < 1) return o.e; return null; };
+/* a Control Zone stops at impassable terrain and at Obstacles, except where its owner defends them */
+function czStops(e, x, z, m) {
+  for (const w of WALLS) if (cutsRect(w, e.x, e.z, x, z)) return true;
+  for (const w of LOWWALLS) if (obstacle(m, w[4]) && cutsRect(w, e.x, e.z, x, z) && !defendsWall(e, w, m)) return true;
+  if (LEDGES.length && obstacle(m, Math.abs(levelAt(e.x, e.z) - levelAt(x, z)))) return !(levelAt(e.x, e.z) > levelAt(x, z) && defendsLedge(e, m));
+  return false;
+}
+/* a Doorway: only one model may charge a defender from each side of it. Returns the Doorway e holds against m, or null */
+const doorAxis = D => D[2] - D[0] > D[3] - D[1] ? 'x' : 'z';
+function doorOf(e, m) {
+  if (!DOORS.length || !canDefend(e)) return null;
+  for (const D of DOORS) {
+    const ax = doorAxis(D), lo = ax === 'x' ? D[0] : D[1], hi = ax === 'x' ? D[2] : D[3], p = ax === 'x' ? e.x : e.z;
+    if (!inRect(D, e.x, e.z, .3) || p < lo || p > hi) continue;
+    if (4 * e.r <= hi - lo) continue;                                        // two such models fit side by side: too big to defend
+    if (Math.max(p - e.r - lo, hi - p - e.r) >= 2 * m.r) continue;           // m could squeeze past without touching him
+    return D;
+  }
+  return null;
+}
+const doorSide = (D, x, z) => Math.sign(doorAxis(D) === 'x' ? z - (D[1] + D[3]) / 2 : x - (D[0] + D[2]) / 2) || 1;
+const doorTaken = (D, e, x, z) => !!(G.links && G.links.some(L => L.door && L.d === e.id && linkOn(L) && doorSide(D, L.ax, L.az) === doorSide(D, x, z)));
+/* where m stands to charge e over a Barrier or up at a ledge: against the far side of it, as close to him as possible */
+function overSpot(m, e) {
+  if (!LOWWALLS.length && !LEDGES.length) return null;
+  if ((G.links || []).some(L => !L.door && L.d === e.id && linkOn(L))) return null;   // only a single model may charge over it
+  const budget = moveBudget(m) - (drumBonus(m) ? 3 : 0), gap = .01, spots = [];
+  const sides = (w, out) => {   // the point on the other side of the wall, or below the edge he stands on
+    if (e.x > w[0] - .2 && e.x < w[2] + .2) spots.push(...[[w[1], -1], [w[3], 1]].filter(([z, sg]) => out ? Math.abs(e.z - z) <= e.r + .12 : Math.sign((w[1] + w[3]) / 2 - e.z) === sg).map(([z, sg]) => ({ z: z + sg * (m.r + gap), x: e.x, ax: 'x', lo: w[0], hi: w[2] })));
+    if (e.z > w[1] - .2 && e.z < w[3] + .2) spots.push(...[[w[0], -1], [w[2], 1]].filter(([x, sg]) => out ? Math.abs(e.x - x) <= e.r + .12 : Math.sign((w[0] + w[2]) / 2 - e.x) === sg).map(([x, sg]) => ({ x: x + sg * (m.r + gap), z: e.z, ax: 'z', lo: w[1], hi: w[3] })));
+  };
+  for (const w of LOWWALLS) if (defendsWall(e, w, m)) sides(w, false);
+  const l = defendsLedge(e, m); if (l && !sameLevel(m, e)) sides(l, true);
+  let best = null;
+  for (const s of spots) for (let k = 0; k <= 12; k++) {
+    const off = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .15, x = s.x + (s.ax === 'x' ? off : 0), z = s.z + (s.ax === 'z' ? off : 0), p0 = s.ax === 'x' ? x : z;
+    if (p0 < s.lo - .2 || p0 > s.hi + .2 || Math.hypot(x - m.x, z - m.z) > budget + 1e-6 || blockedAt(x, z, m, 0) || endTether(m, x, z)) continue;
+    if (alive(e.side).some(o => o !== e && o.on == null && Math.hypot(x - o.x, z - o.z) - o.r - m.r <= .06 && Math.abs(levelAt(x, z) - levelAt(o.x, o.z)) < .3)) continue;
+    const p = Math.hypot(x - m.x, z - m.z) < .02 ? { pts: [[m.x, m.z], [x, z]], cost: 0 } : findPath(m, x, z, 'charge'); if (p.err || p.cost > budget + 1e-6) continue;
+    if (!best || p.cost < best.cost) best = { x, z, cost: p.cost, pts: p.pts, also: [], over: 1 };
+    break;
+  }
+  return best;
+}
 function costMul(m, x, z) {
   const vine = G && G.powers.some(p => p.key === 'vines' && G.models[p.caster].side !== m.side && Math.hypot(x - p.x, z - p.z) <= 3.5 + m.r);
   if (flag(m, 'fly') || flag(m, 'spectralWalk')) return 1;   // Spectral Walk: never slowed by Difficult Terrain
@@ -1486,13 +1642,14 @@ function buildGrid(m, mode) {
   const key = m.id + mode + G.ver;
   if (gridCache && gridCache.key === key) return gridCache;
   const blk = new Uint8Array(GN * GN), en = alive(other(m.side)).filter(e => e !== m);
-  const czs = en.filter(e => hasCZ(e) && !unseen(m, e)), startIn = czs.filter(e => edge(m, e) < 1);   // Control Zones do not change while the grid is built
+  const czs = en.filter(e => hasCZ(e) && !unseen(m, e)), startIn = czs.filter(e => edge(m, e) < 1 && !czStops(e, m.x, m.z, m));   // Control Zones do not change while the grid is built
   for (let gx = 0; gx < GN; gx++) for (let gz = 0; gz < GN; gz++) {
     const x = -HALF + (gx + .5) * GS, z = -HALF + (gz + .5) * GS;
     let b = blockedAt(x, z, m, 0, null, 1) ? 1 : 0;
+    if (!b && heldAt(m, x, z, ledgeAt(x, z))) b = 1;
     if (!b && mode === 'move') for (const e of czs) {
       const ed = Math.hypot(x - e.x, z - e.z) - e.r - m.r;
-      if (ed < 1) { if (startIn.includes(e)) { if (ed < edge(m, e) - .05) { b = 1; break; } } else { b = 1; break; } }
+      if (ed < 1 && !czStops(e, x, z, m)) { if (startIn.includes(e)) { if (ed < edge(m, e) - .05) { b = 1; break; } } else { b = 1; break; } }
     }
     blk[gx * GN + gz] = b;
   }
@@ -1500,14 +1657,24 @@ function buildGrid(m, mode) {
 }
 function segClear(m, x0, z0, x1, z1, mode, target) {
   const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1)), en = alive(other(m.side)).filter(e => !unseen(m, e));
-  const startIn = en.filter(e => hasCZ(e) && edge(m, e) < 1);
+  const startIn = en.filter(e => hasCZ(e) && edge(m, e) < 1 && !czStops(e, m.x, m.z, m));
+  let lv = levelAt(x0, z0), rim = LEDGES.length && ledgeEdge(x0, z0, m.r) ? -1 : null;
   for (let i = 1; i <= n; i++) {
     const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
     const r = blockedAt(x, z, m, 0, target, 1); if (r) return r;
+    let up = null;
+    if (LEDGES.length) {
+      const l = levelAt(x, z), on = ledgeEdge(x, z, m.r);
+      if (l !== lv && isCav(m) && Math.abs(l - lv) > m.height) return 'too high for a mount';
+      if (l > lv) up = ledgeAt(x, z);
+      if (on && rim == null) rim = lv; else if (!on && rim != null) { if (rim === l) return 'the ledge'; rim = null; }   // over the edge, never along it
+      lv = l;
+    }
+    const held = heldAt(m, x, z, up); if (held) return `${nm(held)} defends the ${up ? 'ledge' : 'barrier'}`;
     if (mode === 'move') for (const e of en) {
       if (!hasCZ(e)) continue;
       const ed = Math.hypot(x - e.x, z - e.z) - e.r - m.r;
-      if (ed < 1 - 1e-3) { if (!startIn.includes(e)) return 'Control Zone of ' + nm(e); if (ed < edge(m, e) - .05) return 'closer to ' + nm(e); }
+      if (ed < 1 - 1e-3 && !czStops(e, x, z, m)) { if (!startIn.includes(e)) return 'Control Zone of ' + nm(e); if (ed < edge(m, e) - .05) return 'closer to ' + nm(e); }
     }
   }
   return '';
@@ -1516,12 +1683,8 @@ function pathCost(m, pts) {
   let c = 0;
   for (let i = 1; i < pts.length; i++) { const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1));
     for (let k = 0; k < n; k++) { const t = (k + .5) / n; c += d / n * costMul(m, x0 + (x1 - x0) * t, z0 + (z1 - z0) * t); } }
+  for (const k of crossings(m, pts)) c += crossCost(m, k);
   return c;
-}
-function crossesLow(pts) {
-  for (let i = 1; i < pts.length; i++) { const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1));
-    for (let k = 0; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; if (onLowWall(x, z, 0)) return { i, k, n }; } }
-  return null;
 }
 function findPath(m, tx, tz, mode, target) {
   const end = blockedAt(tx, tz, m, 0, target); if (end) return { err: end };
@@ -1553,7 +1716,13 @@ function findPath(m, tx, tz, mode, target) {
       if (!dx && !dz) continue;
       const nx = cx + dx, nz = cz + dz; if (nx < 0 || nz < 0 || nx >= GN || nz >= GN) continue;
       const ni = nx * GN + nz; if (closed[ni] || (grid[ni] && ni !== ex * GN + ez)) continue;
-      const g2 = gscore[cur] + Math.hypot(dx, dz) * GS * costMul(m, -HALF + (nx + .5) * GS, -HALF + (nz + .5) * GS);
+      const wx = -HALF + (nx + .5) * GS, wz = -HALF + (nz + .5) * GS;
+      let g2 = gscore[cur] + Math.hypot(dx, dz) * GS * costMul(m, wx, wz);
+      if (LEDGES.length) {   // climbing costs its height; hugging the rim is to be avoided
+        const dh = Math.abs(levelAt(wx, wz) - levelAt(-HALF + (cx + .5) * GS, -HALF + (cz + .5) * GS));
+        if (dh > m.height + 1e-6) { if (isCav(m)) continue; g2 += crossCost(m, { kind: 'climb', h: dh }); }
+        if (ledgeEdge(wx, wz, m.r)) g2 += .6;
+      }
       if (g2 > lim) continue;
       if (g2 < gscore[ni]) { gscore[ni] = g2; from[ni] = cur; push(g2 + h(ni), ni); }
     }
@@ -3109,7 +3278,7 @@ function heroicFor(h, o) {
   if (flag(o, 'berserk') && !kwHas(h, 'Bear')) return false;
   return true;
 }
-function finishActivation(m) { if (!m) return; if (m.st.act === 1) m.st.act = 2; if (G.cur === m.id) G.cur = null; }
+function finishActivation(m) { if (!m) return; if (m.st.walked && !m.st.moved) m.st.moved = m.st.walked; if (m.st.act === 1) { m.st.act = 2; G.lastAct = m.id; } if (G.cur === m.id) G.cur = null; }
 function canActivate(m, forAI) {
   if (G.phase !== 'move' || !m.alive || m.side !== G.active || (busy && !forAI)) return 'not their turn';
   if (m.st.act === 2) return 'already activated';
@@ -3130,12 +3299,12 @@ function canActivate(m, forAI) {
 }
 const drumBonus = m => !!(m.gear.drum && !m.st.marched && !m.fx.hmarch && m.st.atDouble == null && G.mv && G.mv.sub !== 'heroic');
 function moveBudget(m) {
-  if (G.phase === 'fight' && G.hcMove && G.hcMove.ids.includes(m.id)) return hcMv(m);   // a Heroic Combat or Barge move
+  if (G.phase === 'fight' && G.hcMove && G.hcMove.ids.includes(m.id)) return hcMv(m) - (m.st.hcWalked || 0);   // a Heroic Combat or Barge move
   let mv = S(m).mv;
   if (m.st.atDouble != null || m.fx.hmarch || drumBonus(m)) mv += isCav(m) || flag(m, 'fly') ? 5 : 3;
   if (m.st.stood) mv -= Math.ceil(S(m).mv / 2);
   if (carrying(m) && !flag(m, 'burly')) mv = Math.floor(mv / 2);
-  return mv;
+  return Math.max(0, mv - (m.st.walked || 0));   // what he has already walked: up to a throw, or while still mounted
 }
 function endTether(m, x, z) {
   if (m.siegeOf != null) { const e = G.models[m.siegeOf]; if (e && e.alive && Math.hypot(x - e.x, z - e.z) - e.r - m.r > 6) return `siege crew must stay within 6″ of the ${nm(e)}`; }
@@ -3165,6 +3334,61 @@ async function rappelDown(m, x, z) {
   log(`${nm(m)} climbs down the Howdah’s ropes.`, m.side); tray('Rappelling Lines', groups); G.ver++;
   return true;
 }
+/* The Jump and Climb Tests along a path (Rules Manual p.32-34): 1 - he fails and his Activation ends (a climber falls Prone);
+   2-5 - he gets across and stops there; 6 - he carries on. Returns the path he really follows. */
+async function obstacleTests(m, pts, charging) {
+  const res = { pts, stop: 0, landed: 0, fell: 0, why: '' }, s = samples(pts), cs = crossings(m, pts, s);
+  if (!cs.length) return res;
+  m.st.jumped = 1;   // whoever Jumps or Climbs cannot shoot this turn
+  if (skipsTests(m)) return res;
+  const cut = j => pts.slice(0, s[j].i).concat([[s[j].x, s[j].z]]), groups = [];
+  const bonus = (flag(m, 'supremeAgility') ? 2 : 0) + (flag(m, 'caveDweller') ? 1 : 0), why = [flag(m, 'supremeAgility') && '+2 Supreme Agility', flag(m, 'caveDweller') && '+1 Cave Dweller'].filter(Boolean).join(', ');
+  const mtn = flag(m, 'mountain') || (mGoblin(m) && G.sides[m.side].key === 'MO');
+  for (const c of cs) {
+    const T = c.kind === 'jump' ? 'Jump Test' : 'Climb Test', over = c.what === 'ledge' ? (c.down ? 'down the ledge' : 'up the ledge') : 'over the ' + c.what;
+    let r = Math.min(6, d6() + bonus);
+    if (r === 1 && mtn) { groups.push({ label: `Mountain Dweller: ${nm(m)} re-rolls the ${T}`, side: m.side, dice: [1] }); r = Math.min(6, d6() + bonus); }
+    if (r === 1 && isHero(m)) r = await askMight(m, r, 2, T);
+    else if (r === 5 && charging && isHero(m)) r = await askMight(m, r, 6, T);
+    groups.push({ label: `${T}: ${nm(m)} ${over}${why ? ` (${why})` : ''}`, side: m.side, dice: [r], ok: r > 1, res: r === 1 ? (c.kind === 'climb' ? 'falls' : 'stumbles') : r < 6 ? 'across, stops' : 'carries on' });
+    if (r === 6) continue;
+    let j = c.j;
+    const bad = q => onEdge(m, q.x, q.z);
+    if (r === 1 && !(c.kind === 'climb' && c.down)) { j--; while (j > 0 && bad(s[j])) j--; res.why = c.kind === 'climb' ? 'and falls' : `and stops at the ${c.what}`; }
+    else { while (j < s.length - 1 && (bad(s[j]) || blockedAt(s[j].x, s[j].z, m))) j++; res.landed = 1; res.why = r === 1 ? 'and falls' : `and stops ${c.what === 'ledge' ? (c.down ? 'below the ledge' : 'on the ledge') : 'behind the ' + c.what}`; }
+    res.pts = j > 0 ? cut(j) : [pts[0], pts[0].slice()]; res.stop = 1;
+    if (r === 1) { res.landed = 0; res.fell = c.kind === 'climb' ? (c.down ? 1 + Math.max(0, Math.floor(c.h - m.height)) : -1) : 0; res.failed = 1; }
+    break;
+  }
+  tray(cs[0].kind === 'jump' ? 'Jump' : 'Climb', groups);
+  return res;
+}
+/* what follows a failed test: the Activation ends; a climber lies Prone at the foot, hurt if he came from above */
+async function afterObstacle(m, run) {
+  if (run.failed && isCav(m) && !run.fell) {   // a rider whose Mount refuses the Obstacle is Knocked Flying
+    const groups = []; log(`${nm(m)} is thrown from the saddle.`, m.side);
+    if (m.gob) await marauderThrown(m, groups);
+    else { m.mount = null; sizeModel(m); refigure(m); m.prone = 1; m.st.knocked = 1; setProne(m); await woundRoll({ str: 3, tgt: m, noMight: 1, groups, label: `Knocked Flying S3 → ${nm(m)}` }); }
+    tray('Knocked Flying', groups);
+  }
+  if (run.fell) {
+    m.prone = 1; snap(m);
+    if (run.fell > 0) { const groups = []; for (let i = 0; i < run.fell && m.alive; i++) await woundRoll({ str: 3, tgt: m, noMight: 1, groups, label: `Falling S3 → ${nm(m)}` }); tray('Falling', groups); }
+  }
+  if (run.failed) { m.st.act = 2; if (G.cur === m.id) G.cur = null; G.ver++; }
+}
+/* across an Obstacle and now inside a Control Zone: the closest such enemy must be charged, if the rest of the Move allows it */
+function landedFoe(m, run) {
+  if (!run.landed || !m.alive || m.st.atDouble != null || engaged(m)) return null;
+  return alive(other(m.side)).filter(e => hasCZ(e) && !unseen(m, e) && edge(m, e) < 1 && !czStops(e, m.x, m.z, m)).sort((a, b) => edge(m, a) - edge(m, b)).find(e => chargeSpot(m, e)) || null;
+}
+/* a charge over a Barrier, or at a model in a Doorway, is remembered for as long as both stand where they are */
+function linkCharge(m, e, spot) {
+  const door = !spot.over && doorOf(e, m); if (!spot.over && !door) return;
+  G.links = (G.links || []).filter(linkOn);
+  G.links.push(Object.assign({ a: m.id, d: e.id, ax: m.x, az: m.z, dx: e.x, dz: e.z }, door ? { door: 1 } : {}));
+  m.st.overCharge = 1;
+}
 async function doMove(m, x, z, forAI, quiet) {
   if (flag(m, 'warBeast')) return doTrample(m, x, z, { forAI });
   const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
@@ -3182,35 +3406,80 @@ async function doMove(m, x, z, forAI, quiet) {
   if (p.cost > moveBudget(m) + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(moveBudget(m))}.`);
   const t = endTether(m, x, z); if (t) return flash(t);
   if (!await beginActivation(m)) return;
-  let pts = p.pts, stop = 0;
-  if (needJump(m)) {
-    const c = crossesLow(pts);
-    if (c) {
-      const groups = [], cave = flag(m, 'caveDweller') ? 1 : 0, mtn = flag(m, 'mountain') || (mGoblin(m) && G.sides[m.side].key === 'MO');
-      let r = Math.min(6, d6() + cave);
-      if (r === 1 && mtn) { groups.push({ label: `Mountain Dweller: ${nm(m)} re-rolls the Jump Test`, side: m.side, dice: [1] }); r = Math.min(6, d6() + cave); }
-      if (r === 1 && isHero(m)) r = await askMight(m, r, 2, 'Jump Test');
-      groups.push({ label: `Jumping the low wall – ${nm(m)}${cave ? ' (+1 Cave Dweller)' : ''}`, side: m.side, dice: [r], ok: r > 1, res: r === 1 ? 'stumbles' : r < 6 ? 'over, stops' : 'bounds across' });
-      tray('Jump', groups);
-      const seg = pts[c.i], prev = pts[c.i - 1], fx = k => [prev[0] + (seg[0] - prev[0]) * k / c.n, prev[1] + (seg[1] - prev[1]) * k / c.n];
-      if (r === 1) { let k = c.k, q = fx(k); while (k > 0 && onLowWall(q[0], q[1], m.r)) { k--; q = fx(k); } pts = pts.slice(0, c.i).concat([q]); stop = 1; }
-      else if (r < 6) { let k = c.k, q = fx(k); while (k < c.n && (onLowWall(q[0], q[1], m.r) || blockedAt(q[0], q[1], m))) { k++; q = fx(k); } pts = pts.slice(0, c.i).concat([q]); stop = 1; }
-      m.st.jumped = 1;
-    }
-  }
+  const run = await obstacleTests(m, p.pts), pts = run.pts, stop = run.stop, was = m.st.walked || 0;
   const last = pts[pts.length - 1], carry = carrying(m);
-  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: !stop && !m.st.jumped, grp: undoGrp });
+  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: !stop && !m.st.jumped && !m.st.walked, grp: undoGrp });
   m.rot = Math.atan2(last[0] - pts[pts.length - 2][0], last[1] - pts[pts.length - 2][1]);
-  m.x = last[0]; m.z = last[1]; m.st.moved = pathCost(m, pts) || .001; G.ver++;
+  m.x = last[0]; m.z = last[1]; m.st.moved = was + pathCost(m, pts) || .001; G.ver++;
   if (carry) undo[undo.length - 1].drum = carryDrum(m);
   animPath(m, pts);
-  log(`${nm(m)} moves ${fmt(m.st.moved)}${stop ? ' and stops at the wall' : ''}.`, m.side);
+  log(`${nm(m)} moves ${fmt(m.st.moved)}${stop ? ' ' + run.why : ''}.`, m.side);
   goldPickup(m, pts);
   if (takeShards(m)) undo[undo.length - 1].clean = false;
   if (flag(m, 'fellLight')) { undo[undo.length - 1].clean = false; await fellLight(m); }
+  if (stop) await afterObstacle(m, run);
+  const foe = stop && landedFoe(m, run); if (foe) return landCharge(m, foe);
   if (!U(m).powers || m.st.cast) finishActivation(m);
   if (!quiet) afterAction();
   return true;
+}
+async function landCharge(m, foe) {
+  log(`${nm(m)} lands in the Control Zone of ${nm(foe)} and must charge.`, m.side);
+  m.st.walked = m.st.moved; m.st.moved = 0;
+  await doCharge(m, foe, true);
+  if (!m.st.moved) { m.st.moved = m.st.walked; finishActivation(m); }
+  return true;
+}
+/* where a thrower halts on his way into a charge: the first spot along the path 1" from the target; on the spot if he is that close already */
+function throwStop(m, e, pts) {
+  if (edge(m, e) <= 1) return { x: m.x, z: m.z, cost: 0, pts: null };
+  const s = samples(pts); let k = s.findIndex(q => Math.hypot(q.x - e.x, q.z - e.z) - m.r - e.r <= 1.001); if (k < 0) k = s.length - 1;
+  while (k > 0 && (onEdge(m, s[k].x, s[k].z) || blockedAt(s[k].x, s[k].z, m, 0))) k--;
+  if (!k) return { x: m.x, z: m.z, cost: 0, pts: null };
+  const way = pts.slice(0, s[k].i).concat([[s[k].x, s[k].z]]);
+  return crossings(m, way).length ? null : { x: s[k].x, z: s[k].z, cost: pathCost(m, way), pts: way };   // nobody throws after a Jump or a Climb
+}
+/* ---------- Dismounting (Rules Manual p.69) ----------
+   At any point of its Move a Cavalry model may Dismount: the rider is placed in base contact with where the Mount stands, not touching
+   an enemy, and carries on on foot with his own Move less what he rode. There is no unridden Mount on the table, so it is removed. */
+function canDismount(m) {
+  if (!G || G.phase !== 'move' || !m.alive || !isCav(m) || m.side !== G.active || m.prone || m.on != null || engaged(m) || m.st.charged || m.st.knocked || m.paralysed || m.fx.transfix || m.st.atDouble === m.id) return false;
+  if (m.st.act === 2) return !!(G.lastAct === m.id && G.cur == null && m.st.moved);   // he has just ridden: the last model to move
+  return G.cur === m.id || !canActivate(m);
+}
+function dismountSpot(m, r, px, pz) {
+  const a0 = Math.atan2(px - m.x, pz - m.z), R = m.r + r + .01, probe = { r, id: m.id, side: m.side, height: U(m).look.height, st: {}, fx: {}, uid: m.uid };
+  for (let k = 0; k < 36; k++) {
+    const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 18, x = m.x + Math.sin(a) * R, z = m.z + Math.cos(a) * R;
+    if (terrainBlock(x, z, r, 1) || Math.abs(x) > HALF - r || Math.abs(z) > HALF - r || levelAt(x, z) !== levelAt(m.x, m.z) || onEdge(probe, x, z)) continue;
+    if (G.models.some(o => o.alive && o !== m && o.on == null && Math.hypot(o.x - x, o.z - z) < o.r + r + (o.side === m.side ? -.02 : .06))) continue;
+    return { x, z, a };
+  }
+  return null;
+}
+async function doDismount(m, px, pz) {
+  G.dismount = null;
+  if (!canDismount(m)) return refresh();
+  const footR = m.gob ? UNITS.gob_w.base / 50 : U(m).base / 50, sp = dismountSpot(m, footR, px, pz);
+  if (!sp) { refresh(); return flash(`${nm(m)}: there is no room to dismount.`); }
+  if (m.st.act !== 2 && !await beginActivation(m)) return;
+  const rode = m.st.moved || m.st.walked || 0, mount = MOUNTS[m.mount.key].naam;
+  let riders = [m];
+  if (m.gob) riders = marauderSplit(m, sp);
+  else {
+    m.mount = null; delete m.gear.lance;   // a lance is dropped; a war spear is kept
+    if (!isHero(m) && m.gear.shield && m.gear.missile && MISSILES[m.gear.missile].bow) {
+      const v = isAI(m.side) ? 'bow' : (await ask(`<h3>Dismount</h3><p>On foot ${esc(nm(m))} can carry a shield or a bow, not both. Which one does he keep?</p><div class="btnrow"><button class="seal" data-v="shield">The shield</button><button data-v="bow">The bow</button></div>`, m.side)).v;
+      if (v === 'shield') delete m.gear.missile; else delete m.gear.shield;
+    }
+    m.x = sp.x; m.z = sp.z; sizeModel(m); refigure(m);
+  }
+  m.rot = sp.a; snap(m); undo.length = 0;
+  for (const o of riders) { o.st.walked = rode; o.st.moved = 0; o.st.act = o === m ? 1 : 0; o.st.dismounted = 1; }
+  G.cur = m.id; setSelFor(m.side, m.id); G.ver++;
+  log(`${riders.length > 1 ? `The Goblins of ${nm(m)}` : nm(m)} dismount${riders.length > 1 ? '' : 's'}; the ${mount} leaves the battle. ${fmt(moveBudget(m))} of Move left.`, m.side);
+  if (moveBudget(m) < .05) for (const o of riders) finishActivation(o);
+  refresh(); return true;
 }
 async function doCharge(m, e, forAI, pref) {
   if (flag(m, 'warBeast')) return doTrample(m, e.x, e.z, { forAI });
@@ -3247,19 +3516,25 @@ async function doCharge(m, e, forAI, pref) {
     const ok = await courage(m, 'terror', groups, { vs: e }); tray('Terror', groups);
     if (!ok) { m.st.noMove = 1; m.st.act = 2; G.cur = null; if (flag(e, 'visage')) m.st.visage = 1; log(`${nm(m)} freezes in terror before ${nm(e)}${flag(e, 'visage') ? ' (Visage of Terror: no shooting, and no Heroic Combat move, this turn)' : ''}.`, m.side); return afterAction(); }
   }
-  // a throwing weapon may be hurled at the model about to be charged, instead of in the Shoot Phase
+  // a throwing weapon may be hurled at the model about to be charged (Rules Manual p.107): the thrower halts 1" away, throws
+  // without the -1 for moving, then completes the charge, or goes on with the rest of his Move if the target falls
   let threw = false;
   const tKey = flag(m, 'trollChain') ? 'chain' : shieldReady(m) && !(m.gear.missile && MISSILES[m.gear.missile].thrown) ? 'shieldthrow' : m.gear.missile, TW = tKey && MISSILES[tKey];
-  if (TW && TW.thrown && !engaged(m) && !m.st.shots && !m.st.threw) {
-    const keep = m.gear.missile; m.gear.missile = tKey; if (tKey === 'shieldthrow') m.gear.missileKeep = keep;
-    const info = shotInfo(m, e);
+  if (TW && TW.thrown && !engaged(m) && !m.st.shots && !m.st.threw && !m.st.jumped) {
+    const keep = m.gear.missile, x0 = m.x, z0 = m.z, halt = throwStop(m, e, spot.pts);
+    m.gear.missile = tKey; if (tKey === 'shieldthrow') m.gear.missileKeep = keep;
+    if (halt) { m.x = halt.x; m.z = halt.z; G.ver++; }
+    const info = halt ? shotInfo(m, e) : { err: 'no room' };
+    if (halt) { m.x = x0; m.z = z0; G.ver++; }
     if (!info.err) {
       let go;
       if (isAI(m.side)) go = window.AI && AI.throwOnCharge ? AI.throwOnCharge(m, e, info) : true;
-      else go = (await ask(`<h3>Throw before the charge?</h3><p class="sub">${esc(nm(m).split(',')[0])} may hurl the ${esc(TW.naam)} (S${TW.s}) at ${esc(nm(e).split(',')[0])} before charging. It then cannot shoot in the Shoot Phase this turn.</p>
+      else go = (await ask(`<h3>Throw during the charge?</h3><p class="sub">${esc(nm(m).split(',')[0])} may halt 1″ from ${esc(nm(e).split(',')[0])}, hurl the ${esc(TW.naam)} (S${TW.s}) and then finish the charge. It then cannot shoot in the Shoot Phase this turn.</p>
         <div class="btnrow"><button class="seal" data-v="y">Throw, then charge</button><button data-v="n">Just charge</button></div>`, m.side)).v === 'y';
       if (go) {
         threw = true;
+        undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: false });
+        if (halt.cost) { m.x = halt.x; m.z = halt.z; m.st.walked = (m.st.walked || 0) + halt.cost; G.ver++; animPath(m, halt.pts); if (!FAST) await sleep(500); }
         await doShoot(m, e, { charge: true });
         m.st.shots = Math.max(1, shotsAllowed(m)); m.st.threw = 1;
       }
@@ -3267,22 +3542,33 @@ async function doCharge(m, e, forAI, pref) {
     if (!flag(m, 'trollChain')) m.gear.missile = keep;
     delete m.gear.missileKeep;
     if (threw && !m.alive) return afterAction();
-    if (threw && !e.alive) { log(`${nm(e)} falls before the charge: ${nm(m)} may still move or charge another enemy.`, m.side); G.ver++; refresh(); return afterAction(); }
+    if (threw && !e.alive) { log(`${nm(e)} falls before the charge: ${nm(m)} may still move or charge another enemy (${fmt(moveBudget(m))} left).`, m.side); G.ver++; refresh(); return afterAction(); }
     if (threw && touching(m, e)) {
-      m.st.charged = 1; m.st.moved = .001; m.st.chargeTerrain = inDifficult(m.x, m.z); if (G.mv && G.mv.sub === 'heroic') m.st.hmCharge = 1;
+      m.st.charged = 1; m.st.moved = (m.st.walked || 0) + .001; m.st.chargeTerrain = inDifficult(m.x, m.z); if (G.mv && G.mv.sub === 'heroic') m.st.hmCharge = 1;
       m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); G.ver++;
       log(`${nm(e)} is dragged into base contact: the charge is made without ${nm(m)} taking a step.`, m.side);
       if (!U(m).powers || m.st.cast) finishActivation(m);
       afterAction(); return true;
     }
-    if (threw) { spot = chargeSpot(m, e, pref); if (!spot) { log(`${nm(e)} is no longer within reach.`, m.side); refresh(); return afterAction(); } }
+    if (threw) { spot = chargeSpot(m, e, pref); if (!spot) { log(`${nm(e)} is no longer within reach.`, m.side); finishActivation(m); refresh(); return afterAction(); } }
+  }
+  const run = await obstacleTests(m, spot.pts, 1), was = m.st.walked || 0;
+  if (run.stop) {   // the charge breaks off at the Obstacle
+    const pts = run.pts, last = pts[pts.length - 1];
+    undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: false });
+    m.x = last[0]; m.z = last[1]; m.st.moved = was + pathCost(m, pts) || .001; G.ver++; animPath(m, pts);
+    log(`${nm(m)} sets out to charge ${nm(e)} ${run.why}.`, m.side);
+    await afterObstacle(m, run);
+    const foe = landedFoe(m, run); if (foe) return landCharge(m, foe);
+    if (!U(m).powers || m.st.cast) finishActivation(m);
+    afterAction(); return true;
   }
   const whirl = [e, ...(spot.also || [])].filter(t => t.alive && G.sides[t.side].key === 'LA' && kwHas(t, 'Rivendell') && !isCav(t) && !engaged(t) && !t.st.whirled);
-  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), t: { id: e.id, rot: e.rot }, clean: !groups.length && !threw && !whirl.length });
-  m.x = spot.x; m.z = spot.z; m.st.moved = spot.cost || .001; m.st.charged = 1; m.st.chargeTerrain = inDifficult(m.x, m.z); if (G.mv && G.mv.sub === 'heroic') m.st.hmCharge = 1;
-  m.rot = Math.atan2(e.x - m.x, e.z - m.z); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); G.ver++;
+  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), t: { id: e.id, rot: e.rot }, clean: !groups.length && !threw && !whirl.length && !m.st.jumped && !was });
+  m.x = spot.x; m.z = spot.z; m.st.moved = was + spot.cost || .001; m.st.charged = 1; m.st.chargeTerrain = inDifficult(m.x, m.z); if (G.mv && G.mv.sub === 'heroic') m.st.hmCharge = 1;
+  m.rot = Math.atan2(e.x - m.x, e.z - m.z); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); linkCharge(m, e, spot); G.ver++;
   animPath(m, spot.pts);
-  log(`${nm(m)} charges ${nm(e)}${spot.also && spot.also.length ? ' and ' + spot.also.map(nm).join(' and ') : ''} (${fmt(spot.cost)}).`, m.side);
+  log(`${nm(m)} charges ${nm(e)}${spot.also && spot.also.length ? ' and ' + spot.also.map(nm).join(' and ') : ''} (${fmt(spot.cost)})${spot.over || (G.links || []).some(L => L.a === m.id && linkOn(L)) ? ', who defends his position' : ''}.`, m.side);
   goldPickup(m, spot.pts);
   if (takeShards(m)) undo[undo.length - 1].clean = false;
   if (whirl.length) await whirlOfSteel(m, whirl);
@@ -3476,6 +3762,7 @@ const spotCache = new Map();
 function contactSpots(m, e, gap, pref, mode, ok) {
   const budget = moveBudget(m) - (mode === 'charge' && drumBonus(m) ? 3 : 0), key = [m.id, e.id, gap, mode, G.ver, budget, pref ? Math.round(pref.x * 4) + ',' + Math.round(pref.z * 4) : ''].join('|');
   if (spotCache.has(key)) return spotCache.get(key);
+  const door = mode === 'charge' ? doorOf(e, m) : null;
   const ring = RING.map(a => ({ x: e.x + Math.sin(a) * (e.r + m.r + gap), z: e.z + Math.cos(a) * (e.r + m.r + gap) }));
   if (mode === 'charge') {
     // spots in base contact with the target and a second enemy next to it, so one charge can reach both
@@ -3491,6 +3778,7 @@ function contactSpots(m, e, gap, pref, mode, ok) {
   const cands = ring
     .map(c => Object.assign(c, { d: Math.hypot(c.x - m.x, c.z - m.z), p: pref ? Math.hypot(c.x - pref.x, c.z - pref.z) : 0 }))
     .filter(c => c.d <= budget + 1e-6 || (c.d < .02))
+    .filter(c => (!LEDGES.length || Math.abs(levelAt(c.x, c.z) - levelAt(e.x, e.z)) < .3) && !(door && doorTaken(door, e, c.x, c.z)))
     .filter(c => !blockedAt(c.x, c.z, m, 0, mode === 'charge' ? e : null) && (!ok || ok(c)));
   cands.sort((a, b) => pref ? a.p - b.p : a.d - b.d);
   let best = null;
@@ -3506,7 +3794,12 @@ function contactSpots(m, e, gap, pref, mode, ok) {
   spotCache.set(key, best);
   return best;
 }
-function chargeSpot(m, e, pref) { if (e.engine || e.on != null) return null; return contactSpots(m, e, .005, pref, 'charge'); }
+function chargeSpot(m, e, pref) {
+  if (e.engine || e.on != null) return null;
+  const s = contactSpots(m, e, .005, pref, 'charge'), o = overSpot(m, e); if (!s || !o) return s || o;
+  if (pref) return Math.hypot(pref.x - o.x, pref.z - o.z) < Math.hypot(pref.x - s.x, pref.z - s.z) ? o : s;
+  return crossings(m, s.pts).length ? o : s;   // round the Barrier when he can, over it when he would have to jump or climb
+}
 const canSpear = m => !!(m.gear.spear || (flag(m, 'spearMastery') && m.gear.missile === 'tspear'));
 /* a friend this spear can support: in combat (or just charged), and the spot behind must not touch an enemy */
 function supportSpot(m, f, pref) {
@@ -3937,7 +4230,8 @@ function boltFx(pt) {
 
 /* ---------- shoot phase ---------- */
 async function startShootPhase() {
-  G.phase = 'shoot'; G.cur = null; refresh();
+  for (const m of G.models) if (m.st.walked && !m.st.moved) m.st.moved = m.st.walked;
+  G.dismount = null; G.phase = 'shoot'; G.cur = null; refresh();
   for (const m of G.models) m.st.mvdMove = !!m.st.moved; // for Defensive Stance: who moved in this Move Phase
   const dec = await declareHeroics('shoot');
   for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Accuracy') G.models[id].fx.haccuracy = 1;
@@ -4026,7 +4320,7 @@ function shotInfo(m, e) {
     .filter(q => q.t * L > m.r && (1 - q.t) * L > e.r * .5 && q.t < 1 && q.d < q.o.r + (m.r * (1 - q.t) + e.r * q.t))
     .filter(q => !(q.o.side === m.side && touching(q.o, m) && q.o.r <= m.r && !engaged(q.o)))
     .filter(q => !(eng && touching(q.o, e)))
-    .filter(q => !flag(e, 'largeTarget') || isMonster(q.o))
+    .filter(q => !flag(e, 'largeTarget') || isMonster(q.o) || q.o.engine)   // Large Target: only Monsters, Siege Engines and War Beasts can be In The Way
     .sort((a, b) => a.t - b.t).map(q => q.o);
   if (!err && m.side === 'good' && inway.some(o => o.side === 'good' || G.models.some(f => f.alive && f.side === 'good' && touching(f, o)))) err = 'a friend is in the way';
   return { err, r, l, inway, eng };
@@ -4180,6 +4474,18 @@ async function startFightPhase() {
   if (!G.fights.length) log('No fights this turn.');
   refresh();
 }
+/* the defended position a fight is over, if any. safe: nobody else reaches either of them on his own side, so the Barrier counts;
+   cross: the attacker may take the place of a defender he slays (Rules Manual p.55-56) */
+function barrierOf(f) {
+  for (const L of G.links || []) {
+    if (!linkOn(L)) continue;
+    const a = G.models[L.a], d = G.models[L.d];
+    if (!f[a.side].includes(a.id) || !f[d.side].includes(d.id)) continue;
+    const foesOfA = f[d.side].some(i => i !== d.id && G.models[i].alive && touching(G.models[i], a)), foesOfD = f[a.side].some(i => i !== a.id && G.models[i].alive && touching(G.models[i], d));
+    return { a, d, what: L.door ? 'doorway' : levelAt(d.x, d.z) ? 'ledge' : 'barrier', x: d.x, z: d.z, safe: !foesOfA && !foesOfD, cross: !foesOfA };
+  }
+  return null;
+}
 function pairCombats() {
   const ms = alive().filter(m => engaged(m)), adj = new Map(ms.map(m => [m.id, []]));
   for (const a of ms) for (const b of ms) if (a.id < b.id && a.side !== b.side && touching(a, b)) { adj.get(a.id).push(b.id); adj.get(b.id).push(a.id); }
@@ -4187,7 +4493,7 @@ function pairCombats() {
   for (const m of ms) { if (seen.has(m.id)) continue; const ids = [], st = [m.id]; seen.add(m.id);
     while (st.length) { const c = st.pop(); ids.push(c); for (const n of adj.get(c)) if (!seen.has(n)) { seen.add(n); st.push(n); } } comps.push(ids); }
   G.fights = [];
-  const add = (good, evil) => G.fights.push({ k: G.fights.length, good, evil, done: 0, sup: { good: [], evil: [] } });
+  const add = (good, evil) => G.fights.push({ k: G.fights.length, good, evil, done: 0, sup: { good: [], evil: [] }, supOf: {} });   // supOf: which fighter each supporter stands behind
   for (const ids of comps) {
     const g = ids.filter(i => G.models[i].side === 'good'), e = ids.filter(i => G.models[i].side === 'evil');
     if (g.length === 1 || e.length === 1) { add(g, e); continue; }
@@ -4213,7 +4519,7 @@ function pairCombats() {
     if (!sp || engaged(m) || m.prone || m.fx.transfix || m.st.shot || m.st.knocked) continue;
     const friend = alive(m.side).find(o => o !== m && engaged(o) && touching(o, m) && !supported.has(o.id) && !o.ringOn && !onlyVsInvisible(o)); if (!friend) continue;
     const f = G.fights.find(f => f[m.side].includes(friend.id)); if (!f) continue;
-    f.sup[m.side].push(m.id); supported.add(friend.id);
+    f.sup[m.side].push(m.id); f.supOf[m.id] = friend.id; supported.add(friend.id);
   }
   // a pike may support a friend who is supporting with a pike (second rank)
   const pikeUsed = new Set();
@@ -4221,7 +4527,8 @@ function pairCombats() {
     if (!m.gear.pike || engaged(m) || m.prone || m.fx.transfix || m.st.knocked || G.fights.some(f => f.sup[m.side].includes(m.id))) continue;
     const front = alive(m.side).find(o => o !== m && o.gear.pike && !engaged(o) && touching(o, m) && !pikeUsed.has(o.id) && G.fights.some(f => f.sup[m.side].includes(o.id)));
     if (!front) continue;
-    G.fights.find(f => f.sup[m.side].includes(front.id)).sup[m.side].push(m.id); pikeUsed.add(front.id);
+    const f = G.fights.find(f => f.sup[m.side].includes(front.id));
+    f.sup[m.side].push(m.id); f.supOf[m.id] = f.supOf[front.id]; pikeUsed.add(front.id);
   }
   // Shieldwall; The Gleaming Horde (Easterlings) gives it on horseback too, to Heroes without a shield as well
   const sw = m => !m.prone && ((flag(m, 'shieldwall') && hasShield(m) && !isCav(m)) || (flag(m, 'gleaming') && isCav(m) && (hasShield(m) || isHero(m))));
@@ -4264,7 +4571,7 @@ function bannerFor(f, side) {
   return out.size ? out : null;
 }
 const readied = foes => foes.some(o => flag(o, 'readied') || alive(o.side).some(r => flag(r, 'readied') && !engaged(r) && touching(r, o)));
-const cavCharging = (m, foes) => isCav(m) && m.st.charged && !m.st.chargeTerrain && !m.fx.transfix && foes.every(o => !isCav(o) && kwHas(o, 'Infantry')) && !readied(foes);
+const cavCharging = (m, foes) => isCav(m) && m.st.charged && !m.st.overCharge && !m.st.chargeTerrain && !m.fx.transfix && foes.every(o => !isCav(o) && kwHas(o, 'Infantry')) && !readied(foes);
 /* opens a fight and returns a promise that resolves when it is closed */
 /* ---------- showing a fight on the board ---------- */
 const fightG = new THREE.Group(); scene.add(fightG);
@@ -4346,6 +4653,7 @@ function openCombat(f) {
     const shielding = { good: !!vals.shield_good, evil: !!vals.shield_evil };
     for (const side of ['good', 'evil']) { const tw = ms(side).filter(m => mType(m) === 'twin'); if (tw.length && tw.length === ms(side).length && tw.every(m => twinOf(m.id) === 'parry')) shielding[side] = true; }
     const D = { f, dice: { good: [], evil: [] }, use2h: {}, shielding, notes: [], done, twin: {}, cno: cannotGetOut(f), unh: {} };
+    const wall = barrierOf(f); if (wall && wall.safe) D.notes.push(`${nm(wall.d)} defends the ${wall.what}: ${nm(wall.a)} needs a 4+ for every Strike to get past it, and is the one who Backs Away.`);
     for (const side of ['good', 'evil']) for (const m of ms(side)) if (vals['reck' + m.id] && flag(m, 'reckless') && !m.fx.transfix) { m.st.reckless = 1; D.notes.push(`Reckless Fighter: ${nm(m)} drops his guard (-1 Defence, +1 Strength) for this Combat.`); log(`${nm(m)} fights recklessly (-1 Defence, +1 Strength).`, side); }
     for (const id of D.cno) D.notes.push(`“We cannot get out, they are coming.”: ${nm(G.models[id])} has +1 Fight against a foe with nowhere to go.`);
     for (const side of ['good', 'evil']) for (const m of ms(side)) if (vals['unh' + m.id] && flag(m, 'unhinged') && m.st.charged && !m.fx.transfix) { D.unh[m.id] = 1; D.notes.push(`Unhinged Charge: ${nm(m)} takes -1 on his Duel dice.`); log(`${nm(m)} declares an Unhinged Charge.`, side); }
@@ -4494,6 +4802,7 @@ async function resolveDuel() {
   }
   const lose = other(win), winners = ms(win), losers = ms(lose);
   f.lost = lose;
+  const B = barrierOf(f), held = !!(B && B.safe);   // a defended position
   const contacts = new Map(winners.map(w => [w.id, losers.filter(l => touching(w, l))]));
   const trapped = new Set(), notes = [];
   // Brutal Power Attacks are chosen before anyone Backs Away (Rules Manual p.91)
@@ -4501,7 +4810,7 @@ async function resolveDuel() {
   for (const w of winners) {
     if (ender || !isMonster(w) || flag(w, 'warBeast') || w.prone || w.fx.transfix || D.shielding[win] || w.st.knocked || w.st.bpa) continue;
     if (losers.some(l => l.alive && flag(l, 'gondolin') && touching(w, l))) { notes.push(`Armour of Gondolin: ${nm(w)} cannot use a Brutal Power Attack.`); continue; }
-    const inHc = !!(f.hc && f.hc.includes(w.id)), hurlable = losers.filter(l => S(l).s < S(w).s && !flag(l, 'immovable'));
+    const inHc = held || !!(f.hc && f.hc.includes(w.id)), hurlable = losers.filter(l => S(l).s < S(w).s && !flag(l, 'immovable'));
     const tg0 = losers.filter(l => touching(w, l)), rendable = (tg0.length ? tg0 : losers).filter(l => !l.gear.mithril), mawable = flag(w, 'maw') ? losers.filter(l => !isCav(l) && U(l).base === 25) : [];
     const crushable = tg0.length ? tg0 : losers;
     const opts = (rendable.length ? ['rend'] : []).concat(flag(w, 'crushing') ? ['crush'] : []).concat(inHc ? [] : ['barge']).concat(!inHc && hurlable.length ? ['hurl'] : []).concat(mawable.length ? ['maw'] : []).concat(flag(w, 'momentum') && tg0.length ? ['momentum'] : []).concat(flag(w, 'webBpa') ? ['web'] : []);
@@ -4515,7 +4824,7 @@ async function resolveDuel() {
   if (ender && bpa[ender.id].k === 'barge') await doBarge(ender, losers.concat(f.sup[lose].map(i => G.models[i]).filter(m => m.alive)), notes);
   // Adaptive Fighter (Gorbag): he backs one enemy away in the direction he chooses, before the others
   let adapted = null;
-  const gorb = !ender && winners.find(w => flag(w, 'adaptive') && w.alive && !w.prone && !w.fx.transfix && !w.st.knocked);
+  const gorb = !ender && !held && winners.find(w => flag(w, 'adaptive') && w.alive && !w.prone && !w.fx.transfix && !w.st.knocked);
   if (gorb) {
     const cand = losers.filter(l => l.alive && !l.prone && !flag(l, 'immovable') && l !== hurled);
     const pickL = cand.slice().sort((a, b) => (isHero(b) - isHero(a)) || (S(b).f - S(a).f))[0];
@@ -4525,7 +4834,8 @@ async function resolveDuel() {
   }
   // the losing player Backs Away each model in turn; one that is boxed in by a fellow loser tries again once that one has moved
   let pending = [];
-  for (const l of (ender && !hurled ? [] : losers.filter(l => l !== hurled && l !== adapted))) {
+  if (held) for (const l of losers) if (l.prone) { trapped.add(l.id); notes.push(`${nm(l)} is Prone and counts as Trapped.`); }
+  for (const l of (held || ender && !hurled ? [] : losers.filter(l => l !== hurled && l !== adapted))) {
     // two Immovable models (War Beasts, Smaug…): the smaller one Backs Away; same size, a D6: 1-3 Evil's, 4+ Good's
     const big = flag(l, 'immovable') && winners.find(w => flag(w, 'immovable') && touching(w, l));
     if (big) {
@@ -4612,6 +4922,13 @@ async function resolveDuel() {
     mblade[w.id] = t.id; w.morgulUsed = 1;
     notes.push(`${nm(w)} strikes ${nm(t)} with the Morgul Blade: a Wound slays outright.`); log(`${nm(w)} draws the Morgul Blade against ${nm(t)}.`, win);
   }
+  // over a Barrier: an In The Way Test for every Strike of the attacker and of those who support him
+  const pastBarrier = async (w, t) => {
+    if (!held || w.side !== B.a.side) return true;
+    let r = d6(); if (r < 4) r = await askMight(w, r, 4, 'In The Way Test');
+    groups.push({ label: `In The Way: ${nm(w)} → ${nm(t)} (4+)`, side: w.side, dice: [r], ok: r >= 4, res: r >= 4 ? 'past the barrier' : 'hits the barrier' });
+    return r >= 4;
+  };
   // the winning player chooses whom each model strikes
   const aim = {}, autoPick = (tg) => tg.filter(x => x.alive).sort((a, b) => (trapped.has(b.id) - trapped.has(a.id)) || (a.w - b.w))[0];
   if (!D.shielding[win]) {
@@ -4652,11 +4969,8 @@ async function resolveDuel() {
     const pick = () => { if (mb) return mb.alive ? mb : null; const a = aim[w.id] != null ? tg.find(x => x.id === aim[w.id] && x.alive) : null; return a || autoPick(tg); };
     const first = pick();
     if (first && trapped.size) notes.push(`${nm(w)}: ${attacks} Attack${attacks > 1 ? 's' : ''} – each one against a Prone or Trapped model counts as two Strikes.`);
-    for (let i = 0; i < attacks; i++) {
-      let t = pick(); if (!t) break;
-      const n = trapped.has(t.id) ? 2 : 1;
-      for (let k = 0; k < n; k++) {
-        if (!t.alive) { t = pick(); if (!t) break; }   // a Strike left over goes to the next model
+    const strikeAt = async (t, free) => {
+        if (!await pastBarrier(w, t)) return;
         const part = isCav(t) ? easier(str, t) : 'rider';
         let m2 = mod;
         m2 += hatredOf(w, t);
@@ -4666,17 +4980,32 @@ async function resolveDuel() {
         if (hordesOfMordor(w, f, win)) m2++;
         const vsMount = part === 'mount', ancient = !!(flag(w, 'ancientEnemies') && kwHas(t, flag(w, 'ancientEnemies')));
         await woundRoll({ src: w, str, tgt: t, part, mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || orcTime(w), strike: 1,
-          cleave: !!flag(w, 'cleave'), bane: !!(U(w).flags.bane && kwHas(t, U(w).flags.bane)), anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}` });
+          cleave: !!flag(w, 'cleave'), bane: !!(U(w).flags.bane && kwHas(t, U(w).flags.bane)), anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
+    };
+    for (let i = 0; i < attacks; i++) {
+      let t = pick(); if (!t) break;
+      const n = trapped.has(t.id) ? 2 : 1;
+      for (let k = 0; k < n; k++) {
+        if (!t.alive) { t = pick(); if (!t) break; }   // a Strike left over goes to the next model
+        await strikeAt(t);
+        // Monsters in Combat (Rules Manual p.89): a Strike that slays gives one free Strike against each model that was Supporting the slain one
+        if (t.alive || !w.alive || !isMonster(w) || flag(w, 'warBeast')) continue;
+        for (const s of f.sup[lose].filter(id => (f.supOf || {})[id] === t.id).map(id => G.models[id]).filter(o => o.alive)) {
+          log(`${nm(w)} strikes on at ${nm(s)}, who was supporting ${nm(t)}.`, w.side);
+          await strikeAt(s, 1);
+        }
       }
     }
   }
   for (const id of f.sup[win]) {
     const s = G.models[id]; if (!s.alive || D.shielding[win]) continue;
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || sl.filter(x => x.alive).sort((a, b) => a.w - b.w)[0]; if (!t) break;
+    if (!await pastBarrier(s, t)) continue;
     await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f), natReroll: !!s.gear.lorienGuard || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: !!(U(s).flags.bane && kwHas(t, U(s).flags.bane)), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
   }
   await afterStrikes(f, win, trapped, groups, notes);
   await finalBlows(f, groups, notes);
+  if (B && B.a.alive) await afterBarrier(B, notes);
   f.done = 1;
   let hcWin = null;
   if (f.hc && f.hc.length && losers.every(l => !l.alive) && G.models[f.hc[0]].side === win) { hcWin = winners.filter(w => w.alive && !w.st.visage && (!G.models[f.hc[0]].ringOn || w.id === f.hc[0])).map(w => w.id); notes.push('Heroic Combat succeeds: the winners may move or charge again.');
@@ -4685,6 +5014,19 @@ async function resolveDuel() {
   log(`${SIDE[win].naam} wins the Duel (${why}).`, win);
   tray('Duel', groups);
   return finishDuel(win, why, notes, groups);
+}
+/* once the Strikes over a Barrier are done: the attacker Backs Away, whoever won; if the defender is slain he may cross and take his place */
+async function afterBarrier(B, notes) {
+  const { a, d } = B;
+  if (d.alive) {
+    if (!B.safe || a.prone || flag(a, 'immovable')) return;
+    const sp = backAwaySpot(a, [d]); if (sp) { doBackAway(a, sp, notes); notes.push(`${nm(a)} Backs Away from the defended position.`); }
+    G.ver++; return;
+  }
+  if (!B.cross || a.prone || a.fx.transfix || a.st.knocked || flag(a, 'warBeast') || blockedAt(B.x, B.z, a, 0)) return;
+  if (!isAI(a.side) && (await ask(`<h3>Cross over?</h3><p>${esc(nm(d))} is slain. ${esc(nm(a))} may cross and take the place he defended.</p><div class="btnrow"><button class="seal" data-v="y">Cross over</button><button data-v="n">Stay here</button></div>`, a.side)).v !== 'y') return;
+  const x0 = a.x, z0 = a.z; a.x = B.x; a.z = B.z; animPath(a, [[x0, z0], [a.x, a.z]]); G.ver++;
+  notes.push(`${nm(a)} crosses and takes the place of ${nm(d)}.`); log(`${nm(a)} crosses over and takes the place of ${nm(d)}.`, a.side);
 }
 /* Brutal Power Attacks that replace a model's Strikes without ending the fight: Rend, Gaping Maw, Unstoppable Momentum */
 async function doBpaStrike(w, ch, groups, notes) {
@@ -4900,6 +5242,16 @@ function pushOut(m, fromX, fromZ, dist) {
     if (ok > best.d + 1e-6) best = { d: ok, x: m.x + sx * ok, z: m.z + sz * ok };
     if (ok >= dist - .05) break;
   }
+  if (best.d < dist - .05) {   // friends in the way may Make Way, up to 3" for a Barge (one of them, or two with Phalanx)
+    for (const da of [0, .3, -.3, .6, -.6, .9, -.9, 1.25, -1.25, 1.57, -1.57, 1.9, -1.9]) {
+      const x = m.x + Math.sin(base + da) * dist, z = m.z + Math.cos(base + da) * dist;
+      if (!clearOfFoes(m, x, z) || !backLineOk(m, m.x, m.z, x, z)) continue;
+      const way = inTheWay(m, m.x, m.z, x, z, m.r, null); if (!way.length || !way.every(o => o.side === m.side && canMakeWay(o))) continue;
+      if (way.length > 1 && !(way.length === 2 && flag(m, 'phalanx') && !isCav(m) && way.every(o => flag(o, 'phalanx')))) continue;
+      const mw = []; for (const o of way) { const sp = makeWaySpot(o, m, x, z, mw, 3); if (!sp) break; mw.push(sp); }
+      if (mw.length === way.length) return { d: dist, x, z, mw };
+    }
+  }
   return best;
 }
 async function doBarge(w, movers, notes) {
@@ -4908,6 +5260,7 @@ async function doBarge(w, movers, notes) {
   for (const l of movers) {
     if (!l.alive) continue;
     const p = pushOut(l, w.x, w.z, 3), x0 = l.x, z0 = l.z;
+    for (const q of p.mw || []) { const o = G.models[q.id], ox = o.x, oz = o.z; o.x = q.x; o.z = q.z; animPath(o, [[ox, oz], [o.x, o.z]]); notes.push(`${nm(o)} Makes Way for ${nm(l)}.`); }
     l.x = p.x; l.z = p.z; animPath(l, [[x0, z0], [l.x, l.z]]);
     if (p.d < 2.95) { if (!l.prone) knockDown(l); notes.push(`${nm(l)} cannot go back the full 3″ (only ${fmt(p.d)}) and is knocked Prone.`); }
   }
@@ -4973,13 +5326,23 @@ async function doHurl(w, h, lose, notes, groups) {
 function startHcMove(ids, mv, what) { G.hcMove = { ids: ids.slice(), all: ids.slice(), mv: mv || 0, what: what || 'Heroic Combat' }; if (!isAI(G.models[ids[0]].side)) { setSelFor(G.models[ids[0]].side, ids[0]); log(mv ? `${nm(G.models[ids[0]])} may move ${mv}″ or charge again – or press Done.` : 'Choose where the Heroic Combat winners go, or press Done.'); } refresh(); }
 const hcMv = m => (G.hcMove && G.hcMove.mv) || S(m).mv;
 async function hcMoveTo(m, x, z, e) {
-  const p = e ? chargeSpot(m, e) : findPath(m, x, z, 'move');
+  let p = e ? chargeSpot(m, e) : findPath(m, x, z, 'move');
   if (!p || p.err) return flash('Cannot go there' + (p && p.err ? ': ' + p.err : '.'));
-  if (p.cost > hcMv(m) + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(hcMv(m))}.`);
+  if (p.cost > moveBudget(m) + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(moveBudget(m))}.`);
   if (e && !canSee(m, e)) return flash('No line of sight to that enemy.');
-  m.x = e ? p.x : x; m.z = e ? p.z : z; G.ver++;
+  const run = await obstacleTests(m, p.pts, !!e);
+  if (run.stop) {
+    const last = run.pts[run.pts.length - 1]; m.x = last[0]; m.z = last[1]; G.ver++; animPath(m, run.pts); log(`${nm(m)} moves ${run.why}.`, m.side);
+    await afterObstacle(m, run); m.st.hcWalked = (m.st.hcWalked || 0) + pathCost(m, run.pts);
+    const foe = landedFoe(m, run); if (foe) { log(`${nm(m)} lands in the Control Zone of ${nm(foe)} and must charge.`, m.side); return hcMoveTo(m, 0, 0, foe); }
+    m.st.hcWalked = 0; return hcMoveDone(m);
+  }
+  m.st.hcWalked = 0; m.x = e ? p.x : x; m.z = e ? p.z : z; if (e) linkCharge(m, e, p); G.ver++;
   if (e && G.hcMove.what === 'Barge') m.st.charged = 1;
   animPath(m, p.pts); goldPickup(m, p.pts); log(`${nm(m)} ${e ? 'charges ' + nm(e) : 'moves'} after the ${G.hcMove.what === 'Barge' ? 'Barge' : 'Heroic Combat'}.`, m.side);
+  hcMoveDone(m);
+}
+function hcMoveDone(m) {
   G.hcMove.ids = G.hcMove.ids.filter(i => i !== m.id);
   if (!G.hcMove.ids.length) endHcMove(); else setSelFor(m.side, G.hcMove.ids[0]);
   afterAction();
@@ -5254,6 +5617,7 @@ function renderCard() {
     if (canRing(m) && m.ringOn && !m.st.ringStuck) acts.push(`<button data-act="ringOff" title="Needs a Courage Test.">Take off the Ring</button>`);
     if (canChangeForm(m)) acts.push(`<button data-act="form" class="seal" title="Skin-changer: the ${formName(U(m).form)} is placed in base contact; Wounds, Might, Will and Fate stay the same. He then carries on with his Activation.">Change into a ${formName(U(m).form)}</button>`);
     if (fireOK(m)) acts.push(`<button data-act="fire" class="seal" title="Once per game: while Uglúk lives, friendly models within 3″ of this objective count as two (Dominant (2)).">Get a fire going</button>`);
+    if (canDismount(m)) acts.push(`<button data-act="dismount" aria-pressed="${G.dismount === m.id}" title="The rider is placed next to his mount and carries on on foot, with his own Move less what he rode. The mount leaves the battle for good.">${G.dismount === m.id ? 'Click where he steps down' : 'Dismount'}</button>`);
     if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
     if (groupable(m)) {
       const n = groupList().length;
@@ -5301,6 +5665,7 @@ async function cardAct(act, m) {
   if (act === 'ringOff') await ringOff(m);
   if (act === 'carry') { m.st.carry = m.st.carry ? 0 : 1; G.ver++; refresh(); }
   if (act === 'done') { if (berserkTarget(m)) return flash(`${nm(m)} is Berserk: he can charge an enemy, so he must.`); finishActivation(m); afterAction(); }
+  if (act === 'dismount' && canDismount(m)) { G.dismount = G.dismount === m.id ? null : m.id; G.ver++; refresh(); if (G.dismount != null) flash(`Click on which side of the ${MOUNTS[m.mount.key].naam} ${nm(m)} steps down. Press the button again to stay mounted.`); }
   if (act === 'form') await changeForm(m);
   if (act === 'formation') selectFormation(m);
   if (act === 'ungroup') { clearGroup(); refresh(); }
@@ -5465,7 +5830,7 @@ function tipShow(e, t, bad) {
 const pickRay = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function pick(e) {
   const r = cv.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); pickRay.setFromCamera(ndc, camera);
-  const hm = pickRay.intersectObjects(hitMeshes.filter(h => G.models[h.userData.mid] && G.models[h.userData.mid].alive && !hiddenM(G.models[h.userData.mid])), false)[0], g = pickRay.intersectObject(ground, false)[0];
+  const hm = pickRay.intersectObjects(hitMeshes.filter(h => G.models[h.userData.mid] && G.models[h.userData.mid].alive && !hiddenM(G.models[h.userData.mid])), false)[0], g = pickRay.intersectObjects([ground, ...topMeshes], false)[0];
   return { model: hm ? G.models[hm.object.userData.mid] : null, pt: g ? g.point : null };
 }
 function select(id) { sel = id; clearPrev(); refresh(); }
@@ -5487,6 +5852,7 @@ async function click(e) {
   return clickAt(model, pt, !!e.shiftKey || groupMode);
 }
 async function clickAt(model, pt, shift) {
+  if (G.dismount != null) { const d = G.models[G.dismount]; if (!d || !canDismount(d)) G.dismount = null; else { if (pt && mine(d.side) && !busy) await doDismount(d, pt.x, pt.z); return; } }
   if (G.placeW) { if (pt && mine(G.models[G.placeW.id].side)) clickWatcher(pt); return; }
   if (G.phase === 'over' || blocked()) { if (model) select(model.id); return; }
   if (G.lightning && pt) { if (!mine('evil')) return; return doLightning(pt); }
@@ -5616,7 +5982,7 @@ function hover(e) {
     const supT = model && model.side === s.side && model !== s && canSpear(s) && (engaged(model) || (s.gear.pike && model.gear.pike && supportingNow(model))) ? model : sn && sn.kind === 'support' ? sn.o : null;
     if (chargeT) {
       const sees = canSee(s, chargeT), c = sees ? chargeSpot(s, chargeT, pt) : null;
-      if (c) { prevG.add(line3(groundLine(c.pts), 0xffc760), ghost(s, c.x, c.z, true), loop3(chargeT.x, chargeT.z, chargeT.r + .08, 0xffc760, .9)); for (const o of c.also) prevG.add(loop3(o.x, o.z, o.r + .08, 0xffc760, .9)); tipShow(e, `Charge ${nm(chargeT)}${c.also.length ? ' and ' + c.also.map(nm).join(' and ') : ''} · ${fmt(c.cost)}${terrorOf(chargeT, s) ? ' · Terror test' : ''}`); }
+      if (c) { prevG.add(line3(groundLine(c.pts), 0xffc760), ghost(s, c.x, c.z, true), loop3(chargeT.x, chargeT.z, chargeT.r + .08, 0xffc760, .9)); for (const o of c.also) prevG.add(loop3(o.x, o.z, o.r + .08, 0xffc760, .9)); tipShow(e, `Charge ${nm(chargeT)}${c.also.length ? ' and ' + c.also.map(nm).join(' and ') : ''} · ${fmt(c.cost)}${c.over ? ' · over the barrier: he defends' : ''}${!skipsTests(s) && crossings(s, c.pts).length ? ' · Jump or Climb Test' : ''}${terrorOf(chargeT, s) ? ' · Terror test' : ''}`); }
       else tipShow(e, sees ? `${nm(chargeT)} is out of reach for a charge` : 'No line of sight: cannot charge', true);
     } else if (supT) {
       const c = supportSpot(s, supT, pt);
@@ -5626,9 +5992,9 @@ function hover(e) {
       const p = findPath(s, pt.x, pt.z, 'move'), b = moveBudget(s), t = !p.err ? endTether(s, pt.x, pt.z) : '', bad = p.err || p.cost > b + 1e-6 || t;
       if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0xf3e3b5));
       prevG.add(ghost(s, pt.x, pt.z, !bad));
-      const jump = p.pts && needJump(s) && crossesLow(p.pts);
+      const cr = p.pts && !skipsTests(s) ? crossings(s, p.pts) : [], jump = cr.length ? (cr[0].kind === 'climb' ? 'Climb Test' : 'Jump Test') : '';
       const Wb = s.gear.missile && MISSILES[s.gear.missile], noShot = Wb && Wb.bow && !p.err && p.cost > S(s).mv / 2 + 1e-6;
-      tipShow(e, p.err ? p.err : `${fmt(p.cost)} / ${fmt(b)}${noShot ? ' · cannot shoot after this' : Wb && Wb.bow ? ' · can still shoot' : ''}${t ? ' · ' + t : ''}${jump ? ' · Jump Test' : ''}${p.pts && (() => { const a = p.pts.map(q => areaAt(q[0], q[1])).find(a => a && costMul(s, a.x, a.z) !== 1); return a ? ` · ${a.kind === 'wood' ? 'woods count' : TERRAIN_NAME[a.kind] + ' counts'} double` : ''; })()}`, !!bad);
+      tipShow(e, p.err ? p.err : `${fmt(p.cost)} / ${fmt(b)}${noShot ? ' · cannot shoot after this' : Wb && Wb.bow ? ' · can still shoot' : ''}${t ? ' · ' + t : ''}${jump ? ' · ' + jump : ''}${p.pts && (() => { const a = p.pts.map(q => areaAt(q[0], q[1])).find(a => a && costMul(s, a.x, a.z) !== 1); return a ? ` · ${a.kind === 'wood' ? 'woods count' : TERRAIN_NAME[a.kind] + ' counts'} double` : ''; })()}`, !!bad);
     }
   }
   if (G.phase === 'shoot' && !canShoot(s) && model && model.side !== s.side) {
@@ -6062,7 +6428,7 @@ window.ENGINE = {
   poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
   get G() { return G; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart,
-  woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, needJump,
+  woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, startHcMove, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */

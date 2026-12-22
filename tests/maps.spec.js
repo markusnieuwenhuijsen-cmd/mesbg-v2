@@ -34,11 +34,11 @@ test('there are four new battlefields besides the original table, each with its 
 
 for (const k of NEW) {
   test(`${k}: the same for both armies when turned half a circle, and open ground in the centre`, () => {
-    const mp = MAPS[k], key = a => a.map(v => Math.round(v * 100) / 100).join(',');
-    const wall = w => key(w), wallT = ([x0, z0, x1, z1, h]) => key([-x1, -z1, -x0, -z0, h]);
+    const mp = MAPS[k], key = a => a.map(v => typeof v === 'number' ? Math.round(v * 100) / 100 : v).join(',');
+    const wall = w => key(w), wallT = ([x0, z0, x1, z1, ...r]) => key([-x1, -z1, -x0, -z0, ...r]);
     const pt = p => key(p), ptT = ([x, z, ...r]) => key([-x, -z, ...r]);
     const ob = o => key([o.x, o.z, o.r]) + o.kind, obT = o => key([-o.x, -o.z, o.r]) + o.kind;
-    for (const [list, f, fT] of [[mp.walls, wall, wallT], [mp.lowWalls, wall, wallT], [mp.trees, pt, ptT], [mp.rocks, pt, ptT], [mp.areas, ob, obT]]) {
+    for (const [list, f, fT] of [[mp.walls, wall, wallT], [mp.lowWalls, wall, wallT], [mp.ledges || [], wall, wallT], [mp.doors || [], wall, wallT], [mp.trees, pt, ptT], [mp.rocks, pt, ptT], [mp.areas, ob, obT]]) {
       const all = new Set(list.map(f));
       for (const it of list) expect(all.has(fT(it)), `${k} ${f(it)}`).toBe(true);
     }
@@ -47,7 +47,7 @@ for (const k of NEW) {
     for (const h of mp.hills) expect(hills.has(key([-h.x, -h.z, h.r, h.h])), `${k} hill`).toBe(true);
     // nothing impassable within 2" of the centre (Domination puts an objective there)
     const near = (x, z) => Math.hypot(x, z) < 2;
-    expect(mp.walls.some(([x0, z0, x1, z1]) => x0 < 2 && x1 > -2 && z0 < 2 && z1 > -2)).toBe(false);
+    expect([...mp.walls, ...(mp.ledges || [])].some(([x0, z0, x1, z1]) => x0 < 2 && x1 > -2 && z0 < 2 && z1 > -2)).toBe(false);
     expect(mp.trees.some(([x, z]) => near(x, z))).toBe(false);
     expect(mp.rocks.some(([x, z, r]) => Math.hypot(x, z) < r + 2)).toBe(false);
   });

@@ -550,7 +550,7 @@ async function movePhase(side) {
     }
     if (!pickM) break;
     pickM.st.aiTried = 1;
-    await x.doCharge(pickM, pickC.e, true); await pause();
+    await x.doCharge(pickM, pickC.e, true); await followUp(pickM, side); await pause();
     if (!pickM.st.act) pickM.st.act = 2;
   }
   // then everyone else: heroes, fighters, spears last, archers last
@@ -570,6 +570,13 @@ async function movePhase(side) {
 function keepCrew(m) { const x = E(); if (m.siegeOf == null) return false; const e = x.G.models[m.siegeOf]; return !!(e && e.alive && x.edge(m, e) <= .1); }
 function wantForm(m) { const x = E(), u = x.U(m); return !!(x.flag(m, 'skinChanger') && u.form && UNITS[u.form].kw.includes('Bear')); }
 function rank(m) { const x = E(); if (x.isHero(m)) return 0; if (m.gear.missile && MISSILES[m.gear.missile].bow) return 3; if (m.gear.spear) return 2; return 1; }
+/* the throw before a charge has slain its target: charge someone else, or walk on, with the Move that is left */
+async function followUp(m, side) {
+  const x = E(); if (!m.alive || !m.st.threw || m.st.moved || x.G.cur !== m.id || x.engaged(m)) return;
+  const c = bestCharge(m, side); if (c && c.v > W(side, 'chargeMin')) await x.doCharge(m, c.e, true);
+  else { const mv = bestMove(m, side); if (!mv.stay) await x.doMove(m, mv.x, mv.z, true); }
+  x.finishActivation(m);
+}
 async function activate(m, side, allowCharge, mayWait) {
   const x = E(), G = x.G;
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
@@ -584,7 +591,7 @@ async function activate(m, side, allowCharge, mayWait) {
   // Berserk: Beorn the Bear charges whenever he can, the best charge he has
   if (allowCharge && !m.st.moved && x.berserkTarget(m)) { const c = bestCharge(m, side); await x.doCharge(m, c ? c.e : x.berserkTarget(m), true); x.finishActivation(m); return; }
   if (m.ablaze && !m.st.moved && !x.engaged(m)) { const c = allowCharge && bestCharge(m, side); if (!c || c.v < 1.5) { await x.smother(m, true); return; } }
-  if (allowCharge && !m.st.moved) { const c = bestCharge(m, side); if (c && c.v > W(side, 'chargeMin')) { await x.doCharge(m, c.e, true); x.finishActivation(m); return; } }
+  if (allowCharge && !m.st.moved) { const c = bestCharge(m, side); if (c && c.v > W(side, 'chargeMin')) { await x.doCharge(m, c.e, true); await followUp(m, side); x.finishActivation(m); return; } }
   if (!m.st.moved && await fireMove(m, side)) { x.finishActivation(m); return; }
   if (!m.st.moved) {
     const mv = bestMove(m, side);
