@@ -259,7 +259,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (!wbs.some(w => w.hero === 'mouth')) err.push('The Black Gate must include the Mouth of Sauron.');
   }
   for (const w of wbs) for (const id of (UNITS[w.hero].mustMount && UNITS[w.hero].mustMount[key]) || []) if (!w.opts.includes(id)) err.push(`${UNITS[w.hero].name.split(',')[0]} must take the ${optOf(w.hero, id).naam} in ${A.naam}.`);
-  if (key === 'WH' && wbs.some(w => w.hero === 'grima') && !wbs.some(w => w.hero === 'saruman')) warn.push('Without Saruman, Gríma would join the enemy army (not yet in the engine).');
+  if (key === 'WH' && wbs.some(w => w.hero === 'grima') && !wbs.some(w => w.hero === 'saruman')) warn.push('Without Saruman, Gríma deploys among the enemy (A Traitor Within).');
   let gen = null;
   if (key === 'MOTW') gen = wbs.find(w => w.hero === 'aragorn');
   if (key === 'LIN') gen = wbs.find(w => w.hero === 'gilgalad');

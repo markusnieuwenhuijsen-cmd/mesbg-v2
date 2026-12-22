@@ -132,7 +132,7 @@
         paving: [{ x: 0, z: 0, r: 4.6 }, { x: 0, z: 14, r: 1.6, len: 20, dir: 'z' }, { x: 0, z: -14, r: 1.6, len: 20, dir: 'z' }],
         debris: objBoth([{ x: -9.5, z: -5, rx: [1, 4.5], rz: [1, 3.5], n: 26 }, { x: 10, z: -14, rx: [1, 4], rz: [1, 3.2], n: 18 }]),
         bare: [{ x: 0, z: 0, rx: 5, rz: 5 }],
-        grass: 0x5f6a3e, grassN: 700, bush: 0x4a5634, moss: 0x5d6b40, stone: 0xd8d2c4,
+        grass: 0x5f6a3e, grassN: 700, bush: 0x4a5634, moss: 0x5d6b40, stone: 0xd8d2c4, ledgeTop: 0x9c9684,
         leaves: [[0x3a4a2c, 0x42522e, 0x34422a], [0x4a5a30, 0x56663a, 0x44522c]], trunk: 0x43362a,
         rubble: 0x8a8476,
         light: { hemi: [0xe2e0d8, 0x3a342c, .6], sun: [0xfff0dc, 1.75], fog: [0x120f0c, 90, 180] }
@@ -159,7 +159,7 @@
         paths: [{ pts: [[-2, 24], [3, 14], [-3, 6], [0, 0]], col: 'rgba(118,108,96,.6)', w: 2.2 }, { pts: [[0, 0], [3, -6], [-3, -14], [2, -24]], col: 'rgba(118,108,96,.6)', w: 2.2 }],
         patches: [], debris: objBoth([{ x: -12.5, z: -3, rx: [0, 2.6], rz: [0, 2.6], n: 30 }, { x: -14.5, z: 9.5, rx: [0, 2.2], rz: [0, 2.2], n: 24 }, { x: 5, z: -19.5, rx: [0, 2], rz: [0, 2], n: 20 }]),
         bare: [{ x: 0, z: 0, rx: 30, rz: 30 }],
-        grass: 0x9a9468, grassN: 500, bush: 0x50604a, moss: 0xe8eef2, stone: 0xaab2bc, snowCaps: 1,
+        grass: 0x9a9468, grassN: 500, bush: 0x50604a, ledgeTop: 0xdde4ea, moss: 0xe8eef2, stone: 0xaab2bc, snowCaps: 1,
         leaves: [[0x22392e, 0x274034, 0x1e3328], [0x22392e, 0x274034, 0x1e3328]], trunk: 0x3d2e24,
         rubble: 0x8e8f90,
         light: { hemi: [0xe4ecf8, 0x4a5464, .7], sun: [0xf2f4ff, 1.6], fog: [0x0e1116, 80, 170] }
