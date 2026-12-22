@@ -244,7 +244,8 @@ function setMap(key) {
   buildTerrain();
 }
 function terrainBlock(x, z, r, lowToo) {
-  for (const w of WALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 'wall';
+  // a ruined wall is drawn a little thicker and slightly turned, so a base keeps 0.05″ clear of its drawn face
+  for (const w of WALLS) if (x > w[0] - r - .05 && x < w[2] + r + .05 && z > w[1] - r - .05 && z < w[3] + r + .05) return 'wall';
   if (lowToo) for (const w of LOWWALLS) if (x > w[0] - r && x < w[2] + r && z > w[1] - r && z < w[3] + r) return 'low wall';
   if (lowToo && LEDGES.length && ledgeEdge(x, z, r)) return 'ledge';
   for (const [tx, tz] of TREES) if (Math.hypot(x - tx, z - tz) < .35 + r) return 'tree';
@@ -1069,7 +1070,7 @@ function dragTo(t, m) {
   for (let k = 0; k < 48; k++) {
     const a = (k % 2 ? 1 : -1) * Math.ceil((k % 24) / 2) * .26, ca = Math.cos(a), sa = Math.sin(a);
     const x = m.x + (bx * ca - bz * sa) * d, z = m.z + (bx * sa + bz * ca) * d;
-    if (blockedAt(x, z, t, 0, m)) continue;
+    if (endBlocked(t, x, z, m)) continue;
     if (k < 24 && alive(m.side).some(o => o !== m && Math.hypot(o.x - x, o.z - z) - o.r - t.r <= .1)) continue;
     t.x = x; t.z = z; animPath(t, [[x0, z0], [x, z]]); G.ver++;
     log(`${nm(t)} is dragged into contact with ${nm(m)}.`, m.side); return;
@@ -1604,6 +1605,15 @@ const inRect = (w, x, z, r = 0) => x > w[0] - r && x < w[2] + r && z > w[1] - r 
 const wallUnder = (m, x, z, r = 0) => LOWWALLS.find(w => obstacle(m, w[4]) && inRect(w, x, z, r)) || null;
 /* a spot where a model cannot stand: astride an Obstacle or half over the edge of a ledge */
 const onEdge = (m, x, z) => wallUnder(m, x, z, m.r) ? 'low wall' : LEDGES.length && ledgeEdge(x, z, m.r) ? 'the edge of the ledge' : '';
+/* where a move ENDS: no model may stop with its base on a low wall, hedge, barricade or ledge edge, even one it steps over
+   (the base is drawn on the ground, so it would sink into the wall). Models may still pass over them on the way. */
+function endBlocked(m, x, z, ignore, through) {
+  const b = blockedAt(x, z, m, 0, ignore, through); if (b) return b;
+  if (!m.height || (flag(m, 'fly') && !m.prone)) return '';
+  if (LOWWALLS.some(w => inRect(w, x, z, m.r))) return 'low wall';
+  if (LEDGES.length && ledgeEdge(x, z, m.r)) return 'the edge of the ledge';
+  return '';
+}
 /* the path in steps of 0.1", with the leg each step belongs to */
 function samples(pts) {
   const out = [{ x: pts[0][0], z: pts[0][1], i: 1 }];
@@ -1765,7 +1775,7 @@ function pathCost(m, pts) {
   return c;
 }
 function findPath(m, tx, tz, mode, target) {
-  const end = blockedAt(tx, tz, m, 0, target); if (end) return { err: end };
+  const end = endBlocked(m, tx, tz, target); if (end) return { err: end };
   // whoever ignores Control Zones may still not end in base contact without charging
   if (mode === 'move' && (m.ringOn || m.traitor) && alive(other(m.side)).some(e => e.on == null && !e.engine && !touching(m, e) && Math.hypot(tx - e.x, tz - e.z) - e.r - m.r <= .06)) return { err: 'in base contact: charge instead' };
   if (flag(m, 'fly') && !m.prone) {
@@ -3881,7 +3891,7 @@ function contactSpots(m, e, gap, pref, mode, ok) {
     .map(c => Object.assign(c, { d: Math.hypot(c.x - m.x, c.z - m.z), p: pref ? Math.hypot(c.x - pref.x, c.z - pref.z) : 0 }))
     .filter(c => c.d <= budget + 1e-6 || (c.d < .02))
     .filter(c => (!LEDGES.length || Math.abs(levelAt(c.x, c.z) - levelAt(e.x, e.z)) < .3) && !(door && doorTaken(door, e, c.x, c.z)))
-    .filter(c => !blockedAt(c.x, c.z, m, 0, mode === 'charge' ? e : null) && (!ok || ok(c)));
+    .filter(c => !endBlocked(m, c.x, c.z, mode === 'charge' ? e : null) && (!ok || ok(c)));
   cands.sort((a, b) => pref ? a.p - b.p : a.d - b.d);
   let best = null;
   for (const c of cands) {
@@ -3970,7 +3980,7 @@ function groupPlan(dx, dz, exact) {
       const x = m.x + dx * k, z = m.z + dz * k;
       if (Math.abs(x) > HALF - m.r || Math.abs(z) > HALF - m.r) continue;
       if (taken.some(t => Math.hypot(t.x - x, t.z - z) < t.r + m.r - .02)) continue;
-      const bl = blockedAt(x, z, m, 0); if (bl && !(bl === 'another model' && free(m, x, z))) continue;
+      const bl = endBlocked(m, x, z); if (bl && !(bl === 'another model' && free(m, x, z))) continue;
       if (endTether(m, x, z)) continue;
       if (exact) { const p = findPath(m, x, z, 'move'); if (p.err || p.cost > moveBudget(m) + 1e-6) continue; }
       else { if (Math.hypot(x - m.x, z - m.z) > moveBudget(m) + 1e-6) continue; if (alive(other(m.side)).some(e => hasCZ(e) && Math.hypot(x - e.x, z - e.z) - e.r - m.r < 1)) continue; }
@@ -4010,7 +4020,7 @@ async function groupMove(px, pz) {
     let done = false;
     for (const k of [1, .85, .7, .55, .4, .25]) {
       const x = m.x + dx * k, z = m.z + dz * k;
-      if (Math.abs(x) > HALF - m.r || Math.abs(z) > HALF - m.r || blockedAt(x, z, m, 0) || endTether(m, x, z)) continue;
+      if (Math.abs(x) > HALF - m.r || Math.abs(z) > HALF - m.r || endBlocked(m, x, z) || endTether(m, x, z)) continue;
       const p = findPath(m, x, z, 'move'); if (p.err || p.cost > moveBudget(m) + 1e-6) continue;
       if (await doMove(m, x, z, false, true)) { k === 1 ? full++ : part++; done = true; }
       break;
