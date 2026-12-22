@@ -389,8 +389,8 @@ function wbHTML(side, w, i) {
     ${open ? `<div class="wbbody">
     ${options ? `<div class="opts">${options}</div>` : ''}
     ${crewTxt ? `<p class="muted">${esc(crewTxt)}.</p>` : ''}
-    ${rows ? `<ul class="fl">${rows}</ul>` : max ? '<p class="muted empty">No followers yet – a warband with only its Hero is allowed.</p>' : ''}
-    ${max ? `<div class="addunit"><label>Unit <select data-act="pickunit" data-side="${side}" data-i="${i}">${units.map(uid => `<option value="${uid}" ${uid === pick ? 'selected' : ''}>${esc(UNITS[uid].name)} (${UNITS[uid].pts} pts)${UNITS[uid].legacy ? ' · Legacy' : ''}</option>`).join('')}</select></label>
+    ${rows ? `<ul class="fl">${rows}</ul>` : max && units.length ? '<p class="muted empty">No followers yet – a warband with only its Hero is allowed.</p>' : ''}
+    ${max && units.length ? `<div class="addunit"><label>Unit <select data-act="pickunit" data-side="${side}" data-i="${i}">${units.map(uid => `<option value="${uid}" ${uid === pick ? 'selected' : ''}>${esc(UNITS[uid].name)} (${UNITS[uid].pts} pts)${UNITS[uid].legacy ? ' · Legacy' : ''}</option>`).join('')}</select></label>
       <label>Gear ${gearSelect(pick, UNITS[pick].must ? UNITS[pick].opts[0].id : '', `id="addG_${side}_${i}"`)}</label>
       <label>How many <input type="number" id="addN_${side}_${i}" min="1" max="${Math.max(1, max - n)}" value="1"></label>
       <button data-act="addf" data-side="${side}" data-i="${i}" ${n >= max ? 'disabled title="This warband is full"' : ''}>Add to warband</button></div>` : ''}
