@@ -2021,7 +2021,8 @@ async function woundRoll(o) {
     return { v, nat };
   };
   const a = await rollOne(need[0]); const dice = [a.v]; let ok = hd ? a.nat === 6 : a.v >= need[0];
-  if (durtuz && a.nat >= 5) { ok = true; o.groups.push({ label: `Durtuz: a natural ${a.nat} always wounds a Hero`, side: o.src.side, dice: [] }); }
+  // (Heroic Defence, p.85, overrides any special rule: only a natural 6 wounds, so Durtuz applies only when hd is off)
+  if (durtuz && !hd && a.nat >= 5) { ok = true; o.groups.push({ label: `Durtuz: a natural ${a.nat} always wounds a Hero`, side: o.src.side, dice: [] }); }
   else if (ok && need[1]) { const b = await rollOne(need[1]); dice.push(b.v); ok = hd ? b.nat === 6 : b.v >= need[1]; }
   const modTxt = !hd && o.mod ? `, ${o.mod > 0 ? '+' : ''}${o.mod} already added to the dice` : '';
   o.groups.push({ label: `${o.label}${blades ? ` (Blades of the Dead: D${D})` : ''} (${hd ? 'natural 6 only' : need.join('/') + '+'}${modTxt})`, side: o.src ? o.src.side : 'n', dice, ok, res: ok ? 'wound' : 'no wound' });
@@ -4114,7 +4115,7 @@ function canTarget(c, key, t) {
   if (P.cav && !isCav(t)) return 'not a Cavalry model';
   if (P.beast && !kwHas(t, 'Beast')) return 'not a Beast';
   if (key === 'collapse' && !inRuins(t)) return 'not in a ruin or among rocks';
-  if (key === 'renew' && t.w >= t.wMax) return 'has lost no Wounds';
+  if (key === 'renew' && t.w >= t.wMax && !(isCav(t) && t.mount.w < MOUNTS[t.mount.key].w)) return 'has lost no Wounds';
   if ((key === 'compel' || key === 'winds') && flag(t, 'immovable')) return 'cannot be moved (Immovable Object)';
   if (t.engine && !['blackdart', 'blast', 'flameburst', 'collapse'].includes(key)) return 'a Siege Engine ignores every power that does no damage';
   if (key === 'transfix' && flag(t, 'warBeast')) return 'a War Beast is immune to powers that stop it Activating (target its Commander instead)';
@@ -4191,7 +4192,12 @@ async function applyPower(m, key, t, groups) {
     case 'fortify': G.powers.push({ caster: m.id, key, dur: 'e', target: t.id }); break;
     case 'transfix': t.fx.transfix = 1; if (G.cur === t.id) G.cur = null; break;
     case 'strengthen': { const wMax = (U(t).mwf || [0, 0])[1]; if (t.W < wMax) t.W++; break; }   // regains a Will point spent: never above its maximum
-    case 'curse': if (t.F > 0) t.F--; break;
+    case 'curse': {   // a Cavalry target: the caster chooses the rider or the Mount
+      const part = await riderOrMount(m, t, P.naam, () => (!(t.F > 0) && t.mount.F > 0 ? 'mount' : 'rider'));
+      const v = part === 'mount' ? t.mount : t;
+      if (v.F > 0) v.F--;
+      break;
+    }
     case 'foil': {   // one Exhaustion power the target cast ends; the caster's side picks which if there are several
       const mine = G.powers.filter(p => p.caster === t.id && p.dur === 'e');
       let pick = mine[0] || null;
@@ -4215,7 +4221,10 @@ async function applyPower(m, key, t, groups) {
     case 'enchant': t.fx.enchant = 1; break;
     case 'blessing': { const f0 = t.F0 != null ? t.F0 : (U(t).mwf || [0, 0, 0])[2]; if (t.F < f0) { t.F++; log(`${nm(t)} regains a Fate point.`, m.side); } else log(`${nm(t)} has spent no Fate yet.`, m.side); break; }
     case 'fog': G.powers.push({ caster: m.id, key, dur: 'e' }); break;
-    case 'vines': { const a = m.rot || 0; G.powers.push({ caster: m.id, key, dur: 't', x: m.x + Math.sin(a) * 1.5, z: m.z + Math.cos(a) * 1.5 }); log('Vines writhe up from the ground: enemies within 3″ of them move as through Difficult Terrain.', m.side); break; }
+    case 'vines': {   // the caster places the Vine Marker wholly within 3″ of themselves (the caster chooses the spot)
+      const sp = isAI(m.side) ? vineSpotFor(m) : await askVineSpot(m);
+      G.powers.push({ caster: m.id, key, dur: 't', x: sp.x, z: sp.z }); log('Vines writhe up from the ground: enemies within 3″ of them move as through Difficult Terrain.', m.side); break;
+    }
     case 'winds': {
       const n = d3() + 3, L = Math.hypot(t.x - m.x, t.z - m.z) || 1, dx = (t.x - m.x) / L, dz = (t.z - m.z) / L;
       groups.push({ label: 'Call Winds: D3+3″', side: m.side, dice: [n - 3], ok: true, res: `${n}″` });
@@ -4226,7 +4235,12 @@ async function applyPower(m, key, t, groups) {
       if (!t.prone) knockDown(t); break;
     }
     case 'enrage': t.fx.enrage = 1; break;
-    case 'renew': if (t.w < t.wMax) { t.w++; log(`${nm(t)} is healed: ${t.w} Wound${t.w > 1 ? 's' : ''}.`, m.side); } break;
+    case 'renew': {   // a Cavalry target: the caster chooses the rider or the Mount
+      const part = await riderOrMount(m, t, P.naam, () => (t.w < t.wMax ? 'rider' : 'mount'));
+      if (part === 'mount') { const mx = MOUNTS[t.mount.key].w; if (t.mount.w < mx) { t.mount.w++; log(`The ${MOUNTS[t.mount.key].naam} of ${nm(t)} is healed: ${t.mount.w} Wound${t.mount.w > 1 ? 's' : ''}.`, m.side); } }
+      else if (t.w < t.wMax) { t.w++; log(`${nm(t)} is healed: ${t.w} Wound${t.w > 1 ? 's' : ''}.`, m.side); }
+      break;
+    }
     case 'bruinen': {
       const hit = alive(other(m.side)).filter(o => edge(o, m) <= 3);
       if (!hit.length) { log('The waters rise, but no enemy stands within 3″.', m.side); break; }
@@ -4282,6 +4296,22 @@ async function riderOrMount(c, t, label, pref) {
   if (isAI(c.side)) return pref();
   const r = await ask(`<h3>${esc(label)}</h3><p>${esc(nm(t))} is a Cavalry model: which part is the target?</p><div class="btnrow"><button class="seal" data-v="rider">The rider</button><button data-v="mount">The ${esc(MOUNTS[t.mount.key].naam)}</button></div>`, c.side);
   return r.v === 'mount' ? 'mount' : 'rider';
+}
+/* Writhing Vines: the caster's player clicks where the 25mm Vine Marker goes, wholly within 3″ of the caster */
+function askVineSpot(c) {
+  return new Promise(res => { G.vinePick = { caster: c.id, res }; refresh(); flash(`Click where the Vine Marker goes: within 3″ of ${nm(c)}.`); });
+}
+function clickVine(pt) {
+  const c = G.models[G.vinePick.caster];
+  if (Math.hypot(pt.x - c.x, pt.z - c.z) > 3) return flash('Too far: the Vine Marker must lie within 3″ of the caster.');
+  const res = G.vinePick.res; G.vinePick = null; refresh(); res({ x: pt.x, z: pt.z });
+}
+/* the NPC's Vine Marker: 2.5″ ahead of the caster, toward the enemies nearby (the nearer ones weigh more) */
+function vineSpotFor(c) {
+  let dx = 0, dz = 0;
+  for (const f of alive(other(c.side))) { const d = Math.hypot(f.x - c.x, f.z - c.z); if (d > 12 || d < 1e-6) continue; dx += (f.x - c.x) / d; dz += (f.z - c.z) / d; }
+  const a = Math.hypot(dx, dz) > 1e-6 ? Math.atan2(dx, dz) : (c.rot || 0);
+  return { x: c.x + Math.sin(a) * 2.5, z: c.z + Math.cos(a) * 2.5 };
 }
 function knockDown(o) {
   if (flag(o, 'immovable')) { log(`${nm(o)} is an Immovable Object and stays on his feet.`, o.side); return; }
@@ -4423,12 +4453,16 @@ function shotInfo(m, e) {
   else if (eng && m.side === 'good' && !flag(m, 'pinpoint') && !flag(e, 'colossal')) err = 'Good never shoots into a fight';
   else if (eng && flag(m, 'pinpoint') && (m.st.shots || 0) > 0) err = 'Pinpoint Shot must be his only shot this phase';
   const dx = e.x - m.x, dz = e.z - m.z, L2 = dx * dx + dz * dz;
+  // Shooting into a Combat (Rules Manual p.26): no In The Way Test for any model in the same Combat as the target
+  // (the special Combat In The Way Test decides who is hit instead)
+  const combat = new Set();
+  if (eng) { combat.add(e.id); for (const o of alive()) if (o !== e && touching(o, e)) combat.add(o.id); for (const o of alive()) if (!combat.has(o.id) && [...combat].some(id => touching(o, G.models[id]))) combat.add(o.id); }
   // a model is In The Way when its base cuts into the corridor between the shooter and the target
   const L = Math.sqrt(L2) || 1;
   const inway = alive().filter(o => o !== m && o !== e && o.on == null && !(e.on === o.id)).map(o => { const t = ((o.x - m.x) * dx + (o.z - m.z) * dz) / L2; return { o, t, d: Math.hypot(o.x - (m.x + dx * t), o.z - (m.z + dz * t)) }; })
     .filter(q => q.t * L > m.r && (1 - q.t) * L > e.r * .5 && q.t < 1 && q.d < q.o.r + (m.r * (1 - q.t) + e.r * q.t))
     .filter(q => !(q.o.side === m.side && touching(q.o, m) && q.o.r <= m.r && !engaged(q.o)))
-    .filter(q => !(eng && touching(q.o, e)))
+    .filter(q => !(eng && combat.has(q.o.id)))
     .filter(q => !flag(e, 'largeTarget') || isMonster(q.o) || q.o.engine)   // Large Target: only Monsters, Siege Engines and War Beasts can be In The Way
     .sort((a, b) => a.t - b.t).map(q => q.o);
   if (!err && m.side === 'good' && inway.some(o => o.side === 'good' || G.models.some(f => f.alive && f.side === 'good' && touching(f, o)))) err = 'a friend is in the way';
@@ -5965,7 +5999,7 @@ function pick(e) {
 function select(id) { sel = id; clearPrev(); refresh(); }
 async function click(e) {
   if (!G) return;
-  if (G.placeW) {   // the Watcher rises where its player clicks, even while the Priority Phase is still running
+  if (G.placeW || G.vinePick) {   // the Watcher rises, or a Vine Marker goes, where its player clicks
     const { pt } = pick(e); if (!pt) return;
     if (isGuest()) return NET.send({ t: 'click', mid: null, pt: { x: pt.x, y: pt.y, z: pt.z }, shift: false });
     return clickAt(null, pt, false);
@@ -5983,6 +6017,7 @@ async function click(e) {
 async function clickAt(model, pt, shift) {
   if (G.dismount != null) { const d = G.models[G.dismount]; if (!d || !canDismount(d)) G.dismount = null; else { if (pt && mine(d.side) && !busy) await doDismount(d, pt.x, pt.z); return; } }
   if (G.placeW) { if (pt && mine(G.models[G.placeW.id].side)) clickWatcher(pt); return; }
+  if (G.vinePick) { if (pt && mine(G.models[G.vinePick.caster].side)) clickVine(pt); return; }
   if (G.phase === 'over' || blocked()) { if (model) select(model.id); return; }
   if (G.lightning && pt) { if (!mine('evil')) return; return doLightning(pt); }
   if (G.compel && pt) { if (!mine(G.models[G.compel.caster].side)) return; return doCompel(pt.x, pt.z); }
@@ -6375,7 +6410,7 @@ const SAVE = 'wartable-battle';
 const live = () => !!G && G.phase !== 'over' && !G.training && !G.left;
 /* A battle can only be picked up between two actions. Everything the game waits for in the middle of one is
    a dialog, a pause, a moving figure or a click on the table, so without any of those it is a safe moment. */
-const quiet = () => live() && ['deploy', 'move', 'shoot', 'fight'].includes(G.phase) && !busy && !aiBusy && !pending && !asleep && !tweens.length && !G.duel && !G.compel && !G.lightning && !G.placeW && !(G.phase === 'deploy' && G.dep && G.dep.asking);
+const quiet = () => live() && ['deploy', 'move', 'shoot', 'fight'].includes(G.phase) && !busy && !aiBusy && !pending && !asleep && !tweens.length && !G.duel && !G.compel && !G.lightning && !G.placeW && !G.vinePick && !(G.phase === 'deploy' && G.dep && G.dep.asking);
 let saveDue = false, saveT = 0;
 function saveSoon() { if (!live() || isGuest()) return; saveDue = true; if (!saveT) saveT = setTimeout(saveTry, 60); }
 function saveTry() { saveT = 0; if (saveDue && live() && !saveBattle()) saveT = setTimeout(saveTry, 200); }
@@ -6609,7 +6644,7 @@ window.WTGAME = {
 window.ENGINE = {
   poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
   get G() { return G; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
-  canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart,
+  canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, dropSpot, crawl, polyLen, startHcMove, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,

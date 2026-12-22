@@ -88,6 +88,109 @@ test.describe('Monstrous Charge (Rules Manual p.89)', () => {
     expect(r.left).toBeLessThan(12);             // the rider's Strength 3 hit used a dice
     expect(errors).toEqual([]);
   });
+
+  test('an enemy whose Strength is not lower than the charger is not knocked Prone', async ({ app }) => {
+    const { page, errors } = app;
+    const a = await put(page, W(0), -.55, 0), o = await put(page, ORC(0), -1.55, 0);
+    await page.evaluate(({ a, o }) => {
+      const G = ENGINE.G, m = G.models[a], t = G.models[o];
+      UNITS[m.uid].flags = Object.assign({}, UNITS[m.uid].flags, { monstrousCharge: 1 });
+      m.st.charged = 1; m.withered = -2; t.withered = -2; ENGINE.G.ver++;   // both Strength 5: "lower than" fails
+    }, { a, o });
+    await dice(page, 6, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1);   // Good wins the Duel, as in the test above
+    await page.evaluate(() => { const G = ENGINE.G; G.phase = 'fight'; G.active = G.priority; ENGINE.pairCombats(); window.__fight = ENGINE.openCombat(G.fights[0]); });
+    const go = page.locator('#duelGo'), roll = page.locator('#box button[data-v="go"]');
+    await expect(go.or(roll)).toBeVisible();
+    if (await roll.isVisible()) await roll.click();
+    await go.click();
+    await page.evaluate(() => window.__fight);
+    const prone = await page.evaluate(id => !!ENGINE.G.models[id].prone, o);
+    expect(prone).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('a Monstrous Charge that loses the Duel knocks nobody Prone', async ({ app }) => {
+    const { page, errors } = app;
+    const a = await put(page, W(0), -.55, 0), o = await put(page, ORC(0), -1.55, 0);
+    await page.evaluate(({ a, o }) => {
+      const G = ENGINE.G, m = G.models[a];
+      UNITS[m.uid].flags = Object.assign({}, UNITS[m.uid].flags, { monstrousCharge: 1 });
+      m.st.charged = 1; m.withered = -2; ENGINE.G.ver++;
+    }, { a, o });
+    await dice(page, 1, 1, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6);   // the Warrior's two Duel dice are 1s: the Orc's 6 wins the Duel
+    await page.evaluate(() => { const G = ENGINE.G; G.phase = 'fight'; G.active = G.priority; ENGINE.pairCombats(); window.__fight = ENGINE.openCombat(G.fights[0]); });
+    const go = page.locator('#duelGo'), roll = page.locator('#box button[data-v="go"]');
+    await expect(go.or(roll)).toBeVisible();
+    if (await roll.isVisible()) await roll.click();
+    await go.click();
+    await page.evaluate(() => window.__fight);
+    const prone = await page.evaluate(id => !!ENGINE.G.models[id].prone, o);
+    expect(prone).toBe(false);
+    expect(errors).toEqual([]);
+  });
+});
+
+/* Writhing Vines, Curse and Renew (Rules Manual p.119-120): the caster chooses where the Vine Marker goes, and for a Cavalry
+   model whether the rider or the Mount is the target */
+test.describe('Writhing Vines, Curse and Renew (Rules Manual p.119-120)', () => {
+  test('the Vine Marker goes where the caster\'s player clicks, and not farther than 3″ from the caster', async ({ app }) => {
+    const { page, errors } = app;
+    const c = await put(page, W(0), 0, 0);
+    const r = await page.evaluate(async c => {
+      const p = ENGINE.askVineSpot(ENGINE.G.models[c]);
+      ENGINE.clickVine({ x: 5, z: 0 });                 // too far: still waiting
+      const waiting = !!ENGINE.G.vinePick;
+      ENGINE.clickVine({ x: 2, z: 1 });
+      const sp = await p;
+      return { waiting, sp, cleared: !ENGINE.G.vinePick };
+    }, c);
+    expect(r.waiting).toBe(true);
+    expect(r.sp).toEqual({ x: 2, z: 1 });
+    expect(r.cleared).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('the NPC puts the Vine Marker 2.5″ from the caster, toward the enemies nearby', async ({ app }) => {
+    const { page, errors } = app;
+    const c = await put(page, W(0), 0, 0), o = await put(page, ORC(0), 4, 0);
+    const sp = await page.evaluate(c => ENGINE.vineSpotFor(ENGINE.G.models[c]), c);
+    expect(Math.hypot(sp.x, sp.z)).toBeCloseTo(2.5, 2);
+    expect(sp.x).toBeGreaterThan(2);                  // the Orc stands along +x
+    expect(Math.abs(sp.z)).toBeLessThan(0.01);
+    expect(o).toBeTruthy();
+    expect(errors).toEqual([]);
+  });
+
+  test('Renew on a Cavalry model: the caster can heal a wounded Mount instead of the rider', async ({ app }) => {
+    const { page, errors } = app;
+    const c = await put(page, W(0), 0, 0), t = await put(page, ORC(0), 0, 8);
+    await page.evaluate(t => { const m = ENGINE.G.models[t]; m.mount = { key: 'horse', alive: 1, w: 0, F: 0 }; m.w = m.wMax; ENGINE.G.ver++; }, t);
+    await page.evaluate(({ c, t }) => { window.__renew = ENGINE.applyPower(ENGINE.G.models[c], 'renew', ENGINE.G.models[t], []); }, { c, t });
+    await page.locator('#box button[data-v="mount"]').click();
+    await page.evaluate(() => window.__renew);
+    const r = await page.evaluate(t => { const m = ENGINE.G.models[t]; return { mount: m.mount.w, rider: m.w, max: m.wMax }; }, t);
+    expect(r.mount).toBe(1);
+    expect(r.rider).toBe(r.max);
+    expect(errors).toEqual([]);
+  });
+
+  test('Curse on a Cavalry model: the caster chooses the rider, whose Fate point is lost', async ({ app }) => {
+    const { page, errors } = app;
+    const c = await put(page, W(0), 0, 0), t = await put(page, ORC(0), 0, 8);
+    await page.evaluate(t => { const m = ENGINE.G.models[t]; m.mount = { key: 'horse', alive: 1, w: 1, F: 1 }; m.F = 2; ENGINE.G.ver++; }, t);
+    await page.evaluate(({ c, t }) => { window.__curse = ENGINE.applyPower(ENGINE.G.models[c], 'curse', ENGINE.G.models[t], []); }, { c, t });
+    await page.locator('#box button[data-v="mount"]').click();
+    await page.evaluate(() => window.__curse);
+    const mountFate = await page.evaluate(t => ENGINE.G.models[t].mount.F, t);
+    const riderFate = await page.evaluate(t => ENGINE.G.models[t].F, t);
+    expect(riderFate).toBe(2);                         // the Mount was chosen: it has no Fate to lose, the rider keeps his
+    expect(mountFate).toBe(0);                         // the Mount's one Fate point is lost
+    await page.evaluate(({ c, t }) => { window.__curse = ENGINE.applyPower(ENGINE.G.models[c], 'curse', ENGINE.G.models[t], []); }, { c, t });
+    await page.locator('#box button[data-v="rider"]').click();
+    await page.evaluate(() => window.__curse);
+    expect(await page.evaluate(t => ENGINE.G.models[t].F, t)).toBe(1);
+    expect(errors).toEqual([]);
+  });
 });
 
 /* a Cavalry model charging a model that defends a Barrier gets neither the Extra Attack nor Knock to the Ground
