@@ -1553,6 +1553,18 @@ $('box').addEventListener('click', e => {
   const vals = {}; $('box').querySelectorAll('input,select').forEach(i => { if (i.type === 'radio') { if (i.checked) vals[i.name] = i.value; else if (!(i.name in vals)) vals[i.name] = ''; return; } vals[i.name || i.id] = i.type === 'checkbox' ? i.checked : i.value; });
   const p = pending; pending = null; $('modal').hidden = true; p({ v: b.dataset.v, vals });
 });
+/* Fate is optional: a human player is asked before each Fate roll; the NPC always spends it.
+   what: 'hero' (his own Wound), 'mount' (the Mount's Fate) or 'rider' (Horse Lord: his own Fate to save his Mount). */
+async function askFate(t, what) {
+  if (isAI(t.side) || window.WT_TEST_FATE === 'auto') return true;
+  const onMount = what !== 'hero', pts = what === 'mount' ? t.mount.F : t.F, wl = onMount ? t.mount.w : t.w;
+  const whom = onMount ? `${esc(nm(t))}’s ${esc(MOUNTS[t.mount.key].naam)}` : esc(nm(t));
+  const r = await ask(`<h3>Spend Fate?</h3><p>${whom} is about to suffer a Wound (${wl} Wound${wl === 1 ? '' : 's'} left).</p>
+    <p>Spend a Fate point${what === 'rider' ? ` of ${esc(nm(t))}’s own (Horse Lord)` : ''} and roll a D6: on a 4+ the Wound is prevented. (${pts} Fate left)</p>
+    <div class="btnrow"><button class="seal" data-v="y">Yes, roll Fate</button><button data-v="n">No, take the Wound</button></div>`, t.side);
+  if (r.v !== 'y') log(`${nm(t)} does not spend Fate.`, t.side);
+  return r.v === 'y';
+}
 async function askMight(m, roll, need, label) {
   if (!isHero(m) || roll >= need || need > 6) return roll;
   const gap = need - roll; if (gap > might(m)) return roll;
@@ -1655,6 +1667,7 @@ async function wound(t, part, src, groups, opt = {}) {
     const mk = MOUNTS[t.mount.key];
     for (;;) {
       const pool = t.mount.F > 0 ? 'mount' : flag(t, 'horseLord') && t.F > 0 ? 'rider' : null; if (!pool) break;
+      if (!(await askFate(t, pool))) break;
       if (pool === 'mount') t.mount.F--; else t.F--;
       let f = d6(); if (flag(t, 'narya') && f < 4) f = d6();
       const ok = f >= 4; groups.push({ label: `Fate for ${mk.naam}`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' }); if (ok) return;
@@ -1679,6 +1692,7 @@ async function wound(t, part, src, groups, opt = {}) {
   }
   if (greatResilience(t, groups)) return;
   while (t.F > 0) {
+    if (!(await askFate(t, 'hero'))) break;
     t.F--; let f = d6(); if (flag(t, 'narya') && f < 4) f = d6();
     if (f < 4 && (flag(t, 'nenya') || flag(t, 'vilya'))) { groups.push({ label: `${flag(t, 'vilya') ? 'Vilya' : 'Nenya'}: ${nm(t)} re-rolls Fate`, side: t.side, dice: [f] }); f = d6(); }
     if (f === 1 && t.gear.mithril) { groups.push({ label: `Mithril Coat: ${nm(t)} re-rolls a Fate roll of 1`, side: t.side, dice: [f] }); f = d6(); }
