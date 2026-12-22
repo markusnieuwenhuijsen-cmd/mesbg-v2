@@ -934,6 +934,9 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
         if (x.U(m).powers && x.will(m) >= 1 && dN <= 14) score('Heroic Channelling', .9 * W(side, 'magic'));
       } else if (phase === 'shoot') {
         const shooters = x.alive(side).filter(o => o.gear.missile && x.edge(o, m) <= 6).length;
+        // Loose! pays when enemy shooters would otherwise shoot first
+        const could = x.looseList(m).length + (x.shootBar(m) ? 0 : 1), threat = x.alive(x.other(side)).filter(e => !x.shootBar(e) && x.alive(side).some(o => x.edge(e, o) <= MISSILES[e.gear.missile].r)).length;
+        if (G.priority !== side && could >= 3 && threat >= 3) score('Heroic Shoot', .7 + Math.min(could, threat) * .06);
         if (shooters >= 2) score('Heroic Accuracy', .5 + shooters * .1);
       } else {
         const ct = x.challengeTargets(m);

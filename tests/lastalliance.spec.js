@@ -185,13 +185,57 @@ test.describe('The One Ring', () => {
     expect(await page.evaluate(({ o, i }) => ENGINE.touching(ENGINE.G.models[o], ENGINE.G.models[i]), { o: ORC, i: ISILDUR })).toBe(false);
   });
 
-  test('Sauron’s Will: on a 1-2 the Ring drags him into the nearest enemy', async ({ app }) => {
+  test('Sauron’s Will: on a 1-2 an NPC opponent drags him into the nearest enemy', async ({ app }) => {
     const { page } = app;
     await place(page, [[ISILDUR, 0, 10], [ORC, 0, 6]]);
-    await page.evaluate(id => { const m = ENGINE.G.models[id]; m.ringOn = 1; m.M = 0; }, ISILDUR);
+    await page.evaluate(id => { const m = ENGINE.G.models[id]; m.ringOn = 1; m.M = 0; ENGINE.G.ctrl.evil = 'ai'; }, ISILDUR);
     await dice(page, 2);
     const r = await page.evaluate(async ({ i, o }) => { const G = ENGINE.G, m = G.models[i]; const ok = await ENGINE.beginActivation(m); return { ok, touching: ENGINE.touching(m, G.models[o]) }; }, { i: ISILDUR, o: ORC });
     expect(r).toEqual({ ok: false, touching: true });
+  });
+
+  test('Sauron’s Will: a human opponent moves him by hand, or makes him charge', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[ISILDUR, 0, 10], [ORC, 3, 6]]);
+    await page.evaluate(id => { const m = ENGINE.G.models[id]; m.ringOn = 1; m.M = 0; }, ISILDUR);
+    await dice(page, 2);
+    // Evil chooses to move him and clicks a spot: too far is refused, within his Move he goes there
+    await page.evaluate(id => { window.P = ENGINE.beginActivation(ENGINE.G.models[id]).then(v => { window.DONE = v; }); }, ISILDUR);
+    await expect(page.locator('#box')).toContainText('Sauron’s Will');
+    await expect(page.locator('#box [data-v="n"]')).toBeVisible();
+    await page.locator('#box [data-v="m"]').click();
+    await page.waitForFunction(() => ENGINE.G.compel);
+    await page.evaluate(() => WTGAME.testClick(null, { x: -20, z: 10 }));
+    expect(await page.evaluate(id => ENGINE.G.models[id].x, ISILDUR)).toBe(0);
+    await page.evaluate(() => WTGAME.testClick(null, { x: -4, z: 10 }));
+    await page.evaluate(() => window.P);
+    const r = await page.evaluate(id => { const m = ENGINE.G.models[id]; return { x: m.x, act: m.st.act, done: window.DONE, compel: ENGINE.G.compel }; }, ISILDUR);
+    expect(r).toEqual({ x: -4, act: 2, done: false, compel: null });   // his Activation is used up
+  });
+
+  test('Sauron’s Will: made to charge, he passes the Terror Test', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[ISILDUR, 0, 10], [ORC, 0, 6]]);
+    await page.evaluate(({ i, o }) => { const G = ENGINE.G, m = G.models[i]; m.ringOn = 1; m.M = 0; G.models[o].fx.lay = 1; }, { i: ISILDUR, o: ORC });
+    await dice(page, 1);
+    await page.evaluate(id => { window.P = ENGINE.beginActivation(ENGINE.G.models[id]); }, ISILDUR);
+    await page.locator('#box [data-v^="c"]').first().click();
+    await page.evaluate(() => window.P);
+    expect(await diceLeft(page)).toBe(0);
+    expect(await page.evaluate(({ i, o }) => ENGINE.touching(ENGINE.G.models[i], ENGINE.G.models[o]), { i: ISILDUR, o: ORC })).toBe(true);
+  });
+
+  test('Invisible: he walks through models and Control Zones, but may not end on or against anyone', async ({ app }) => {
+    const { page } = app;
+    // a wall of Orcs, 1" apart, across his way
+    await place(page, [[ISILDUR, 0, 10], [ORC, 0, 8]]);
+    const go = (z, ring) => page.evaluate(({ id, z, ring }) => { const m = ENGINE.G.models[id]; m.ringOn = ring; ENGINE.G.ver++; const p = ENGINE.findPath(m, 0, z, 'move'); return p.err || +p.cost.toFixed(2); }, { id: ISILDUR, z, ring });
+    expect(await go(5, 1)).toBe(5);                         // straight through the Orc
+    expect(await go(5, 0)).not.toBe(5);                     // seen, he has to go round
+    expect(await go(8.2, 1)).toBe('another model');
+    expect(await go(9.02, 1)).toContain('charge instead');
+    // and an Orc may walk through him
+    expect(await page.evaluate(({ i, o }) => { const G = ENGINE.G; G.models[i].ringOn = 1; G.ver++; return +ENGINE.findPath(G.models[o], 0, 12, 'move').cost.toFixed(2); }, { i: ISILDUR, o: ORC })).toBe(4);
   });
 
   test('taking it off needs a Courage Test', async ({ app }) => {

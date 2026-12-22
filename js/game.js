@@ -1072,7 +1072,7 @@ function reclaimGold(o, sm) {
 }
 /* a model moving into base contact with a dropped Gold Marker picks it up (Cavalry must dismount, so cannot); Smaug reclaims it */
 function goldPickup(m, pts) {
-  if (!m.alive) return;
+  if (!m.alive || m.st.ringDrag) return;
   for (const o of liveProps().filter(o => o.kind === 'gold' && o.carrier == null)) {
     const near = (x, z) => Math.hypot(x - o.x, z - o.z) - o.r - m.r <= .12;
     let hit = near(m.x, m.z);
@@ -1429,12 +1429,17 @@ function refigure(m) {
 function setProne(m) { const g = objs[m.id]; if (!g) return; const b = g.userData.body; b.rotation.x = m.prone ? -1.45 : 0; b.position.y = m.prone ? .25 : .13; b.position.z = m.prone ? -.35 * m.height / 1.3 : 0; }
 
 /* ================= Blocking, line of sight ================= */
-function blockedAt(x, z, m, lowBlocks, ignore) {
+/* Invisible (the One Ring): models of either side may move through him, and he moves through anyone and ignores enemy Control Zones,
+   as long as nobody ends on top of somebody else. Ringwraiths and Sauron (Will of Evil) are not fooled. */
+const unseen = (m, o) => !!(m.ringOn && !flag(o, 'willOfEvil'));
+const passes = (m, o) => unseen(m, o) || unseen(o, m);
+/* through: models that m may pass through do not count (never for the spot where a move ends) */
+function blockedAt(x, z, m, lowBlocks, ignore, through) {
   if (Math.abs(x) > HALF - m.r || Math.abs(z) > HALF - m.r) return 'board edge';
   const t = terrainBlock(x, z, m.r, lowBlocks); if (t) return t;
   if (G.obj) for (const o of G.obj) if (o.kind === 'supply' && !o.gone && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return 'supplies';
   if (G.props) for (const o of G.props) if (!o.gone && !o.carried && !FLATPROP.includes(o.kind) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return propName(o);
-  for (const o of G.models) if (o.alive && o !== m && o !== ignore && o.on == null && !hiddenM(o) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return 'another model';
+  for (const o of G.models) if (o.alive && o !== m && o !== ignore && o.on == null && !hiddenM(o) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02 && !(through && passes(m, o))) return 'another model';
   return '';
 }
 const losRay = new THREE.Raycaster();
@@ -1481,10 +1486,10 @@ function buildGrid(m, mode) {
   const key = m.id + mode + G.ver;
   if (gridCache && gridCache.key === key) return gridCache;
   const blk = new Uint8Array(GN * GN), en = alive(other(m.side)).filter(e => e !== m);
-  const czs = en.filter(hasCZ), startIn = czs.filter(e => edge(m, e) < 1);   // Control Zones do not change while the grid is built
+  const czs = en.filter(e => hasCZ(e) && !unseen(m, e)), startIn = czs.filter(e => edge(m, e) < 1);   // Control Zones do not change while the grid is built
   for (let gx = 0; gx < GN; gx++) for (let gz = 0; gz < GN; gz++) {
     const x = -HALF + (gx + .5) * GS, z = -HALF + (gz + .5) * GS;
-    let b = blockedAt(x, z, m, 0) ? 1 : 0;
+    let b = blockedAt(x, z, m, 0, null, 1) ? 1 : 0;
     if (!b && mode === 'move') for (const e of czs) {
       const ed = Math.hypot(x - e.x, z - e.z) - e.r - m.r;
       if (ed < 1) { if (startIn.includes(e)) { if (ed < edge(m, e) - .05) { b = 1; break; } } else { b = 1; break; } }
@@ -1494,11 +1499,11 @@ function buildGrid(m, mode) {
   return (gridCache = { key, blk });
 }
 function segClear(m, x0, z0, x1, z1, mode, target) {
-  const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1)), en = alive(other(m.side));
+  const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1)), en = alive(other(m.side)).filter(e => !unseen(m, e));
   const startIn = en.filter(e => hasCZ(e) && edge(m, e) < 1);
   for (let i = 1; i <= n; i++) {
     const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
-    const r = blockedAt(x, z, m, 0, target); if (r) return r;
+    const r = blockedAt(x, z, m, 0, target, 1); if (r) return r;
     if (mode === 'move') for (const e of en) {
       if (!hasCZ(e)) continue;
       const ed = Math.hypot(x - e.x, z - e.z) - e.r - m.r;
@@ -1519,14 +1524,15 @@ function crossesLow(pts) {
   return null;
 }
 function findPath(m, tx, tz, mode, target) {
+  const end = blockedAt(tx, tz, m, 0, target); if (end) return { err: end };
+  // whoever ignores Control Zones may still not end in base contact without charging
+  if (mode === 'move' && m.ringOn && alive(other(m.side)).some(e => e.on == null && !e.engine && !touching(m, e) && Math.hypot(tx - e.x, tz - e.z) - e.r - m.r <= .06)) return { err: 'in base contact: charge instead' };
   if (flag(m, 'fly') && !m.prone) {
-    const r = blockedAt(tx, tz, m, 0, target); if (r) return { err: r };
     if (inWood(tx, tz)) return { err: 'cannot land in the woods' };
     if (mode === 'move' && alive(other(m.side)).some(e => hasCZ(e) && Math.hypot(tx - e.x, tz - e.z) - e.r - m.r < 1)) return { err: 'lands in a Control Zone: charge instead' };
     return { pts: [[m.x, m.z], [tx, tz]], cost: Math.hypot(tx - m.x, tz - m.z) };
   }
   if (!segClear(m, m.x, m.z, tx, tz, mode, target)) { const pts = [[m.x, m.z], [tx, tz]]; return { pts, cost: pathCost(m, pts) }; }
-  const end = blockedAt(tx, tz, m, 0, target); if (end) return { err: end };
   const grid = buildGrid(m, mode).blk;
   const ci = (x, z) => [Math.max(0, Math.min(GN - 1, Math.floor((x + HALF) / GS))), Math.max(0, Math.min(GN - 1, Math.floor((z + HALF) / GS)))];
   const [sx, sz] = ci(m.x, m.z), [ex, ez] = ci(tx, tz);
@@ -2064,13 +2070,14 @@ function unbrokenWhy(s) {
 function casualties(s) { return G.models.filter(m => m.side === s && !m.alive && !m.reserve && !m.engine).length + G.models.filter(m => m.side === s && m.fx.pippin && (!m.alive || !isCav(m))).length; }
 
 /* ---------- heroic actions ---------- */
-const HEROIC = { move: ['Heroic Move', 'Heroic March', 'Heroic Resolve', 'Heroic Channelling'], shoot: ['Heroic Accuracy'], fight: ['Heroic Combat', 'Heroic Strike', 'Heroic Strength', 'Heroic Defence', 'Heroic Challenge'] };
-const UNIVERSAL = ['Heroic Move', 'Heroic Combat'];
+const HEROIC = { move: ['Heroic Move', 'Heroic March', 'Heroic Resolve', 'Heroic Channelling'], shoot: ['Heroic Shoot', 'Heroic Accuracy'], fight: ['Heroic Combat', 'Heroic Strike', 'Heroic Strength', 'Heroic Defence', 'Heroic Challenge'] };
+const UNIVERSAL = ['Heroic Move', 'Heroic Shoot', 'Heroic Combat'];
 const HEROIC_TXT = {
   'Heroic Move': 'Acts first in the Move phase; friends within 6″ may move with him (With Me!).',
   'Heroic March': 'He and friends within 6″ move 3″ further (5″ when mounted or flying); he may not charge.',
   'Heroic Resolve': 'Friends within 6″ get a free Resist dice; he passes Courage tests for a Broken army.',
   'Heroic Channelling': 'His next power is cast as if he rolled a 6.',
+  'Heroic Shoot': 'Shoots before everyone else. He may shout Loose!: friends within 6″ then shoot with him, or not at all this phase.',
   'Heroic Accuracy': 'He gains Sharpshooter and re-rolls failed In The Way tests.',
   'Heroic Combat': 'His fight is resolved first; if every enemy falls, he may move or charge again.',
   'Heroic Strike': 'Adds D3 to his Fight value for this phase.',
@@ -2085,6 +2092,7 @@ function canDeclare(m, h, phase) {
   if (!(UNIVERSAL.includes(h) || U(m).heroics.includes(h))) return false;
   if (might(m) < heroicCost(m, h) && !rightHandOK(m, h)) return false;
   if (phase === 'move' && ['Heroic Move', 'Heroic March'].includes(h) && engaged(m)) return false;
+  if (h === 'Heroic Shoot') return phase === 'shoot' && !engaged(m) && (!shootBar(m) || (!m.ringOn && looseList(m).length > 0));   // only offered when it lets somebody shoot
   if (phase === 'shoot' && engaged(m) && !flag(m, 'deadlyShot')) return false;
   if (h === 'Heroic Challenge') return phase === 'fight' && challengeTargets(m).length > 0;
   if (phase === 'fight' && !engaged(m) && !G.fights.some(f => f.sup.good.includes(m.id) || f.sup.evil.includes(m.id))) return false;
@@ -2092,10 +2100,10 @@ function canDeclare(m, h, phase) {
   return true;
 }
 const prioLine = () => G.priority ? `<p class="prioline"><b class="${G.priority}">${SIDE[G.priority].naam}</b> has Priority this turn${G.prioWho && G.prioWho !== G.priority ? ` (${SIDE[G.prioWho].naam} won the roll and gave it away)` : G.prioWho ? ` (won the roll)` : ''}${G.phase === 'move' ? ' and moves first' : G.phase === 'shoot' ? ' and shoots first' : ' and chooses the order of the fights'}.</p>` : '';
-/* Whips of the Master: a friendly Hero within 6" of a Taskmaster (the Taskmaster himself too) makes a Heroic Move or March free on a 4+.
+/* Whips of the Master: a friendly Hero within 6" of a Taskmaster (the Taskmaster himself too) makes a Heroic Move, March or Shoot free on a 4+.
    Returns true when the Might point is not spent, false after a failed roll, null when the rule does not apply. */
 function whipsFree(m, h, groups) {
-  if ((h !== 'Heroic Move' && h !== 'Heroic March') || heroicCost(m, h) < 1 || !alive(m.side).some(o => flag(o, 'whips') && edge(o, m) <= 6)) return null;
+  if (!['Heroic Move', 'Heroic March', 'Heroic Shoot'].includes(h) || heroicCost(m, h) < 1 || !alive(m.side).some(o => flag(o, 'whips') && edge(o, m) <= 6)) return null;
   const r = d6(), ok = r >= 4;
   groups.push({ label: `Whips of the Master: ${nm(m)} (4+)`, side: m.side, dice: [r], ok, res: ok ? 'free' : 'Might spent' });
   return ok;
@@ -2992,17 +3000,18 @@ async function startMovePhase() {
   for (const [id, h] of Object.entries(dec)) { const m = G.models[id];
     if (h === 'Heroic Resolve') m.fx.hresolve = 1; if (h === 'Heroic Channelling') m.fx.hchannel = 1; if (h === 'Heroic March') m.fx.hmarch = 1; }
   const movers = Object.entries(dec).filter(([, h]) => h === 'Heroic Move').map(([id]) => +id);
-  const queue = [];
-  if (movers.length) {
-    const gs = movers.filter(i => G.models[i].side === 'good'), es = movers.filter(i => G.models[i].side === 'evil');
-    let first = gs.length ? 'good' : 'evil';
-    if (gs.length && es.length) { const r = d6(); first = r >= 4 ? 'good' : 'evil'; tray('Heroic Move – who goes first?', [{ label: `${SIDE[G.priority].naam} rolls`, side: G.priority, dice: [r], ok: true, res: SIDE[first].naam + ' first' }]); }
-    const lists = { good: gs, evil: es }; let s = first;
-    while (lists.good.length || lists.evil.length) { if (lists[s].length) queue.push(lists[s].shift()); s = other(s); }
-  }
+  const queue = heroicOrder(movers, 'Heroic Move');
   G.mv = { sub: queue.length ? 'heroic' : 'normal', queue, hero: null };
   if (queue.length) nextHeroicMover(); else { G.active = G.priority; G.cur = null; await stampedes(G.active); await aiEngines(G.active); }
   refresh();
+}
+/* Heroic Actions of the same kind on both sides: the player with Priority rolls, 1-3 Evil goes first, 4+ Good, and they alternate */
+function heroicOrder(ids, what) {
+  const lists = { good: ids.filter(i => G.models[i].side === 'good'), evil: ids.filter(i => G.models[i].side === 'evil') }, queue = [];
+  let s = lists.good.length ? 'good' : 'evil';
+  if (lists.good.length && lists.evil.length) { const r = d6(); s = r >= 4 ? 'good' : 'evil'; tray(`${what} – who goes first?`, [{ label: `${SIDE[G.priority].naam} rolls`, side: G.priority, dice: [r], ok: true, res: SIDE[s].naam + ' first' }]); }
+  while (lists.good.length || lists.evil.length) { if (lists[s].length) queue.push(lists[s].shift()); s = other(s); }
+  return queue;
 }
 function nextHeroicMover() {
   const id = G.mv.queue.shift(), h = G.models[id];
@@ -3234,7 +3243,7 @@ async function doCharge(m, e, forAI, pref) {
     const ok = await courage(m, 'fearful', groups); tray(G.fx.thunder === m.side ? 'Call Thunder' : 'Instill Fear', groups);
     if (!ok) { m.st.noMove = 1; m.st.act = 2; G.cur = null; log(`${nm(m)} dares not charge.`, m.side); return afterAction(); }
   }
-  if (terrorOf(e, m)) {
+  if (terrorOf(e, m) && !m.st.ringDrag) {
     const ok = await courage(m, 'terror', groups, { vs: e }); tray('Terror', groups);
     if (!ok) { m.st.noMove = 1; m.st.act = 2; G.cur = null; if (flag(e, 'visage')) m.st.visage = 1; log(`${nm(m)} freezes in terror before ${nm(e)}${flag(e, 'visage') ? ' (Visage of Terror: no shooting, and no Heroic Combat move, this turn)' : ''}.`, m.side); return afterAction(); }
   }
@@ -3404,8 +3413,9 @@ async function sauronsWill(m) {
   groups.push({ label: `Sauron’s Will: ${nm(m)} (${need}+${need > 3 ? ', Call of Morgul' : ''})`, side: m.side, dice: [r], ok: r >= need, res: r >= need ? 'keeps control' : 'the Ring pulls him' });
   tray('The One Ring', groups);
   if (r >= need) return true;
-  log(`Sauron’s Will: the Ring drags ${nm(m)} towards the enemy.`, other(m.side));
   m.st.ringDrag = 1;
+  if (!isAI(other(m.side))) { await steerRingbearer(m, other(m.side)); if (undo.length) undo[undo.length - 1].clean = false; finishActivation(m); afterAction(); return false; }
+  log(`Sauron’s Will: the Ring drags ${nm(m)} towards the enemy.`, other(m.side));
   const foe = alive(other(m.side)).filter(e => !e.ringOn).sort((a, b) => cdist(a, m) - cdist(b, m))[0];
   let done = false;
   if (foe && chargeSpot(m, foe) && canSee(m, foe)) done = await doCharge(m, foe, true);
@@ -3415,6 +3425,16 @@ async function sauronsWill(m) {
   }
   finishActivation(m); afterAction();
   return false;
+}
+/* Sauron's Will, with a human opponent: that player makes the Ringbearer's move, and may make him Charge (he passes the Terror
+   Test). He cannot be made to take off the Ring, pick anything up or leave the table. */
+async function steerRingbearer(m, s) {
+  log(`Sauron’s Will: ${SIDE[s].naam} moves ${nm(m)} this Activation.`, s);
+  const mv = moveBudget(m), charges = alive(s).filter(e => canSee(m, e) && !touching(m, e)).map(e => ({ e, sp: chargeSpot(m, e) })).filter(o => o.sp).sort((a, b) => a.sp.cost - b.sp.cost).slice(0, 8);
+  const r = await ask(`<h3>Sauron’s Will</h3><p>The Ring has mastered ${esc(nm(m))}. You move him this Activation, up to ${fmt(mv)}, or make him charge one of your models.</p><div class="btnrow col">${charges.map(o => `<button data-v="c${o.e.id}">Charge ${esc(nm(o.e))} (${fmt(o.sp.cost)})</button>`).join('')}<button class="seal" data-v="m">Move him: click a spot</button><button data-v="n">Leave him where he is</button></div>`, s);
+  if (r.v[0] === 'c') return void await doCharge(m, G.models[+r.v.slice(1)], true);
+  if (r.v !== 'm') return;
+  await new Promise(done => { G.compel = { caster: alive(s)[0].id, target: m.id, full: 3, done }; G.ver++; refresh(); flash(`Click where ${nm(m)} must go (max ${fmt(mv)}).`); });
 }
 /* see-through while the Ring is worn */
 function setGhost(m) {
@@ -3427,7 +3447,7 @@ function setGhost(m) {
 }
 /* The Last Alliance: the Shards of Narsil. Isildur takes them up by ending a move in contact with them. */
 function takeShards(m) {
-  if (!flag(m, 'shards') || m.shardsHeld) return false;
+  if (!flag(m, 'shards') || m.shardsHeld || m.st.ringDrag) return false;
   const o = liveProps().find(p => p.kind === 'shards' && p.side === m.side && Math.hypot(m.x - p.x, m.z - p.z) - m.r - p.r <= 1 + 1e-6);
   if (!o) return false;
   o.gone = 1; m.shardsHeld = 1; G.ver++;
@@ -3874,9 +3894,10 @@ function knockDown(o) {
   o.prone = 1; setProne(o); G.ver++;
 }
 async function doCompel(x, z) {
-  const c = G.compel, t = G.models[c.target], p = findPath(t, x, z, c.full ? 'move' : 'charge'), half = c.full ? S(t).mv : Math.ceil(S(t).mv / 2);
+  const c = G.compel, t = G.models[c.target], p = findPath(t, x, z, c.full ? 'move' : 'charge'), half = c.full === 3 ? moveBudget(t) : c.full ? S(t).mv : Math.ceil(S(t).mv / 2);
   if (p.err) return flash('Cannot go there: ' + p.err);
   if (p.cost > half + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(half)}.`);
+  if (c.full === 3) { if (await doMove(t, x, z, true, true)) { G.compel = null; refresh(); c.done(); } return; }
   if (c.full && alive(other(t.side)).some(o => hasCZ(o) && edge(o, { x, z, r: t.r }) <= 1 + 1e-6)) return flash(c.full === 2 ? 'A move into a Control Zone must be a charge.' : 'The Madrigal cannot lead it into an enemy Control Zone.');
   if (engaged(t)) { G.compel = null; return flash('A model in combat cannot be led away.'); }
   t.x = x; t.z = z; t.st.compelled = 1; if (c.full === 1) { t.st.moved = p.cost; t.st.act = 2; } if (c.full === 2) t.st.moved = p.cost || .001; G.ver++;
@@ -3923,13 +3944,53 @@ async function startShootPhase() {
   await andFlame();
   for (const m of alive().filter(m => flag(m, 'tentacles'))) { m.st.tentN = d6(); tray('Shoot Phase · Grasping Tentacles', [{ label: `${nm(m)}: D6 shots`, side: m.side, dice: [m.st.tentN], ok: true, res: `${m.st.tentN} shot${m.st.tentN > 1 ? 's' : ''}` }]); }
   for (const m of alive().filter(m => flag(m, 'trollChain'))) m.gear.missile = m.st.moved ? 'chain' : 'trollstones';
-  G.active = G.priority; refresh();
+  const queue = heroicOrder(Object.entries(dec).filter(([, h]) => h === 'Heroic Shoot').map(([id]) => +id), 'Heroic Shoot');
+  G.sh = { sub: queue.length ? 'heroic' : 'normal', queue, hero: null };
+  G.active = G.priority;
+  if (queue.length) await nextHeroicShooter();
+  refresh();
+}
+/* Heroic Shoot (Rules Manual p.81): the Hero shoots before everybody else. He may shout Loose!: every friend within 6" may then
+   shoot too, in any order and at different targets, but whoever does not cannot shoot later in the phase. */
+const looseList = h => alive(h.side).filter(o => o !== h && !o.engine && heroReach(h, o) <= 6 && heroicFor(h, o) && !shootBar(o));
+async function nextHeroicShooter() {
+  for (;;) {
+    if (!G.sh.queue.length) { G.sh.sub = 'normal'; G.sh.hero = null; G.active = G.priority; return; }
+    const id = G.sh.queue.shift(), h = G.models[id];
+    if (!h.alive || engaged(h) || h.fx.transfix || h.st.knocked) { log(`The Heroic Shoot of ${nm(h)} is lost.`, h.side); continue; }
+    G.sh.hero = id; G.active = h.side;
+    if (!isAI(h.side)) setSelFor(h.side, id);
+    log(`${nm(h)} shoots first thanks to a Heroic Shoot.`, h.side);
+    const list = h.ringOn ? [] : looseList(h);   // nobody can heed an Invisible Hero
+    let loose = list.length > 0;
+    if (loose && isAI(h.side)) loose = window.AI && AI.loose ? AI.loose(h, list) : true;
+    else if (loose) loose = (await ask(`<h3>${esc(nm(h).split(',')[0])}: Loose!</h3><p>${list.length} friend${list.length > 1 ? 's' : ''} within 6″ can shoot: ${esc([...new Set(list.map(nm))].join(', '))}. If he shouts Loose!, they shoot now, together with him; whoever does not shoot now cannot shoot later this phase.</p>
+      <div class="btnrow"><button class="seal" data-v="y">Loose!</button><button data-v="n">Only he shoots</button></div>`, h.side)).v === 'y';
+    if (loose) {
+      for (const o of list) { o.st.loosed = id; if (flag(o, 'cunningMind')) await cunningMind(o, 'shoots with a friend’s Heroic Action'); }
+      log(`${nm(h)} shouts: Loose! ${list.length} friend${list.length > 1 ? 's' : ''} may shoot with him.`, h.side);
+    }
+    if (!loose && shootBar(h)) { log(`${nm(h)} has nobody to shoot with him.`, h.side); continue; }
+    refresh(); return;
+  }
+}
+/* the Hero and those he called have had their shots */
+function endHeroicShoot() {
+  const id = G.sh.hero, h = G.models[id]; if (h) h.st.looseDone = 1;
+  for (const m of alive()) if (m.st.loosed === id) m.st.looseDone = 1;
 }
 const shotsAllowed = m => flag(m, 'orcArchers') ? (m.howdah ? m.howdah.w : 0) : m.gob && isCav(m) ? m.gob.bows : flag(m, 'tentacles') ? (m.st.tentN || 0) : flag(m, 'deadlyShot') ? 3 : flag(m, 'expertShot') ? 2 : 1;
 function combatOf(m) { return G.models.filter(o => o.alive && o.side !== m.side && touching(o, m)).map(o => o.id).sort().join(','); }
 function canShoot(m) {
   if (G.phase !== 'shoot' || m.side !== G.active || !m.alive) return 'not their turn';
-  if (m.engine) return engineCanShoot(m);
+  if (m.engine) return G.sh && G.sh.sub === 'heroic' ? 'only the Hero and those he called shoot now' : engineCanShoot(m);
+  if (G.sh && G.sh.sub === 'heroic' && m.id !== G.sh.hero && m.st.loosed !== G.sh.hero) return 'only the Hero and those he called shoot now';
+  return shootBar(m);
+}
+/* why a model cannot shoot in this Shoot Phase, whoever's turn it is */
+function shootBar(m) {
+  if (m.engine) return 'a Siege Engine';
+  if (m.st.looseDone) return 'had his chance with the Heroic Shoot';
   const g = m.gear.missile; if (!g) return 'no missile weapon';
   const W = MISSILES[g];
   if ((m.st.shots || 0) >= shotsAllowed(m)) return 'has already shot';
@@ -4089,7 +4150,11 @@ function arrowFx(a, b) {
   g.quaternion.setFromUnitVectors(new V(0, 1, 0), p1.clone().sub(p0).normalize()); scene.add(g);
   tween(380, k => { g.position.lerpVectors(p0, p1, k); g.position.y += Math.sin(k * Math.PI) * .8; }, () => { scene.remove(g); g.geometry.dispose(); });
 }
-async function nextShoot() { if (G.active === G.priority) { G.active = other(G.priority); return refresh(); } await startFightPhase(); }
+async function nextShoot() {
+  if (G.sh && G.sh.sub === 'heroic') { endHeroicShoot(); await nextHeroicShooter(); return refresh(); }
+  if (G.active === G.priority) { G.active = other(G.priority); return refresh(); }
+  await startFightPhase();
+}
 
 /* ---------- fight phase ---------- */
 async function startFightPhase() {
@@ -5031,6 +5096,7 @@ function showOver() {
 /* ================= Flow: one step forward, for player and NPC ================= */
 async function advance() {
   if (!G) return;
+  if (G.compel && G.compel.done) return escape();   // leave the model where it stands
   if (G.phase === 'deploy') { const bad = deployProblems(); if (bad) return flash(bad); undo = []; placeMirror(); await goldSetup(); G.phase = 'priority'; return newTurn(); }
   if (G.phase === 'move') { G.compel = null; G.pick = null; G.lightning = null; return nextMove(); }
   if (G.phase === 'shoot') return nextShoot();
@@ -5066,6 +5132,7 @@ async function aiStep() {
 }
 function whoActs() {
   if (!G) return null;
+  if (G.compel && G.compel.done) return G.models[G.compel.caster].side;   // the enemy player moves this model, whoever is active
   if (G.phase === 'deploy') return G.dep && G.dep.stage !== 'done' ? (G.dep.cur ? G.dep.cur.side : G.dep.who) : isAI('good') && isAI('evil') ? 'good' : null;
   if (G.phase === 'move' || G.phase === 'shoot') return G.active;
   if (G.phase === 'fight') { if (G.hcMove) return G.models[G.hcMove.ids[0]].side; return G.fights.some(f => !f.done) ? G.priority : G.priority; }
@@ -5089,10 +5156,11 @@ function renderHint() {
   else if (G.phase === 'deploy' && G.dep) t = depHint();
   else if (G.phase === 'deploy') t = `Deployment: move your models within ${zoneDepth()}″ of your edge and within 6″ of their Captain. Click a model, then a spot; the Group button places several at once.`;
   else if (G.lightning) t = 'Conjure Lightning: click a point at least 12″ from your own models.';
-  else if (G.compel) t = `${G.compel.full ? 'Eldamar Madrigal' : 'Compel'}: click where ${nm(G.models[G.compel.target])} must go.`;
+  else if (G.compel) t = `${['Compel', 'Eldamar Madrigal', 'Temptation of Sauron', 'Sauron’s Will'][G.compel.full || 0]}: click where ${nm(G.models[G.compel.target])} must go.`;
   else if (G.pick) t = `${G.pick.key.startsWith('song_') ? SONGS[G.pick.key.slice(5)][0] : POWERS[G.pick.key].naam}: click the target within ${G.pick.rng}″.`;
   else if (G.hcMove) t = G.hcMove.what === 'Barge' ? `Barge: ${nm(G.models[G.hcMove.ids[0]])} may move ${G.hcMove.mv}″ – click a spot, or an enemy to charge.` : 'Heroic Combat: click where the Hero goes, or an enemy to charge.';
   else if (G.phase === 'move') t = G.mv && G.mv.sub === 'heroic' ? `${nm(G.models[G.mv.hero])} acts first (Heroic Move), then his With Me group.` : (group.size > 1 ? (matchMedia('(pointer: coarse)').matches ? `Group of ${groupList().length}: tap the board to move them together. The Group button clears it.` : `Group of ${groupList().length}: click the board to move them together (Esc clears).`) : `${G.active === G.priority ? side + ' has Priority and activates first.' : side + ' activates.'} Pick a model, click the board to move or an enemy to charge. ${matchMedia('(pointer: coarse)').matches ? 'Select formation on the card moves a group.' : 'Shift+drag selects a group.'} The Group button selects several models.`);
+  else if (G.phase === 'shoot' && G.sh && G.sh.sub === 'heroic') t = `Heroic Shoot: ${nm(G.models[G.sh.hero])} shoots first${alive(G.active).some(m => m.st.loosed === G.sh.hero) ? ', with every friend he called (Loose!)' : ''}. Pick a shooter and a target, then press Heroic Shoot done.`;
   else if (G.phase === 'shoot') t = alive(G.active).some(m => !canShoot(m)) ? `${side} shoots. Pick a shooter and point at an enemy to see the line of sight.` : `${side} has nobody who can shoot.`;
   else if (G.phase === 'fight') { const n = G.fights.filter(f => !f.done).length, hc = G.fights.filter(f => !f.done && f.hc && f.hc.length).length; t = !n ? 'All fights are resolved.' : hc ? `Heroic Combat: resolve the red fight${hc > 1 ? 's' : ''} marked ! first (${hc} of ${n} left). The other fights wait.` : `${SIDE[G.priority].naam} chooses the order: click a fight (${n} left).`; }
   h.textContent = t;
@@ -5112,9 +5180,10 @@ function renderTop() {
   else if (blocked()) lab = 'Opponent is playing…';
   else if (G.phase === 'deploy' && G.dep) lab = G.dep.stage === 'warbands' && G.dep.cur ? 'Warband placed' : G.dep.stage === 'objectives' ? 'Place an objective' : 'Deployment';
   else if (G.phase === 'deploy') lab = 'Deployment done';
+  else if (G.compel && G.compel.done) lab = 'Leave it there';
   else if (G.hcMove) lab = G.hcMove.what === 'Barge' ? 'Done with the Barge' : 'Done with Heroic Combat';
   else if (G.phase === 'move') lab = G.mv && G.mv.sub === 'heroic' ? 'Heroic Move done' : `${SIDE[G.active].naam}: end activations`;
-  else if (G.phase === 'shoot') lab = `${SIDE[G.active].naam}: end shooting`;
+  else if (G.phase === 'shoot') lab = G.sh && G.sh.sub === 'heroic' ? 'Heroic Shoot done' : `${SIDE[G.active].naam}: end shooting`;
   else if (G.phase === 'fight') { const o = G.fights.filter(f => !f.done).length; lab = o ? `${o} fight${o > 1 ? 's' : ''} left` : 'End turn'; dis = dis || o > 0; }
   else if (G.phase === 'priority' || G.phase === 'end') { lab = 'One moment'; dis = true; }
   n.textContent = lab; n.disabled = dis;
@@ -5507,7 +5576,7 @@ function hover(e) {
   if (tool === 'measure') { if (meas.a && !meas.b && pt) { drawMeasure(pt); tipShow(e, fmt(Math.hypot(pt.x - meas.a.x, pt.z - meas.a.z))); } return; }
   if (busy || blocked()) return;
   if (G.lightning && pt) { const near = alive('evil').find(o => Math.hypot(o.x - pt.x, o.z - pt.z) - o.r < 12); prevG.add(loop3(pt.x, pt.z, 2, near ? 0xd8432f : 0xdfeaff, .9)); return tipShow(e, near ? `too close to ${nm(near)}` : 'lightning here', !!near); }
-  if (G.compel && pt) { const t = G.models[G.compel.target], full = G.compel.full, p = findPath(t, pt.x, pt.z, full ? 'move' : 'charge'), half = full ? S(t).mv : Math.ceil(S(t).mv / 2), bad = p.err || p.cost > half; if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0x9fb8ff)); prevG.add(ghost(t, pt.x, pt.z, !bad)); return tipShow(e, p.err ? p.err : fmt(p.cost) + ' / ' + fmt(half), !!bad); }
+  if (G.compel && pt) { const t = G.models[G.compel.target], full = G.compel.full, p = findPath(t, pt.x, pt.z, full ? 'move' : 'charge'), half = full === 3 ? moveBudget(t) : full ? S(t).mv : Math.ceil(S(t).mv / 2), bad = p.err || p.cost > half; if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0x9fb8ff)); prevG.add(ghost(t, pt.x, pt.z, !bad)); return tipShow(e, p.err ? p.err : fmt(p.cost) + ' / ' + fmt(half), !!bad); }
   if (G.pick && model) { const c = G.models[G.pick.caster], why = G.pick.key.startsWith('song_') ? songTarget(c, G.pick.key.slice(5), model) : canTarget(c, G.pick.key, model); return tipShow(e, `${nm(model)} · ${fmt(edge(c, model))}${why ? ' · ' + why : ''}`, !!why); }
   const s = selM();
   if (G.phase === 'deploy' && G.dep && G.dep.stage === 'objectives' && pt && !model && mine(G.dep.who)) { const why = objSpotWhy(pt.x, pt.z); prevG.add(loop3(pt.x, pt.z, OBJR + .1, why ? 0xd8432f : 0xf3e3b5, .95)); prevG.add(loop3(pt.x, pt.z, OBJR + 3, why ? 0xd8432f : 0xf3e3b5, .35)); return tipShow(e, why ? `Not here: ${why}` : `Place objective ${G.obj.length + 1} here`, !!why); }
@@ -5669,7 +5738,7 @@ function homeCam(side) {
 }
 $('tCam').onclick = () => { setTool(null); homeCam(humanSide() || 'good'); };
 $('next').onclick = async () => {
-  if (!G || busy || aiBusy) return;
+  if (!G || busy || (aiBusy && !(G.compel && G.compel.done))) return;
   if (G.phase === 'over') return toMenu();
   if (blocked()) return;
   $('next').disabled = true;
@@ -5677,7 +5746,7 @@ $('next').onclick = async () => {
   try { await pressNext(); } finally { refresh(); }
 };
 async function pressNext() {
-  if (!G || busy || aiBusy || G.phase === 'over' || blocked()) return;
+  if (!G || busy || (aiBusy && !(G.compel && G.compel.done)) || G.phase === 'over' || blocked()) return;
   if (G.phase === 'deploy' && G.dep) {
     const D = G.dep;
     if (D.stage === 'warbands' && D.cur && mine(D.cur.side)) return depDone(D.cur.side);
@@ -6000,7 +6069,7 @@ window.ENGINE = {
   costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
   moveGreatEye, greatEyeRing, eyeNear, eyeSpots, eyeScore, doSiegeShot, moveEngine, engineMoveWhy, siegeInfo, siegeFiring, disableEngines, inArc, flingBack,
   doTrample, runStampede, stampedes, stampedeTest, tramplePath, syncAboard, ridersOf, seatOf, chargedStr, howdahGone, beastSlain, fallFrom, aimHowdah, startMovePhase,
-  unitWith, wound, knockDown, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, marauderLoss, marauderThrown, deathTouch, paralyse, paralyseRecover, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, ursineFury, greatResilience, doCrush, bannerFor, kitOf, passBanner, nextMove, heroIcon
+  unitWith, wound, knockDown, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, marauderLoss, marauderThrown, deathTouch, paralyse, paralyseRecover, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, heroicOrder, startFightPhase, nextShoot, looseList, shootBar, ursineFury, greatResilience, doCrush, bannerFor, kitOf, passBanner, nextMove, heroIcon
 };
 
 }
