@@ -13,39 +13,20 @@
     sword:  { far: 'models/sword_far_512.glb',  close: 'models/sword_1k.glb',       baseDiam: 1.10 },
     spear:  { far: 'models/spear_far_512.glb',  close: 'models/spear_1k.glb',       baseDiam: 0.075 }
   };
+  // the High Elves' cloth is blue: their own files, recoloured offline (the green cloth turned blue, the rest unchanged)
+  const BLUE_SETS = {
+    archer: { far: 'models/archer_far_blue.glb', close: 'models/archer_far_blue.glb', baseDiam: 1.08 },
+    sword:  { far: 'models/sword_far_blue.glb',  close: 'models/sword_far_blue.glb',  baseDiam: 1.10 },
+    spear:  { far: 'models/spear_far_blue.glb',  close: 'models/spear_far_blue.glb',  baseDiam: 0.075 }
+  };
   const UNITS_WITH = ['gal_w', 'guard_gc', 'riv_w'];
-  // the green cloth turns blue for the High Elves (Rivendell and Lindon); the Galadhrim keep green
-  const BLUE = { riv_w: true };
   const FILES = {};
-  for (const u of UNITS_WITH) FILES[u] = SETS;
+  for (const u of UNITS_WITH) FILES[u] = u === 'riv_w' ? BLUE_SETS : SETS;
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
   const NOT_SHOWN = ['banner', 'horn', 'drum'];
   const NEAR = 6;                  // distance (game units) at which the close-up version takes over
-  // a copy of a loaded scene whose materials turn the green cloth blue (only above the base, so the moss stays green)
-  function tinted(scene, blue) {
-    const s = scene.clone(true);
-    const box = new THREE.Box3().setFromObject(s);
-    const thr = box.min.y + .1 * (box.max.y - box.min.y);
-    s.traverse(o => {
-      if (!o.isMesh) return;
-      const mat = o.material.clone();
-      mat.customProgramCacheKey = () => 'figtint' + (blue ? 1 : 0);
-      mat.onBeforeCompile = sh => {
-        sh.uniforms.uThr = { value: thr };
-        sh.uniforms.uBlue = { value: blue ? 1 : 0 };
-        sh.vertexShader = 'varying float vObjY;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObjY = position.y;');
-        sh.fragmentShader = 'uniform float uThr; uniform float uBlue; varying float vObjY;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-          if (uBlue > .5 && vObjY > uThr) {
-            vec3 c = diffuseColor.rgb;
-            float gm = step(c.r, c.g) * step(c.b, c.g) * smoothstep(.004, .03, c.g - max(c.r, c.b));
-            vec3 L = vec3(dot(c, vec3(.3, .59, .11)));
-            diffuseColor.rgb = mix(c, clamp(L * vec3(.32, .58, 1.1), 0., 1.), gm);
-          }`);
-      };
-      o.material = mat;
-    });
-    return s;
-  }
+  // a copy of a loaded scene, so that every figure of the unit can change its own position and visibility
+  function tinted(scene) { return scene.clone(true); }
   const cache = {};
   // which sculpted model a figure takes, from its gear (bow first, then spear, else sword)
   function kindOf(m) {
@@ -72,7 +53,7 @@
       const loadOne = url => byUrl[url] || (byUrl[url] = new Promise(res => new THREE.GLTFLoader().load(url, gl => res(gl.scene), undefined, () => res(null))));
       const all = Promise.all(Object.entries(FILES).map(([uid, f]) => {
         return Promise.all(Object.entries(f).map(([kind, k]) => Promise.all([loadOne(k.far), loadOne(k.close)]).then(([far, close]) => {
-          if (far) { const blue = !!BLUE[uid]; cache[uid] = cache[uid] || {}; cache[uid][kind] = { far: tinted(far, blue), close: tinted(close || far, blue), baseDiam: k.baseDiam }; }
+          if (far) { cache[uid] = cache[uid] || {}; cache[uid][kind] = { far: tinted(far), close: tinted(close || far), baseDiam: k.baseDiam }; }
         })));
       }));
       FigModel.loaded = all;
