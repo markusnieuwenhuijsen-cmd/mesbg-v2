@@ -2,7 +2,7 @@ import sys, numpy as np, trimesh, warnings
 warnings.filterwarnings('ignore')
 src, dst, hT, ringf, rb, fsc = sys.argv[1], sys.argv[2], float(sys.argv[3]), float(sys.argv[4]), float(sys.argv[5]), float(sys.argv[6])
 s = trimesh.load(src, process=False)
-g = s.to_geometry() if hasattr(s, 'to_geometry') else s
+g = s.dump(concatenate=True) if isinstance(s, trimesh.Scene) else s
 g = g.copy()
 v = g.vertices; y = v[:, 1]; lo, hi = y.min(), y.max(); H = hi - lo
 sl = v[y < lo + 0.02 * H]

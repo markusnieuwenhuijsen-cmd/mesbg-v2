@@ -22,7 +22,9 @@
   // 'mounted' for the same hero on his horse). To add a model: add its GLB files to models/, then one entry here.
   // A kind without files leaves that figure code-built. The base disc is measured from each file, so no size is typed in.
   const FILES = {
-    gal_w: SETS, guard_gc: SETS, riv_w: BLUE_SETS,
+    gal_w: SETS, riv_w: BLUE_SETS,
+    // the Galadhrim Court Guard: Markus's own model (spear kind, as his gear); it no longer borrows the Galadhrim spear
+    guard_gc: { spear: { far: 'models/guard_gc_far_512.glb', close: 'models/guard_gc_close_1k.glb' } },
     // the Lothlorien Warrior: its bow, its Wood Elf spear, or else its sword (throwing weapons too)
     // the Lothlorien Warrior: its bow (archer) or its Wood Elf spear (spear); a bow is shown first, as on every Elf
     lor_w: { archer: { far: 'models/lor_archer_far_512.glb', close: 'models/lor_archer_close_1k.glb' },
