@@ -6,6 +6,7 @@ import sys, numpy as np, trimesh, warnings
 from PIL import Image
 warnings.filterwarnings('ignore')
 src, dst = sys.argv[1], sys.argv[2]; TS = int(sys.argv[3]) if len(sys.argv) > 3 else 1024
+KEEP_PALE = len(sys.argv) > 4 and sys.argv[4] == 'keep_pale'  # keep pale faces (hooves) past the rim
 s = trimesh.load(src, process=False)
 def node_mesh(name):
     T, gn = s.graph[name][0], s.graph[name][1]
@@ -18,7 +19,19 @@ top = bs.vertices[:, 1].max()
 # 1) cut the sculpt where it sticks out past the rim near the ground
 f = sc.faces; v = sc.vertices; fc = v[f].mean(1)
 d = np.hypot(fc[:, 0] - cx, fc[:, 2] - cz)
-out = (fc[:, 1] < top + 0.03) & (d > 0.975 * R)
+import os
+RIM_F = float(os.environ.get('RIM_F', '0.975')); RIM_Y = float(os.environ.get('RIM_Y', '0.03'))
+out = (fc[:, 1] < top + RIM_Y) & (d > RIM_F * R)
+if KEEP_PALE and out.any():
+    # pale, low-saturation texels are hooves; green and brown texels are ground and leaves
+    tex_img = sc.visual.material.baseColorTexture.convert('RGB'); W, H = tex_img.size
+    arr = np.asarray(tex_img).astype(np.float32)
+    uvf = sc.visual.uv[f].mean(1)
+    px = np.clip((uvf[:, 0] * W).astype(int), 0, W - 1); py = np.clip(((1 - uvf[:, 1]) * H).astype(int), 0, H - 1)
+    rgb = arr[py, px]; mx = rgb.max(1); mn = rgb.min(1)
+    pale = (mn > 150) & ((mx - mn) < 45)
+    print('out faces', int(out.sum()), 'pale (kept)', int((out & pale).sum()))
+    out = out & ~pale
 sc.update_faces(~out)
 cut_n = int(out.sum())
 # 2) the shared grass and earth top: procedural texture in the sculpted ground tones

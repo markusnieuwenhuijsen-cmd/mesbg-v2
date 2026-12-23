@@ -19,7 +19,7 @@ mx = a.max(2); mn = a.min(2); d = mx - mn + 1e-6
 r, g, bb = a[..., 0], a[..., 1], a[..., 2]
 h = np.where(mx == r, ((g - bb) / d) % 6, np.where(mx == g, (bb - r) / d + 2, (r - g) / d + 4)) * 60.0
 sat = np.where(mx > 0, d / (mx + 1e-6), 0); val = mx
-m = (h > 95) & (h < 170) & (sat > 0.15) & (val > 0.025) & (val < 0.58)
+m = (h > 80) & (h < 175) & (sat > 0.10) & (val > 0.02) & (val < 0.80)
 print('cloth texels', round(m.mean() * 100, 1), '%')
 nh = 234.0 / 360.0
 nv = np.clip(val * 1.75, 0, 1); ns = np.clip(sat * 1.0 + 0.3, 0, 1)
