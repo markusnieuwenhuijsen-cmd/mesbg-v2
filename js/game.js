@@ -6332,6 +6332,7 @@ function frame() {
   requestAnimationFrame(frame); const now = performance.now();
   for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i], k = Math.min(1, (now - tw.t0) / tw.dur); tw.fn(k); if (k >= 1) { tweens.splice(i, 1); tw.done && tw.done(); } }
   if (FAST && now - lastRender < 400) return; lastRender = now;
+  if (window.FigModel) FigModel.lod(camera);
   if (tool !== 'eye') controls.update();
   const placed = [];
   if (G) document.querySelectorAll('.mk').forEach(b => {
@@ -6363,6 +6364,8 @@ window.startGame = (roster, opts = {}) => {
     WTUSE.start(mode, G.scen, ['good', 'evil'].filter(s => !isAI(s)).map(s => G.sides[s].key));
   }
   buildFigures(); $('hud').hidden = false;
+  // sculpted models for the units of this battle, loaded after the battle has started; figures already on the table are rebuilt when they arrive
+  if (window.FigModel) { const gid0 = G.gid; FigModel.load(G.models.map(m => m.uid)).then(() => { if (G.gid !== gid0) return; G.models.forEach(m => { const o = objs[m.id]; if (o && !o.userData.lod && FigModel.applies(m)) refigure(m); }); }); }
   log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name} on ${MAP.name}, ${roster.limit} points.`);
   if (G.training) tray('Deployment', [{ label: 'The NPC trains against itself', side: 'n', dice: [] }]);
   homeCam(humanSide() || 'good');

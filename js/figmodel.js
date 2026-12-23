@@ -1,0 +1,129 @@
+/* Sculpted figure models (GLB files in models/). Only the units in FILES use them, and only the models that carry a
+   bow, a spear or a sword. A battle loads the far files of the units it contains, after it has started, so a battle
+   without Elves downloads nothing and no battle waits for a download: until a file has loaded, the code-built figure
+   from models.js is used. The close-up files load only when a figure first comes near the camera. Every copy of a
+   unit shares the geometry and textures of one loaded file. */
+(function () {
+  // baseDiam: the sculpted base in the file's own units (metres for the first model, game units for the quad model)
+  // one kind of model per weapon: an archer with a bow, a spearman with a spear, a swordsman otherwise
+  // the armoured Elf warriors of the lists that have them (the lightly dressed Lothlorien Warrior and the
+  // Wood Elf Sentinel keep their code-built figures). The same files serve every unit listed here.
+  const SETS = {
+    archer: { far: 'models/archer_far_512.glb', close: 'models/archer_close_1k.glb', baseDiam: 1.08 },
+    sword:  { far: 'models/sword_far_512.glb',  close: 'models/sword_1k.glb',       baseDiam: 1.10 },
+    spear:  { far: 'models/spear_far_512.glb',  close: 'models/spear_1k.glb',       baseDiam: 0.075 }
+  };
+  // the High Elves' cloth is blue: their own files, recoloured offline (the green cloth turned blue, the rest unchanged)
+  const BLUE_SETS = {
+    archer: { far: 'models/archer_far_blue.glb', close: 'models/archer_far_blue.glb', baseDiam: 1.08 },
+    sword:  { far: 'models/sword_far_blue.glb',  close: 'models/sword_far_blue.glb',  baseDiam: 1.10 },
+    spear:  { far: 'models/spear_far_blue.glb',  close: 'models/spear_far_blue.glb',  baseDiam: 0.075 }
+  };
+  const UNITS_WITH = ['gal_w', 'guard_gc', 'riv_w'];
+  const FILES = {};
+  for (const u of UNITS_WITH) FILES[u] = u === 'riv_w' ? BLUE_SETS : SETS;
+  // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
+  const NOT_SHOWN = ['banner', 'horn', 'drum'];
+  const NEAR = 6;                  // distance (game units) at which the close-up version takes over
+  const cache = {};                // cache[uid][kind] = { far, close, url, baseDiam }
+  const byUrl = {};                // one download per file
+  const live = new Set();          // figure groups made from a sculpted model
+  const tmpV = new THREE.Vector3();
+  function gltf(url) {
+    return byUrl[url] || (byUrl[url] = new Promise(res => new THREE.GLTFLoader().load(url, gl => res(gl.scene), undefined, () => res(null))));
+  }
+  // which sculpted model a figure takes, from its gear (bow first, then spear, else sword)
+  function kindOf(m) {
+    const mt = m.gear && m.gear.missile && typeof MISSILES !== 'undefined' ? MISSILES[m.gear.missile] : null;
+    if (mt && mt.bow) return 'archer';
+    if (m.gear && (m.gear.spear || m.gear.woodSpear)) return 'spear';
+    return 'sword';
+  }
+  const FigModel = {
+    ready(uid) { return !!cache[uid]; },
+    // a figure is drawn sculpted only if its kind of model is loaded and it stands on its own base
+    applies(m) {
+      if (m.on != null || !cache[m.uid] || !cache[m.uid][kindOf(m)]) return false;
+      return !(m.gear && NOT_SHOWN.some(k => m.gear[k]));
+    },
+    // resolves when the files asked for so far have loaded (or failed)
+    loaded: Promise.resolve(),
+    // loads the far files of the units in a battle (uids: the unit keys of its figures)
+    load(uids) {
+      // files cannot be fetched from file:// pages, so the code-built figures are used there (no error is logged)
+      if (location.protocol === 'file:' || !window.THREE || !THREE.GLTFLoader) return Promise.resolve();
+      const list = [];
+      for (const uid of [...new Set(uids)]) {
+        if (!FILES[uid]) continue;
+        for (const [kind, k] of Object.entries(FILES[uid])) if (!(cache[uid] && cache[uid][kind])) list.push([uid, kind, k]);
+      }
+      const all = Promise.all(list.map(([uid, kind, k]) => gltf(k.far).then(far => {
+        if (far) { cache[uid] = cache[uid] || {}; cache[uid][kind] = { far, close: null, closing: false, url: k, baseDiam: k.baseDiam }; }
+      })));
+      FigModel.loaded = all;
+      return all;
+    },
+    // loads the close-up file of one kind once; figures already on the table get it when it arrives
+    upgradeClose(uid, kind) {
+      const c = cache[uid] && cache[uid][kind];
+      if (!c || c.close || c.closing) return;
+      c.closing = true;
+      gltf(c.url.close).then(scene => {
+        if (!scene) return;
+        c.close = scene;
+        for (const g of live) {
+          const ud = g.userData;
+          if (ud.key !== uid + '|' + kind || ud.upgraded || !g.parent) continue;
+          ud.upgraded = true;
+          const old = ud.lod.close, nc = scene.clone(true);
+          nc.scale.setScalar(1 / c.baseDiam); nc.visible = old.visible;
+          ud.holder.remove(old); ud.holder.add(nc); ud.lod.close = nc;
+        }
+      });
+    },
+    // the same shape as buildFigure's result: a team ring, the figure, hit area and ring
+    build(m, r, team) {
+      const kind = kindOf(m), c = cache[m.uid][kind];
+      const g = new THREE.Group();
+      // the sculpted base replaces the code base; only the team-colour ring stays, as on every base
+      g.add(part(G3.tor(r * .99, .02, Math.PI * 2), M(team, { roughness: .45, metalness: .2 }), 0, .01, 0, Math.PI / 2));
+      // body sits at .13 so that setProne() (which moves body by .13 or .25) still stands the figure on the table
+      const body = new THREE.Group(); body.position.y = .13; g.add(body);
+      const holder = new THREE.Group(); holder.position.y = -.13; body.add(holder);   // the sculpted base sits at table level
+      const s = 1 / c.baseDiam;        // the 25 mm base is 1 game unit across
+      const far = c.far.clone(true);
+      // until the close-up file has loaded, the far model stands in for it
+      const close = (c.close || c.far).clone(true);
+      far.scale.setScalar(s); close.scale.setScalar(s);
+      close.visible = false;
+      holder.add(far); holder.add(close);
+      g.userData.lod = { far, close }; g.userData.holder = holder; g.userData.key = m.uid + '|' + kind;
+      g.userData.upgraded = !!c.close;
+      live.add(g);
+      const hh = m.height + .1;
+      const hit = new THREE.Mesh(G3.cyl(r, r, hh, 12), new THREE.MeshBasicMaterial({ visible: false }));
+      hit.position.y = hh / 2; hit.userData.mid = m.id; g.add(hit); g.userData.hit = hit;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r + .07, r + .2, 48),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = .03; g.add(ring); g.userData.ring = ring;
+      g.userData.body = body;
+      return g;
+    },
+    // called every frame with the camera: close-up version only near the camera, and its file is fetched then
+    lod(camera) {
+      for (const g of live) {
+        if (!g.parent) { live.delete(g); continue; }
+        g.getWorldPosition(tmpV);
+        const near = camera.position.distanceTo(tmpV) < NEAR;
+        if (near && !g.userData.asked) {
+          g.userData.asked = true;
+          const [uid, kind] = g.userData.key.split('|');
+          FigModel.upgradeClose(uid, kind);
+        }
+        g.userData.lod.close.visible = near;
+        g.userData.lod.far.visible = !near;
+      }
+    }
+  };
+  window.FigModel = FigModel;
+})();
