@@ -28,6 +28,8 @@
     lor_w: { archer: { far: 'models/lor_archer_far_512.glb', close: 'models/lor_archer_close_1k.glb' },
              spear: { far: 'models/lor_spear_far_512.glb', close: 'models/lor_spear_close_1k.glb' },
              sword: { far: 'models/lor_sword_far_512.glb', close: 'models/lor_sword_close_1k.glb' } },
+    // the Wood Elf Sentinel: its own bow model (the Sentinel always carries a bow)
+    sentinel: { archer: { far: 'models/sentinel_far_512.glb', close: 'models/sentinel_close_1k.glb' } },
     elrond: {
       hero: { far: 'models/elrond_far_512.glb', close: 'models/elrond_close_1k.glb' },
       mounted: { far: 'models/elrond_mounted_far_512.glb', close: 'models/elrond_mounted_close_1k.glb' }
