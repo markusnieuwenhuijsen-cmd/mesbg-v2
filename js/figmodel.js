@@ -19,11 +19,15 @@
     sword:  { far: 'models/sword_far_blue.glb',  close: 'models/sword_far_blue.glb',  baseDiam: 1.10 },
     spear:  { far: 'models/spear_far_blue.glb',  close: 'models/spear_far_blue.glb',  baseDiam: 0.075 }
   };
-  // THE TABLE: unit key -> its sculpted files by kind ('archer', 'spear', 'sword', or 'hero' for a named hero).
-  // To add a model: add its GLB files to models/, then one line here. Mounted heroes keep the code-built figure.
+  // THE TABLE: unit key -> its sculpted files by kind ('archer', 'spear', 'sword'; 'hero' for a named hero on foot,
+  // 'mounted' for the same hero on his horse). To add a model: add its GLB files to models/, then one entry here.
+  // A kind without files leaves that figure code-built. baseDiam is the base disc in the file's own units.
   const FILES = {
     gal_w: SETS, guard_gc: SETS, riv_w: BLUE_SETS,
-    elrond: { hero: { far: 'models/elrond_far_512.glb', close: 'models/elrond_close_1k.glb', baseDiam: 1.30 } }
+    elrond: {
+      hero: { far: 'models/elrond_far_512.glb', close: 'models/elrond_close_1k.glb', baseDiam: 1.30 },
+      mounted: { far: 'models/elrond_mounted_far_512.glb', close: 'models/elrond_mounted_close_1k.glb', baseDiam: 2.22 }
+    }
   };
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
   const NOT_SHOWN = ['banner', 'horn', 'drum'];
@@ -37,6 +41,7 @@
   }
   // which sculpted model a figure takes, from its gear (bow first, then spear, else sword)
   function kindOf(m) {
+    if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].mounted) return 'mounted';
     if (FILES[m.uid] && FILES[m.uid].hero) return 'hero';
     const mt = m.gear && m.gear.missile && typeof MISSILES !== 'undefined' ? MISSILES[m.gear.missile] : null;
     if (mt && mt.bow) return 'archer';
@@ -47,7 +52,7 @@
     ready(uid) { return !!cache[uid]; },
     // a figure is drawn sculpted only if its kind of model is loaded and it stands on its own base
     applies(m) {
-      if (m.on != null || (m.mount && m.mount.alive) || !cache[m.uid] || !cache[m.uid][kindOf(m)]) return false;
+      if (m.on != null || !cache[m.uid] || !cache[m.uid][kindOf(m)]) return false;
       return !(m.gear && NOT_SHOWN.some(k => m.gear[k]));
     },
     // resolves when the files asked for so far have loaded (or failed)
@@ -66,6 +71,17 @@
       })));
       FigModel.loaded = all;
       return all;
+    },
+    // true while a unit's files are not all in (the army builder asks before it draws a portrait)
+    pending(uid) {
+      if (!FILES[uid] || location.protocol === 'file:') return false;
+      return Object.keys(FILES[uid]).some(kind => !(cache[uid] && cache[uid][kind]));
+    },
+    // true when a figure is drawn differently now than when it was built (a mount was lost, or a file has arrived)
+    stale(m, g) {
+      const want = FigModel.applies(m) ? m.uid + '|' + kindOf(m) : null;
+      const have = g && g.userData.lod ? g.userData.key : null;
+      return want !== have;
     },
     // loads the close-up file of one kind once; figures already on the table get it when it arrives
     upgradeClose(uid, kind) {
@@ -94,7 +110,7 @@
       // body sits at .13 so that setProne() (which moves body by .13 or .25) still stands the figure on the table
       const body = new THREE.Group(); body.position.y = .13; g.add(body);
       const holder = new THREE.Group(); holder.position.y = -.13; body.add(holder);   // the sculpted base sits at table level
-      const s = 1 / c.baseDiam;        // the 25 mm base is 1 game unit across
+      const s = 2 * r / c.baseDiam;    // the base is drawn at its rule size: 25 mm is 1 game unit across, a horse's 40 mm more
       const far = c.far.clone(true);
       // until the close-up file has loaded, the far model stands in for it
       const close = (c.close || c.far).clone(true);
