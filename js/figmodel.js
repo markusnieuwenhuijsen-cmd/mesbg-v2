@@ -19,9 +19,12 @@
     sword:  { far: 'models/sword_far_blue.glb',  close: 'models/sword_far_blue.glb',  baseDiam: 1.10 },
     spear:  { far: 'models/spear_far_blue.glb',  close: 'models/spear_far_blue.glb',  baseDiam: 0.075 }
   };
-  const UNITS_WITH = ['gal_w', 'guard_gc', 'riv_w'];
-  const FILES = {};
-  for (const u of UNITS_WITH) FILES[u] = u === 'riv_w' ? BLUE_SETS : SETS;
+  // THE TABLE: unit key -> its sculpted files by kind ('archer', 'spear', 'sword', or 'hero' for a named hero).
+  // To add a model: add its GLB files to models/, then one line here. Mounted heroes keep the code-built figure.
+  const FILES = {
+    gal_w: SETS, guard_gc: SETS, riv_w: BLUE_SETS,
+    elrond: { hero: { far: 'models/elrond_far_512.glb', close: 'models/elrond_close_1k.glb', baseDiam: 1.30 } }
+  };
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
   const NOT_SHOWN = ['banner', 'horn', 'drum'];
   const NEAR = 6;                  // distance (game units) at which the close-up version takes over
@@ -34,6 +37,7 @@
   }
   // which sculpted model a figure takes, from its gear (bow first, then spear, else sword)
   function kindOf(m) {
+    if (FILES[m.uid] && FILES[m.uid].hero) return 'hero';
     const mt = m.gear && m.gear.missile && typeof MISSILES !== 'undefined' ? MISSILES[m.gear.missile] : null;
     if (mt && mt.bow) return 'archer';
     if (m.gear && (m.gear.spear || m.gear.woodSpear)) return 'spear';
@@ -43,7 +47,7 @@
     ready(uid) { return !!cache[uid]; },
     // a figure is drawn sculpted only if its kind of model is loaded and it stands on its own base
     applies(m) {
-      if (m.on != null || !cache[m.uid] || !cache[m.uid][kindOf(m)]) return false;
+      if (m.on != null || (m.mount && m.mount.alive) || !cache[m.uid] || !cache[m.uid][kindOf(m)]) return false;
       return !(m.gear && NOT_SHOWN.some(k => m.gear[k]));
     },
     // resolves when the files asked for so far have loaded (or failed)
