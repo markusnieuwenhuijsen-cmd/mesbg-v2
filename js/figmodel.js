@@ -37,7 +37,7 @@
         sh.fragmentShader = 'uniform float uThr; uniform float uBlue; varying float vObjY;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
           if (uBlue > .5 && vObjY > uThr) {
             vec3 c = diffuseColor.rgb;
-            float gm = step(c.r, c.g) * step(c.b, c.g) * smoothstep(.02, .08, c.g - max(c.r, c.b));
+            float gm = step(c.r, c.g) * step(c.b, c.g) * smoothstep(.004, .03, c.g - max(c.r, c.b));
             vec3 L = vec3(dot(c, vec3(.3, .59, .11)));
             diffuseColor.rgb = mix(c, clamp(L * vec3(.32, .58, 1.1), 0., 1.), gm);
           }`);
