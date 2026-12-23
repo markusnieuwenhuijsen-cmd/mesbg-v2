@@ -1459,6 +1459,8 @@ function objMesh(o) {
     g.add(part(new THREE.CylinderGeometry(.55, .7, .14, 14), pale, 0, .07, 0));
     g.add(part(new THREE.CylinderGeometry(.12, .2, .3, 10), pale, 0, .28, 0, .2, 0, .15));
     for (let i = 0; i < 7; i++) { const sh = part(new THREE.TetrahedronGeometry(.09 + (i % 3) * .03), silver, Math.sin(i * 2.3) * .45, .16, Math.cos(i * 2.3) * .45, i, i * .7, 0); g.add(sh); }
+  } else if (o.kind === 'mirror' && window.FigModel && FigModel.prop('galadriel', 'mirror', o.r)) {
+    g.add(FigModel.prop('galadriel', 'mirror', o.r));
   } else if (o.kind === 'mirror') {
     const silver = M(0xc9ccd0, { metalness: .8, roughness: .3 }), pale = M(0xd8d2c2, { roughness: .8 }), water = M(0x30465c, { metalness: .2, roughness: .05, emissive: 0x0c1a2a });
     g.add(part(new THREE.CylinderGeometry(.55, .7, .14, 14), pale, 0, .07, 0));
@@ -6365,7 +6367,7 @@ window.startGame = (roster, opts = {}) => {
   }
   buildFigures(); $('hud').hidden = false;
   // sculpted models for the units of this battle, loaded after the battle has started; figures already on the table are rebuilt when they arrive
-  if (window.FigModel) { const gid0 = G.gid; FigModel.load(G.models.map(m => m.uid)).then(() => { if (G.gid !== gid0) return; G.models.forEach(m => { const o = objs[m.id]; if (o && !o.userData.lod && FigModel.applies(m)) refigure(m); }); }); }
+  if (window.FigModel) { const gid0 = G.gid; FigModel.load(G.models.map(m => m.uid)).then(() => { if (G.gid !== gid0) return; objSig = null; G.models.forEach(m => { const o = objs[m.id]; if (o && !o.userData.lod && FigModel.applies(m)) refigure(m); }); }); }
   log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name} on ${MAP.name}, ${roster.limit} points.`);
   if (G.training) tray('Deployment', [{ label: 'The NPC trains against itself', side: 'n', dice: [] }]);
   homeCam(humanSide() || 'good');

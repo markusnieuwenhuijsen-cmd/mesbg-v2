@@ -31,7 +31,8 @@
     // the Wood Elf Sentinel: its own bow model (the Sentinel always carries a bow)
     sentinel: { archer: { far: 'models/sentinel_far_512.glb', close: 'models/sentinel_close_1k.glb' } },
     // Galadriel, Lady of Light: her own model on foot, as a Hero (her crown and gear as on every Hero)
-    galadriel: { hero: { far: 'models/galadriel_far_512.glb', close: 'models/galadriel_close_1k.glb' } },
+    galadriel: { hero: { far: 'models/galadriel_far_512.glb', close: 'models/galadriel_close_1k.glb' },
+                 mirror: { far: 'models/mirror_far_512.glb', close: 'models/mirror_far_512.glb' } },
     // Celeborn, Lord of Galadhrim: his own model on foot, as a Hero
     celeborn: { hero: { far: 'models/celeborn_far_512.glb', close: 'models/celeborn_close_1k.glb' } },
     // Haldir: his model with the bow is used with or without the Elf bow; the bow icon shows only when he takes it
@@ -144,6 +145,14 @@
           ud.holder.remove(old); ud.holder.add(nc); ud.lod.close = nc;
         }
       });
+    },
+    // a table object from its loaded file (the Mirror of Galadriel), centred on its base disc at the rule size; null until loaded
+    prop(uid, kind, r) {
+      const c = cache[uid] && cache[uid][kind];
+      if (!c || !c.far) return null;
+      const s = 2 * r / c.base.diam, g = new THREE.Group(), m = c.far.clone(true);
+      m.scale.setScalar(s); m.position.set(-c.base.cx * s, -c.base.minY * s, -c.base.cz * s);
+      g.add(m); return g;
     },
     // the same shape as buildFigure's result: a team ring, the figure, hit area and ring
     build(m, r, team) {
