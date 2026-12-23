@@ -16,7 +16,7 @@ H, W = tex.shape[:2]
 uvc = g.visual.uv[f].mean(1)
 px = np.clip((uvc[:, 0] * W).astype(int), 0, W - 1); py = np.clip(((1 - uvc[:, 1]) * H).astype(int), 0, H - 1)
 lum = tex[py, px].mean(1)
-cut = (rad < 0.47) & (fc[:, 1] < feet + 0.07) & (lum < 60)
+cut = (rad < 0.6) & (fc[:, 1] < feet + 0.09) & (lum < 90)
 print('cut', int(cut.sum()), 'of', len(f), 'dark low faces')
 g.update_faces(~cut); g.remove_unreferenced_vertices()
 out = trimesh.Scene()
