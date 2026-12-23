@@ -11,7 +11,13 @@ const APP_URL = 'file://' + path.join(ROOT, 'index.html');
 async function openApp(page, opts = {}) {
   const errors = [];
   page.on('pageerror', e => errors.push(String(e && e.stack || e)));
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  // the sculpted figure files (models/*.glb) are git-ignored, so a 404 for them is expected where they are missing
+  page.on('console', m => {
+    if (m.type() !== 'error') return;
+    const url = (m.location() && m.location().url) || '';
+    if (/\/models\/.*\.glb$/.test(url) && /404/.test(m.text())) return;
+    errors.push(m.text());
+  });
   // three.js from the local npm package instead of jsDelivr
   await page.route('https://cdn.jsdelivr.net/npm/three@0.147.0/**', route => {
     const rel = new URL(route.request().url()).pathname.replace('/npm/three@0.147.0/', '');
