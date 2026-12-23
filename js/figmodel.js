@@ -23,11 +23,10 @@
   // A kind without files leaves that figure code-built. The base disc is measured from each file, so no size is typed in.
   const FILES = {
     gal_w: SETS, guard_gc: SETS, riv_w: BLUE_SETS,
-    // the Lothlorien Warrior with a bow and the Wood Elf Sentinel (a teal cloak, so the two read apart on the table)
+    // the Lothlorien Warrior: its bow or its Wood Elf spear
     // the Lothlorien Warrior: its bow (archer) or its Wood Elf spear (spear); a bow is shown first, as on every Elf
     lor_w: { archer: { far: 'models/lor_archer_far_512.glb', close: 'models/lor_archer_close_1k.glb' },
              spear: { far: 'models/lor_spear_far_512.glb', close: 'models/lor_spear_close_1k.glb' } },
-    sentinel: { archer: { far: 'models/sentinel_archer_far_512.glb', close: 'models/sentinel_archer_close_1k.glb' } },
     elrond: {
       hero: { far: 'models/elrond_far_512.glb', close: 'models/elrond_close_1k.glb' },
       mounted: { far: 'models/elrond_mounted_far_512.glb', close: 'models/elrond_mounted_close_1k.glb' }
