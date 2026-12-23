@@ -98,7 +98,7 @@
     return 'sword';
   }
   // how far the sculpted figure sinks into the table: its shared base then rests on the grass, not above it
-  const SINK = 0.03;
+  const SINK = 0;
   const FigModel = {
     ready(uid) { return !!cache[uid]; },
     // a figure is drawn sculpted only if its kind of model is loaded and it stands on its own base
