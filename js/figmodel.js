@@ -34,6 +34,8 @@
     galadriel: { hero: { far: 'models/galadriel_far_512.glb', close: 'models/galadriel_close_1k.glb' } },
     // Celeborn, Lord of Galadhrim: his own model on foot, as a Hero
     celeborn: { hero: { far: 'models/celeborn_far_512.glb', close: 'models/celeborn_close_1k.glb' } },
+    // Haldir: his sculpt carries a bow, so it is used only when he takes the Elf bow (without it he stays code-built)
+    haldir: { archer: { far: 'models/haldir_far_512.glb', close: 'models/haldir_close_1k.glb' } },
     elrond: {
       hero: { far: 'models/elrond_far_512.glb', close: 'models/elrond_close_1k.glb' },
       mounted: { far: 'models/elrond_mounted_far_512.glb', close: 'models/elrond_mounted_close_1k.glb' }
