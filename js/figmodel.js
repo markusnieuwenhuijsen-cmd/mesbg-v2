@@ -40,6 +40,8 @@
     // Rúmil, Warden of Caras Galadhon: his own model on foot, as a Hero
     rumil: { hero: { far: 'models/rumil_far_512.glb', close: 'models/rumil_close_1k.glb' } },
     // Orophin, Elf of Lothlorien: his own model on foot, as a Hero
+    lor_cap: { hero: { far: 'models/lor_cap_far_512.glb', close: 'models/lor_cap_close_1k.glb' } },
+    gal_cap: { hero: { far: 'models/gal_cap_far_512.glb', close: 'models/gal_cap_close_1k.glb' } },
     orophin: { hero: { far: 'models/orophin_far_512.glb', close: 'models/orophin_close_1k.glb' } },
     elrond: {
       hero: { far: 'models/elrond_far_512.glb', close: 'models/elrond_close_1k.glb' },
