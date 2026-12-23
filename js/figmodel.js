@@ -6,14 +6,46 @@
 (function () {
   // baseDiam: the sculpted base in the file's own units (metres for the first model, game units for the quad model)
   // one kind of model per weapon: an archer with a bow, a spearman with a spear, a swordsman otherwise
-  const FILES = {
-    lor_w: {
-      archer:  { far: 'models/archer_far_512.glb', close: 'models/archer_close_1k.glb', baseDiam: 1.08 },
-      sword:   { far: 'models/sword_far_512.glb',  close: 'models/sword_1k.glb',       baseDiam: 1.10 },
-      spear:   { far: 'models/spear_far_512.glb',  close: 'models/spear_1k.glb',       baseDiam: 0.075 }
-    }
+  // the armoured Elf warriors of the lists that have them (the lightly dressed Lothlorien Warrior and the
+  // Wood Elf Sentinel keep their code-built figures). The same three files serve every unit listed here.
+  const SETS = {
+    archer: { far: 'models/archer_far_512.glb', close: 'models/archer_close_1k.glb', baseDiam: 1.08 },
+    sword:  { far: 'models/sword_far_512.glb',  close: 'models/sword_1k.glb',       baseDiam: 1.10 },
+    spear:  { far: 'models/spear_far_512.glb',  close: 'models/spear_1k.glb',       baseDiam: 0.075 }
   };
+  const UNITS_WITH = ['gal_w', 'guard_gc', 'riv_w'];
+  // the green cloth turns blue for the High Elves (Rivendell and Lindon); the Galadhrim keep green
+  const BLUE = { riv_w: true };
+  const FILES = {};
+  for (const u of UNITS_WITH) FILES[u] = SETS;
+  // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
+  const NOT_SHOWN = ['banner', 'horn', 'drum'];
   const NEAR = 6;                  // distance (game units) at which the close-up version takes over
+  // a copy of a loaded scene whose materials turn the green cloth blue (only above the base, so the moss stays green)
+  function tinted(scene, blue) {
+    const s = scene.clone(true);
+    const box = new THREE.Box3().setFromObject(s);
+    const thr = box.min.y + .1 * (box.max.y - box.min.y);
+    s.traverse(o => {
+      if (!o.isMesh) return;
+      const mat = o.material.clone();
+      mat.customProgramCacheKey = () => 'figtint' + (blue ? 1 : 0);
+      mat.onBeforeCompile = sh => {
+        sh.uniforms.uThr = { value: thr };
+        sh.uniforms.uBlue = { value: blue ? 1 : 0 };
+        sh.vertexShader = 'varying float vObjY;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObjY = position.y;');
+        sh.fragmentShader = 'uniform float uThr; uniform float uBlue; varying float vObjY;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+          if (uBlue > .5 && vObjY > uThr) {
+            vec3 c = diffuseColor.rgb;
+            float gm = step(c.r, c.g) * step(c.b, c.g) * smoothstep(.02, .08, c.g - max(c.r, c.b));
+            vec3 L = vec3(dot(c, vec3(.3, .59, .11)));
+            diffuseColor.rgb = mix(c, clamp(L * vec3(.32, .58, 1.1), 0., 1.), gm);
+          }`);
+      };
+      o.material = mat;
+    });
+    return s;
+  }
   const cache = {};
   // which sculpted model a figure takes, from its gear (bow first, then spear, else sword)
   function kindOf(m) {
@@ -28,17 +60,23 @@
     ready(uid) { return !!cache[uid]; },
     // a figure is drawn sculpted only if its kind of model is loaded and it stands on its own base
     applies(m) {
-      return m.on == null && !!(cache[m.uid] && cache[m.uid][kindOf(m)]);
+      if (m.on != null || !cache[m.uid] || !cache[m.uid][kindOf(m)]) return false;
+      return !(m.gear && NOT_SHOWN.some(k => m.gear[k]));
     },
+    // resolves when every file has loaded (or failed); set by load()
+    loaded: Promise.resolve(),
     load() {
       // files cannot be fetched from file:// pages, so the code-built figures are used there (no error is logged)
       if (location.protocol === 'file:' || !window.THREE || !THREE.GLTFLoader) return Promise.resolve();
-      return Promise.all(Object.entries(FILES).map(([uid, f]) => {
-        const loadOne = url => new Promise(res => new THREE.GLTFLoader().load(url, gl => res(gl.scene), undefined, () => res(null)));
+      const byUrl = {};
+      const loadOne = url => byUrl[url] || (byUrl[url] = new Promise(res => new THREE.GLTFLoader().load(url, gl => res(gl.scene), undefined, () => res(null))));
+      const all = Promise.all(Object.entries(FILES).map(([uid, f]) => {
         return Promise.all(Object.entries(f).map(([kind, k]) => Promise.all([loadOne(k.far), loadOne(k.close)]).then(([far, close]) => {
-          if (far) { cache[uid] = cache[uid] || {}; cache[uid][kind] = { far, close: close || far, baseDiam: k.baseDiam }; }
+          if (far) { const blue = !!BLUE[uid]; cache[uid] = cache[uid] || {}; cache[uid][kind] = { far: tinted(far, blue), close: tinted(close || far, blue), baseDiam: k.baseDiam }; }
         })));
       }));
+      FigModel.loaded = all;
+      return all;
     },
     // the same shape as buildFigure's result: a team ring, the figure, hit area and ring
     build(m, r, team) {
