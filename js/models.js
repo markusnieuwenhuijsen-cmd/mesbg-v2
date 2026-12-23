@@ -1348,6 +1348,7 @@ function buildFigure(m) {
   const u = window.WT_U ? window.WT_U(m) : UNITS[m.uid], look = u.look, team = m.side === 'good' ? 0x2a5aa8 : 0x9c2a1e;
   const g = new THREE.Group();
   const r = m.r;
+  if (m.on == null && window.FigModel && FigModel.ready(m.uid)) return FigModel.build(m, r, team);   // sculpted model, when loaded
   if (m.on == null) g.add(base(r, team));   // a model riding a War Beast stands in its Howdah, not on a base
   const body = new THREE.Group(); body.position.y = .13; g.add(body);
   const gear = {}, og = m.gear;
