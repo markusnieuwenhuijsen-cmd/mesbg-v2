@@ -97,6 +97,8 @@
     if (m.gear && (m.gear.spear || m.gear.woodSpear)) return 'spear';
     return 'sword';
   }
+  // how far the sculpted figure sinks into the table: its shared base then rests on the grass, not above it
+  const SINK = 0.03;
   const FigModel = {
     ready(uid) { return !!cache[uid]; },
     // a figure is drawn sculpted only if its kind of model is loaded and it stands on its own base
@@ -166,7 +168,7 @@
       g.add(part(G3.tor(r * .99, .02, Math.PI * 2), M(team, { roughness: .45, metalness: .2 }), 0, .01, 0, Math.PI / 2));
       // body sits at .13 so that setProne() (which moves body by .13 or .25) still stands the figure on the table
       const body = new THREE.Group(); body.position.y = .13; g.add(body);
-      const holder = new THREE.Group(); holder.position.y = -.13; body.add(holder);   // the sculpted base sits at table level
+      const holder = new THREE.Group(); holder.position.y = -.13 - SINK; body.add(holder);   // the sculpted base sits at table level
       const s = 2 * r / c.base.diam;   // the base is drawn at its rule size: 25 mm is 1 game unit across, a horse's 40 mm more
       const far = c.far.clone(true);
       // until the close-up file has loaded, the far model stands in for it
