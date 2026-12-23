@@ -6332,6 +6332,7 @@ function frame() {
   requestAnimationFrame(frame); const now = performance.now();
   for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i], k = Math.min(1, (now - tw.t0) / tw.dur); tw.fn(k); if (k >= 1) { tweens.splice(i, 1); tw.done && tw.done(); } }
   if (FAST && now - lastRender < 400) return; lastRender = now;
+  if (window.FigModel) FigModel.lod(camera);
   if (tool !== 'eye') controls.update();
   const placed = [];
   if (G) document.querySelectorAll('.mk').forEach(b => {
