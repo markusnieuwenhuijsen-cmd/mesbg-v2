@@ -4,38 +4,61 @@
    from models.js is used. The close-up files load only when a figure first comes near the camera. Every copy of a
    unit shares the geometry and textures of one loaded file. */
 (function () {
-  // baseDiam: the sculpted base in the file's own units (metres for the first model, game units for the quad model)
   // one kind of model per weapon: an archer with a bow, a spearman with a spear, a swordsman otherwise
   // the armoured Elf warriors of the lists that have them (the lightly dressed Lothlorien Warrior and the
   // Wood Elf Sentinel keep their code-built figures). The same files serve every unit listed here.
   const SETS = {
-    archer: { far: 'models/archer_far_512.glb', close: 'models/archer_close_1k.glb', baseDiam: 1.08 },
-    sword:  { far: 'models/sword_far_512.glb',  close: 'models/sword_1k.glb',       baseDiam: 1.10 },
-    spear:  { far: 'models/spear_far_512.glb',  close: 'models/spear_1k.glb',       baseDiam: 0.075 }
+    archer: { far: 'models/archer_far_512.glb', close: 'models/archer_close_1k.glb' },
+    sword:  { far: 'models/sword_far_512.glb',  close: 'models/sword_1k.glb',       },
+    spear:  { far: 'models/spear_far_512.glb',  close: 'models/spear_1k.glb',       }
   };
   // the High Elves' cloth is blue: their own files, recoloured offline (the green cloth turned blue, the rest unchanged)
   const BLUE_SETS = {
-    archer: { far: 'models/archer_far_blue.glb', close: 'models/archer_far_blue.glb', baseDiam: 1.08 },
-    sword:  { far: 'models/sword_far_blue.glb',  close: 'models/sword_far_blue.glb',  baseDiam: 1.10 },
-    spear:  { far: 'models/spear_far_blue.glb',  close: 'models/spear_far_blue.glb',  baseDiam: 0.075 }
+    archer: { far: 'models/archer_far_blue.glb', close: 'models/archer_far_blue.glb' },
+    sword:  { far: 'models/sword_far_blue.glb',  close: 'models/sword_far_blue.glb',  },
+    spear:  { far: 'models/spear_far_blue.glb',  close: 'models/spear_far_blue.glb',  }
   };
   // THE TABLE: unit key -> its sculpted files by kind ('archer', 'spear', 'sword'; 'hero' for a named hero on foot,
   // 'mounted' for the same hero on his horse). To add a model: add its GLB files to models/, then one entry here.
-  // A kind without files leaves that figure code-built. baseDiam is the base disc in the file's own units.
+  // A kind without files leaves that figure code-built. The base disc is measured from each file, so no size is typed in.
   const FILES = {
     gal_w: SETS, guard_gc: SETS, riv_w: BLUE_SETS,
     elrond: {
-      hero: { far: 'models/elrond_far_512.glb', close: 'models/elrond_close_1k.glb', baseDiam: 1.30 },
-      mounted: { far: 'models/elrond_mounted_far_512.glb', close: 'models/elrond_mounted_close_1k.glb', baseDiam: 2.22 }
+      hero: { far: 'models/elrond_far_512.glb', close: 'models/elrond_close_1k.glb' },
+      mounted: { far: 'models/elrond_mounted_far_512.glb', close: 'models/elrond_mounted_close_1k.glb' }
     }
   };
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
   const NOT_SHOWN = ['banner', 'horn', 'drum'];
   const NEAR = 6;                  // distance (game units) at which the close-up version takes over
-  const cache = {};                // cache[uid][kind] = { far, close, url, baseDiam }
+  const cache = {};                // cache[uid][kind] = { far, base, close, closeBase, url }
   const byUrl = {};                // one download per file
   const live = new Set();          // figure groups made from a sculpted model
   const tmpV = new THREE.Vector3();
+  // the base disc of a loaded file: its centre and its width, from the lowest slice of the mesh (the cloak and
+  // horse above it are ignored). Returned in the file's own units.
+  function measure(scene) {
+    scene.updateMatrixWorld(true);
+    let minY = Infinity, maxY = -Infinity; const pts = [];
+    const v = new THREE.Vector3();
+    scene.traverse(o => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+      const pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        pts.push(v.x, v.y, v.z);
+        if (v.y < minY) minY = v.y; if (v.y > maxY) maxY = v.y;
+      }
+    });
+    const thr = minY + .02 * (maxY - minY);
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 3) {
+      if (pts[i + 1] > thr) continue;
+      if (pts[i] < x0) x0 = pts[i]; if (pts[i] > x1) x1 = pts[i];
+      if (pts[i + 2] < z0) z0 = pts[i + 2]; if (pts[i + 2] > z1) z1 = pts[i + 2];
+    }
+    return { minY, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, diam: Math.max(x1 - x0, z1 - z0) };
+  }
   function gltf(url) {
     return byUrl[url] || (byUrl[url] = new Promise(res => new THREE.GLTFLoader().load(url, gl => res(gl.scene), undefined, () => res(null))));
   }
@@ -67,7 +90,7 @@
         for (const [kind, k] of Object.entries(FILES[uid])) if (!(cache[uid] && cache[uid][kind])) list.push([uid, kind, k]);
       }
       const all = Promise.all(list.map(([uid, kind, k]) => gltf(k.far).then(far => {
-        if (far) { cache[uid] = cache[uid] || {}; cache[uid][kind] = { far, close: null, closing: false, url: k, baseDiam: k.baseDiam }; }
+        if (far) { cache[uid] = cache[uid] || {}; cache[uid][kind] = { far, base: measure(far), close: null, closeBase: null, closing: false, url: k }; }
       })));
       FigModel.loaded = all;
       return all;
@@ -90,13 +113,13 @@
       c.closing = true;
       gltf(c.url.close).then(scene => {
         if (!scene) return;
-        c.close = scene;
+        c.close = scene; c.closeBase = measure(scene);
         for (const g of live) {
           const ud = g.userData;
           if (ud.key !== uid + '|' + kind || ud.upgraded || !g.parent) continue;
           ud.upgraded = true;
           const old = ud.lod.close, nc = scene.clone(true);
-          nc.scale.setScalar(1 / c.baseDiam); nc.visible = old.visible;
+          const sc = 2 * ud.r / c.closeBase.diam; nc.scale.setScalar(sc); nc.position.set(-c.closeBase.cx * sc, -c.closeBase.minY * sc, -c.closeBase.cz * sc); nc.visible = old.visible;
           ud.holder.remove(old); ud.holder.add(nc); ud.lod.close = nc;
         }
       });
@@ -110,14 +133,19 @@
       // body sits at .13 so that setProne() (which moves body by .13 or .25) still stands the figure on the table
       const body = new THREE.Group(); body.position.y = .13; g.add(body);
       const holder = new THREE.Group(); holder.position.y = -.13; body.add(holder);   // the sculpted base sits at table level
-      const s = 2 * r / c.baseDiam;    // the base is drawn at its rule size: 25 mm is 1 game unit across, a horse's 40 mm more
+      const s = 2 * r / c.base.diam;   // the base is drawn at its rule size: 25 mm is 1 game unit across, a horse's 40 mm more
       const far = c.far.clone(true);
       // until the close-up file has loaded, the far model stands in for it
       const close = (c.close || c.far).clone(true);
       far.scale.setScalar(s); close.scale.setScalar(s);
+      // the base disc, not the whole figure, sits on the centre of the ring
+      const b = c.base, pf = [-b.cx * s, -b.minY * s, -b.cz * s];
+      far.position.set(pf[0], pf[1], pf[2]);
+      if (c.close) { const cb = c.closeBase, sc = 2 * r / cb.diam; close.scale.setScalar(sc); close.position.set(-cb.cx * sc, -cb.minY * sc, -cb.cz * sc); }
+      else close.position.set(pf[0], pf[1], pf[2]);
       close.visible = false;
       holder.add(far); holder.add(close);
-      g.userData.lod = { far, close }; g.userData.holder = holder; g.userData.key = m.uid + '|' + kind;
+      g.userData.lod = { far, close }; g.userData.holder = holder; g.userData.key = m.uid + '|' + kind; g.userData.r = r;
       g.userData.upgraded = !!c.close;
       live.add(g);
       const hh = m.height + .1;
