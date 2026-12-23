@@ -51,13 +51,21 @@
       }
     });
     const thr = minY + .02 * (maxY - minY);
+    // the centre of the base's outline, then the round disc that holds all of it: a 40 mm horse base is drawn
+    // as a round 40 mm disc even when the sculpt's base is oval
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < pts.length; i += 3) {
       if (pts[i + 1] > thr) continue;
       if (pts[i] < x0) x0 = pts[i]; if (pts[i] > x1) x1 = pts[i];
       if (pts[i + 2] < z0) z0 = pts[i + 2]; if (pts[i + 2] > z1) z1 = pts[i + 2];
     }
-    return { minY, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, diam: Math.max(x1 - x0, z1 - z0) };
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    let rad = 0;
+    for (let i = 0; i < pts.length; i += 3) {
+      if (pts[i + 1] > thr) continue;
+      rad = Math.max(rad, Math.hypot(pts[i] - cx, pts[i + 2] - cz));
+    }
+    return { minY, cx, cz, diam: 2 * rad };
   }
   function gltf(url) {
     return byUrl[url] || (byUrl[url] = new Promise(res => new THREE.GLTFLoader().load(url, gl => res(gl.scene), undefined, () => res(null))));
