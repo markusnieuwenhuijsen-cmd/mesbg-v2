@@ -45,7 +45,7 @@ Each file: the sculpt's JPEG texture restored byte for byte (hash checked by too
 | moria_watcher.glb | The Watcher in the Water (130 mm; water in the base) | The_Watcher_in_the_Water__06a51c11.glb | 06a51c11 |
 | moria_warg_marauder.glb | Warg Marauder (the Warg with three riders, 25 mm) | Warg_Maruader__314cad97.glb | 314cad97 |
 
-Open: the Drum object (Moria Goblin Drum, 2ce8bc91) is not used; the drummer's model carries the drum. The captain and shaman bases still have a white rock slab that the base tool did not cut; to check.
+Open: the Drum object (Moria Goblin Drum, 2ce8bc91) is not used. The drum units' crews are the units 'drummer' (Goblin Drummer, moria_gob_drummer) and 'bs_drummer' (Blackshield Drum Bearer, moria_bs_drum); the game draws the crew, so the drum itself is not a figure. The captain and shaman bases still have a white rock slab that the base tool did not cut; to check.
 
 ## The Beornings (MESBG_Cleaned)
 
@@ -101,3 +101,27 @@ The Captain of Númenor has a light rock on its base top. Not yet done: the moun
 | arwen_asfaloth_tts.glb | Arwen: Asfaloth | Arwen Undomiel: Asfaloth (01, c66fe163) | 40 | mount |
 | riv_cap_horse_tts.glb | Rivendell Captain: Horse, Elf bow and Elven lance | Rivendell Captain: Horse, Elf bow and Elven lance (04, e8b5d050) | 40 | mount |
 Not built, shown as icons: Knight with banner (the pack's banner model is on foot, so it is not used), shield, The One Ring.
+# Bronnen modellen
+
+Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-id uit MESBG_models.json). Texturen zijn ongewijzigd (byte voor byte). Niet te publiceren zonder akkoord van de maker, zie models-index.md.
+
+| bestand | collectie | naam in index | model-id | SHA-256 |
+|---|---|---|---|---|
+| mm_drummer.glb | MESBG_Cleaned | Mordor Orc Drummer | 38230734 | 260aae3957c8fc37 |
+| mm_kardush.glb | MESBG_Cleaned | Kardûsh the Firecaller | 9a7a70c0 | 64fd712320316174 |
+| mm_morannon_captain.glb | MESBG_Cleaned | Morannon Orc Captain | 9ea30087 | 322ded5ee64d1216 |
+| mm_morannon_warrior.glb | MESBG_Cleaned | Morannon Orc Warrior | fb5b6b8a | 03eb11b5bba1214c |
+| mm_mordor_troll.glb | MESBG_Cleaned | Mordor Troll | dddf406c | 24c0dfab5ff6f598 |
+| mm_morgul_stalker.glb | MESBG_Cleaned | Morgul Stalker | efc34bfd | 50b6f526677edafa |
+| mm_orc_captain.glb | MESBG_Cleaned | Orc Commander (Mordor Orc Captain, proposal) | c9b65aef | 9c805c88058e0188 |
+| mm_orc_tracker.glb | MESBG_Cleaned | Orc Tracker | 6c2b0a11 | 881acd2e8b9e556d |
+| mm_ringwraith_foot.glb | MESBG_Cleaned | Ringwraith C | 6bd2e338 | 7454fca45040da71 |
+| mm_ringwraith_horse.glb | MESBG_Cleaned | Ringwraith B: Horse | 50ad253f | ee77012b99e989c7 |
+| mm_spectre.glb | MESBG_Cleaned | Spectre | a5b521e4 | a20665ddb354e868 |
+| mm_taskmaster.glb | MESBG_Cleaned | Mordor Orc Taskmaster | f3e5d404 | 051f1e022004fca5 |
+| mm_witchking_afb.glb | MESBG_Cleaned | The Witch-King of Angmar A: Armoured Fell Beast, Morgul Blade | 6055b420 | a836cedb316f7d16 |
+| mm_witchking_foot.glb | MESBG_Cleaned | The Witch-King of Angmar C: Morgul Blade, Two-handed weapon | b3415eff | e1873786f6c720a0 |
+| mm_witchking_horse.glb | MESBG_Cleaned | The Witch-King of Angmar A: Horse, Morgul Blade | bb65d5fd | 39f829b2c9b71b80 |
+| mm_orc_warrior.glb | LOTR_Evil | Orc Warrior | 8e0c6777 | 8862249696697db8 |
+| bg_mouth.glb | MESBG_Cleaned | The Mouth of Sauron: | 84cc3e62 | fdd0fe281ee8e898 |
+| bg_troll_chief.glb | MESBG_Cleaned | Mordor Troll Chieftain: | 1523a8e0 | 34fd468a64d982c5 |

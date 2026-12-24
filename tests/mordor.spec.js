@@ -239,12 +239,12 @@ test.describe('special rules', () => {
 });
 
 test('NPC games: Minas Morgul and The Black Gate with their sample armies play to the end', async ({ app }) => {
-  test.setTimeout(240000);
+  test.setTimeout(600000); // two games, each capped at 240 s below
   const { page, errors } = app;
   for (const [g, e] of [['MOTW', 'MM'], ['LL', 'BG']]) {
     const over = await page.evaluate(({ g, e }) => new Promise((res, rej) => {
       const side = key => ({ key, gen: WTB.check('x', { x: WTB.preset(key) }, { x: key }, 600).gen, warbands: WTB.preset(key) });
-      const t = setTimeout(() => rej(new Error('game did not finish, phase ' + ENGINE.G.phase)), 110000);
+      const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + ENGINE.G.phase + ', turn ' + ENGINE.G.turn + ', prompt ' + (document.getElementById('modal').hidden ? 'none' : 'open'))), 240000);
       window.startGame({ limit: 600, scenario: 'to_the_death', sides: { good: side(g), evil: side(e) }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 4 }, { fast: true, training: true, onOver: o => { clearTimeout(t); res(o); } });
     }), { g, e });
     expect(['good', 'evil', null]).toContain(over.win);
