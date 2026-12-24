@@ -6040,9 +6040,12 @@ const GEARSVG = {
   banner: '<path d="M6 2v20" stroke="currentColor" stroke-width="2.2"/><path d="M7 4h12l-3 4 3 4H7z" fill="currentColor"/>',
   spear: '<path d="M5 21L17 7" stroke="currentColor" stroke-width="2.2"/><path d="M15 3l6 0-1 6-5 2z" fill="currentColor"/>',
   horn: '<path d="M3 8c6 0 11 3 16 9l2-3c-4-6-10-10-18-10z" fill="currentColor"/>',
-  twoH: '<path d="M12 2v15M8 17h8M12 17v5" stroke="currentColor" stroke-width="2.4" fill="none"/><path d="M12 2l2 3v10h-4V5z" fill="currentColor"/>'
+  twoH: '<path d="M12 2v15M8 17h8M12 17v5" stroke="currentColor" stroke-width="2.4" fill="none"/><path d="M12 2l2 3v10h-4V5z" fill="currentColor"/>',
+  shield: '<path d="M5 3h14v8c0 4-3 7-7 9-4-2-7-5-7-9z" fill="currentColor"/>',
+  ring: '<circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="3"/>',
+  horse: '<path d="M4 17c2-6 5-8 9-8l4-4 2 2-2 4 2 6h-3l-1-4h-3l-2 4z" fill="currentColor"/>'
 };
-const GEARNAME = { bow: 'bow', thrown: 'throwing weapons', banner: 'banner', spear: 'spear', horn: 'war horn', twoH: 'two-handed weapon' };
+const GEARNAME = { bow: 'bow', thrown: 'throwing weapons', banner: 'banner', spear: 'spear', horn: 'war horn', twoH: 'two-handed weapon', shield: 'shield', ring: 'The One Ring', horse: 'Asfaloth (horse)' };
 const narrow = () => innerWidth < 760;
 const UI = { profile: !narrow(), gear: true, heroes: true, dice: !narrow(), log: !narrow(), logFold: false, hint: true };
 try { Object.assign(UI, JSON.parse(localStorage.getItem('wartable-view') || '{}')); } catch (e) { }
@@ -6064,6 +6067,10 @@ function gearKeys(m) {
   if (m.gear.spear) k.push('spear');
   if (m.gear.horn) k.push('horn');
   if (m.gear.twoH) k.push('twoH');
+  // the options without a model of their own: a shield, The One Ring, and the horse of Asfaloth
+  if (m.gear.shield && !m.gear.banner) k.push('shield');
+  if (m.gear.ring) k.push('ring');
+  if (m.mount && m.mount.alive && m.mount.key === 'asfaloth') k.push('horse');
   return k;
 }
 function badgesOf(m) {

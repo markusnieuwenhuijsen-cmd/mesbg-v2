@@ -93,3 +93,11 @@ Open: the Rivendell Warrior and Rivendell Knight models in the pack are dark clo
 Rivendell list. They are used as they are for now; a recolour would need Markus's say-so (a whole-model recolour looked bad before).
 The Captain of Númenor has a light rock on its base top. Not yet done: the mounted Númenor and Last Alliance riders
 (Elendil, Gil-Galad and Isildur on horse, the Captain of Númenor mounted), which keep their current figures.
+
+## Option models (added for the wargear options)
+| file | option | TTS model (pack, id) | base | note |
+|---|---|---|---|---|
+| riv_w_banner_tts.glb | Rivendell Warrior: Banner | Rivendell Warrior: Banner (04, 8aa88e0d) | 25 | Meshy has no banner model |
+| arwen_asfaloth_tts.glb | Arwen: Asfaloth | Arwen Undomiel: Asfaloth (01, c66fe163) | 40 | mount |
+| riv_cap_horse_tts.glb | Rivendell Captain: Horse, Elf bow and Elven lance | Rivendell Captain: Horse, Elf bow and Elven lance (04, e8b5d050) | 40 | mount |
+Not built, shown as icons: Knight with banner (the pack's banner model is on foot, so it is not used), shield, The One Ring.

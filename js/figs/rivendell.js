@@ -4,12 +4,18 @@
   FigFiles.add({
     // the High Elves' cloth is blue: their own files, recoloured offline (the green cloth turned blue, the rest unchanged)
     // the Rivendell Warrior: Markus's own blue Meshy models (they have priority over the pack)
-    riv_w: BLUE_SETS,
+    // Markus's blue Meshy warriors; the banner has no Meshy model yet, so the pack's Rivendell Warrior banner
+    riv_w: Object.assign({}, BLUE_SETS, { banner: { far: 'models/riv_w_banner_tts.glb', close: 'models/riv_w_banner_tts.glb' } }),
     // the Rivendell Knight on horse: 40 mm base (cavalry)
+    // the Knight with a banner keeps the mounted sculpt; the pack's banner model is a figure on foot, so the banner shows as a badge
     riv_knight: { mounted: { far: 'models/riv_knight_tts.glb', close: 'models/riv_knight_tts.glb' } },
+    // the Rivendell Captain on his horse (the horse option: Elf bow and Elven lance): 40 mm
+    riv_cap: { hero: { far: 'models/riv_cap_tts.glb', close: 'models/riv_cap_tts.glb' },
+               mounted: { far: 'models/riv_cap_horse_tts.glb', close: 'models/riv_cap_horse_tts.glb' } },
     // the Rivendell Captain on foot, and the Rivendell and Lindon heroes (TTS Workshop models, one file each)
-    riv_cap: { hero: { far: 'models/riv_cap_tts.glb', close: 'models/riv_cap_tts.glb' } },
-    arwen: { hero: { far: 'models/arwen_tts.glb', close: 'models/arwen_tts.glb' } },
+    // Arwen on Asfaloth (the Asfaloth option): 40 mm
+    arwen: { hero: { far: 'models/arwen_tts.glb', close: 'models/arwen_tts.glb' },
+             mounted: { far: 'models/arwen_asfaloth_tts.glb', close: 'models/arwen_asfaloth_tts.glb' } },
     lindir: { hero: { far: 'models/lindir_tts.glb', close: 'models/lindir_tts.glb' } },
     cirdan: { hero: { far: 'models/cirdan_tts.glb', close: 'models/cirdan_tts.glb' } },
     elladan: { hero: { far: 'models/elladan_tts.glb', close: 'models/elladan_tts.glb' } },

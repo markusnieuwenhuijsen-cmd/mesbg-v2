@@ -72,6 +72,8 @@
   }
   // which sculpted model a figure takes, from its gear (bow first, then spear, else sword)
   function kindOf(m) {
+    // a mounted rider with a banner in place of the lance: its own sculpt (kind 'mountedBanner'), if it has one
+    if (m.mount && m.mount.alive && m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].mountedBanner) return 'mountedBanner';
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].mounted) return m.gear && m.gear.missile ? 'mounted' : (FILES[m.uid].mountedSh ? 'mountedSh' : 'mounted');
     if (m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].banner) return 'banner';
     // a drum on the gear: the drummer's own model carries the drum (its file is kind 'drum')
