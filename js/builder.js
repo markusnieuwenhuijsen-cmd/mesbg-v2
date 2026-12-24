@@ -175,7 +175,7 @@ function armyCard(side, l) {
   const k = OPEN_LISTS[l.id], A = ARMY[k], pk = R.lists[side] === k, look = armyLook(k);
   const heroes = Object.entries(A.heroes).filter(([h]) => !UNITS[h].companionOnly).sort((a, b) => TIERS[b[1]].rank - TIERS[a[1]].rank);
   const names = heroes.slice(0, 3).map(([h]) => hName(h).split(',')[0]);
-  return `<button class="tile open army ${pk ? 'pick' : ''}" data-list="${k}" data-side="${side}" aria-pressed="${pk}" style="--ac:${look.color}">
+  return `<button class="tile open army ${pk ? 'pick' : ''}" data-act="pickarmy" data-list="${k}" data-side="${side}" aria-pressed="${pk}" style="--ac:${look.color}">
     <span class="crest">${look.svg}</span>
     <span class="ai"><b>${esc(A.naam)}</b>${A.newModels ? '<span class="nm">(updated models)</span>' : ''}<small>${esc(BOOKS[l.book] || '')}</small>
       <span class="heroes">${esc(names.join(', '))}${heroes.length > 3 ? ` and ${heroes.length - 3} more` : ''}</span></span>
@@ -326,7 +326,8 @@ function drawSide(side) {
     .map(([h, t]) => `<option value="${h}">${esc(hName(h))}${UNITS[h].companion ? ' & ' + esc(UNITS[UNITS[h].companion].name) : ''} – ${UNITS[h].pts} pts (${TIERS[t].naam})${UNITS[h].legacy ? ' · Legacy' : ''}</option>`).join('');
   const who = online() ? 'You' : R.mode === 'npc' ? (R.you === side ? 'You' : 'The NPC') : side === 'good' ? 'Player 1' : 'Player 2';
   const look = armyLook(key);
-  box.innerHTML = `
+  const chooser = online() && !WTNET.ready ? `<section class="onarmies"><h3 class="${side}">Choose your army</h3><div class="armies">${LISTS.filter(l => l.side === side && OPEN_LISTS[l.id]).map(l => armyCard(side, l)).join('')}</div></section>` : '';
+  box.innerHTML = chooser + `
     <div class="colhead" style="--ac:${look.color}"><span class="crest">${look.svg}</span>
       <div class="cht"><h3 class="${side}">${esc(A.naam)} <small>· ${who}</small></h3>
       <div class="ptsline"><span class="pts"><b class="${c.pts > R.limit ? 'over' : ''}">${c.pts}</b> / ${R.limit} pts</span>${meter(c.pts, R.limit)}</div></div></div>
@@ -418,6 +419,11 @@ $('scrBuild').addEventListener('click', e => {
     case 'addwb': { const h = $('addHero_' + side).value; if (!h) return; wbs.push({ hero: h, opts: ((UNITS[h].mustMount || {})[R.lists[side]] || []).slice(), f: [] }); openWb[side].add(wbs.length - 1); break; }
     case 'delwb': wbs.splice(i, 1); openWb[side] = new Set([...openWb[side]].filter(k => k !== i).map(k => k > i ? k - 1 : k)); break;
     case 'preset': R.sides[side] = preset(R.lists[side]); openWb[side].clear(); break;
+    case 'pickarmy': {
+      const k = b.dataset.list;
+      if (R.lists[side] !== k) { R.lists[side] = k; R.sides[side] = preset(k); openWb[side].clear(); if (k === 'DS' && R.limit < 700) R.limit = 700; }
+      break;
+    }
     case 'clear': R.sides[side] = []; openWb[side].clear(); break;
     case 'addf': {
       const box = b.closest('.addunit'), uid = box.querySelector('[data-act=pickunit]').value, opt = $(`addG_${side}_${i}`).value;
