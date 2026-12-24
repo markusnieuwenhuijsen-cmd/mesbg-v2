@@ -1,0 +1,19 @@
+# Army of the Great Eye: model sources (batch 1: warriors)
+
+All models come from MESBG_Cleaned, except the Mordor Orc (LOTR_Evil, the same model as Minas Morgul in PR 51). Sculpt textures are the original JPEG bytes (checked by SHA-256 in tools/fix_model.py). Bases are rebased to the rule size with the dark rim and grass. Far and close use the same file.
+
+| File | Unit | Source (index id) | Base |
+|---|---|---|---|
+| mordor_orc_archer.glb | Mordor Orc (bow) | LOTR_Evil Orc Warrior (8e0c677727449f32) | 25 mm |
+| morannon_orc_sword.glb | Morannon Orc Warrior | Morannon Orc Warrior (fb5b6b8abb6d6954) | 25 mm |
+| morannon_orc_spear.glb | Morannon Orc Warrior, spear | Morannon Orc Warrior: Spear (a7e8f4b2a79ebe9a) | 25 mm |
+| mordor_uruk_sword.glb | Mordor Uruk-hai | Mordor Uruk-Hai (103c039883077c64) | 25 mm |
+| mordor_uruk_twohand.glb | Mordor Uruk-hai, two-handed | Mordor Uruk-Hai: Two-handed weapon (193360d50e97637a); turned 180° | 25 mm |
+| black_guard_sword.glb | Black Guard of Barad-dûr | Black Guard of Barad-dûr (4572dab5b8ce00bd) | 25 mm |
+| bn_warrior_sword.glb | Black Númenórean Warrior | Black Numenorean Warrior (36d89e028e385699); turned 180° | 25 mm |
+| mordor_warg_archer.glb | Mordor Warg Rider (bow) | Mordor Warg Rider: Orc bow (3394b1d5d7864e91) | 40 mm (mount) |
+| mordor_troll_sword.glb | Mordor Troll | Mordor Troll (dddf406c31409707) | 60 mm |
+| orc_tracker_archer.glb | Orc Tracker | Orc Tracker (6c2b0a112f53754a) | 25 mm |
+| morgul_stalker_sword.glb | Morgul Stalker | Morgul Stalker (efc34bfdb2a2a980) | 25 mm |
+
+Open: black_guard_sword faces away from the camera on the front sheet; turning it did not clearly help, so it is left unturned. Bn knight (mounted) is not in this batch.
