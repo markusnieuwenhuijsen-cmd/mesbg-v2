@@ -346,6 +346,7 @@ const flag = (m, f) => U(m).flags[f] || (isCav(m) && MOUNTS[m.mount.key].flags &
   : f === 'blades' && armyOf(m) === 'MM' && (m.uid === 'mordor_cap' || m.uid === 'mordor_orc') ? 1   // The Dead City (Minas Morgul)
   : f === 'fearless' && m.greatTroll ? 1   // Greatest of the Trolls (The Black Gate)
   : f === 'woodland' && scoutMarch(m) ? 1
+  : f === 'fearless' && m.uid === 'eomer' && armyOf(m) === 'KR' ? 1   // Fear no enemy (Kingdom of Rohan army bonus): Éomer is Fearless
   : f === 'fearless' && armyOf(m) === 'FP' && frodoAlive(m.side) ? 1   // You have my sword: friendly Fellowship models are Fearless while Frodo lives
   : f === 'fearless' && m.uid === 'boromir' && hobbitNear(m) ? 1   // Protect the little ones!: Fearless within 3" of a friendly Fellowship Hobbit
   : (f === 'woodland' || f === 'mountain') && armyOf(m) === 'FP' ? 1   // Traverse the Wilderness: Woodland Creature and Mountain Dweller
@@ -2003,6 +2004,8 @@ function courageAuto(m, why, vs) {
   const side = m.side;
   if (crownBlocks(m, vs)) return G.passed[m.id + why] ? 'already passed this turn' : '';
   if (flag(m, 'fearless') || m.fx.enrage) return 'Fearless';
+  // Fear no enemy (Kingdom of Rohan): friendly Rohan models that can draw Line of Sight to Éomer automatically pass their Courage Tests
+  if (armyOf(m) === 'KR' && kwHas(m, 'Rohan') && alive(side).some(o => o.uid === 'eomer' && o !== m && canSee(m, o))) return 'Fear no enemy';
   // Bodyguard (Beregond): while the General he guards is alive, he passes every Courage Test (TTA: same Faction as the General)
   if (flag(m, 'bodyguard') && alive(side).some(o => o.general && o.alive && o.id !== m.id)) return 'Bodyguard';
   // Aura of Command: the caster and friends within 6"

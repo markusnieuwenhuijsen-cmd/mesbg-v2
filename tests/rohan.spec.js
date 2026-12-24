@@ -236,3 +236,24 @@ test.describe('Kingdom of Rohan: The Price of Grief', () => {
     expect(await diceLeft(page)).toBe(1);                 // the 6 was not used
   });
 });
+
+/* Fear no enemy (Kingdom of Rohan army bonus): Éomer is Fearless, and friendly Rohan models that can draw Line of Sight to him pass their Courage Tests. */
+const FNE = {
+  good: { key: 'KR', gen: 'Éomer, Marshal of the Riddermark', warbands: [
+    { hero: 'eomer', opts: ['ff'], f: [{ uid: 'w_rohan', n: 2 }] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('Kingdom of Rohan: Fear no enemy', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: FNE }); });
+
+  test('Éomer is Fearless, and a Rohan warrior with Line of Sight to him passes Courage automatically', async ({ app }) => {
+    const r = await app.page.evaluate(() => {
+      const G = ENGINE.G, eo = G.models.find(m => m.uid === 'eomer'), w = G.models.find(m => m.uid === 'w_rohan');
+      w.x = eo.x + 3; w.z = eo.z;
+      return { eoFearless: !!ENGINE.flag(eo, 'fearless'), auto: ENGINE.courageAuto(w, 'Test') };
+    });
+    expect(r.eoFearless).toBe(true);
+    expect(r.auto).toBe('Fear no enemy');
+  });
+});
