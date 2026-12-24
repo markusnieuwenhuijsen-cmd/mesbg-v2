@@ -593,7 +593,7 @@ details.dice .fresh{margin-top:6px}
 #modal.dock .vs{align-self:center;font-size:13px}
 #modal.dock .box h3{font-size:21px}
 #modal.dock .col h4{font-size:17px}
-@media (max-width:760px){#modal.dock{place-items:end center;padding:10px}#modal.dock .box{max-height:46vh;overflow-y:auto}}
+@media (max-width:760px){#modal.dock{place-items:end center;padding:10px}#modal.dock .box{max-height:40vh;overflow-y:auto;padding:12px 14px}#modal.dock .box h3{font-size:18px}#modal.dock .box p{font-size:14px}#modal.dock .box .seal,#modal.dock .box button{min-height:38px;font-size:15px}}
 @media (max-width:620px){.her{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:minmax(0,1fr)}.vs{display:none}}
 @media (max-width:420px){#modal.dock .cols{grid-template-columns:minmax(0,1fr)}#modal.dock .vs{display:none}}
 
