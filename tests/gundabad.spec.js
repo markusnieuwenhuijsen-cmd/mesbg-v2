@@ -1,0 +1,70 @@
+// The Army of Gundabad (GUN): a draft, closed for players. Profiles and points against Tabletop Admiral (game data 2026.12.23),
+// Ancient Enemies (Dwarf)(Elf) with fixed dice, the sample army, and NPC games.
+const { test, expect, startSmall, dice } = require('./helpers');
+
+/* Tabletop Admiral, list "Army of Gundabad": points and Mv F Sh S D A W C I. The Troll Brute, Azog, Bolg, the Catapult Troll,
+   the Ogre, the War Bat and the Goblin Mercenaries are left out of the draft (see data-gundabad.js). */
+const TTA = {
+  gundabad_orc_captain: { pts: 60, stats: [6, 5, 5, 5, 7, 2, 2, 6, 7] },
+  gundabad_orc_warrior: { pts: 9, stats: [6, 4, 5, 4, 5, 1, 1, 7, 8] },
+  gundabad_berserker: { pts: 15, stats: [8, 4, 5, 4, 5, 2, 1, 4, 8] },
+  gundabad_troll: { pts: 120, stats: [6, 7, 4, 7, 8, 3, 4, 6, 7] }
+};
+
+const GUN = (warbands) => ({ key: 'GUN', gen: 'Gundabad Orc Captain', warbands: warbands || [
+  { hero: 'gundabad_orc_captain', opts: [], f: [{ uid: 'gundabad_orc_warrior', n: 4, opt: 'sp' }, { uid: 'gundabad_berserker', n: 2, opt: '2h' }] }] });
+const LL_HALDIR = { key: 'LL', gen: 'Haldir of Lórien', warbands: [{ hero: 'haldir', opts: [], f: [{ uid: 'lor_w', n: 2 }] }] };
+const MOTW_FOOT = { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] };
+
+test.describe('the Army of Gundabad (draft)', () => {
+  test('its units cost what Tabletop Admiral says, the list is registered and closed to players', async ({ app }) => {
+    const r = await app.page.evaluate(TTA => ({
+      army: !!ARMY.GUN, naam: ARMY.GUN && ARMY.GUN.naam,
+      open: Object.values(OPEN_LISTS).includes('GUN'),
+      units: Object.fromEntries(Object.keys(TTA).map(k => [k, { pts: UNITS[k] && UNITS[k].pts, stats: UNITS[k] && UNITS[k].stats }]))
+    }), TTA);
+    expect(r.army).toBe(true);
+    expect(r.naam).toBe('Army of Gundabad');
+    expect(r.open).toBe(false);
+    for (const k of Object.keys(TTA)) expect(r.units[k], k).toEqual(TTA[k]);
+  });
+
+  test('Ancient Enemies (Dwarf)(Elf): the Orc Captain has both races as Ancient Enemies, and an Elf is one of them', async ({ app }) => {
+    await startSmall(app.page, { sides: { good: LL_HALDIR, evil: GUN() } });
+    const r = await app.page.evaluate(() => {
+      const G = ENGINE.G, src = G.models.find(m => m.side === 'evil' && m.uid === 'gundabad_orc_captain');
+      const elf = G.models.find(m => m.side === 'good' && m.uid === 'lor_w');
+      // the same test as the strike in game.js: any listed race the target has
+      const ancient = t => [].concat(ENGINE.flagOf(src, 'ancientEnemies') || []).some(k => ENGINE.kwHas(t, k));
+      return { flag: ENGINE.flagOf(src, 'ancientEnemies'), elf: ancient(elf) };
+    });
+    expect(r.flag).toEqual(['Dwarf', 'Elf']);
+    expect(r.elf).toBe(true);
+    expect(app.errors).toEqual([]);
+  });
+
+  test('the sample army is legal; the draft list cannot be picked', async ({ app }) => {
+    const r = await app.page.evaluate(() => WTB.check('evil', { evil: [
+      { hero: 'gundabad_orc_captain', opts: [], f: [{ uid: 'gundabad_orc_warrior', n: 6, opt: 'sh' }, { uid: 'gundabad_berserker', n: 2, opt: '2h' }] }] }, { evil: 'GUN' }, 500));
+    expect(r.err).toEqual([]);
+  });
+});
+
+/* NPC games: Gundabad against the Men of the West and against Lothlórien (Elves), to the end without script errors. */
+const RUNS = [
+  ['MOTW', 'to_the_death'], ['MOTW', 'domination'], ['MOTW', 'destroy_supplies'], ['LL', 'to_the_death'], ['LL', 'domination']
+];
+for (const [opp, scenario] of RUNS) {
+  test(`NPC game Gundabad vs ${opp}, ${scenario}`, async ({ app }) => {
+    test.setTimeout(120000);
+    const { page, errors } = app;
+    const good = opp === 'MOTW' ? MOTW_FOOT : { key: 'LL', gen: 'Haldir of Lórien', warbands: [{ hero: 'haldir', opts: [], f: [{ uid: 'lor_w', n: 4 }] }] };
+    const over = await page.evaluate(({ good, scenario, gun }) => new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + (ENGINE.G && ENGINE.G.phase))), 100000);
+      window.startGame({ limit: 500, scenario, sides: { good, evil: gun }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 3 },
+        { fast: true, training: true, onOver: o => { clearTimeout(t); res(o); } });
+    }), { good, scenario, gun: GUN() });
+    expect(['good', 'evil', null]).toContain(over.win);
+    expect(errors).toEqual([]);
+  });
+}

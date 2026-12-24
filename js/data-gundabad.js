@@ -1,0 +1,60 @@
+/* War Table – the Army of Gundabad (GUN) of the Shadow, a draft: closed for players. Profiles, points, tiers and wargear from
+   Tabletop Admiral (game data 2026.12.23, list "Army of Gundabad"). Units are the ones whose rules are all in the game.
+   Left out for now (see the PR): Azog, Bolg, the Gundabad Catapult Troll, the Gundabad Ogre, the War Bat, the Goblin Mercenaries
+   (their rules are not in the game yet), and the Troll Brute (no profile in Tabletop Admiral). Scythe Gauntlets (no weapon
+   profile yet) is not offered. Army rules Commander of Legions, The Horn of Gorgoroth and Raise the Banners are not in the game yet.
+   Loaded after data-harad-army.js. */
+
+Object.assign(UNITS, {
+  /* ===== Army of Gundabad ===== */
+  gundabad_orc_captain: {
+    name: 'Gundabad Orc Captain', side: 'evil', hero: 1, pts: 60, base: 25,
+    kw: ['Orc', 'Gundabad', 'Infantry'], stats: [6, 5, 5, 5, 7, 2, 2, 6, 7], mwf: [2, 1, 1],
+    melee: { type: 'hand' }, gear: 'Heavy armour, shield, hand weapon',
+    heroics: ['Heroic March'], rules: ['Ancient Enemies (Dwarf)(Elf)'], flags: { ancientEnemies: ['Dwarf', 'Elf'] },
+    opts: [], look: { kind: 'orc', style: 'captain', height: 1.3 }
+  },
+  gundabad_orc_warrior: {
+    name: 'Gundabad Orc Warrior', side: 'evil', pts: 9, base: 25, must: 1,
+    kw: ['Orc', 'Gundabad', 'Infantry'], stats: [6, 4, 5, 4, 5, 1, 1, 7, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon',
+    heroics: [], rules: ['Ancient Enemies (Dwarf)(Elf)'], flags: { ancientEnemies: ['Dwarf', 'Elf'] },
+    opts: [{ id: 'bsh', naam: 'Banner and shield', pts: 26, banner: 1, shield: 1 },
+           { id: 'banner', naam: 'Banner', pts: 25, banner: 1 },
+           { id: 'sh', naam: 'Shield', pts: 1, shield: 1 },
+           { id: 'sp', naam: 'Spear', pts: 1, spear: 1 }],
+    look: { kind: 'orc', style: 'orcWarrior', height: 1.2 }
+  },
+  gundabad_berserker: {
+    name: 'Gundabad Berserker', side: 'evil', pts: 15, base: 25, must: 1,
+    kw: ['Orc', 'Gundabad', 'Infantry'], stats: [8, 4, 5, 4, 5, 2, 1, 4, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon',
+    heroics: [], rules: ['Ancient Enemies (Dwarf)(Elf)', 'Oblivious to Pain'],
+    flags: { ancientEnemies: ['Dwarf', 'Elf'], oblivious: 1 },
+    opts: [{ id: '2h', naam: 'Two-handed weapon', pts: 1, twoH: 1 }],
+    look: { kind: 'orc', style: 'orcWarrior', height: 1.25 }
+  },
+  gundabad_troll: {
+    name: 'Gundabad Troll', side: 'evil', pts: 120, base: 80,
+    kw: ['Troll', 'Gundabad', 'Infantry', 'Monster'], stats: [6, 7, 4, 7, 8, 3, 4, 6, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Heavy armour, Crushing Club',
+    heroics: [], rules: ['Ancient Enemies (Dwarf)(Elf)', 'Dominant (4)', 'Large Target', 'Terror'],
+    flags: { ancientEnemies: ['Dwarf', 'Elf'], largeTarget: 1, terror: 1, monster: 1 },
+    opts: [], look: { kind: 'troll', height: 2.3 }
+  }
+});
+
+Object.assign(ARMY, {
+  GUN: {
+    naam: 'Army of Gundabad', side: 'evil',
+    heroes: { gundabad_orc_captain: 'fortitude' },
+    warriors: ['gundabad_orc_warrior', 'gundabad_berserker', 'gundabad_troll'],
+    regels: [
+      ['Ancient Enemies (Dwarf)(Elf)', 'Re-rolls 1s To Wound in Combat against Dwarves and Elves.']
+    ]
+  }
+});
+
+Object.assign(RULE_TEXT, {
+  'Ancient Enemies (Dwarf)(Elf)': ['Re-rolls 1s To Wound in Combat against Dwarves and against Elves.', 1]
+});
