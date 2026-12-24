@@ -5,18 +5,20 @@
 3) keeps the upload's vertex normals (a uniform scale does not change them)
 4) attaches Elrond's shared base and grass top, centred on their own centres (the 25 mm disc, black rim)
 
-Usage: python3 glorfindel_cut.py upload.glb elrond_on_foot.glb out.glb
+Usage: python3 glorfindel_cut.py upload.glb elrond.glb out.glb [block_top]
+(elrond.glb: Elrond on foot for the foot model, Elrond mounted for the mounted one; block_top defaults to the on-foot value)
 """
 import sys, numpy as np, trimesh, warnings
 warnings.filterwarnings('ignore')
-BLOCK_TOP = 0.1795
+BLOCK_TOP = 0.1795   # the on-foot upload's block top; the mounted upload's is BLOCK_TOP_MOUNTED
+BLOCK_TOP_MOUNTED = 0.2335
 
-def main(src, elrond, dst):
+def main(src, elrond, dst, block_top=BLOCK_TOP):
     s = trimesh.load(src, process=False)
     g = s.to_geometry() if hasattr(s, 'to_geometry') else s
     cen = g.triangles_center
     # the block's flat top (faces that point up just above BLOCK_TOP) goes too, or it shows as a pale disc under him
-    keep = (cen[:, 1] >= BLOCK_TOP) & ~((g.face_normals[:, 1] > 0.9) & (cen[:, 1] < BLOCK_TOP + 0.008))
+    keep = (cen[:, 1] >= block_top) & ~((g.face_normals[:, 1] > 0.9) & (cen[:, 1] < block_top + 0.008))
     used = np.unique(g.faces[keep])
     remap = -np.ones(len(g.vertices), int); remap[used] = np.arange(len(used))
     f2 = remap[g.faces[keep]]
@@ -45,4 +47,4 @@ def main(src, elrond, dst):
     print('ok', dst)
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    main(sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]) if len(sys.argv) > 4 else BLOCK_TOP)
