@@ -1888,7 +1888,7 @@ function flash(t) { if (FAST) return; if (isHost() && G && (actor || whoActs() =
 /* ================= Dialogs ================= */
 let pending = null;
 $('box').addEventListener('change', e => { const i = e.target; if (i.type !== 'radio' || !/^h\d+$/.test(i.name)) return; const d = i.closest('.hrow') && i.closest('.hrow').querySelector('.hdesc'); if (d) d.textContent = i.value ? HEROIC_TXT[i.value] || '' : ''; });
-function ask(html, owner) { return new Promise(res => { askOwner = owner || 'any'; $('box').innerHTML = html; $('modal').hidden = false; pending = res; applyOwner(); const f = $('box').querySelector('button:not([disabled])'); f && f.focus(); }); }
+function ask(html, owner) { return new Promise(res => { askOwner = owner || 'any'; $('box').innerHTML = html; $('modal').hidden = false; if (G) $('modal').classList.add('dock'); pending = res; applyOwner(); const f = $('box').querySelector('button:not([disabled])'); f && f.focus(); }); }
 $('box').addEventListener('click', e => {
   const b = e.target.closest('[data-v]'); if (!b || !pending) return;
   const vals = {}; $('box').querySelectorAll('input,select').forEach(i => { if (i.type === 'radio') { if (i.checked) vals[i.name] = i.value; else if (!(i.name in vals)) vals[i.name] = ''; return; } vals[i.name || i.id] = i.type === 'checkbox' ? i.checked : i.value; });
@@ -2369,15 +2369,26 @@ function whipsFree(m, h, groups) {
   groups.push({ label: `Whips of the Master: ${nm(m)} (4+)`, side: m.side, dice: [r], ok, res: ok ? 'free' : 'Might spent' });
   return ok;
 }
-/* Heroic choice: tap a Hero's name to see where he stands. The dialog steps aside (choices are kept) until Back. */
-let peekSave = null;
+/* Heroic choice: tap a Hero's name to see where he stands. He gets a gold ring and the camera
+   comes close. On a narrow screen (phone) the dialog steps aside until Back; on a wide screen it stays
+   beside the table. */
+let peekSave = null, peekRing = null;
+const narrowScreen = () => innerWidth <= 760;
+function clearPeekRing() { if (peekRing) { scene.remove(peekRing); peekRing = null; } }
 function peekHero(id) {
   const m = G.models[id]; if (!m) return;
-  if (!peekSave) peekSave = { p: camera.position.clone(), t: controls.target.clone() };
-  hov = id; updateRings();
-  const tgt = new V(m.x, heightAt(m.x, m.z) + .5, m.z), off = peekSave.p.clone().sub(peekSave.t), pos = tgt.clone().add(off);
+  clearPeekRing();
+  peekRing = new THREE.Group();
+  for (const [r, op] of [[m.r + 1.1, .95], [m.r + 1.5, .6]]) peekRing.add(loop3(m.x, m.z, r, 0xf6c443, op));
+  scene.add(peekRing);
+  if (narrowScreen() && !peekSave) peekSave = { p: camera.position.clone(), t: controls.target.clone() };
+  hov = null; updateRings();
+  const tgt = new V(m.x, heightAt(m.x, m.z) + .5, m.z);
+  const dir = camera.position.clone().sub(controls.target); if (dir.length() < .1) dir.set(0, 1, 1);
+  const pos = tgt.clone().addScaledVector(dir.normalize(), 12);
   const p0 = camera.position.clone(), t0 = controls.target.clone();
   tween(500, k => { const q = ease(k); camera.position.lerpVectors(p0, pos, q); controls.target.lerpVectors(t0, tgt, q); });
+  if (!narrowScreen()) return;
   $('modal').hidden = true;
   let bar = $('peekbar');
   if (!bar) { bar = document.createElement('div'); bar.id = 'peekbar'; document.body.appendChild(bar); bar.addEventListener('click', e => { if (e.target.closest('[data-back]')) peekBack(); }); }
@@ -2385,8 +2396,9 @@ function peekHero(id) {
   bar.hidden = false;
 }
 function peekBack() {
-  if (!peekSave) return;
-  const s = peekSave; peekSave = null; hov = null; updateRings();
+  clearPeekRing();
+  if (!peekSave) { $('peekbar') && ($('peekbar').hidden = true); return; }
+  const s = peekSave; peekSave = null; updateRings();
   const p0 = camera.position.clone(), t0 = controls.target.clone();
   tween(400, k => { const q = ease(k); camera.position.lerpVectors(p0, s.p, q); controls.target.lerpVectors(t0, s.t, q); });
   $('peekbar').hidden = true; $('modal').hidden = false;
@@ -2433,6 +2445,7 @@ async function declareHeroics(phase) {
     }
   }
   if (docked === false) $('modal').classList.remove('dock');
+  clearPeekRing();
   const whips = [], mob = [], free = await masterOfBattle(dec, phase, mob);
   if (mob.length) tray('Master of Battle', mob);
   for (const [id, h] of Object.entries(dec)) {
