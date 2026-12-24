@@ -4,7 +4,9 @@
   FigFiles.add({
     elendil: { hero: { far: 'models/elendil_tts.glb', close: 'models/elendil_tts.glb' } },
     gilgalad: { hero: { far: 'models/gilgalad_tts.glb', close: 'models/gilgalad_tts.glb' } },
-    isildur: { hero: { far: 'models/isildur_tts.glb', close: 'models/isildur_tts.glb' } },
+    // Isildur on foot, and on his horse (the Horse option): 40 mm base
+    isildur: { hero: { far: 'models/isildur_tts.glb', close: 'models/isildur_tts.glb' },
+               mounted: { far: 'models/isildur_mounted_tts.glb', close: 'models/isildur_mounted_tts.glb' } },
     erestor: { hero: { far: 'models/erestor_tts.glb', close: 'models/erestor_tts.glb' } },
     // the Warrior of Númenor: TTS Workshop models (one file per kind, same collection)
     num_w: { archer: { far: 'models/num_w_archer_tts.glb', close: 'models/num_w_archer_tts.glb' },

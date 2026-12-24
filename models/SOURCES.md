@@ -21,9 +21,6 @@ Original sculpt textures kept (SHA-256 checked). Facing: turned by tools/rotate_
 | cirdan_tts.glb | cirdan | Cirdan of the Grey Havens (01, ee5a4ce4) | 25 | 180 |
 | elladan_tts.glb | elladan | Elladan (01, 25c77eb7) | 25 | 0 |
 | elrohir_tts.glb | elrohir | Elrohir (01, 712ba28d) | 25 | 0 |
-| riv_w_sword_tts.glb | riv_w (sword) | Rivendell Warrior (04, 86f43e78) | 25 | 0 |
-| riv_w_spear_tts.glb | riv_w (spear) | Rivendell Warrior: Shield and Elven spear (04, b2f67ebe) | 25 | 180 |
-| riv_w_archer_tts.glb | riv_w (archer) | Rivendell Warrior: Elf Bow (04, c21ae770) | 25 | 0 |
 | num_w_sword_tts.glb | num_w (sword) | Warrior of Numenor: Shield (04, 02b72168) | 25 | 180 |
 | num_w_spear_tts.glb | num_w (spear) | Warrior of Numenor: Shield and spear (04, 94789940) | 25 | 180 |
 | num_w_archer_tts.glb | num_w (archer) | Warrior of Numenor: Longbow (04, 17adcbe2) | 25 | 180 |

@@ -3,10 +3,8 @@
   const { SETS, BLUE_SETS } = window.FigFiles;
   FigFiles.add({
     // the High Elves' cloth is blue: their own files, recoloured offline (the green cloth turned blue, the rest unchanged)
-    // the Rivendell Warrior: TTS Workshop models (one file per kind, same collection so the colours match)
-    riv_w: { archer: { far: 'models/riv_w_archer_tts.glb', close: 'models/riv_w_archer_tts.glb' },
-             spear: { far: 'models/riv_w_spear_tts.glb', close: 'models/riv_w_spear_tts.glb' },
-             sword: { far: 'models/riv_w_sword_tts.glb', close: 'models/riv_w_sword_tts.glb' } },
+    // the Rivendell Warrior: Markus's own blue Meshy models (they have priority over the pack)
+    riv_w: BLUE_SETS,
     // the Rivendell Knight on horse: 40 mm base (cavalry)
     riv_knight: { mounted: { far: 'models/riv_knight_tts.glb', close: 'models/riv_knight_tts.glb' } },
     // the Rivendell Captain on foot, and the Rivendell and Lindon heroes (TTS Workshop models, one file each)
