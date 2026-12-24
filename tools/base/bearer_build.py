@@ -23,7 +23,7 @@ uvc = g.visual.uv[f].mean(1)
 px = np.clip((uvc[:, 0] * W).astype(int), 0, W - 1); py = np.clip(((1 - uvc[:, 1]) * H).astype(int), 0, H - 1)
 lum255 = tex[py, px].mean(1) * 255
 # 1) the plinth: faces inside the disc, between 0.09 and 0.14 above the table, dark
-cut = ((rad < 0.52) & (fc[:, 1] > 0.09) & (fc[:, 1] < 0.14) & (lum255 < 90)) | ((rad > 0.36) & (rad < 0.52) & (fc[:, 1] > 0.05) & (fc[:, 1] < 0.21) & (lum255 < 90))
+cut = ((rad < 0.52) & (fc[:, 1] > 0.09) & (fc[:, 1] < 0.14) & (lum255 < 90)) | ((rad > 0.27) & (rad < 0.40) & (fc[:, 1] > 0.07) & (fc[:, 1] < 0.115))  # raised disc, by position (this runs before the 1.45 scale: final radius 0.36 to 0.58)
 print('plinth faces cut', int(cut.sum()))
 g.update_faces(~cut); g.remove_unreferenced_vertices()
 # texture work
