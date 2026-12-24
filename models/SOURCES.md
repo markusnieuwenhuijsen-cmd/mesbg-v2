@@ -29,6 +29,7 @@ Original sculpt textures kept (SHA-256 checked). Facing: turned by tools/rotate_
 | num_w_archer_tts.glb | num_w (archer) | Warrior of Numenor: Longbow (04, 17adcbe2) | 25 | 180 |
 | riv_knight_tts.glb | riv_knight | 1x Rivendell Knight (01, cb692e42) | 40 | 270 |
 
-Open: the Rivendell Warrior and Knight models have dark or orange colours in the pack, not the blue of the Rivendell
-list (the Rivendell Warrior is recoloured blue only for the sculpted Blue_SETS). The Captain of Númenor has a light
-rock base top. Check these before the models go live for those armies.
+Open: the Rivendell Warrior and Rivendell Knight models in the pack are dark cloaked or orange and teal, not the blue of the
+Rivendell list. They are used as they are for now; a recolour would need Markus's say-so (a whole-model recolour looked bad before).
+The Captain of Númenor has a light rock on its base top. Not yet done: the mounted Númenor and Last Alliance riders
+(Elendil, Gil-Galad and Isildur on horse, the Captain of Númenor mounted), which keep their current figures.
