@@ -343,6 +343,7 @@ const isCav = m => !!(m.mount && m.mount.alive);
 const isMonster = m => !!(U(m).flags.monster || (isCav(m) && MOUNTS[m.mount.key].monster));
 const armyOf = m => G && G.sides && G.sides[m.side] ? G.sides[m.side].key : null;
 const flag = (m, f) => f === 'poisoned' && armyOf(m) === 'HAR' && U(m).flags.poisoned === 'bow' ? 'all'   // The Scorpion's Sting (Harad): Poisoned Attacks (bow) become Poisoned Attacks on all weapons
+  : f === 'harbinger' && armyOf(m) === 'HAR' && (m.uid === 'mumak' || m.uid === 'royal_mumak') ? 12   // War Beasts from the South (Harad): friendly Mûmakil are Harbingers of Evil (12")
   : U(m).flags[f] || (isCav(m) && MOUNTS[m.mount.key].flags && MOUNTS[m.mount.key].flags[f]) || (f === 'resistMagic' && armyOf(m) && armyResist(m) ? 1
   : f === 'blades' && armyOf(m) === 'MM' && (m.uid === 'mordor_cap' || m.uid === 'mordor_orc') ? 1   // The Dead City (Minas Morgul)
   : f === 'fearless' && m.greatTroll ? 1   // Greatest of the Trolls (The Black Gate)

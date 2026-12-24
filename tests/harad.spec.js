@@ -5,7 +5,7 @@ const { test, expect, startSmall } = require('./helpers');
 /* Tabletop Admiral, list "Harad": points of the units that are in the list now. The War Mûmak and the Mumak War Leader
    are not in the list yet (no profile in the game data). */
 const TTA_PTS = { golden_king: 130, harad_king: 70, betrayer: 130, harad_taskmaster: 45, harad_chieftain: 50,
-  watcher_karna: 9, abrakhan_guard: 9, harad_raider: 11, harad_warrior: 6 };
+  watcher_karna: 9, abrakhan_guard: 9, harad_raider: 11, harad_warrior: 6, mumak_leader: 400, war_mumak: 250 };
 
 const HARAD = { key: 'HAR', gen: 'Haradrim Taskmaster', warbands: [
   { hero: 'harad_taskmaster', opts: [], f: [{ uid: 'harad_warrior', n: 3, opt: 'bow' }, { uid: 'harad_warrior', n: 3, opt: 'sp' }] }] };
@@ -22,7 +22,7 @@ test.describe('the Harad army', () => {
     expect(r.naam).toBe('Harad');
     expect(r.open).toBe(false);
     expect(r.pts).toEqual(TTA_PTS);
-    expect(r.heroes).toEqual(['betrayer', 'golden_king', 'harad_chieftain', 'harad_king', 'harad_taskmaster']);
+    expect(r.heroes).toEqual(['betrayer', 'golden_king', 'harad_chieftain', 'harad_king', 'harad_taskmaster', 'mumak_leader', 'war_mumak']);
     expect(r.warriors).toEqual(['abrakhan_guard', 'harad_raider', 'harad_warrior', 'watcher_karna']);
   });
 
@@ -36,6 +36,14 @@ test.describe('the Harad army', () => {
     expect(r.over).toMatch(/Too many bows: 4, at most 3 \(half of the warriors\)/);
     expect(r.odd).toBe('');
     expect(r.oddOver).toMatch(/Too many bows: 6, at most 5 \(half of the warriors\)/);
+  });
+
+  test('War Beasts from the South: a friendly Mûmak is a Harbinger of Evil (12")', async ({ app }) => {
+    await startSmall(app.page, { sides: { good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] },
+      evil: { key: 'HAR', gen: 'Haradrim Commander (War Mûmak)', warbands: [{ hero: 'war_mumak', opts: [], f: [{ uid: 'harad_warrior', n: 3, opt: 'sp' }] }] } } });
+    const r = await app.page.evaluate(() => ENGINE.G.models.filter(m => m.side === 'evil' && m.uid === 'mumak').map(m => ENGINE.flagOf(m, 'harbinger')));
+    expect(r.length).toBeGreaterThan(0);
+    expect(r.every(h => h === 12)).toBe(true);
   });
 
   test('The Scorpion’s Sting: Poisoned Attacks (bow) become Poisoned Attacks on all weapons', async ({ app }) => {
