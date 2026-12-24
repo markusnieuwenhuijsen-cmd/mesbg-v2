@@ -26,3 +26,6 @@ Collection: MESBG_Cleaned for all files. Steam Workshop id = source_id.
 | maa_da.glb | Man-at-arms of Dol Amroth | MESBG_Cleaned | 3517347780 | MESBG_Modellen_03.zip |
 | w_mt.glb | Warrior of Minas Tirith: Shield | MESBG_Cleaned | 3517347780 | MESBG_Modellen_04.zip |
 | w_rohan.glb | Warrior of Rohan: Shield | MESBG_Cleaned | 3517347780 | MESBG_Modellen_04.zip |
+
+## eomer_foot.glb
+- Eomer w/ spear (foot), LOTR_Good, index id c998382a, file models/LOTR_Good/Eomer_w_spear__c998382a.glb in MESBG_Modellen_05. Base 25 mm via fix_model.py (sculpt hash OK). Used for the foot Eomer hero; eomer.glb stays for the mounted Eomer.

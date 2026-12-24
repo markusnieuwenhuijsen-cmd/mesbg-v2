@@ -14,7 +14,7 @@
     gwaihir: { hero: { far: 'models/motw/gwaihir.glb', close: 'models/motw/gwaihir.glb' } },
     merry: { hero: { far: 'models/motw/merry.glb', close: 'models/motw/merry.glb' } },
     pippin: { hero: { far: 'models/motw/pippin.glb', close: 'models/motw/pippin.glb' } },
-    eomer: { hero: { far: 'models/motw/eomer.glb', close: 'models/motw/eomer.glb' }, mounted: { far: 'models/motw/eomer.glb', close: 'models/motw/eomer.glb' } },
+    eomer: { hero: { far: 'models/motw/eomer_foot.glb', close: 'models/motw/eomer_foot.glb' }, mounted: { far: 'models/motw/eomer.glb', close: 'models/motw/eomer.glb' } },
     great_eagle: { hero: { far: 'models/motw/eagle.glb', close: 'models/motw/eagle.glb' }, sword: { far: 'models/motw/eagle.glb', close: 'models/motw/eagle.glb' } },
     knight_da: { sword: { far: 'models/motw/knight_da.glb', close: 'models/motw/knight_da.glb' }, spear: { far: 'models/motw/knight_da.glb', close: 'models/motw/knight_da.glb' }, archer: { far: 'models/motw/knight_da.glb', close: 'models/motw/knight_da.glb' } , mounted: { far: 'models/motw/knight_lance.glb', close: 'models/motw/knight_lance.glb' } },
     maa_da: { sword: { far: 'models/motw/maa_da.glb', close: 'models/motw/maa_da.glb' }, spear: { far: 'models/motw/maa_da.glb', close: 'models/motw/maa_da.glb' }, archer: { far: 'models/motw/maa_da.glb', close: 'models/motw/maa_da.glb' } },
