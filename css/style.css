@@ -568,6 +568,12 @@ button.fold svg{width:16px;height:16px;transition:transform .2s}
 .who{border-bottom:1px dotted currentColor;cursor:default}
 .who:hover{color:var(--goldHi)}
 #box button.who{justify-content:flex-start;text-align:left;cursor:pointer;border-bottom:1px solid var(--line2)}
+#box button.heroName{background:none;border:0;border-bottom:1px dotted var(--gold);color:inherit;font:inherit;padding:8px 2px;min-height:40px;cursor:pointer;text-align:left}
+#peekbar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);transform:translateX(-50%);z-index:9;display:flex;gap:12px;align-items:center;max-width:calc(100vw - 20px);background:rgba(16,16,18,.94);border:1px solid var(--gold);border-radius:10px;padding:8px 12px;color:var(--text)}
+#peekbar[hidden]{display:none}
+@media (max-width:760px){#peekbar{bottom:calc(env(safe-area-inset-bottom,0px) + 86px)}}
+#peekbar span{font-family:Cinzel,serif;color:var(--goldHi);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#peekbar .seal{min-height:40px;white-space:nowrap}
 .fighters{list-style:none;margin:2px 0 6px;padding:0;font-size:15.5px;line-height:1.35}
 .fighters li.dead{text-decoration:line-through;opacity:.55}
 .fighters small{color:var(--muted);font-size:13px}

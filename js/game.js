@@ -2369,6 +2369,29 @@ function whipsFree(m, h, groups) {
   groups.push({ label: `Whips of the Master: ${nm(m)} (4+)`, side: m.side, dice: [r], ok, res: ok ? 'free' : 'Might spent' });
   return ok;
 }
+/* Heroic choice: tap a Hero's name to see where he stands. The dialog steps aside (choices are kept) until Back. */
+let peekSave = null;
+function peekHero(id) {
+  const m = G.models[id]; if (!m) return;
+  if (!peekSave) peekSave = { p: camera.position.clone(), t: controls.target.clone() };
+  hov = id; updateRings();
+  const tgt = new V(m.x, heightAt(m.x, m.z) + .5, m.z), off = peekSave.p.clone().sub(peekSave.t), pos = tgt.clone().add(off);
+  const p0 = camera.position.clone(), t0 = controls.target.clone();
+  tween(500, k => { const q = ease(k); camera.position.lerpVectors(p0, pos, q); controls.target.lerpVectors(t0, tgt, q); });
+  $('modal').hidden = true;
+  let bar = $('peekbar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'peekbar'; document.body.appendChild(bar); bar.addEventListener('click', e => { if (e.target.closest('[data-back]')) peekBack(); }); }
+  bar.innerHTML = `<span>${esc(nm(m).split(',')[0])}</span><button type="button" class="seal" data-back>Back to choice</button>`;
+  bar.hidden = false;
+}
+function peekBack() {
+  if (!peekSave) return;
+  const s = peekSave; peekSave = null; hov = null; updateRings();
+  const p0 = camera.position.clone(), t0 = controls.target.clone();
+  tween(400, k => { const q = ease(k); camera.position.lerpVectors(p0, s.p, q); controls.target.lerpVectors(t0, s.t, q); });
+  $('peekbar').hidden = true; $('modal').hidden = false;
+}
+$('box').addEventListener('click', e => { const b = e.target.closest('[data-peek]'); if (b) peekHero(+b.dataset.peek); });
 async function declareHeroics(phase) {
   const cols = {}, dec = {};
   for (const s of ['good', 'evil']) cols[s] = alive(s).filter(m => HEROIC[phase].some(h => canDeclare(m, h, phase)));
@@ -2382,8 +2405,10 @@ async function declareHeroics(phase) {
     if (s === 'good' && frodoOK && AI.forFrodo()) frodo = true;
   }
   const humanCols = ['good', 'evil'].filter(s => !isAI(s) && (cols[s].length || (s === 'good' && frodoOK)));
+  let docked = null;
   if (humanCols.length) {
-    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><span class="who" data-mid="${m.id}">${esc(nm(m).split(',')[0])}</span> <small title="${esc(mightTxt(m))}">${might(m)} Might${heroicCost(m) > 1 ? ' · costs 2 (Wormtongue)' : ''}${freeCombat(m) ? ' · Combat is free' : ''}</small></p>
+    docked = $('modal').classList.contains('dock'); $('modal').classList.add('dock');   // the choice sits beside the table, as the fight panels do
+    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><button type="button" class="who heroName" data-peek="${m.id}" title="Show where he stands on the table">${esc(nm(m).split(',')[0])} <span aria-hidden="true">◎</span></button> <small title="${esc(mightTxt(m))}">${might(m)} Might${heroicCost(m) > 1 ? ' · costs 2 (Wormtongue)' : ''}${freeCombat(m) ? ' · Combat is free' : ''}</small></p>
         <div class="pills" role="radiogroup" aria-label="Heroic Action for ${esc(nm(m))}"><label><input type="radio" name="h${m.id}" value="" checked><span>No</span></label>${HEROIC[phase].filter(h => canDeclare(m, h, phase)).map(h => `<label title="${esc(HEROIC_TXT[h] || '')}"><input type="radio" name="h${m.id}" value="${h}"><span>${h.replace('Heroic ', '')}</span></label>`).join('')}</div><p class="hdesc"></p></div>`).join('') : '<p class="muted">No Heroes able to act now.</p>'}
         ${s === 'good' && frodoOK ? `<label class="ch frodo"><input type="checkbox" name="forFrodo"> “For Frodo!” – Aragorn rallies his men (once per game)</label>` : ''}</div>`;
     const phaseTxt = `${phase[0].toUpperCase() + phase.slice(1)} phase · 1 Might each`;
@@ -2407,6 +2432,7 @@ async function declareHeroics(phase) {
     if (r.vals.forFrodo) frodo = true;
     }
   }
+  if (docked === false) $('modal').classList.remove('dock');
   const whips = [], mob = [], free = await masterOfBattle(dec, phase, mob);
   if (mob.length) tray('Master of Battle', mob);
   for (const [id, h] of Object.entries(dec)) {
@@ -6536,6 +6562,7 @@ function applyOwner() {
   const box = $('box'); box.querySelectorAll('.netwait').forEach(x => x.remove());
   const own = el => { const mg = el.closest('[data-might]'); return mg ? G.models[+mg.dataset.might].side : askOwner; };
   for (const el of box.querySelectorAll('button,input,select')) {
+    if (el.dataset.peek != null) continue;
     const o = own(el); if (o === 'any' || o === 'local' || o === NET.side) continue;
     if (!el.dataset.lock) { el.dataset.lock = '1'; el.disabled = true; }
   }
@@ -6550,7 +6577,7 @@ new MutationObserver(mirrorSoon).observe($('box'), { childList: true, subtree: t
 new MutationObserver(mirrorSoon).observe($('modal'), { attributes: true });
 // guest: a click in the dialog goes to the screen that runs the game
 $('box').addEventListener('click', e => {
-  if (!NET) return;
+  if (!NET || e.target.closest('[data-peek]')) return;
   if (e.target.closest('[data-lock]')) { e.stopImmediatePropagation(); return; }
   if (!isGuest() || askOwner === 'local') return;
   e.stopImmediatePropagation();
@@ -6666,7 +6693,7 @@ window.ENGINE = {
   get G() { return G; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
-  doBackAway, dropSpot, crawl, polyLen, startHcMove, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
+  doBackAway, dropSpot, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
   costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, d6, newTurn, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
