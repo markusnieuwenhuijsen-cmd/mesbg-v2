@@ -3,8 +3,7 @@ const { test, expect, startSmall, dice } = require('./helpers');
 
 test.beforeEach(async ({ app }) => { await startSmall(app.page); });
 
-// KNOWN GAP (test.fail): the Captain's Strikes get two To Wound rolls each, but the Supporting spear's single Strike gets only one.
-test.fail('a Prone (so Trapped) enemy takes two To Wound rolls for every Strike, including the Supporting spear\u2019s', async ({ app }) => {
+test('a Prone (so Trapped) enemy takes two To Wound rolls for every Strike, including the Supporting spear\u2019s', async ({ app }) => {
   const { page } = app;
   await dice(page, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6);
   const r = await page.evaluate(async () => {
