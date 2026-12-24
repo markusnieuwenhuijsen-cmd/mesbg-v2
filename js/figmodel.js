@@ -22,7 +22,8 @@
   // 'mounted' for the same hero on his horse). To add a model: add its GLB files to models/, then one entry here.
   // A kind without files leaves that figure code-built. The base disc is measured from each file, so no size is typed in.
   const FILES = {
-    gal_w: SETS, riv_w: BLUE_SETS,
+    // the Galadhrim Warrior with a banner: Markus's own model, which carries its own banner (no banner is added in code)
+    gal_w: Object.assign({}, SETS, { banner: { far: 'models/gal_banner_far_512.glb', close: 'models/gal_banner_close_1k.glb' } }), riv_w: BLUE_SETS,
     // the Galadhrim Court Guard: Markus's own model (spear kind, as his gear); it no longer borrows the Galadhrim spear
     guard_gc: { spear: { far: 'models/guard_gc_far_512.glb', close: 'models/guard_gc_close_1k.glb' } },
     // the Lothlorien Warrior: its bow, its Wood Elf spear, or else its sword (throwing weapons too)
@@ -95,6 +96,7 @@
   // which sculpted model a figure takes, from its gear (bow first, then spear, else sword)
   function kindOf(m) {
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].mounted) return 'mounted';
+    if (m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].banner) return 'banner';
     if (FILES[m.uid] && FILES[m.uid].hero) return 'hero';
     const mt = m.gear && m.gear.missile && typeof MISSILES !== 'undefined' ? MISSILES[m.gear.missile] : null;
     if (mt && mt.bow) return 'archer';
@@ -108,7 +110,8 @@
     // a figure is drawn sculpted only if its kind of model is loaded and it stands on its own base
     applies(m) {
       if (m.on != null || !cache[m.uid] || !cache[m.uid][kindOf(m)]) return false;
-      return !(m.gear && NOT_SHOWN.some(k => m.gear[k]));
+      // the banner bearer's model carries its own banner; every other banner figure stays code-built
+      return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !(k === 'banner' && kindOf(m) === 'banner')));
     },
     // resolves when the files asked for so far have loaded (or failed)
     loaded: Promise.resolve(),
