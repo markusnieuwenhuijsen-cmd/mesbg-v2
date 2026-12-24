@@ -9,7 +9,7 @@
     mordor_uruk: { sword: f('mordor_uruk_sword'), twohand: f('mordor_uruk_twohand') },
     black_guard: { sword: f('black_guard_sword') },
     bn_warrior: { sword: f('bn_warrior_sword') },
-    mordor_warg: { archer: f('mordor_warg_archer'), sword: f('mordor_warg_sword') },
+    mordor_warg: { archer: f('mordor_warg_archer') },
     mordor_troll: { sword: f('mordor_troll_sword') },
     orc_tracker: { archer: f('orc_tracker_archer') },
     morgul_stalker: { sword: f('morgul_stalker_sword') },
