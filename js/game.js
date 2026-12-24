@@ -2081,6 +2081,8 @@ async function woundRoll(o) {
     // Bring the City to its Knees (Legions of Mordor): friendly Heroes re-roll natural 1s To Wound in Strikes against enemy Heroes
     if (o.strike && isHero(o.src) && isHero(tgt) && armyOf(o.src) === 'LOM') o.natReroll = true;
   }
+  // Strength of Brotherhood (Elladan / Elrohir): within 3″ of his brother, re-roll natural 1s To Wound when making Strikes
+  if (o.strike && o.src && flag(o.src, 'twin') && alive(o.src.side).some(b => b.uid === flag(o.src, 'twin') && edge(b, o.src) <= 3)) o.natReroll = true;
   const durtuz = !!(o.strike && o.src && flag(o.src, 'durtuz') && isHero(tgt));   // Durtuz: a natural 5+ always wounds a Hero
   const blades = !o.useStr && o.strike && o.src && flag(o.src, 'blades');   // Blades of the Dead: Defence counts as 10 minus Courage
   const D = o.useStr ? (part === 'mount' ? MOUNTS[tgt.mount.key].s : isCav(tgt) ? U(tgt).stats[3] + (tgt.fx.enrage ? 2 : 0) : S(tgt).s)
