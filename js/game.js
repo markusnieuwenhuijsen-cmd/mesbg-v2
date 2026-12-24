@@ -5303,6 +5303,10 @@ async function resolveDuel() {
     if (l.alive) { l.prone = 1; setProne(l); G.ver++; }
   }
   await afterStrikes(f, win, trapped, groups, notes);
+  // Trapped (Rules Manual, Trapped section): once the Strikes are made, a Trapped model that is still alive is slightly separated
+  // from the enemies touching it, so they are no longer in base contact. The enemy moves, the Trapped model stays where it is.
+  for (const id of trapped) { const t = G.models[id]; if (!t || !t.alive) continue;
+    for (const w of winners.filter(w => w.alive && touching(w, t))) separateSlightly(w, t); }
   await finalBlows(f, groups, notes);
   if (B && B.a.alive) await afterBarrier(B, notes);
   f.done = 1;
@@ -5370,6 +5374,17 @@ async function doMomentum(w, groups, notes) {
   }
 }
 /* after the Strikes: Callous Leadership takes its toll, a Trapped Cave Drake lashes out, the Dweller in the Dark feeds */
+/* step a model straight away from one it touches, the least that breaks base contact (up to 1″); if nothing clear, it stays */
+function separateSlightly(w, t) {
+  const x0 = w.x, z0 = w.z, dx = w.x - t.x, dz = w.z - t.z, L = Math.hypot(dx, dz) || 1;
+  for (let s = .05; s <= 1 + 1e-6; s += .05) {
+    const x = x0 + dx / L * s, z = z0 + dz / L * s;
+    if (blockedAt(x, z, w, 1)) break;
+    w.x = x; w.z = z;
+    if (!touching(w, t)) { G.ver++; return true; }
+  }
+  w.x = x0; w.z = z0; return false;
+}
 async function afterStrikes(f, win, trapped, groups, notes) {
   const lose = other(win);
   for (const id of f[win].concat(f.sup[win])) {
