@@ -1309,11 +1309,10 @@ function pickBackAway(l, winners, opts = {}) {
   const all = backAwayAll(l, winners, opts);
   if (!all.length) return Promise.resolve(null);
   return new Promise(res => {
-    G.backPick = { id: l.id, all, res };
+    G.backPick = { id: l.id, all, res, base: backDirs(l, winners)[0], name: nm(l) };
     syncBackPick(); netSnapSoon();
     $('modal').hidden = true;   // the board must be clickable: the Duel box is shut for the move
     select(l.id);
-    flash(`${nm(l)} backs away: click one of the gold marks, 1″ in a straight line.`);
   });
 }
 /* a loser with no line open, whose only way out is over the edge of a drop: where it lands and how far it falls, or null */
@@ -5704,7 +5703,8 @@ const blocked = () => !!G && G.phase !== 'over' && (aiTurn() || (!!NET && !G.bac
 function renderHint() {
   const h = $('hint'); if (h.classList.contains('bad') || !G) return;
   const side = SIDE[G.active] && SIDE[G.active].naam; let t = '';
-  if (tool === 'measure') t = 'Measuring tape: click a start point and an end point. Esc stops.';
+  if (G.backPick) t = `${G.backPick.name || 'The model'} loses: tap where it backs away (1″ in a straight line).`;
+  else if (tool === 'measure') t = 'Measuring tape: click a start point and an end point. Esc stops.';
   else if (tool === 'eye') t = 'Model’s eye view: drag to look around. Esc or the button returns.';
   else if (focusF) { const F = fightMembers(focusF); t = `Fight: ${F.good.map(nm).join(', ')} against ${F.evil.map(nm).join(', ')}${F.sg.length + F.se.length ? ' (with spear support)' : ''}. Hover a name in the panel to find the model.`; }
   else if (G.phase === 'over') t = 'The battle is over.';
@@ -5972,7 +5972,18 @@ const selG = new THREE.Group(), prevG = new THREE.Group(), measG = new THREE.Gro
 function syncBackPick() {
   clearG(backG);
   if (!G || !G.backPick || !G.models[G.backPick.id]) return;
-  for (const c of G.backPick.all) { backG.add(loop3(c.x, c.z, .16, 0xffc760, 1), loop3(c.x, c.z, .05, 0xffc760, 1)); }
+  const m = G.models[G.backPick.id], base = G.backPick.base || 0, step = Math.PI / 18;
+  const ringM = new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: .95, side: THREE.DoubleSide, depthWrite: false });
+  const discM = new THREE.MeshBasicMaterial({ color: 0xfff1c2, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false });
+  for (const c of G.backPick.all) {
+    // every 30° is drawn, so the marks do not overlap; a tap anywhere near a 10° line still picks it
+    const k = Math.round((Math.atan2(c.x - m.x, c.z - m.z) - base) / step);
+    if (((k % 3) + 3) % 3 !== 0) continue;
+    const y = heightAt(c.x, c.z) + .08;
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(.15, 32), discM), ring = new THREE.Mesh(new THREE.RingGeometry(.15, .23, 40), ringM);
+    disc.rotation.x = ring.rotation.x = -Math.PI / 2; disc.position.set(c.x, y, c.z); ring.position.set(c.x, y + .002, c.z);
+    backG.add(disc, ring);
+  }
 }
 const clearG = g => { while (g.children.length) { const c = g.children.pop(); c.traverse && c.traverse(o => { o.geometry && o.geometry.dispose(); }); } };
 function loop3(cx, cz, r, color, op) { const pts = []; for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r; pts.push(new V(x, heightAt(x, z) + .07, z)); } return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op })); }
@@ -6077,7 +6088,7 @@ async function clickAt(model, pt, shift) {
     const off = c => { let d = Math.abs(ang(c.x, c.z) - a0) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
     let best = null, bd = 1e9;
     for (const c of b.all) { const d = off(c); if (d < bd) { bd = d; best = c; } }
-    if (!best || Math.hypot(pt.x - bm.x, pt.z - bm.z) < .3 || bd > .11) return flash(`${nm(bm)} can only Back Away 1″ in a straight line: click in the direction of a gold mark.`);
+    if (!best || Math.hypot(pt.x - bm.x, pt.z - bm.z) < .25 || bd > .11) return flash(`${nm(bm)} can only Back Away 1″ in a straight line: tap in the direction you want it to go.`);
     G.backPick = null; syncBackPick(); netSnapSoon(); b.res(best); return;
   }
   if (G.phase === 'deploy' && G.dep && G.dep.stage === 'objectives') {
