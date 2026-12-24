@@ -164,15 +164,22 @@ function ledgeMeshes(th) {
     }
   }
 }
+const TREE_FADE = [];   // per tree: its meshes and rough size, so a tree in the way can be seen through
 function treeMeshes(th) {
+  TREE_FADE.length = 0;
   TREES.forEach(([x, z, kind], i) => {
-    const pid = 't' + i, y = heightAt(x, z);
+    const pid = 't' + i, y = heightAt(x, z), from = terrG.children.length;
+    const done = () => {   // this tree gets its own materials, so it can fade without the others
+      const parts = terrG.children.slice(from);
+      for (const o of parts) { o.material = o.material.clone(); o.userData.ownMat = true; }
+      TREE_FADE.push({ x, z, y, r: kind === 1 ? 1.8 : kind === 2 ? .6 : 1.6, top: kind === 2 ? 3 : kind === 1 ? 3.6 : 4.8, parts, faded: false });
+    };
     if (kind === 2) {   // a dead tree: bare grey trunk and crooked branches
       const tm = M(0x4a443c, { roughness: 1, flatShading: true });
       const tr = part(new THREE.CylinderGeometry(.1, .28, 2.6, 7), tm, x, y + 1.3, z); tr.rotation.z = (rnd() - .5) * .2; tAdd(tr); addLos(tr, 'tree', pid);
       for (let k = 0; k < 4; k++) { const a = k * 1.7 + rnd(), L = .9 + rnd() * .7, b = part(new THREE.CylinderGeometry(.04, .09, L, 5), tm, x + Math.cos(a) * L * .35, y + 1.5 + k * .3, z + Math.sin(a) * L * .35);
         b.rotation.set(Math.sin(a) * .9, 0, -Math.cos(a) * .9); tAdd(b); addLos(b, 'tree', pid); }
-      return;
+      done(); return;
     }
     const tr = part(new THREE.CylinderGeometry(.16, .3, 2.1, 8), M(th.trunk, { roughness: 1 }), x, y + 1.05, z); tAdd(tr); addLos(tr, 'tree', pid);
     if (kind === 0 || kind === 3) [[1.5, 1.5, 1.6], [1.15, 1.35, 2.4], [.78, 1.15, 3.1], [.42, .8, 3.7]].forEach(([r, h, yy], k) => {
@@ -180,7 +187,29 @@ function treeMeshes(th) {
       if (kind === 3) { const s = part(new THREE.ConeGeometry(r * .78, h * .55, 9), M(0xeef2f6, { flatShading: true, roughness: .8 }), x, y + yy + .3 + h * .42, z); s.rotation.y = c.rotation.y; tAdd(s); }
     });
     else for (let k = 0; k < 5; k++) { const r = .7 + rnd() * .5, a = k * 1.3; const b = part(new THREE.IcosahedronGeometry(r, 1), M(th.leaves[1][k % 3], { flatShading: true, roughness: .9 }), x + Math.cos(a) * .6, y + 2.3 + rnd() * .9, z + Math.sin(a) * .6); tAdd(b); addLos(b, 'tree', pid); }
+    done();
   });
+}
+/* a tree that stands between the camera and a model is seen through, so the model behind it stays visible (only how it looks; sight and cover are unchanged) */
+const TREE_SEE_THROUGH = .3;
+function seeThroughTrees() {
+  if (!TREE_FADE.length) return;
+  const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+  const pts = G ? G.models.filter(m => m.alive).map(m => ({ x: m.x, z: m.z, y: heightAt(m.x, m.z) + m.height * .5 })) : [];
+  for (const t of TREE_FADE) {
+    let hide = false;
+    for (const p of pts) {
+      const dx = p.x - cx, dz = p.z - cz, hl = dx * dx + dz * dz;
+      if (hl < 1) continue;   // right at the camera (eye view): nothing in between
+      const s = ((t.x - cx) * dx + (t.z - cz) * dz) / hl;   // where the line of sight passes the tree
+      if (s < 0 || s > .96) continue;                        // the tree must stand in front of the model
+      const ox = cx + dx * s - t.x, oz = cz + dz * s - t.z, h = cy + (p.y - cy) * s;
+      if (ox * ox + oz * oz < t.r * t.r && h > t.y - .2 && h < t.y + t.top) { hide = true; break; }
+    }
+    if (hide === t.faded) continue;
+    t.faded = hide;
+    for (const o of t.parts) { const mt = o.material; mt.transparent = hide; mt.opacity = hide ? TREE_SEE_THROUGH : 1; mt.depthWrite = !hide; mt.needsUpdate = true; }
+  }
 }
 function scatter(N, geo, mat, at, shadow) {   // many small things in one draw call; at() gives [x, y, z, scale] or null
   const im = new THREE.InstancedMesh(geo, mat, N), dd = new THREE.Object3D(); let n = 0;
@@ -6351,6 +6380,7 @@ function frame() {
   }
   placeBadges();
   updateFlames(now);
+  seeThroughTrees();
   renderer.render(scene, camera);
 }
 frame();
@@ -6661,7 +6691,7 @@ window.WTGAME = {
 /* Engine interface for the NPC */
 window.ENGINE = {
   poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
-  get G() { return G; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
+  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, dropSpot, crawl, polyLen, startHcMove, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
