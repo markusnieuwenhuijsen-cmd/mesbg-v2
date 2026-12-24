@@ -342,7 +342,8 @@ const isHero = m => !!U(m).hero;
 const isCav = m => !!(m.mount && m.mount.alive);
 const isMonster = m => !!(U(m).flags.monster || (isCav(m) && MOUNTS[m.mount.key].monster));
 const armyOf = m => G && G.sides && G.sides[m.side] ? G.sides[m.side].key : null;
-const flag = (m, f) => (f === 'masterBattle' && armyOf(m) === 'GUN' && m.general && (m.uid === 'azog' || m.uid === 'bolg')) ? 5   // Commander of Legions (Army of Gundabad): a General who is Azog or Bolg has Master of Battle (5+)
+const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.kills || 0) >= 8) ? 1   // The Bringer of Death: Mighty Hero after eight kills
+  : (f === 'masterBattle' && armyOf(m) === 'GUN' && m.general && (m.uid === 'azog' || m.uid === 'bolg')) ? 5   // Commander of Legions (Army of Gundabad): a General who is Azog or Bolg has Master of Battle (5+)
   : (f === 'terror' && m.uid === 'bolg' && (m.kills || 0) >= 2) ? 1   // The Bringer of Death: Terror after two kills in Combat
   : (f === 'harbinger' && m.uid === 'bolg' && (m.kills || 0) >= 5) ? 12   // The Bringer of Death: Harbinger of Evil (12") after five kills
   : U(m).flags[f] || (isCav(m) && MOUNTS[m.mount.key].flags && MOUNTS[m.mount.key].flags[f]) || (f === 'resistMagic' && armyOf(m) && armyResist(m) ? 1
@@ -1983,6 +1984,13 @@ async function askFate(t, what) {
   if (r.v !== 'y') log(`${nm(t)} does not spend Fate.`, t.side);
   return r.v === 'y';
 }
+/* I am the Master (Azog): when he strikes an enemy Hero he may choose to use it; the NPC always does */
+async function chooseMaster(w, t) {
+  if (w.uid !== 'azog' || !isHero(t) || w.side === t.side) return false;
+  if (isAI(w.side)) return true;
+  const r = await ask(`<h3>I am the Master</h3><p>${esc(nm(w))} strikes ${esc(nm(t))}. Use <b>I am the Master</b>? A natural 3+ on the To Wound roll always wounds, whatever the Defence.</p><div class="btnrow"><button class="seal" data-v="y">Yes</button><button data-v="n">No</button></div>`, w.side);
+  return r.v === 'y';
+}
 async function askMight(m, roll, need, label) {
   if (!isHero(m) || roll >= need || need > 6) return roll;
   const gap = need - roll; if (gap > might(m)) return roll;
@@ -2103,6 +2111,7 @@ async function woundRoll(o) {
   const D = o.useStr ? (part === 'mount' ? MOUNTS[tgt.mount.key].s : isCav(tgt) ? U(tgt).stats[3] + (tgt.fx.enrage ? 2 : 0) : S(tgt).s)
     : blades ? Math.max(1, 10 - (part === 'mount' ? MOUNTS[tgt.mount.key].c + (tgt.mount.drained || 0) : S(tgt).c)) : partD(tgt, part);
   let need = woundNeed(o.str, D);
+  if (need && o.iAmTheMaster) need = [3];   // I am the Master (Azog): a natural 3+ always wounds a Hero
   if (need && o.anduril) need = need.length > 1 || need[0] > 4 ? [4] : need;
   if (!need) { o.groups.push({ label: `${o.label}: S${o.str} vs D${D}${blades ? ' (Blades of the Dead)' : ''}`, side: 'n', dice: [], ok: false, res: 'cannot wound' }); return false; }
   const hd = part === 'rider' && tgt.fx.hdefence && G.phase === 'fight';
@@ -5369,7 +5378,7 @@ async function resolveDuel() {
         if (hordesOfMordor(w, f, win)) m2++;
         const vsMount = part === 'mount', ancient = [].concat(flag(w, 'ancientEnemies') || []).some(k => kwHas(t, k));   // a flag may name one race or several (Ancient Enemies (Dwarf)(Elf))
         if (vsMount && w.gear.pike && t.st.charged) m2++;   // Pike (p.79): +1 To Wound against the Mount of a Cavalry model that Charged
-        await woundRoll({ src: w, str, tgt: t, part, mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || orcTime(w), strike: 1,
+        await woundRoll({ src: w, str, tgt: t, part, iAmTheMaster: await chooseMaster(w, t), mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || orcTime(w), strike: 1,
           cleave: !!flag(w, 'cleave'), bane: !!(U(w).flags.bane && kwHas(t, U(w).flags.bane)), anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
     };
     for (let i = 0; i < attacks; i++) {

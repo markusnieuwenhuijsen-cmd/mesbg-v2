@@ -95,6 +95,34 @@ test.describe('the Army of Gundabad (draft)', () => {
     expect(r.pts).toBeLessThanOrEqual(500);
   });
 
+  test('Mighty Hero from eight kills (Bolg); I am the Master: a natural 3+ wounds (the choice is passed in)', async ({ app }) => {
+    await startSmall(app.page, { sides: { good: LL_HALDIR, evil: { key: 'GUN', gen: 'Bolg, Spawn of Azog', warbands: [{ hero: 'bolg', opts: [], f: [{ uid: 'gundabad_orc_warrior', n: 2, opt: 'sp' }] }] } } });
+    const k = await app.page.evaluate(() => {
+      const G = ENGINE.G, b = G.models.find(m => m.side === 'evil' && m.uid === 'bolg');
+      b.kills = 7; const seven = ENGINE.flagOf(b, 'mightyHero') || 0;
+      b.kills = 8; const eight = ENGINE.flagOf(b, 'mightyHero') || 0;
+      return { seven, eight };
+    });
+    expect(k).toEqual({ seven: 0, eight: 1 });
+    const ids = await app.page.evaluate(() => {
+      const G = ENGINE.G;
+      // a Warrior strikes, so no Might prompt opens for a Hero; the option is passed in directly
+      const az = G.models.find(m => m.side === 'evil' && m.uid === 'gundabad_orc_warrior'), w = G.models.find(m => m.side === 'good' && m.uid === 'lor_w');
+      return { src: az.id, tgt: w.id };
+    });
+    const run = async (master) => {
+      await dice(app.page, 3);
+      return app.page.evaluate(async ([s, t, master]) => {
+        const G = ENGINE.G, groups = [];
+        const ok = await ENGINE.woundRoll({ src: G.models[s], tgt: G.models[t], str: 2, strike: 1, groups, label: 'test', iAmTheMaster: master });
+        return ok;
+      }, [ids.src, ids.tgt, master]);
+    };
+    expect(await run(true)).toBe(true);
+    expect(await run(false)).toBe(false);
+    expect(app.errors).toEqual([]);
+  });
+
   test('the sample army is legal; the draft list cannot be picked', async ({ app }) => {
     const r = await app.page.evaluate(() => WTB.check('evil', { evil: [
       { hero: 'gundabad_orc_captain', opts: [], f: [{ uid: 'gundabad_orc_warrior', n: 6, opt: 'sh' }, { uid: 'gundabad_berserker', n: 2, opt: '2h' }] }] }, { evil: 'GUN' }, 500));
