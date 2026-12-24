@@ -4,7 +4,7 @@
   FigFiles.add({
     // Men of the West: TTS-derived sculpts in models/motw/ (sources in models/motw/SOURCES.md)
     aragorn: { hero: { far: 'models/motw/aragorn.glb', close: 'models/motw/aragorn.glb' } , mounted: { far: 'models/motw/aragorn_ahorse.glb', close: 'models/motw/aragorn_ahorse.glb' } },
-    legolas: { hero: { far: 'models/motw/legolas.glb', close: 'models/motw/legolas.glb' } },
+    legolas: { hero: { far: 'models/motw/legolas.glb', close: 'models/motw/legolas.glb' }, mounted: { far: 'models/motw/legolas_horse.glb', close: 'models/motw/legolas_horse.glb' } },
     elladan: { hero: { far: 'models/motw/elladan.glb', close: 'models/motw/elladan.glb' }, mounted: { far: 'models/motw/elladan_horses.glb', close: 'models/motw/elladan_horses.glb' } },
     cap_mt: { hero: { far: 'models/motw/cap_mt.glb', close: 'models/motw/cap_mt.glb' } },
     cap_rohan: { hero: { far: 'models/motw/cap_rohan.glb', close: 'models/motw/cap_rohan.glb' } },
