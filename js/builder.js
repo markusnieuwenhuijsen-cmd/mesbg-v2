@@ -91,7 +91,8 @@ const PRESETS = {
   ],
   HAR: [
     { hero: 'war_mumak', opts: [], f: [['harad_warrior', 'sp', 6]] },
-    { hero: 'harad_taskmaster', opts: [], f: [['harad_warrior', 'bow', 3], ['harad_warrior', 'sp', 3]] }
+    { hero: 'harad_taskmaster', opts: [], f: [['harad_warrior', 'bow', 3], ['harad_warrior', 'sp', 3]] },
+    { hero: 'harad_chieftain', opts: [], f: [['harad_warrior', 'banner', 1], ['harad_warrior', 'sp', 5]] }
   ]
 };
 let R;
