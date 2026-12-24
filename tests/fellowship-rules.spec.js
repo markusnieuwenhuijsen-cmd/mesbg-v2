@@ -172,3 +172,50 @@ test.describe('The Fellowship: Only a Pony', () => {
     expect(sf).toBeNull();
   });
 });
+
+/* Second Breakfast: a Fellowship model that ends its Activation in base contact with Bill rolls a D6; on a 5+ it regains a spent point. */
+const SB = {
+  good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
+    { hero: 'aragorn', opts: [], f: [] },
+    { hero: 'frodo', opts: [], f: [] },
+    { hero: 'bill', opts: [], f: [] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('The Fellowship: Second Breakfast', () => {
+  const setup = async (page, touch) => page.evaluate(touch => {
+    const G = ENGINE.G, fr = G.models.find(m => m.uid === 'frodo'), bi = G.models.find(m => m.uid === 'bill');
+    fr.F = 1; G.sbTurn = undefined;
+    fr.x = bi.x + bi.r + fr.r + (touch ? 0 : 3); fr.z = bi.z;
+    return { fr: fr.id, bi: bi.id };
+  }, touch);
+
+  test('Frodo in base contact with Bill rolls a 5 and regains a spent Fate point', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: SB });
+    const ids = await setup(page, true);
+    await dice(page, 5);
+    await page.evaluate(id => ENGINE.secondBreakfast(ENGINE.G.models[id]), ids.fr);
+    expect(await page.evaluate(id => ENGINE.G.models[id].F, ids.fr)).toBe(2);
+    expect(await diceLeft(page)).toBe(0);
+  });
+
+  test('a roll of 4 regains nothing', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: SB });
+    const ids = await setup(page, true);
+    await dice(page, 4);
+    await page.evaluate(id => ENGINE.secondBreakfast(ENGINE.G.models[id]), ids.fr);
+    expect(await page.evaluate(id => ENGINE.G.models[id].F, ids.fr)).toBe(1);
+  });
+
+  test('without base contact with Bill there is no roll', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: SB });
+    const ids = await setup(page, false);
+    await dice(page, 6);
+    await page.evaluate(id => ENGINE.secondBreakfast(ENGINE.G.models[id]), ids.fr);
+    expect(await page.evaluate(id => ENGINE.G.models[id].F, ids.fr)).toBe(1);
+    expect(await diceLeft(page)).toBe(1);
+  });
+});
