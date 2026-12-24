@@ -5306,6 +5306,8 @@ async function resolveDuel() {
         if (hordesOfMordor(w, f, win)) m2++;
         const vsMount = part === 'mount', ancient = !!(flag(w, 'ancientEnemies') && kwHas(t, flag(w, 'ancientEnemies')));
         if (vsMount && w.gear.pike && t.st.charged) m2++;   // Pike (p.79): +1 To Wound against the Mount of a Cavalry model that Charged
+        // Son of Gondor (Boromir, Minas Tirith): +1 To Wound in a turn in which he Charges
+        if (flag(w, 'sonOfGondor') && w.st.charged) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Son of Gondor'))) groups.push({ label: `Son of Gondor: ${nm(w)} charged, +1 To Wound`, side: w.side, dice: [] }); }
         await woundRoll({ src: w, str, tgt: t, part, mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || orcTime(w), strike: 1,
           cleave: !!flag(w, 'cleave'), bane: !!(U(w).flags.bane && kwHas(t, U(w).flags.bane)), anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
     };

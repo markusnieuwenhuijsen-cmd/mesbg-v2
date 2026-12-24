@@ -138,7 +138,7 @@ Object.assign(UNITS, {
     kw: ['Hero','Infantry','Unique','Man'], stats: [6, 7, 4, 4, 6, 3, 3, 4, 5], mwf: [6, 3, 3],
     melee: { type: 'hand' }, gear: 'Heavy armour, Hand weapon, Horn of Gondor',
     heroicTier: 'Hero of Valour', heroics: ['Heroic Challenge','Heroic Strength','Heroic Strike'],
-    rules: ['Leader (Citadel Guard)','Son of Gondor'], flags: {},
+    rules: ['Leader (Citadel Guard)','Son of Gondor'], flags: { sonOfGondor: 1 },
     opts: [{id: "banner_of_minas_tirith",naam: "Banner of Minas Tirith",pts: 40,banner: 1}, {id: "horse",naam: "Horse",pts: 20,mount: "horse"}, {id: "shield",naam: "Shield",pts: 5,shield: 1}] },
   faramir: { name: 'Faramir, Captain of Gondor', side: 'good', hero: 1, unique: 1, pts: 100, base: 25, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
     kw: ['Hero','Infantry','Unique','Man'], stats: [6, 6, 3, 4, 5, 3, 2, 4, 4], mwf: [3, 3, 2],

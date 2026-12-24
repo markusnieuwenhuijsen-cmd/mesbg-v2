@@ -5,7 +5,8 @@ const { test, expect, startSmall, dice, diceLeft } = require('./helpers');
 const MT_RULES = {
   good: { key: 'MT', gen: 'Captain of Minas Tirith', warbands: [
     { hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 3 }] },
-    { hero: 'ingold', opts: [], f: [] }] },
+    { hero: 'ingold', opts: [], f: [] },
+    { hero: 'boromir_wt', opts: [], f: [] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
 };
 
@@ -57,5 +58,32 @@ test.describe('Minas Tirith: Resolute Fighter', () => {
     expect(r.near).toBe(true);
     expect(r.far).toBe(false);
     expect(r.orcNear).toBe(false);
+  });
+
+  // Boromir Duels an Orc; every roll succeeds, so no Might prompt blocks the test
+  async function boromirFight(page, charged) {
+    await page.evaluate(charged => {
+      const G = ENGINE.G;
+      const b = G.models.find(m => m.uid === 'boromir_wt'), o = G.models.find(m => m.uid === 'orc_w');
+      b.x = 0; b.z = 10; o.x = 0; o.z = 9; b.alive = 1; b.st.charged = charged; G.ver++;
+    }, charged);
+    await dice(page, 6, 6, 6, 6, 6, 6, 6, 6);
+    await page.evaluate(() => { const G = ENGINE.G; G.phase = 'fight'; G.active = G.priority; ENGINE.pairCombats(); window.__fight = ENGINE.openCombat(G.fights[0]); });
+    const go = page.locator('#duelGo'), roll = page.locator('#box button[data-v="go"]');
+    await expect(go.or(roll)).toBeVisible();
+    if (await roll.isVisible()) await roll.click();
+    await go.click();
+    await page.evaluate(() => window.__fight);
+    return page.locator('#diceBody').innerText();
+  }
+
+  test('Son of Gondor: Boromir gets +1 To Wound in a turn he Charges', async ({ app }) => {
+    expect(await boromirFight(app.page, 1)).toContain('Son of Gondor');
+    expect(app.errors).toEqual([]);
+  });
+
+  test('Son of Gondor: without a charge Boromir gets no bonus', async ({ app }) => {
+    expect(await boromirFight(app.page, 0)).not.toContain('Son of Gondor');
+    expect(app.errors).toEqual([]);
   });
 });
