@@ -18,6 +18,16 @@ Object.assign(UNITS, {
     opts: [{ id: 'harm', naam: 'Heavy armour', pts: 10, armour: 2 }],
     look: { kind: 'orc', style: 'captain', height: 1.45 }
   },
+  bolg: {
+    name: 'Bolg, Spawn of Azog', side: 'evil', hero: 1, unique: 1, pts: 175, base: 25,
+    kw: ['Orc', 'Gundabad', 'Infantry'], stats: [6, 7, 4, 5, 7, 3, 3, 5, 5], mwf: [3, 3, 1],
+    melee: { type: '2h' }, gear: 'Heavy armour, two-handed weapon',
+    heroics: ['Heroic Challenge', 'Heroic March', 'Heroic Strength', 'Heroic Strike'], rules: ['Ancient Enemies (Dwarf)(Elf)', 'Burly'],
+    /* volgt nog: The Bringer of Death (kills are not credited to the killer in combat yet: Terror at 2, Harbinger of Evil (12") at 5,
+       Mighty Hero at 8 (no such rule in the game yet)), the Fell Warg and the Orc Bow options (the Fell Warg needs a mount in the list) */
+    flags: { ancientEnemies: ['Dwarf', 'Elf'], burly: 1 },
+    opts: [], look: { kind: 'orc', style: 'captain', height: 1.45 }
+  },
   gundabad_orc_captain: {
     name: 'Gundabad Orc Captain', side: 'evil', hero: 1, pts: 60, base: 25,
     kw: ['Orc', 'Gundabad', 'Infantry'], stats: [6, 5, 5, 5, 7, 2, 2, 6, 7], mwf: [2, 1, 1],
@@ -58,7 +68,7 @@ Object.assign(UNITS, {
 Object.assign(ARMY, {
   GUN: {
     naam: 'Army of Gundabad', side: 'evil',
-    heroes: { azog: 'legend', gundabad_orc_captain: 'fortitude' },
+    heroes: { azog: 'legend', bolg: 'valour', gundabad_orc_captain: 'fortitude' },
     warriors: ['gundabad_orc_warrior', 'gundabad_berserker', 'gundabad_troll'],
     regels: [
       ['Ancient Enemies (Dwarf)(Elf)', 'Re-rolls 1s To Wound in Combat against Dwarves and Elves.']

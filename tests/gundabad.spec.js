@@ -5,6 +5,7 @@ const { test, expect, startSmall, dice } = require('./helpers');
 /* Tabletop Admiral, list "Army of Gundabad": points and Mv F Sh S D A W C I. The Troll Brute, Azog, Bolg, the Catapult Troll,
    the Ogre, the War Bat and the Goblin Mercenaries are left out of the draft (see data-gundabad.js). */
 const TTA = {
+  bolg: { pts: 175, stats: [6, 7, 4, 5, 7, 3, 3, 5, 5] },
   azog: { pts: 175, stats: [6, 7, 4, 5, 5, 3, 3, 5, 5] },
   gundabad_orc_captain: { pts: 60, stats: [6, 5, 5, 5, 7, 2, 2, 6, 7] },
   gundabad_orc_warrior: { pts: 9, stats: [6, 4, 5, 4, 5, 1, 1, 7, 8] },
@@ -56,6 +57,13 @@ test.describe('the Army of Gundabad (draft)', () => {
     expect(r.opts).toEqual(['harm']);
     expect(r.err).toEqual([]);
     expect(r.cost).toBe(175);
+  });
+
+  test('Bolg: 175 points, a Hero of Valour with Ancient Enemies (Dwarf)(Elf) and Burly', async ({ app }) => {
+    const r = await app.page.evaluate(() => ({ pts: UNITS.bolg.pts, tier: ARMY.GUN.heroes.bolg, flag: ENGINE.flagOf({ uid: 'bolg', side: 'evil', id: -1 }, 'ancientEnemies') }));
+    expect(r.pts).toBe(175);
+    expect(r.tier).toBe('valour');
+    expect(r.flag).toEqual(['Dwarf', 'Elf']);
   });
 
   test('the sample army is legal; the draft list cannot be picked', async ({ app }) => {
