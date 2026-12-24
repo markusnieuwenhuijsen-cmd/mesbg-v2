@@ -25,7 +25,8 @@
   const FILES = {};
   window.FigFiles = {
     SETS, BLUE_SETS,
-    add(table) { Object.assign(FILES, table); }
+    add(table) { Object.assign(FILES, table); },
+    table: () => FILES
   };
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
   const NOT_SHOWN = ['banner', 'horn', 'drum'];
@@ -202,5 +203,7 @@
       }
     }
   };
+  // for tests: which kind of figure a model gets, and the file table, without loading any file
+  FigModel.kindOf = kindOf;
   window.FigModel = FigModel;
 })();
