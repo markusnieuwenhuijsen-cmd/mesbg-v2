@@ -195,7 +195,7 @@ const TREE_SEE_THROUGH = .3;
 function seeThroughTrees() {
   if (!TREE_FADE.length) return;
   const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
-  const pts = G ? G.models.filter(m => m.alive).map(m => ({ x: m.x, z: m.z, y: heightAt(m.x, m.z) + m.height * .5 })) : [];
+  const pts = G ? G.models.filter(m => m.alive && !hiddenM(m)).map(m => ({ x: m.x, z: m.z, y: heightAt(m.x, m.z) + m.height * .5 })) : [];
   for (const t of TREE_FADE) {
     let hide = false;
     for (const p of pts) {
