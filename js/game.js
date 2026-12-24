@@ -1309,24 +1309,42 @@ function makeWaySpot(o, l, x1, z1, taken, max = 1) {
   }
   return null;
 }
-function backAwaySpot(l, winners, opts = {}) {
-  if (l.prone) return null;
-  const dirs = backDirs(l, winners);
+/* every legal Back Away for a loser: a straight line that is free, or one where friends Make Way (straight back first) */
+function backAwayAll(l, winners, opts = {}, stop = false) {
+  if (l.prone) return [];
+  const dirs = backDirs(l, winners), out = [];
   const free = (o) => o.side === l.side && canMakeWay(o) && !(opts.noMakeWay);
-  let best = null;
   for (const a of dirs) {
     const x = l.x + Math.sin(a) * BACK, z = l.z + Math.cos(a) * BACK;
     if (!clearOfFoes(l, x, z) || !backLineOk(l, l.x, l.z, x, z)) continue;
     const way = inTheWay(l, l.x, l.z, x, z, l.r, null);
-    if (!way.length) return { x, z, mw: [] };
-    if (best || !way.every(free)) continue;   // only friends that are not Engaged can Make Way
+    if (!way.length) { out.push({ x, z, mw: [] }); if (stop) break; continue; }
+    if (stop && out.length) continue;   // the first Make Way option is enough for the NPC's own choice
+    if (!way.every(free)) continue;   // only friends that are not Engaged can Make Way
     // one friend may Make Way; Phalanx (an Infantry loser): up to two friends with Phalanx
     if (way.length > 1 && !(way.length === 2 && flag(l, 'phalanx') && !isCav(l) && way.every(o => flag(o, 'phalanx')))) continue;
     const mw = [];
     for (const o of way) { const sp = makeWaySpot(o, l, x, z, mw); if (!sp) break; mw.push(sp); }
-    if (mw.length === way.length) best = { x, z, mw: mw.map(({ id, x, z }) => ({ id, x, z })) };
+    if (mw.length === way.length) out.push({ x, z, mw: mw.map(({ id, x, z }) => ({ id, x, z })) });
   }
-  return best;
+  return out;
+}
+function backAwaySpot(l, winners, opts = {}) {
+  const all = backAwayAll(l, winners, opts, true);
+  return all.find(c => !c.mw.length) || all[0] || null;
+}
+/* the losing player moves the model by hand (Rules Manual p.33-35): a click on one of the gold marks, the legal 1″ lines. The NPC keeps its own choice. No legal line = Trapped, no question. */
+function pickBackAway(l, winners, opts = {}) {
+  const def = backAwaySpot(l, winners, opts);
+  if (isAI(l.side) || window.WT_TEST_BACKAWAY === 'auto') return Promise.resolve(def);
+  const all = backAwayAll(l, winners, opts);
+  if (!all.length) return Promise.resolve(null);
+  return new Promise(res => {
+    G.backPick = { id: l.id, all, res, base: backDirs(l, winners)[0], name: nm(l) };
+    syncBackPick(); netSnapSoon();
+    $('modal').hidden = true;   // the board must be clickable: the Duel box is shut for the move
+    select(l.id);
+  });
 }
 /* a loser with no line open, whose only way out is over the edge of a drop: where it lands and how far it falls, or null */
 function dropSpot(l, winners) {
@@ -1352,6 +1370,8 @@ function doBackAway(l, sp, notes) {
     if (notes) notes.push(`${nm(o)} Makes Way for ${nm(l)}.`);
   }
   const x0 = l.x, z0 = l.z; l.x = sp.x; l.z = sp.z; animPath(l, [[x0, z0], [l.x, l.z]]);
+  // the Log is shared online, so both players see where each model went after a Duel
+  log(`${nm(l)} backs away${sp.mw && sp.mw.length ? ' (' + sp.mw.map(w => nm(G.models[w.id])).join(', ') + ' make way)' : ''}.`, l.side);
 }
 /* "We cannot get out, they are coming.": Moria Goblins fighting an enemy that would be Trapped gain +1 Fight */
 function cannotGetOut(f) {
@@ -5092,16 +5112,16 @@ async function resolveDuel() {
   for (let moved = true; pending.length && moved;) {
     moved = false;
     for (const l of pending.slice()) {
-      const sp = backAwaySpot(l, winners, { noMakeWay: true }) || null;
+      const sp = await pickBackAway(l, winners, { noMakeWay: true });
       if (sp) { doBackAway(l, sp, notes); pending.splice(pending.indexOf(l), 1); moved = true; }
     }
   }
   for (const l of pending) {
-    const sp = backAwaySpot(l, winners);
+    const sp = await pickBackAway(l, winners);
     if (sp) doBackAway(l, sp, notes);
     else if (flag(l, 'agility')) notes.push(`${nm(l)} cannot Back Away, but Preternatural Agility: he never counts as Trapped.`);
     else if (dropSpot(l, winners)) { falls.push({ l, sp: dropSpot(l, winners) }); notes.push(`${nm(l)} has nowhere to Back Away but over the edge: he will fall once the Strikes are made.`); }
-    else { trapped.add(l.id); notes.push(`${nm(l)} cannot Back Away and is Trapped: double Strikes.`); }
+    else { trapped.add(l.id); notes.push(`${nm(l)} cannot Back Away and is Trapped: double Strikes.`); log(`${nm(l)} cannot Back Away and is Trapped.`, l.side); }
   }
   G.ver++;
   if (ender) {
@@ -5755,13 +5775,14 @@ function whoActs() {
 }
 const aiTurn = () => G && isAI(whoActs()) && G.phase !== 'over';
 /* input is closed on this screen: the NPC or the online opponent is acting */
-const blocked = () => !!G && G.phase !== 'over' && (aiTurn() || (!!NET && (G.phase === 'priority' || G.phase === 'end' || (!!whoActs() && !mine(whoActs())) || (G.phase === 'deploy' && G.depReady && G.depReady[actor || NET.side]))));
+const blocked = () => !!G && G.phase !== 'over' && (aiTurn() || (!!NET && !G.backPick && (G.phase === 'priority' || G.phase === 'end' || (!!whoActs() && !mine(whoActs())) || (G.phase === 'deploy' && G.depReady && G.depReady[actor || NET.side]))));
 
 /* ================= Display ================= */
 function renderHint() {
   const h = $('hint'); if (h.classList.contains('bad') || !G) return;
   const side = SIDE[G.active] && SIDE[G.active].naam; let t = '';
-  if (tool === 'measure') t = 'Measuring tape: click a start point and an end point. Esc stops.';
+  if (G.backPick) t = `${G.backPick.name || 'The model'} loses: tap where it backs away (1″ in a straight line).`;
+  else if (tool === 'measure') t = 'Measuring tape: click a start point and an end point. Esc stops.';
   else if (tool === 'eye') t = 'Model’s eye view: drag to look around. Esc or the button returns.';
   else if (focusF) { const F = fightMembers(focusF); t = `Fight: ${F.good.map(nm).join(', ')} against ${F.evil.map(nm).join(', ')}${F.sg.length + F.se.length ? ' (with spear support)' : ''}. Hover a name in the panel to find the model.`; }
   else if (G.phase === 'over') t = 'The battle is over.';
@@ -5941,7 +5962,7 @@ function renderMarkers() {
     return `<button class="mk ${hc ? 'hc' : hcFirst ? 'wait' : ''}" data-f="${f.k}" aria-label="${hc ? `Heroic Combat by ${esc(who)}: resolve this fight first` : hcFirst ? `Fight ${i + 1}: waits for the Heroic Combat` : `Resolve fight ${i + 1}`}" title="${esc(F.good.map(nm).join(', '))} against ${esc(F.evil.map(nm).join(', '))}${hc ? ` · Heroic Combat by ${esc(who)}: resolve first` : hcFirst ? ' · waits until the Heroic Combat fights are done' : ''}">${SWORDS}<b>${hc ? '!' : i + 1}</b> ${F.good.length} v ${F.evil.length}${hc ? ' · Heroic Combat: first' : ''}</button>`; }).join('');
   if (!focusF) { if (open.length && !markHover) drawFightsOverview(open); else if (!open.length) clearG(fightG); }
 }
-function refresh() { if (!G) return; if (window.FigModel) G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); updateObjVis(); renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); saveSoon(); }
+function refresh() { if (!G) return; if (G.backPick) syncBackPick(); if (window.FigModel) G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); updateObjVis(); renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); saveSoon(); }
 /* floating labels above the models: state (charged, support, no shooting) and key gear */
 const GEARSVG = {
   bow: '<path d="M6 3c7 3 7 15 0 18M6 3v18" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 12h13M15 9l4 3-4 3" fill="none" stroke="currentColor" stroke-width="1.8"/>',
@@ -6024,7 +6045,24 @@ function placeBadges() {
 }
 function afterAction() { clearPrev(); refresh(); }
 
-const selG = new THREE.Group(), prevG = new THREE.Group(), measG = new THREE.Group(); scene.add(selG, prevG, measG);
+const selG = new THREE.Group(), prevG = new THREE.Group(), measG = new THREE.Group(), backG = new THREE.Group(); scene.add(selG, prevG, measG, backG);
+/* the legal Back Away marks for a model that the losing player moves by hand: a gold dot and ring on each line's end */
+function syncBackPick() {
+  clearG(backG);
+  if (!G || !G.backPick || !G.models[G.backPick.id]) return;
+  const m = G.models[G.backPick.id], base = G.backPick.base || 0, step = Math.PI / 18;
+  const ringM = new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: .95, side: THREE.DoubleSide, depthWrite: false });
+  const discM = new THREE.MeshBasicMaterial({ color: 0xfff1c2, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false });
+  for (const c of G.backPick.all) {
+    // every 30° is drawn, so the marks do not overlap; a tap anywhere near a 10° line still picks it
+    const k = Math.round((Math.atan2(c.x - m.x, c.z - m.z) - base) / step);
+    if (((k % 3) + 3) % 3 !== 0) continue;
+    const y = heightAt(c.x, c.z) + .08;
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(.15, 32), discM), ring = new THREE.Mesh(new THREE.RingGeometry(.15, .23, 40), ringM);
+    disc.rotation.x = ring.rotation.x = -Math.PI / 2; disc.position.set(c.x, y, c.z); ring.position.set(c.x, y + .002, c.z);
+    backG.add(disc, ring);
+  }
+}
 const clearG = g => { while (g.children.length) { const c = g.children.pop(); c.traverse && c.traverse(o => { o.geometry && o.geometry.dispose(); }); } };
 function loop3(cx, cz, r, color, op) { const pts = []; for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r; pts.push(new V(x, heightAt(x, z) + .07, z)); } return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op })); }
 function line3(pts, color, op = 1) { return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op })); }
@@ -6094,7 +6132,7 @@ async function click(e) {
     if (isGuest()) return NET.send({ t: 'click', mid: null, pt: { x: pt.x, y: pt.y, z: pt.z }, shift: false });
     return clickAt(null, pt, false);
   }
-  if (busy) return;
+  if (busy && !G.backPick) return;
   const { model, pt } = pick(e);
   if (tool === 'measure') { if (!pt) return; if (!meas.a || meas.b) meas = { a: pt.clone(), b: null }; else meas.b = pt.clone(); drawMeasure(pt); return; }
   if (isGuest()) {
@@ -6120,6 +6158,17 @@ async function clickAt(model, pt, shift) {
     const pk = G.pick; return castResolve(c, pk.key, pk.cv, pk.nd, model);
   }
   const s = selM();
+  if (G.backPick) {   // a Back Away the losing player makes by hand after a Duel
+    const b = G.backPick, bm = G.models[b.id];
+    if (!bm || !mine(bm.side) || !pt) return;
+    // the player points the way: the legal line nearest to the direction of the click (within about 6°) is taken
+    const ang = (x, z) => Math.atan2(x - bm.x, z - bm.z), a0 = ang(pt.x, pt.z);
+    const off = c => { let d = Math.abs(ang(c.x, c.z) - a0) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
+    let best = null, bd = 1e9;
+    for (const c of b.all) { const d = off(c); if (d < bd) { bd = d; best = c; } }
+    if (!best || Math.hypot(pt.x - bm.x, pt.z - bm.z) < .25 || bd > .11) return flash(`${nm(bm)} can only Back Away 1″ in a straight line: tap in the direction you want it to go.`);
+    G.backPick = null; syncBackPick(); netSnapSoon(); b.res(best); return;
+  }
   if (G.phase === 'deploy' && G.dep && G.dep.stage === 'objectives') {
     if (!mine(G.dep.who)) return;
     if (pt && !model) return depPlaceObj(G.dep.who, pt.x, pt.z);
@@ -6507,7 +6556,7 @@ const SAVE = 'wartable-battle';
 const live = () => !!G && G.phase !== 'over' && !G.training && !G.left;
 /* A battle can only be picked up between two actions. Everything the game waits for in the middle of one is
    a dialog, a pause, a moving figure or a click on the table, so without any of those it is a safe moment. */
-const quiet = () => live() && ['deploy', 'move', 'shoot', 'fight'].includes(G.phase) && !busy && !aiBusy && !pending && !asleep && !tweens.length && !G.duel && !G.compel && !G.lightning && !G.placeW && !G.vinePick && !(G.phase === 'deploy' && G.dep && G.dep.asking);
+const quiet = () => live() && ['deploy', 'move', 'shoot', 'fight'].includes(G.phase) && !busy && !aiBusy && !pending && !G.backPick && !asleep && !tweens.length && !G.duel && !G.compel && !G.lightning && !G.placeW && !G.vinePick && !(G.phase === 'deploy' && G.dep && G.dep.asking);
 let saveDue = false, saveT = 0;
 function saveSoon() { if (!live() || isGuest()) return; saveDue = true; if (!saveT) saveT = setTimeout(saveTry, 60); }
 function saveTry() { saveT = 0; if (saveDue && live() && !saveBattle()) saveT = setTimeout(saveTry, 200); }
@@ -6661,7 +6710,7 @@ function netHostMsg(m) {
   if (!G || !isHost()) return;
   const busyNote = () => NET.send({ t: 'flash', text: 'One moment…' });
   switch (m.t) {
-    case 'click': { if (busy) return busyNote(); const model = m.mid != null ? G.models[m.mid] : null, pt = m.pt ? new V(m.pt.x, m.pt.y, m.pt.z) : null; return withActor(() => clickAt(model, pt, !!m.shift)); }
+    case 'click': { if (busy && !G.backPick) return busyNote(); const model = m.mid != null ? G.models[m.mid] : null, pt = m.pt ? new V(m.pt.x, m.pt.y, m.pt.z) : null; return withActor(() => clickAt(model, pt, !!m.shift)); }
     case 'card': if (busy) return busyNote(); return withActor(() => { sel = m.mid; return cardAct(m.act, G.models[m.mid]); });
     case 'next': if (busy || aiBusy) return busyNote(); return withActor(() => pressNext().finally(() => refresh()));
     case 'undo': return withActor(() => doUndo());
