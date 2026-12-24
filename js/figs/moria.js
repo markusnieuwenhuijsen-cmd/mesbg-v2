@@ -21,8 +21,8 @@
     cave_troll: { sword: one('cave_troll') },
     // the Warg Marauder: the Warg with its three riders (the riders that dismount fight as Goblin Warriors)
     warg_marauder: { sword: one('warg_marauder') },
-    // the Drummers: the drummer carries the drum on his model
-    gob_drum: { sword: one('gob_drummer'), drum: one('gob_drummer') },
-    bs_drum: { sword: one('bs_drum'), drum: one('bs_drum') }
+    // the crew of the drums: the Drummer (Goblin) and the Blackshield Drum Bearer (the drum units themselves are the crews' heavy object)
+    drummer: { sword: one('gob_drummer') },
+    bs_drummer: { sword: one('bs_drum') }
   });
 })();

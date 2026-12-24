@@ -36,7 +36,7 @@ test('Moria figures use their sculpted models once loaded', async ({ page }) => 
 // Captains, shamans, drummers, the Balrog and the Watcher, the Warg Marauder: each stands on a sculpted model.
 test('the rest of Moria and Depths of Moria stand on sculpted models', async ({ page }) => {
   const errors = await openApp(page, { render: true, http: true });
-  const UIDS2 = ['gob_cap', 'bs_cap', 'gob_shaman', 'bs_shaman', 'gob_drum', 'bs_drum', 'warg_marauder', 'balrog', 'watcher'];
+  const UIDS2 = ['gob_cap', 'bs_cap', 'gob_shaman', 'bs_shaman', 'drummer', 'bs_drummer', 'warg_marauder', 'balrog', 'watcher'];
   await startSmall(page, { sides: SIDES });
   await page.evaluate(uids => window.FigModel.load(uids), UIDS2);
   await page.waitForFunction(uids => uids.every(u => window.FigModel.ready(u)), UIDS2, { timeout: 200000 });
