@@ -27,7 +27,7 @@ const PRESETS = {
     { hero: 'glorfindel', opts: [], f: [['riv_w', 'shsp', 4], ['riv_w', 'sh', 2]] }
   ],
   LIN: [
-    { hero: 'gilgalad', opts: [], f: [['riv_w', 'kgshsp', 6], ['riv_w', 'bow', 3]] },
+    { hero: 'gilgalad', opts: [], f: [['riv_w', 'kg', 6], ['riv_w', 'bow', 3]] },
     { hero: 'cirdan', opts: [], f: [['riv_w', 'shsp', 6], ['riv_w', 'bow', 2], ['riv_w', 'sh', 4]] }
   ],
   MO: [
