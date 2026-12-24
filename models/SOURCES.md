@@ -67,7 +67,7 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | mm_drummer.glb | MESBG_Cleaned | Mordor Orc Drummer | 38230734 | 260aae3957c8fc37 |
 | mm_kardush.glb | MESBG_Cleaned | Kardûsh the Firecaller | 9a7a70c0 | 64fd712320316174 |
 | mm_morannon_captain.glb | MESBG_Cleaned | Morannon Orc Captain | 9ea30087 | 322ded5ee64d1216 |
-| mm_morannon_warrior.glb | MESBG_Cleaned | Morannon Orc Warrior | fb5b6b8a | 03eb11b5bba1214c |
+| mm_morannon_warrior.glb | MESBG_Cleaned | Morannon Orc Warrior | fb5b6b8a | 03eb11b5bba1214c (turned 180°) |
 | mm_mordor_troll.glb | MESBG_Cleaned | Mordor Troll | dddf406c | 24c0dfab5ff6f598 |
 | mm_morgul_stalker.glb | MESBG_Cleaned | Morgul Stalker | efc34bfd | 50b6f526677edafa |
 | mm_orc_captain.glb | MESBG_Cleaned | Orc Commander (Mordor Orc Captain, proposal) | c9b65aef | 9c805c88058e0188 |
