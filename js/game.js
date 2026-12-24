@@ -4113,10 +4113,10 @@ function chargeSpot(m, e, pref) {
   if (pref) return Math.hypot(pref.x - o.x, pref.z - o.z) < Math.hypot(pref.x - s.x, pref.z - s.z) ? o : s;
   return crossings(m, s.pts).length ? o : s;   // round the Barrier when he can, over it when he would have to jump or climb
 }
-const canSpear = m => !!(m.gear.spear || (flag(m, 'spearMastery') && m.gear.missile === 'tspear'));
+const canSpear = m => !!(m.gear.spear || (flag(m, 'spearMastery') && m.gear.missile === 'tspear') || flag(m, 'chittering'));   // Chittering Hordes: supports as if it had a spear
 /* a friend this spear can support: in combat (or just charged), and the spot behind must not touch an enemy */
 function supportSpot(m, f, pref) {
-  if (!canSpear(m) || f === m || f.side !== m.side || !f.alive || !(engaged(f) || (m.gear.pike && f.gear.pike && supportingNow(f)))) return null;
+  if (!canSpear(m) || f === m || f.side !== m.side || !f.alive || (flag(m, 'chittering') && !flag(f, 'chittering')) || !(engaged(f) || (m.gear.pike && f.gear.pike && supportingNow(f)))) return null;
   const en = alive(other(m.side));
   return contactSpots(m, f, .005, pref, 'move', c => en.every(o => Math.hypot(c.x - o.x, c.z - o.z) - o.r - m.r > .05));
 }

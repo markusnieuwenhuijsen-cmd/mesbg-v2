@@ -67,6 +67,24 @@ Object.assign(UNITS, {
   }
 });
 
+/* Goblin Mercenaries: not in the army yet. Mercenary Ambush (reserve arrival) is not built, so the Mercenaries stay out of the list. */
+Object.assign(UNITS, {
+  goblin_merc_captain: {
+    name: 'Goblin Mercenary Captain', side: 'evil', hero: 1, pts: 50, base: 25,
+    kw: ['Goblin', 'Gundabad', 'Infantry'], stats: [5, 3, 5, 4, 5, 2, 2, 7, 6], mwf: null,
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon',
+    heroics: [], rules: ['Cave Dweller', 'Chittering Hordes'], flags: { caveDweller: 1, chittering: 1 },
+    opts: [], look: { kind: 'goblin', height: 1.1 }
+  },
+  goblin_merc: {
+    name: 'Goblin Mercenary', side: 'evil', pts: 6, base: 25,
+    kw: ['Goblin', 'Gundabad', 'Infantry'], stats: [5, 2, 5, 3, 4, 1, 1, 8, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon',
+    heroics: [], rules: ['Cave Dweller', 'Chittering Hordes'], flags: { caveDweller: 1, chittering: 1 },
+    opts: [], look: { kind: 'goblin', height: 1.0 }
+  }
+});
+
 Object.assign(ARMY, {
   GUN: {
     naam: 'Army of Gundabad', side: 'evil',

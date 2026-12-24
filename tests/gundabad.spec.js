@@ -123,6 +123,21 @@ test.describe('the Army of Gundabad (draft)', () => {
     expect(app.errors).toEqual([]);
   });
 
+  test('Chittering Hordes: a Goblin Mercenary supports only another Chittering Hordes model', async ({ app }) => {
+    await startSmall(app.page, { sides: { good: LL_HALDIR, evil: { key: 'GUN', gen: 'Bolg, Spawn of Azog', warbands: [{ hero: 'bolg', opts: [], f: [{ uid: 'gundabad_orc_warrior', n: 2, opt: 'sp' }] }] } } });
+    const r = await app.page.evaluate(() => {
+      const G = ENGINE.G, cap = UNITS.goblin_merc_captain, rel = UNITS.goblin_merc;
+      // the mercenary, a plain Orc Warrior friend and a Goblin Mercenary friend, all in the Gundabad side
+      const merc = { uid: 'goblin_merc', side: 'evil', id: -1, gear: {}, alive: 1, st: {}, fx: {} };
+      return { spearLike: ENGINE.flagOf(merc, 'chittering'), canSpear: ENGINE.canSpear(merc), capFlag: !!cap.flags.chittering, relFlag: !!rel.flags.chittering };
+    });
+    expect(r.spearLike).toBe(1);
+    expect(r.canSpear).toBe(true);
+    expect(r.capFlag).toBe(true);
+    expect(r.relFlag).toBe(true);
+    expect(app.errors).toEqual([]);
+  });
+
   test('the sample army is legal; the draft list cannot be picked', async ({ app }) => {
     const r = await app.page.evaluate(() => WTB.check('evil', { evil: [
       { hero: 'gundabad_orc_captain', opts: [], f: [{ uid: 'gundabad_orc_warrior', n: 6, opt: 'sh' }, { uid: 'gundabad_berserker', n: 2, opt: '2h' }] }] }, { evil: 'GUN' }, 500));
