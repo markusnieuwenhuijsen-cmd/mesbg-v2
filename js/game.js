@@ -2233,8 +2233,18 @@ function greatResilience(t, groups) {
 async function flushThrown(groups = []) {
   for (const m of G.models.filter(x => x.alive && x.st.thrownDue)) { m.st.thrownDue = 0; if (m.mount) await thrown(m, groups); }
 }
+/* the one route for a Mount that loses its rider (Rules Manual p.70 Separated Mounts): Attacks 0 flees; otherwise a Courage Test on the Mount's own Courage. A pass would leave an unridden Mount model, which the engine does not have, so the rule's fallback applies and the Mount is removed. */
+async function mountLoosesRider(t, groups) {
+  const mt = t.mount, mk = MOUNTS[mt.key] || {};
+  if (!mk.a) { mt.alive = 0; log(`${nm(t)}'s ${mk.naam || 'Mount'} has Attacks 0 and flees as soon as it has no rider.`, t.side); return; }
+  const r = [d6(), d6()], tot = r[0] + r[1], need = mk.c || 7, pass = tot >= need;
+  groups.push({ label: `Mount Courage: ${nm(t)}`, side: t.side, dice: r, ok: pass, res: pass ? 'passed' : 'fled' });
+  log(`${nm(t)}'s ${mk.naam} takes a Courage Test (${tot} vs ${need}): ${pass ? 'passed' : 'failed'}. No unridden Mount model is on the table, so it is removed.`, t.side);
+  mt.alive = 0;
+}
 async function thrown(t, groups) {
   if (t.gob) return marauderThrown(t, groups);
+  if (t.mount && t.mount.alive) await mountLoosesRider(t, groups);
   const r = d6(); t.mount = null; sizeModel(t); refigure(t);
   if (r === 1) { groups.push({ label: `Thrown Rider ${nm(t)}`, side: t.side, dice: [r], ok: false, res: 'Knocked Flying' }); t.prone = 1; t.st.knocked = 1; setProne(t); await woundRoll({ str: 3, tgt: t, groups, label: 'Fall S3' }); }
   else if (r < 6) { groups.push({ label: `Thrown Rider ${nm(t)}`, side: t.side, dice: [r], ok: false, res: 'cannot act this turn' }); t.st.knocked = 1; }
@@ -6853,7 +6863,7 @@ window.ENGINE = {
   costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, d6, newTurn, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
   moveGreatEye, greatEyeRing, eyeNear, eyeSpots, eyeScore, doSiegeShot, moveEngine, engineMoveWhy, siegeInfo, siegeFiring, disableEngines, inArc, flingBack,
   doTrample, runStampede, stampedes, stampedeTest, tramplePath, syncAboard, ridersOf, seatOf, chargedStr, howdahGone, beastSlain, fallFrom, aimHowdah, startMovePhase,
-  unitWith, wound, knockDown, flushThrown, thrown, afterObstacle, obstacleTests, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, marauderLoss, marauderThrown, deathTouch, paralyse, paralyseRecover, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, heroicOrder, startFightPhase, nextShoot, looseList, shootBar, ursineFury, greatResilience, doCrush, bannerFor, kitOf, passBanner, nextMove, heroIcon
+  unitWith, wound, knockDown, flushThrown, mountLoosesRider, thrown, afterObstacle, obstacleTests, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, marauderLoss, marauderThrown, deathTouch, paralyse, paralyseRecover, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, heroicOrder, startFightPhase, nextShoot, looseList, shootBar, ursineFury, greatResilience, doCrush, bannerFor, kitOf, passBanner, nextMove, heroIcon
 };
 
 }

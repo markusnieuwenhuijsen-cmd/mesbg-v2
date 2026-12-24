@@ -115,3 +115,19 @@ test.describe('A mounted rider knocked down or failing a Jump (Rules Manual, Thr
     expect(app.errors).toEqual([]);
   });
 });
+
+test.describe('A Mount with Attacks loses its rider (Rules Manual p.70, Separated Mounts)', () => {
+  for (const [name, roll, outcome] of [['fails its Courage Test', [1, 2, 2], 'failed'], ['passes its Courage Test', [6, 6, 2], 'passed']]) {
+    test(`a Warg whose rider is knocked Prone ${name}`, async ({ app }) => {
+      const { page } = app;
+      await mountCaptain(page, { key: 'warg' });                 // Warg: Attacks 1, Courage 8
+      await dice(page, ...roll);                                  // Mount Courage 2d6, then the Thrown Rider chart (2 = rises)
+      await page.evaluate(async () => { ENGINE.knockDown(ENGINE.G.models[0]); await ENGINE.flushThrown(); });
+      await page.waitForTimeout(300);
+      const l = (await log(page)).join(' | ');
+      expect(l).toMatch(new RegExp(`Warg takes a Courage Test \\(\\d+ vs 8\\): ${outcome}`));
+      expect((await state(page)).mount).toBe(false);             // no unridden Mount model on the table: removed either way
+      expect(app.errors).toEqual([]);
+    });
+  }
+});
