@@ -7,7 +7,8 @@ const TTA = {
   corsair_captain: { pts: 55, stats: [6, 5, 3, 4, 4, 2, 2, 6, 6] },
   corsair_captain_leader: { pts: 55, stats: [6, 5, 3, 4, 4, 3, 3, 6, 6] },
   corsair_of_umbar: { pts: 8, stats: [6, 4, 4, 3, 3, 1, 1, 7, 7] },
-  corsair_crossbowman: { pts: 10, stats: [6, 4, 4, 3, 3, 1, 1, 7, 7] }
+  corsair_crossbowman: { pts: 10, stats: [6, 4, 4, 3, 3, 1, 1, 7, 7] },
+  corsair_bosun: { pts: 50, stats: [6, 4, 3, 4, 4, 2, 2, 6, 6] }
 };
 
 test.describe('the Corsair Fleets (draft)', () => {
@@ -73,6 +74,34 @@ test.describe('the Corsair Fleets: Pavise, The Fleetmaster, The Last Stroke of D
     expect(r.away.sharp).toBe(true);
     expect(r.away.stab).toBe(true); // The Last Stroke of Doom
     expect(r.away.stabFoe).toBe(false);
+    expect(app.errors).toEqual([]);
+  });
+});
+
+test.describe("the Corsair Bo'sun: Commanding Bellow", () => {
+  test("a Corsair within 3\" of the Bo'sun in combat may use the banner re-roll; a prone Bo'sun or one more than 3\" away gives none; he keeps no banner kit", async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: {
+      good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] },
+      evil: { key: 'COR', gen: 'Corsair Captain', warbands: [{ hero: 'corsair_bosun', opts: [], f: [{ uid: 'corsair_crossbowman', n: 2 }] }] } } });
+    const ids = await page.evaluate(() => {
+      const G = ENGINE.G, ev = G.models.filter(m => m.side === 'evil');
+      return { bo: ev.find(m => m.uid === 'corsair_bosun').id, xb: ev.find(m => m.uid === 'corsair_crossbowman').id };
+    });
+    const r = await page.evaluate(({ bo, xb }) => {
+      const G = ENGINE.G, b = G.models[bo], x = G.models[xb];
+      b.x = 0; b.z = 10; x.x = 0; x.z = 12; ENGINE.refigure(b); ENGINE.refigure(x); G.ver++;
+      const fight = { evil: [x.id], good: [], sup: { evil: [], good: [] } };
+      const near = ENGINE.bannerFor(fight, 'evil');
+      b.prone = 1; const prone = ENGINE.bannerFor(fight, 'evil'); b.prone = 0;
+      x.x = 0; x.z = 16; G.ver++;
+      const far = ENGINE.bannerFor(fight, 'evil');
+      return { near: near ? [...near] : null, prone: prone ? [...prone] : null, far: far ? [...far] : null, xb: x.id, bannerGear: !!b.gear.banner };
+    }, ids);
+    expect(r.near).toEqual([r.xb]);
+    expect(r.prone).toBe(null);
+    expect(r.far).toBe(null);
+    expect(r.bannerGear).toBe(false);
     expect(app.errors).toEqual([]);
   });
 });

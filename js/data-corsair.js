@@ -1,6 +1,6 @@
 // The Corsair Fleets (COR): a draft, closed for players. Profiles and points against Tabletop Admiral (game data 2026.12.18).
-// Built now: Corsair Captain, Corsair Captain Leader, Corsair of Umbar and Corsair Crossbowman. Left out for now (see the PR): the Corsair Reaver (Mindless Killers),
-// the Corsair Bo'sun (Commanding Bellow), Delgamar (Ruthless Commander), Dalamyr (Smoke Bombs),
+// Built now: Corsair Captain, Corsair Captain Leader, Corsair of Umbar, Corsair Crossbowman and Corsair Bo'sun. Left out for now (see the PR): the Corsair Reaver (Mindless Killers),
+// Delgamar (Ruthless Commander), Dalamyr (Smoke Bombs),
 // the Corsair Ballista and Siege Crew (siege), and Ballistae Assault. The Fleetmaster and The Last Stroke of Doom are built (see the flag chain and S() in game.js).
 Object.assign(UNITS, {
   corsair_captain: {
@@ -24,6 +24,13 @@ Object.assign(UNITS, {
     heroics: [], rules: ['Pavise'], flags: { pavise: 1 },
     opts: [], look: { kind: 'man', style: 'numenorCaptain', height: 1.3 }
   },
+  corsair_bosun: {
+    name: "Corsair Bo'sun", side: 'evil', hero: 1, pts: 50, base: 25,
+    kw: ['Man', 'Corsair', 'Umbar', 'Infantry'], stats: [6, 4, 3, 4, 4, 2, 2, 6, 6], mwf: [1, 1, 1],
+    melee: { type: 'hand' }, gear: 'Light armour, hand weapon, spear, throwing weapons',
+    heroics: ['Heroic March'], rules: ['Commanding Bellow'], flags: { commandingBellow: 1 },
+    opts: [], look: { kind: 'man', style: 'numenorCaptain', height: 1.3 }
+  },
   corsair_of_umbar: {
     name: 'Corsair of Umbar', side: 'evil', pts: 8, base: 25, must: 1,
     kw: ['Man', 'Corsair', 'Umbar', 'Infantry'], stats: [6, 4, 4, 3, 3, 1, 1, 7, 7], mwf: null,
@@ -38,7 +45,7 @@ Object.assign(UNITS, {
 Object.assign(ARMY, {
   COR: {
     naam: 'Corsair Fleets', side: 'evil',
-    heroes: { corsair_captain: 'fortitude', corsair_captain_leader: 'fortitude' },
+    heroes: { corsair_captain: 'fortitude', corsair_captain_leader: 'fortitude', corsair_bosun: 'fortitude' },
     warriors: ['corsair_of_umbar', 'corsair_crossbowman'],
     regels: []
   }
