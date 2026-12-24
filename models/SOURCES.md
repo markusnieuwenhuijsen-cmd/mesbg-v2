@@ -19,7 +19,7 @@ Each file: the sculpt's JPEG texture restored byte for byte (hash checked by too
 | moria_durburz.glb | Durbûrz, Goblin-King | Durburz_Goblin-King_of_Moria__1a0d15cc.glb | 1a0d15cc |
 | moria_druzhag.glb | Drúzhag, The Beastcaller | Druzhag_The_Beastcaller__37ef42ef.glb | 37ef42ef |
 | moria_groblog.glb | Gróblog | Groblog__f1ea021c.glb | f1ea021c |
-| moria_ashrak.glb | Ashrak | Ashrak__bae08092.glb | bae08092 |
+| (not linked) | Ashrak: the only pack model (Ashrak__bae08092.glb) reads as a heap of rock and bone at close range; left out until a better model is found. Ashrak stays code-built. | Ashrak__bae08092.glb | bae08092 |
 | moria_dweller.glb | Dweller in the Dark (60 mm) | Dweller_in_the_Dark__d18ea808.glb | d18ea808 |
 | moria_prowler.glb | Moria Goblin Prowler | Moria_Goblin_Prowler__b7b6acac.glb | b7b6acac |
 | moria_cave_troll.glb | Cave Troll, hand-and-a-half weapon (50 mm) | Cave_Troll_Hand-and-a-half_weapon__548f9d70.glb | 548f9d70 |
@@ -44,3 +44,16 @@ Each file: the sculpt's JPEG texture restored byte for byte (hash checked by too
 | moria_warg_marauder.glb | Warg Marauder (the Warg with three riders, 25 mm) | Warg_Maruader__314cad97.glb | 314cad97 |
 
 Open: the Drum object (Moria Goblin Drum, 2ce8bc91) is not used; the drummer's model carries the drum. The captain and shaman bases still have a white rock slab that the base tool did not cut; to check.
+
+## The Beornings (MESBG_Cleaned)
+
+| File | Unit | Pack file | Model id |
+|---|---|---|---|
+| beorn.glb | Beorn, Man (25 mm) | Beorn__2beaf2c1.glb | 2beaf2c1 |
+| beorn_bear.glb | Beorn the Bear (60 mm) | Beorn_Bear_Form__4e614160.glb | 4e614160 |
+| grimbeorn.glb | Grimbeorn, Man (25 mm) | Grimbeorn__7c3a2739.glb | 7c3a2739 |
+| grimbeorn_bear.glb | Grimbeorn the Bear (60 mm) | Grimbeorn_The_Bear__05c3c19d.glb | 05c3c19d |
+| beorning.glb | Beorning Warrior, axe (25 mm; most triangles of the two Beorning files) | Beorning__f863f2de.glb | f863f2de |
+| beorning_gbow.glb | Beorning Warrior with great bow (25 mm) | Beorning_Swap_hand-and-a-half_weapon_for_great_bow__05e6466a.glb | 05e6466a |
+
+Choices: Beorn and Grimbeorn in their Bear form use the other Cleaned file for each (the bear forms have the most triangles). The Beorning files: f863f2 (12,722 triangles) over c85fca (11,604). Each file's sculpt JPEG texture is byte for byte (checked by tools/fix_model.py).

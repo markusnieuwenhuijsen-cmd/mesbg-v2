@@ -41,3 +41,18 @@ test('the rest of Moria and Depths of Moria stand on sculpted models', async ({ 
   for (const u of UIDS2) expect(await page.evaluate(u => window.FigModel.ready(u), u), u).toBe(true);
   expect(errors).toEqual([]);
 });
+
+// The Beornings: Beorn and Grimbeorn in Man and Bear form, and the Beorning Warriors (axe or great bow).
+test('the Beornings stand on sculpted models in both forms', async ({ page }) => {
+  const errors = await openApp(page, { render: true, http: true });
+  const UIDS3 = ['beorn', 'beorn_bear', 'grimbeorn', 'grimbeorn_bear', 'beorning'];
+  const SIDES3 = {
+    good: { key: 'BE', gen: 'Beorn', warbands: [{ hero: 'beorn', opts: [], f: [{ uid: 'beorning', n: 3 }] }, { hero: 'grimbeorn', opts: [], f: [{ uid: 'beorning', n: 1, opt: 'gbow' }] }] },
+    evil: { key: 'MO', gen: 'Durbûrz', warbands: [{ hero: 'durburz', opts: [], f: [{ uid: 'gob_w', n: 1 }] }] }
+  };
+  await startSmall(page, { sides: SIDES3 });
+  await page.evaluate(uids => window.FigModel.load(uids), UIDS3);
+  await page.waitForFunction(uids => uids.every(u => window.FigModel.ready(u)), UIDS3, { timeout: 200000 });
+  for (const u of UIDS3) expect(await page.evaluate(u => window.FigModel.ready(u), u), u).toBe(true);
+  expect(errors).toEqual([]);
+});
