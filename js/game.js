@@ -442,6 +442,8 @@ function kitOf(uid, gearOpts, extra = {}) {
     if (o.armour) gear.armour = o.armour;
     if (o.noPike) gear.noPike = 1;
     if (o.noHah) gear.noHah = 1;
+    if (o.hadhafang) gear.hadhafang = 1;   // Arwen's option: Hadhafang, an Elven hand-and-a-half weapon
+    if (o.hahGear) gear.hahGear = 1;
     if (o.noShield) extra.noShield = 1;
     if (o.missile) gear.missile = o.missile;
   }
@@ -3864,8 +3866,20 @@ function challengeTargets(m) {
     && !L.some(c => chalLive(c) && c.acc && (c.by === e.id || c.tgt === e.id))
     && !L.some(c => !c.acc && c.by === e.id && c.tgt === m.id));
 }
-async function issueChallenge(m) {
-  const tg = challengeTargets(m); if (!m.alive || !tg.length) return;
+/* Unbreakable Bond (Elladan / Elrohir): a Hero Engaged with the model that slew his brother must declare a free Heroic Challenge against him
+   (even if he could not declare one normally, and whatever the tier) unless a Challenge already stands between them */
+function bondKiller(m) {
+  const b = flag(m, 'twin'); if (!b || !m.alive) return null;
+  const br = G.models.find(o => o.uid === b && o.side === m.side && !o.alive);
+  const k = br && br.slayer != null ? G.models[br.slayer] : null;
+  if (!k || !k.alive || !isHero(k) || k.side === m.side || !touching(m, k)) return null;
+  const L = chalList();
+  if (L.some(c => chalLive(c) && (c.by === m.id || c.tgt === m.id || c.by === k.id || c.tgt === k.id))) return null;
+  if (L.some(c => !c.acc && c.by === k.id && c.tgt === m.id)) return null;   // he already declined this model's Challenge
+  return k;
+}
+async function issueChallenge(m, only) {
+  const tg = only ? [only] : challengeTargets(m); if (!m.alive || !tg.length) return;
   let t;
   if (isAI(m.side)) t = tg.slice().sort((a, b) => tierRank(b) - tierRank(a) || S(a).f - S(b).f || a.w - b.w)[0];
   else if (tg.length === 1) t = tg[0];
@@ -4807,6 +4821,7 @@ async function startFightPhase() {
     if (h === 'Heroic Combat') { const fm = m.on != null && G.models[m.on] ? G.models[m.on] : m; /* a rider fights through his War Beast */ const f = G.fights.find(f => !f.done && (f.good.includes(fm.id) || f.evil.includes(fm.id))); if (f) f.hc = (f.hc || []).concat(m.id); }
   }
   for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Challenge') await issueChallenge(G.models[id]);
+  for (const m of alive()) { const bk = bondKiller(m); if (bk) await issueChallenge(m, bk); }   // Unbreakable Bond: a free Challenge against the slayer of the brother
   for (const m of alive()) if (flag(m, 'ironskin') && !m.fx.hdefence && G.fights.some(f => f[m.side].includes(m.id) && f[other(m.side)].some(i => isHero(G.models[i])))) { m.fx.hdefence = 1; log(`${nm(m)}: Ironskin – a free Heroic Defence.`, m.side); }
   if (!G.fights.length) log('No fights this turn.');
   refresh();
@@ -4872,7 +4887,7 @@ function pairCombats() {
   for (const m of alive()) m.fx.shieldwall = sw(m) && alive(m.side).filter(o => o !== m && sw(o) && touching(o, m)).length >= 2 ? 1 : 0;
   G.ver++;
 }
-const mType = m => m.gear && (m.gear.hammer || m.gear.halberd) ? 'hah' : m.gear && m.gear.noHah ? 'hand' : U(m).melee.type === 'twin' && isCav(m) ? 'hand' : U(m).melee.type; // Twin Elven Blades only on foot
+const mType = m => m.gear && (m.gear.hammer || m.gear.halberd || m.gear.hahGear) ? 'hah' : m.gear && m.gear.noHah ? 'hand' : U(m).melee.type === 'twin' && isCav(m) ? 'hand' : U(m).melee.type; // Twin Elven Blades only on foot
 const hasShield = m => !!(m.gear.shield || (U(m).shieldBase && !m.noShield));
 /* Shield Throw (Lurtz): once per game, while he still carries his shield */
 const shieldReady = m => !!(flag(m, 'shieldThrow') && m.gear.shield && !m.gear.shieldThrown);
@@ -5027,14 +5042,18 @@ function openCombat(f) {
       if (!lose || used[lose]) break;
       const may = drumFor(f, lose) ? null : bannerFor(f, lose), pool = D.dice[lose].filter(d => !may || may.has(d.mid));
       if (!(may || drumFor(f, lose)) || !pool.length) break;
-      const low = pool.reduce((a, b) => a.v <= b.v ? a : b), old = low.v, nat = d6();
+      const low = pool.reduce((a, b) => a.v <= b.v ? a : b), old = low.v;
+      if (doomStop(low)) { D.notes.push(`${nm(G.models[low.mid])}: Sense of impending doom: no re-roll of a 1.`); break; }
+      const nat = d6();
       low.nat = nat; low.v = nat === 6 && D.use2h[low.mid] ? 6 : Math.max(1, nat - low.pen); used[lose] = 1;
       D.notes.push(`${SIDE[lose].naam} re-rolls with a banner: ${old} → ${low.v}.`);
     }
     for (const side of ['good', 'evil']) {
       const ld = leader(D); if (!ld || ld === side) continue;
       const h = ms(side).find(m => flag(m, 'lordWest') && !m.fx.transfix && D.dice[side].some(d => d.mid === m.id)); if (!h) continue;
-      const low = D.dice[side].filter(d => d.mid === h.id).reduce((a, b) => a.v <= b.v ? a : b), old = low.v, nat = d6();
+      const low = D.dice[side].filter(d => d.mid === h.id).reduce((a, b) => a.v <= b.v ? a : b), old = low.v;
+      if (doomStop(low)) { D.notes.push(`${nm(G.models[low.mid])}: Sense of impending doom: no re-roll of a 1.`); continue; }
+      const nat = d6();
       low.nat = nat; low.v = nat === 6 && D.use2h[low.mid] ? 6 : Math.max(1, nat - low.pen);
       D.notes.push(`Lord of the West: ${nm(h)} re-rolls a ${old} → ${low.v}.`); log(`Lord of the West: ${nm(h)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
     }
@@ -5042,7 +5061,9 @@ function openCombat(f) {
     for (const side of ['good', 'evil']) for (const h of ms(side).filter(m => hoardGold(m) >= 2 && !m.fx.transfix)) {
       const ld = leader(D); if (!ld || ld === side) break;
       const own = D.dice[side].filter(d => d.mid === h.id); if (!own.length) continue;
-      const low = own.reduce((a, b) => a.v <= b.v ? a : b), old = low.v, nat = d6();
+      const low = own.reduce((a, b) => a.v <= b.v ? a : b), old = low.v;
+      if (doomStop(low)) { D.notes.push(`${nm(G.models[low.mid])}: Sense of impending doom: no re-roll of a 1.`); continue; }
+      const nat = d6();
       low.nat = nat; low.v = nat === 6 && D.use2h[low.mid] ? 6 : Math.max(1, nat - low.pen);
       D.notes.push(`The Dragon’s Hoard: ${nm(h)} re-rolls a ${old} → ${low.v}.`); log(`The Dragon’s Hoard: ${nm(h)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
     }
@@ -5050,7 +5071,9 @@ function openCombat(f) {
     for (const side of ['good', 'evil']) for (const h of ms(side).filter(m => m.fx.hungry && !m.fx.transfix)) {
       const ld = leader(D); if (!ld || ld === side) break;
       const own = D.dice[side].filter(d => d.mid === h.id); if (!own.length) continue;
-      const low = own.reduce((a, b) => a.v <= b.v ? a : b), old = low.v, nat = d6();
+      const low = own.reduce((a, b) => a.v <= b.v ? a : b), old = low.v;
+      if (doomStop(low)) { D.notes.push(`${nm(G.models[low.mid])}: Sense of impending doom: no re-roll of a 1.`); continue; }
+      const nat = d6();
       low.nat = nat; low.v = Math.max(1, nat - low.pen);
       D.notes.push(`She is always hungry: ${nm(h)} re-rolls a ${old} → ${low.v}.`); log(`She is always hungry: ${nm(h)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
     }
@@ -5125,6 +5148,9 @@ function closeDuel() {
   else if (D.barge && G.models[D.barge.id].alive) startHcMove([D.barge.id], D.barge.mv, 'Barge');
   afterAction(); D.done && D.done();
 }
+/* Sense of impending doom (Mouth of Sauron): enemy models within 6″ cannot re-roll a 1 as part of a Duel Roll */
+const doomOn = m => alive(other(m.side)).some(e => flag(e, 'impendingDoom') && edge(e, m) <= 6);
+const doomStop = d => d.v === 1 && doomOn(G.models[d.mid]);
 async function resolveDuel() {
   const D = G.duel, f = D.f, groups = [];
   const ms = side => f[side].map(i => G.models[i]).filter(m => m.alive);
@@ -5500,7 +5526,7 @@ const scoutsMod = (w, f) => animosity(w, f) + (w.fx.meat ? 1 : 0);
 function allianceMod(w, t) {
   const ud = U(w).melee; let k = 0;
   if (ud.aiglos) k++;
-  if (ud.hadhafang && kwHas(t, 'Spirit')) k++;
+  if ((ud.hadhafang || w.gear.hadhafang) && kwHas(t, 'Spirit')) k++;   // Hadhafang (Elrond, or Arwen's option)
   if (ud.heroElves && isMonster(t)) k++; // Hero of the Elves (Glorfindel)
   if (w.shardsHeld) k++;
   if (w.gear.lance && isCav(w) && w.st.charged && !w.st.chargeTerrain) k++; // no lance bonus when it charged within Difficult Terrain
@@ -6898,6 +6924,7 @@ window.WTGAME = {
 
 /* Engine interface for the NPC */
 window.ENGINE = {
+  bondKiller, issueChallenge, allianceMod, mType, doomOn, doomStop,
   poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
   get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, seesToCharge, canSee, hatredOf, dominance, voiceStart, courageBonus, shotsAllowed, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
