@@ -46,6 +46,7 @@
     lor_cap: { hero: { far: 'models/lor_cap_far_512.glb', close: 'models/lor_cap_close_1k.glb' } },
     gal_cap: { hero: { far: 'models/gal_cap_far_512.glb', close: 'models/gal_cap_close_1k.glb' } },
     orophin: { hero: { far: 'models/orophin_far_512.glb', close: 'models/orophin_close_1k.glb' } },
+    gal_knight: { mounted: { far: 'models/gal_knight_far_512.glb', close: 'models/gal_knight_close_1k.glb' } },
     elrond: {
       hero: { far: 'models/elrond_far_512.glb', close: 'models/elrond_close_1k.glb' },
       mounted: { far: 'models/elrond_mounted_far_512.glb', close: 'models/elrond_mounted_close_1k.glb' }
