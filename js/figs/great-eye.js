@@ -3,10 +3,10 @@
 (function () {
   const f = (name) => ({ far: 'models/age/' + name + '.glb', close: 'models/age/' + name + '.glb' });
   FigFiles.add({
-    // warriors (one source per kind; the two-handed Uruk and Black Guard files are not wired yet, see SOURCES.md)
+    // warriors (one source per kind; the Black Guard has no two-handed model yet, see SOURCES.md)
     mordor_orc: { archer: f('mordor_orc_archer') },
     morannon_orc: { sword: f('morannon_orc_sword'), spear: f('morannon_orc_spear') },
-    mordor_uruk: { sword: f('mordor_uruk_sword') },
+    mordor_uruk: { sword: f('mordor_uruk_sword'), twohand: f('mordor_uruk_twohand') },
     black_guard: { sword: f('black_guard_sword') },
     bn_warrior: { sword: f('bn_warrior_sword') },
     mordor_warg: { archer: f('mordor_warg_archer') },
@@ -14,7 +14,7 @@
     orc_tracker: { archer: f('orc_tracker_archer') },
     morgul_stalker: { sword: f('morgul_stalker_sword') },
     // captains and officers
-    uruk_cap_m: { sword: f('uruk_cap_m_sword') },
+    uruk_cap_m: { sword: f('uruk_cap_m_sword'), twohand: f('uruk_cap_m_twohand') },
     morannon_cap: { sword: f('morannon_cap_sword'), shield: f('morannon_cap_shield') },
     bg_cap: { sword: f('bg_cap_sword') },
     troll_chief: { sword: f('troll_chief_sword') },
