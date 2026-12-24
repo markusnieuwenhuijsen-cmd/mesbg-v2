@@ -82,7 +82,7 @@ function attachConn(c) {
   });
 }
 const JOIN_FAILED = 'Could not set up a connection to the game. Check the code, make sure your opponent is online, and try again.';
-const JOIN_WAIT = 25000;   // a guest who has not connected by then gets a message instead of waiting on
+const JOIN_WAIT = 60000;   // a guest who has not connected by then gets a message instead of waiting on
 
 /* ---------- host ---------- */
 async function host() {
