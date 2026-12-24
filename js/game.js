@@ -801,6 +801,8 @@ function dominance(m) {
   for (const r of U(m).rules || []) { const k = /^Dominant \((\d+)\)/.exec(r); if (k) d = Math.max(d, +k[1]); }
   if (isCav(m) && MOUNTS[m.mount.key].dominant) d = Math.max(d, MOUNTS[m.mount.key].dominant);
   const tw = flag(m, 'twin'); if (tw && alive(m.side).some(o => o.uid === tw && edge(o, m) <= 3)) d = Math.max(d, 2);
+  // Wizard's Pupil (Faramir, Minas Tirith): if Faramir's side gave Priority away this turn, Faramir and his Warriors within 3" have Dominant (2)
+  if (G.pupil && G.pupil.side === m.side && G.pupil.turn === G.turn) { const fa = alive(m.side).find(o => o.uid === 'faramir'); if (fa && (m === fa || (!isHero(m) && edge(m, fa) <= 3 + 1e-6))) d = Math.max(d, 2); }
   // Protectors of the White Tree (Minas Tirith): within 6" of a friendly Gondor General, this model has Dominant (2)
   const gen = G.models[G.sides[m.side].general]; if (flag(m, 'protectorsTree') && gen && gen.alive && kwHas(gen, 'Gondor') && edge(m, gen) <= 6 + 1e-6) d = Math.max(d, 2);
   if (mGoblin(m) && alive(m.side).some(o => o !== m && flag(o, 'mithrilCrown') && edge(o, m) <= 3)) d = Math.max(d, 2);
@@ -1257,6 +1259,8 @@ async function callousLeadership() {
     G.ver++;
   }
 }
+/* In Defence of the King (Húrin, Minas Tirith): within 3" of a Gondor General, Húrin passes his Courage Tests and re-rolls a natural 1 To Wound */
+const hurinGuarded = m => { if (m.uid !== 'hurin' || !m.alive) return false; const gen = G.models[G.sides[m.side].general]; return !!gen && gen.alive && kwHas(gen, 'Gondor') && edge(m, gen) <= 3 + 1e-6; };
 /* Boldest of the Bold (Cirion, Minas Tirith): against Blades of the Dead he treats his Courage as 4 rather than 6 */
 const bolCourage = m => flag(m, 'boldest') ? Math.min(S(m).c, 4) : S(m).c;
 /* Resolute Fighter (Ingold, Minas Tirith): Ingold and friendly Gondor Warriors within 3" of him do not Back Away when they lose a Duel */
@@ -2016,6 +2020,7 @@ function courageAuto(m, why, vs) {
   if (side === 'good' && G.sides.good.key === 'MOTW' && alive('good').some(o => o.uid === 'aragorn')) return 'This day we fight!';
   if (kwHas(m, 'Dunland') && alive(side).some(o => o.uid === 'oathmaker' && edge(o, m) <= 6)) return 'Bloodoath';
   if (flag(m, 'sworn') && alive(side).some(o => o.uid === flag(m, 'sworn') && !hiddenM(o))) return 'Sworn Protector';   // Raza, while Suladân lives
+  if (hurinGuarded(m)) return 'In Defence of the King';
   if (G.passed[m.id + why]) return 'already passed this turn';
   return '';
 }
@@ -2368,6 +2373,7 @@ async function newTurn() {
       <div class="btnrow"><button class="seal" data-v="${winner}">${SIDE[winner].naam} takes Priority</button><button data-v="${other(winner)}">Give it to ${SIDE[other(winner)].naam}</button></div>`, winner);
     G.priority = r.v;
   }
+  if (G.priority !== winner && alive(winner).some(m => m.uid === 'faramir')) G.pupil = { side: winner, turn: G.turn };   // Wizard's Pupil (Faramir)
   log(`Turn ${G.turn}: ${SIDE[G.priority].naam} has Priority.`, G.priority);
   await fromTheDeep();
   drumStart();
@@ -5315,7 +5321,7 @@ async function resolveDuel() {
         if (w.uid === 'citadel_guard' && alive(w.side).some(o => o.uid === 'irolas' && edge(o, w) <= 3 + 1e-6)) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Captain of the Citadel Guard'))) groups.push({ label: `Captain of the Citadel Guard: Irolas is near, +1 To Wound`, side: w.side, dice: [] }); }
         // Son of Gondor (Boromir, Minas Tirith): +1 To Wound in a turn in which he Charges
         if (flag(w, 'sonOfGondor') && w.st.charged) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Son of Gondor'))) groups.push({ label: `Son of Gondor: ${nm(w)} charged, +1 To Wound`, side: w.side, dice: [] }); }
-        await woundRoll({ src: w, str, tgt: t, part, mod: m2, failReroll: (w.uid === 'faramir' && brokenNow(w.side)) || (w.uid === 'beregond' && alive(w.side).some(o => o.uid === 'pippin' && edge(o, w) <= 3 + 1e-6)), once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || orcTime(w), strike: 1,
+        await woundRoll({ src: w, str, tgt: t, part, mod: m2, failReroll: (w.uid === 'faramir' && brokenNow(w.side)) || (w.uid === 'beregond' && alive(w.side).some(o => o.uid === 'pippin' && edge(o, w) <= 3 + 1e-6)), once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || hurinGuarded(w) || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || orcTime(w), strike: 1,
           cleave: !!flag(w, 'cleave'), bane: !!(U(w).flags.bane && kwHas(t, U(w).flags.bane)), anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
     };
     for (let i = 0; i < attacks; i++) {

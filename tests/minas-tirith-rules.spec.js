@@ -9,7 +9,9 @@ const MT_RULES = {
     { hero: 'boromir_wt', opts: [], f: [] },
     { hero: 'hurin', opts: [], f: [{ uid: 'fountain_guard', n: 1 }] },
     { hero: 'irolas', opts: [], f: [{ uid: 'citadel_guard', n: 1 }] },
-    { hero: 'cirion', opts: [], f: [] }] },
+    { hero: 'cirion', opts: [], f: [] },
+    { hero: 'faramir', opts: [], f: [] },
+    { hero: 'denethor', opts: [], f: [] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
 };
 
@@ -237,3 +239,58 @@ test.describe('Minas Tirith: failed To Wound re-rolls (A Chance for Faramir, An 
     expect(await diceLeft(page)).toBe(1);
   });
 });
+
+test.describe('Minas Tirith: In Defence of the King, Sworn Protector, Wizard\'s Pupil', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: MT_RULES }); });
+
+  test('In Defence of the King: Húrin passes Courage Tests within 3" of the Gondor General', async ({ app }) => {
+    const { page } = app;
+    const r = await page.evaluate(() => {
+      const G = ENGINE.G, h = G.models.find(m => m.uid === 'hurin'), gen = G.models.find(m => m.uid === 'cap_mt');
+      gen.x = 0; gen.z = 10; h.x = 0; h.z = 12; G.ver++;
+      const near = ENGINE.courageAuto(h, 'terror');
+      h.x = 0; h.z = 40; G.ver++;
+      const far = ENGINE.courageAuto(h, 'terror');
+      return { near, far };
+    });
+    expect(r.near).toBe('In Defence of the King');
+    expect(r.far).toBeFalsy();
+    expect(app.errors).toEqual([]);
+  });
+
+  test('Sworn Protector (Denethor): Irolas passes Courage Tests while Denethor lives', async ({ app }) => {
+    const { page } = app;
+    const r = await page.evaluate(() => {
+      const G = ENGINE.G, ir = G.models.find(m => m.uid === 'irolas'), den = G.models.find(m => m.uid === 'denethor');
+      den.alive = 1; ENGINE.G.ver++;
+      const alive = ENGINE.courageAuto(ir, 'terror');
+      den.alive = 0; G.ver++;
+      const dead = ENGINE.courageAuto(ir, 'terror');
+      return { alive, dead };
+    });
+    expect(r.alive).toBe('Sworn Protector');
+    expect(r.dead).toBeFalsy();
+    expect(app.errors).toEqual([]);
+  });
+
+  test('Wizard\'s Pupil: after Faramir\'s side gives Priority away, Faramir has Dominant (2) and a Warrior within 3" does too', async ({ app }) => {
+    const { page } = app;
+    const r = await page.evaluate(() => {
+      const G = ENGINE.G, fa = G.models.find(m => m.uid === 'faramir'), w = G.models.find(m => m.uid === 'w_mt');
+      fa.x = 0; fa.z = 10; w.x = 0; w.z = 12; G.ver++;
+      G.pupil = { side: 'good', turn: G.turn };
+      const onFaramir = ENGINE.dominance(fa), onWarrior = ENGINE.dominance(w);
+      w.x = 0; w.z = 40; G.ver++;
+      const farWarrior = ENGINE.dominance(w);
+      G.pupil = null;
+      const none = ENGINE.dominance(fa);
+      return { onFaramir, onWarrior, farWarrior, none };
+    });
+    expect(r.onFaramir).toBe(2);
+    expect(r.onWarrior).toBe(2);
+    expect(r.farWarrior).toBe(1);
+    expect(r.none).toBe(1);
+    expect(app.errors).toEqual([]);
+  });
+});
+
