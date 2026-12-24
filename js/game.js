@@ -1776,7 +1776,11 @@ function overSpot(m, e) {
 function costMul(m, x, z) {
   const vine = G && G.powers.some(p => p.key === 'vines' && G.models[p.caster].side !== m.side && Math.hypot(x - p.x, z - p.z) <= 3.5 + m.r);
   if (flag(m, 'fly') || flag(m, 'spectralWalk')) return 1;   // Spectral Walk: never slowed by Difficult Terrain
-  const area = areaAt(x, z);
+  // Difficult Terrain (Rules Manual p.10): the penalty applies so long as any part of the base is in it, so the centre and
+  // the edge of the base are all looked at; a Woodland Creature counts woods as open ground, not other terrain
+  const pts = [[x, z], [x + m.r, z], [x - m.r, z], [x, z + m.r], [x, z - m.r]];
+  const found = pts.map(([px, pz]) => areaAt(px, pz)).filter(Boolean);
+  const area = found.find(a => a.kind !== 'wood') || found[0];
   if (!area) return vine ? (isCav(m) ? 4 : 2) : 1;
   if (flag(m, 'swift') && area.kind !== 'water') return 1;   // Swift Movement: not slowed, except by water features
   // Woodland Creatures move through woods as open ground, but not through marsh, water or rubble
