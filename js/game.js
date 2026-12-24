@@ -5565,7 +5565,7 @@ async function doRend(w, t, groups) {
   let attacks = S(w).a; if (flag(w, 'monstrousCharge') && w.st.charged) attacks++;
   // Rend (Rules Manual p.91): against a Cavalry model the attacker's player must choose the rider or the Mount. The NPC
   // takes the part with the lower Strength (the easier To Wound); a test that answers 'auto' does the same.
-  const npcPart = U(t).stats[3] <= MOUNTS[t.mount.key].s ? 'rider' : 'mount';
+  const npcPart = !isCav(t) ? 'rider' : U(t).stats[3] <= MOUNTS[t.mount.key].s ? 'rider' : 'mount';
   const part = !isCav(t) ? 'rider' : (isAI(w.side) || window.WT_TEST_AIMCAV === 'auto') ? npcPart : await ask(`<h3>Rend: which part?</h3><p class="sub">${esc(nm(w).split(',')[0])} rends ${esc(nm(t).split(',')[0])}: the rider or the ${esc(MOUNTS[t.mount.key].naam)}.</p><div class="btnrow col"><button class="seal" data-v="rider">The rider · Strength ${U(t).stats[3]}</button><button data-v="mount">The ${esc(MOUNTS[t.mount.key].naam)} · Strength ${MOUNTS[t.mount.key].s}</button></div>`, w.side).then(r => r.v);
   log(`${nm(w)} Rends ${nm(t)}.`, w.side);
   for (let i = 0; i < attacks && t.alive && (part === 'rider' || isCav(t)); i++) await woundRoll({ src: w, str: S(w).s, tgt: t, part, useStr: 1, groups, label: `${nm(w)} Rend → ${part === 'mount' ? MOUNTS[t.mount.key].naam : nm(t)}` });
