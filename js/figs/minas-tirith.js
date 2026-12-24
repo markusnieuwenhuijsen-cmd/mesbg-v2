@@ -9,4 +9,13 @@
     fountain_guard: { sword: f('fountain_guard') },
     citadel_guard: { sword: f('citadel_guard') }
   });
+  window.FigFiles.add({
+    cirion: { hero: f('cirion') },
+    knight_wt: { hero: f('knight_wt') },
+    hurin: { hero: f('hurin') },
+    ingold: { hero: f('ingold') },
+    faramir: { hero: f('faramir') },
+    denethor: { hero: f('denethor') },
+    irolas: { hero: f('irolas') }
+  });
 })();
