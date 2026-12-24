@@ -5978,9 +5978,10 @@ const GEARSVG = {
   banner: '<path d="M6 2v20" stroke="currentColor" stroke-width="2.2"/><path d="M7 4h12l-3 4 3 4H7z" fill="currentColor"/>',
   spear: '<path d="M5 21L17 7" stroke="currentColor" stroke-width="2.2"/><path d="M15 3l6 0-1 6-5 2z" fill="currentColor"/>',
   horn: '<path d="M3 8c6 0 11 3 16 9l2-3c-4-6-10-10-18-10z" fill="currentColor"/>',
+  shield: '<path d="M4 3h16v9c0 4-4 7-8 9-4-2-8-5-8-9z" fill="currentColor"/>',
   twoH: '<path d="M12 2v15M8 17h8M12 17v5" stroke="currentColor" stroke-width="2.4" fill="none"/><path d="M12 2l2 3v10h-4V5z" fill="currentColor"/>'
 };
-const GEARNAME = { bow: 'bow', thrown: 'throwing weapons', banner: 'banner', spear: 'spear', horn: 'war horn', twoH: 'two-handed weapon' };
+const GEARNAME = { bow: 'bow', thrown: 'throwing weapons', banner: 'banner', spear: 'spear', horn: 'war horn', shield: 'shield', twoH: 'two-handed weapon' };
 const narrow = () => innerWidth < 760;
 const UI = { profile: !narrow(), gear: true, heroes: true, dice: !narrow(), log: !narrow(), logFold: false, hint: true };
 try { Object.assign(UI, JSON.parse(localStorage.getItem('wartable-view') || '{}')); } catch (e) { }
@@ -6001,6 +6002,8 @@ function gearKeys(m) {
   if (W && W.bow) k.push('bow'); else if (W && W.thrown) k.push('thrown');
   if (m.gear.spear) k.push('spear');
   if (m.gear.horn) k.push('horn');
+  // a Rohan model with the Shield option shows a shield badge, as Haldir's bow does (only when taken)
+  if (m.gear.shield && (U(m).kw || []).includes('Rohan')) k.push('shield');
   if (m.gear.twoH) k.push('twoH');
   return k;
 }
