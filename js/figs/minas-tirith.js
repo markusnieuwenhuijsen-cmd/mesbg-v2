@@ -16,6 +16,7 @@
     ingold: { hero: f('ingold') },
     faramir: { hero: f('faramir') },
     denethor: { hero: f('denethor') },
-    irolas: { hero: f('irolas') }
+    irolas: { hero: f('irolas') },
+    boromir_wt: { hero: f('boromir_wt') }
   });
 })();

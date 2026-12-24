@@ -17,4 +17,6 @@ Each file is one unit's model from the MESBG Models pack, rebased with tools/fix
 | denethor.glb | Denethor, Steward of Gondor (denethor) | Denethor, Steward of Gondor: (9013f8ec) | MESBG_Cleaned | 25 mm |
 | irolas.glb | Irolas, Captain of the Guard (irolas) | Irolas, Captain of the Guard: (16153ee0) | MESBG_Cleaned | 25 mm |
 
-Not yet linked: Boromir, Captain of the White Tower (boromir_wt). Pippin and Beregond use the existing units.
+| boromir_wt.glb | Boromir, Captain of the White Tower (boromir_wt) | Boromir, Captain of the White Tower: Shield (ccf0ffd2) | MESBG_Cleaned | 25 mm |
+
+Pippin and Beregond use the existing units.
