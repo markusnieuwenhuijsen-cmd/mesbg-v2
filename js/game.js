@@ -2413,7 +2413,9 @@ const HEROIC_TXT = {
   'Heroic Challenge': 'Names an enemy Hero of the same or a higher tier within 6″: +1 Attack and +1 To Wound against him while they fight, and 1 Might back for slaying him. If he accepts, he gets the same, and both must charge each other until one falls.'
 };
 const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil') || (m.uid === 'lurtz' && armyOf(m) === 'LS'));
-function heroicCost(m, h) { if (h === 'Heroic Combat' && freeCombat(m)) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
+/* Monstrous Rampage (Harad army bonus): a Hero atop a Mûmak may once per game declare a Heroic Combat for free */
+const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m.rampageUsed && m.on != null && !!G.models[m.on] && (G.models[m.on].uid === 'mumak' || G.models[m.on].uid === 'royal_mumak');
+function heroicCost(m, h) { if (h === 'Heroic Combat' && (freeCombat(m) || rampageFree(m, h))) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
 function canDeclare(m, h, phase) {
   if (!m.alive || !isHero(m) || m.fx.transfix || m.st.knocked) return false;
   if (!(UNIVERSAL.includes(h) || U(m).heroics.includes(h))) return false;
@@ -2518,6 +2520,7 @@ async function declareHeroics(phase) {
     const m = G.models[id];
     if (free.has(+id)) continue;
     if (whipsFree(m, h, whips)) { log(`${nm(m)} declares ${h}; the Taskmaster's whip makes it free.`, m.side); continue; }
+    if (rampageFree(m, h)) { m.rampageUsed = 1; log(`${nm(m)} declares ${h} from atop the Mûmak: Monstrous Rampage makes it free (once per game).`, m.side); continue; }
     if (await rightHand(m, h)) continue;
     spendMight(m, heroicCost(m, h)); log(`${nm(m)} declares ${h}.`, m.side);
   }

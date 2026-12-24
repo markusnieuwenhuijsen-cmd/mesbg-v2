@@ -46,6 +46,22 @@ test.describe('the Harad army', () => {
     expect(r.every(h => h === 12)).toBe(true);
   });
 
+  test('Monstrous Rampage: a Hero atop a Mûmak declares one Heroic Combat for free, once per game', async ({ app }) => {
+    await startSmall(app.page, { sides: { good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] },
+      evil: { key: 'HAR', gen: 'Haradrim Commander (War Mûmak)', warbands: [{ hero: 'war_mumak', opts: [], f: [{ uid: 'harad_warrior', n: 3, opt: 'sp' }] }] } } });
+    const r = await app.page.evaluate(() => {
+      const G = ENGINE.G, h = G.models.find(m => m.side === 'evil' && m.uid === 'war_mumak');
+      const beast = G.models.find(m => m.id === h.on);
+      const before = ENGINE.heroicCost(h, 'Heroic Combat');
+      const onFoot = { ...h, on: null };
+      return { beast: beast && beast.uid, before, onFoot: ENGINE.heroicCost(onFoot, 'Heroic Combat'), marchCost: ENGINE.heroicCost(h, 'Heroic March') };
+    });
+    expect(r.beast).toBe('mumak');
+    expect(r.before).toBe(0);
+    expect(r.onFoot).toBeGreaterThan(0);
+    expect(r.marchCost).toBeGreaterThan(0);
+  });
+
   test('The Scorpion’s Sting: Poisoned Attacks (bow) become Poisoned Attacks on all weapons', async ({ app }) => {
     await startSmall(app.page, { sides: { good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] }, evil: HARAD } });
     const r = await app.page.evaluate(() => {
