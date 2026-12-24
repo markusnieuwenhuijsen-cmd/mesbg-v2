@@ -88,6 +88,10 @@ const PRESETS = {
     { hero: 'scout_cap', opts: [], f: [['uruk_scout', 'sh', 3], ['uruk_scout', 'bow', 2], ['uruk_scout', 'banner', 1]] },
     { hero: 'chieftain', opts: [], f: [['wildman', 'lsfb', 2], ['wildman', 'sp', 2], ['wildman', '2h', 2], ['warg_rider', 'shts', 1]] },
     { hero: 'orc_cap', opts: [], f: [] }
+  ],
+  HAR: [
+    { hero: 'war_mumak', opts: [], f: [['harad_warrior', 'sp', 6]] },
+    { hero: 'harad_taskmaster', opts: [], f: [['harad_warrior', 'bow', 3], ['harad_warrior', 'sp', 3]] }
   ]
 };
 let R;

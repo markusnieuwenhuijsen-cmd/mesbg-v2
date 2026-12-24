@@ -98,3 +98,8 @@ for (const scenario of ['to_the_death', 'domination', 'destroy_supplies']) {
     expect(errors).toEqual([]);
   });
 }
+
+test('the preset Harad army is legal', async ({ app }) => {
+  const r = await app.page.evaluate(() => WTB.check('evil', { evil: WTB.preset('HAR') }, { evil: 'HAR' }, 500));
+  expect(r.err).toEqual([]);
+});
