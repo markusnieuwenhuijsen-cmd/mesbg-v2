@@ -8,3 +8,4 @@ Both captains come from the MESBG_Cleaned collection (TTS Steam Workshop collect
 | ugluk_hero.glb | Uglúk, Uruk-hai Scout Captain | Ugluk__65389e26 (65389e267d15b591) |
 
 The Uruk-hai Scout warriors of both lists use the models in models/wh/ (see models/wh/SOURCES.md).
+- lurtz_hero is turned 180 degrees: on the front view the unturned figure is seen from the side, and the turned one faces the camera (sculpt texture hash unchanged).
