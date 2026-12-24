@@ -152,3 +152,25 @@ test.describe('Minas Tirith rule sheet', () => {
     expect(r).toEqual({ 'Resolute Fighter': 1, 'Son of Gondor': 1, 'Line of Command': 1, 'Protectors of the White Tree': 1, 'Captain of the Citadel Guard': 1, 'Boldest of the Bold': 0, 'Leader (Citadel Guard)': 0 });
   });
 });
+
+test.describe('Minas Tirith: Leader warband rules in the builder', () => {
+  test('a Citadel Guard may join only a Leader (Citadel Guard) Hero', async ({ app }) => {
+    const { page } = app;
+    await page.evaluate(() => { WTB.R.lists.good = 'MT'; WTB.R.sides.good = []; WTB.R.limit = 1000; WTB.save(); window.showScreen('scrBuild'); });
+    const bad = await page.evaluate(() => WTB.check('good', { good: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'citadel_guard', n: 1 }] }] }, WTB.R.lists, 1000).err);
+    expect(bad.some(e => e.startsWith('Citadel Guard may only join the warband of a Leader (Citadel Guard) Hero'))).toBe(true);
+    const ok = await page.evaluate(() => WTB.check('good', { good: [{ hero: 'irolas', opts: [], f: [{ uid: 'citadel_guard', n: 1 }] }] }, WTB.R.lists, 1000).err);
+    expect(ok.filter(e => e.includes('Citadel Guard'))).toEqual([]);
+    expect(app.errors).toEqual([]);
+  });
+
+  test('a Guard of the Fountain Court may join only Denethor', async ({ app }) => {
+    const { page } = app;
+    await page.evaluate(() => { WTB.R.lists.good = 'MT'; WTB.R.sides.good = []; WTB.R.limit = 1000; WTB.save(); window.showScreen('scrBuild'); });
+    const bad = await page.evaluate(() => WTB.check('good', { good: [{ hero: 'irolas', opts: [], f: [{ uid: 'fountain_guard', n: 1 }] }] }, WTB.R.lists, 1000).err);
+    expect(bad.some(e => e.startsWith('Guard of the Fountain Court may only join the warband of a Leader (Guard of the Fountain Court) Hero'))).toBe(true);
+    const ok = await page.evaluate(() => WTB.check('good', { good: [{ hero: 'denethor', opts: [], f: [{ uid: 'fountain_guard', n: 1 }] }] }, WTB.R.lists, 1000).err);
+    expect(ok.filter(e => e.includes('Fountain Court'))).toEqual([]);
+    expect(app.errors).toEqual([]);
+  });
+});

@@ -144,19 +144,19 @@ Object.assign(UNITS, {
     kw: ['Hero','Infantry','Unique','Man','Gondor'], stats: [6, 6, 3, 4, 5, 3, 2, 4, 4], mwf: [3, 3, 2],
     melee: { type: 'hand' }, gear: 'Armour, Hand weapon, Bow',
     heroicTier: 'Hero of Valour', heroics: ['Heroic Accuracy','Heroic Defence','Heroic Resolve','Heroic Strike'],
-    rules: ['Leader (Citadel Guard)','Resistant to Magic','Sharpshooter','A Chance for Faramir, Captain of Gondor to show his Quality','Woodland Creature','Wizard\'s Pupil'], flags: {},
+    rules: ['Leader (Citadel Guard)','Resistant to Magic','Sharpshooter','A Chance for Faramir, Captain of Gondor to show his Quality','Woodland Creature','Wizard\'s Pupil'], flags: { leaderCitadel: 1 },
     opts: [{id: "horse",naam: "Horse",pts: 20,mount: "horse"}, {id: "shield_without_bow",naam: "Shield (Without Bow)",pts: 5,shield: 1}, {id: "exchange_armour_and_bow_for_heavy_armour",naam: "Exchange armour and bow for heavy armour",pts: 0}] },
   denethor: { name: 'Denethor, Steward of Gondor', side: 'good', hero: 1, unique: 1, pts: 50, base: 25, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
     kw: ['Hero','Infantry','Unique','Man','Gondor'], stats: [6, 5, 4, 4, 6, 2, 2, 5, 5], mwf: [2, 3, 1],
     melee: { type: 'hand' }, gear: 'Heavy armour, Hand weapon',
     heroicTier: 'Hero of Valour', heroics: ['Heroic Defence'],
-    rules: ['Leader (Citadel Guard)','Leader (Guard of the Fountain Court)','Broken Mind'], flags: {},
+    rules: ['Leader (Citadel Guard)','Leader (Guard of the Fountain Court)','Broken Mind'], flags: { leaderCitadel: 1, leaderFountain: 1 },
     opts: [] },
   irolas: { name: 'Irolas, Captain of the Guard', side: 'good', hero: 1, unique: 1, pts: 65, base: 25, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
     kw: ['Hero','Infantry','Unique','Man','Gondor'], stats: [6, 5, 4, 4, 6, 2, 2, 6, 6], mwf: [2, 1, 2],
     melee: { type: 'hand' }, gear: 'Heavy Armour, Hand weapon',
     heroicTier: 'Hero of Fortitude', heroics: ['Heroic Defence'],
-    rules: ['Leader (Citadel Guard)','Sworn Protector (Denethor)','Defend the White City!','Captain of the Citadel Guard'], flags: {},
+    rules: ['Leader (Citadel Guard)','Sworn Protector (Denethor)','Defend the White City!','Captain of the Citadel Guard'], flags: { leaderCitadel: 1 },
     opts: [] },
 });
 
@@ -164,7 +164,7 @@ Object.assign(ARMY.MT.heroes, {cirion: 'fortitude',knight_wt: 'fortitude',hurin:
 
 /* Rule texts for the sheet: [text, built]. Built means the rule's effect is in the engine and has a test. Rules that are not
    built show as "no" on the sheet. A name that another army already defines keeps its text. */
-const MINAS_TIRITH_BUILT = ['Resolute Fighter', 'Son of Gondor', 'Line of Command', 'Protectors of the White Tree', 'Captain of the Citadel Guard'];
+const MINAS_TIRITH_BUILT = ['Resolute Fighter', 'Son of Gondor', 'Line of Command', 'Protectors of the White Tree', 'Captain of the Citadel Guard', 'Leader (Citadel Guard)', 'Leader (Guard of the Fountain Court)'];
 for (const [name, text] of Object.entries(MINAS_TIRITH_RULE_TEXT)) {
   if (!(name in RULE_TEXT)) RULE_TEXT[name] = [text, MINAS_TIRITH_BUILT.includes(name) ? 1 : 0];
 }

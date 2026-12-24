@@ -245,6 +245,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (key === 'LA' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of a ${kwOf(f.uid)} Hero.`);
       if (key === 'US' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of an ${raceOf(f.uid)} Hero.`);
       if (key === 'LOM' && !unitLegal(key, w.hero, f.uid)) err.push(lomWhy(w.hero, f.uid));
+      if (key === 'MT' && !unitLegal(key, w.hero, f.uid)) err.push(mtWhy(w.hero, f.uid));
     }
   });
   const bowLimit = Math.ceil(warriors / 3), thrLimit = Math.ceil(warriors / 3);
@@ -360,7 +361,10 @@ const lomWhy = (hero, uid) => { const h = UNITS[hero], u = UNITS[uid];
   if (h.flags.dragonCult && uid !== 'black_dragon') return `${h.name} may only lead Black Dragon Warriors.`;
   if (u.flags.cultWarrior && !h.kw.includes('Black Dragon')) return `${u.name} may only join the warband of a Black Dragon Hero.`;
   return `${u.name} may only join the warband of a ${factionOf(uid)} Hero.`; };
-const unitLegal = (key, hero, uid) => key === 'LOM' ? lomLegal(hero, uid) : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+/* Minas Tirith: Leader (Citadel Guard) and Leader (Guard of the Fountain Court) heroes may include those Warriors; other Warriors are free */
+const mtLegal = (hero, uid) => uid === 'citadel_guard' ? !!UNITS[hero].flags.leaderCitadel : uid === 'fountain_guard' ? !!UNITS[hero].flags.leaderFountain : true;
+const mtWhy = (hero, uid) => uid === 'citadel_guard' ? `${UNITS[uid].name} may only join the warband of a Leader (Citadel Guard) Hero.` : `${UNITS[uid].name} may only join the warband of a Leader (Guard of the Fountain Court) Hero.`;
+const unitLegal = (key, hero, uid) => key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 const meter = (v, max) => `<span class="meter ${v > max ? 'over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i></span>`;
 /* which warband cards are open, by side and position */
 const openWb = { good: new Set(), evil: new Set() };
