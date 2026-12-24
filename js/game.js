@@ -1989,6 +1989,8 @@ function courageAuto(m, why, vs) {
   const side = m.side;
   if (crownBlocks(m, vs)) return G.passed[m.id + why] ? 'already passed this turn' : '';
   if (flag(m, 'fearless') || m.fx.enrage) return 'Fearless';
+  // Bodyguard (Beregond): while the General he guards is alive, he passes every Courage Test (TTA: same Faction as the General)
+  if (flag(m, 'bodyguard') && alive(side).some(o => o.general && o.alive && o.id !== m.id)) return 'Bodyguard';
   // Aura of Command: the caster and friends within 6"
   const aura = G.powers.find(p => p.key === 'aura' && G.models[p.caster].alive && G.models[p.caster].side === side && edge(G.models[p.caster], m) <= 6);
   if (aura) return 'Aura of Command';
@@ -2209,6 +2211,7 @@ async function wound(t, part, src, groups, opt = {}) {
     if (src && src.alive && src.side !== t.side && G.phase === 'fight' && (flag(src, 'powerDeath') || flag(src, 'essenceLeech')) && src.W < (U(src).mwf || [0, 0])[1]) { src.W++; log(`${flag(src, 'powerDeath') ? 'Power from Death' : 'Essence Leech'}: ${nm(src)} regains a Will point.`, src.side); }
     if (src && src.alive && t.general && flag(src, 'herald')) src.heraldWon = 1;   // Herald of Victory: a 6" banner from now on
     goldDeath(t, src);
+    if (src) t.slayer = src.id;   // Unbreakable Bond: the model that slew him is noted
     kill(t);
     if (flag(t, 'warBeast')) await beastSlain(t, groups);
   } else {
@@ -3928,13 +3931,18 @@ async function changeForm(m, pref) {
 }
 /* Berserk (Beorn the Bear): if at the start of his Activation he can charge an enemy, he must */
 function berserkTarget(m) {
-  if (!flag(m, 'berserk') || !m.alive || m.st.formed || m.st.moved || m.prone || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || m.st.noMove) return null;
-  let best = null;
+  // Unbreakable Bond (Elladan / Elrohir): once the brother is slain, the model must Charge an enemy if it can, and prefers the model that slew him
+  const brother = flag(m, 'twin') ? G.models.find(o => o.uid === flag(m, 'twin') && o.side === m.side && !o.alive) : null;
+  const bond = !!brother;
+  if (!(flag(m, 'berserk') || bond) || !m.alive || m.st.formed || m.st.moved || m.prone || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || m.st.noMove) return null;
+  let best = null, killer = null;
   for (const e of foesOf(m.side)) {
     if (e.ringOn || edge(m, e) > moveBudget(m) + .2 || !seesToCharge(m, e)) continue;
     const sp = chargeSpot(m, e); if (!sp || endTether(m, sp.x, sp.z)) continue;
+    if (bond && brother.slayer === e.id) killer = { e, c: sp.cost };
     if (!best || sp.cost < best.c) best = { e, c: sp.cost };
   }
+  if (killer) return killer.e;   // Unbreakable Bond: prioritise the model that killed the brother
   return best ? best.e : null;
 }
 /* ---------- The One Ring (Isildur) ---------- */
