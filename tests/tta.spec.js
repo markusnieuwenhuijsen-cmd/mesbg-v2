@@ -86,7 +86,9 @@ test.describe('The Last Alliance', () => {
   test('Wrath of Bruinen: a rider is Knocked Flying and takes a Strength 3 hit', async ({ app }) => {
     const { page } = app;
     await page.evaluate(({ e, w }) => { const G = ENGINE.G; G.models[e].x = 0; G.models[e].z = 10; G.models[w].x = 0; G.models[w].z = 7.5; G.ver++; }, { e: ELROND, w: WARG });
-    await dice(page, 5, 1, 6);                            // cast on a 5; the S2 hit fails; the S3 Knocked Flying hit wounds (needs 5+ against D4)
+    // cast on a 5; the S2 hit fails (1); the Warg's Mount Courage test (2d6, 6+6 vs its Courage 8: passes, but a Mount with no rider is removed anyway);
+    // the Thrown Rider chart (1 = Knocked Flying, S3 hit); the S3 hit wounds (6)
+    await dice(page, 5, 1, 6, 6, 1, 6);
     const r = await page.evaluate(async ({ e, w }) => { const G = ENGINE.G; await ENGINE.castResolve(G.models[e], 'bruinen', 4, 1, G.models[e]); const m = G.models[w]; return { alive: !!m.alive, mount: !!(m.mount && m.mount.alive) }; }, { e: ELROND, w: WARG });
     expect(r).toEqual({ alive: false, mount: false });
     expect(await diceLeft(page)).toBe(0);
