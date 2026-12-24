@@ -4968,6 +4968,8 @@ function openCombat(f) {
       }
       for (const id of f.sup[side]) { const m = G.models[id]; if (!m.alive || shielding[side]) continue; const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: m.gear.banner ? 1 : 0, v: Math.max(1, nat - (m.gear.banner ? 1 : 0)), sup: 1 }); }
     }
+    // read-only test hook: the Duel Roll dice of this Combat, per side (not part of the game state)
+    window.__duelDice = { good: D.dice.good.map(d => ({ mid: d.mid, v: d.v })), evil: D.dice.evil.map(d => ({ mid: d.mid, v: d.v })) };
     for (const side of ['good', 'evil']) {
       const r = ms(side).find(m => flag(m, 'swiftParry') && !m.fx.transfix), foe = other(side);
       if (!r || !D.dice[foe].length) continue;
