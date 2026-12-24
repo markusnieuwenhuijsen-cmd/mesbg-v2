@@ -41,7 +41,7 @@ test('a click off the legal lines is refused and the player picks again', async 
   await dice(page, 1, 6, 1, 1, 1, 1);
   await startDuel(page);
   await expect.poll(() => page.evaluate(() => !!ENGINE.G.backPick)).toBe(true);
-  await click(page, { x: 0, z: 12 });   // forward, into the Orc's side of the table: not a Back Away
+  await click(page, { x: 0, z: 8 });    // forward, through the Orc: not a Back Away
   await expect.poll(() => page.evaluate(() => !!ENGINE.G.backPick)).toBe(true);
   await click(page, { x: 0, z: 11 });   // straight back
   await page.evaluate(() => window.__fight);

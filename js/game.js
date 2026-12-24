@@ -1310,6 +1310,7 @@ function pickBackAway(l, winners, opts = {}) {
   if (!all.length) return Promise.resolve(null);
   return new Promise(res => {
     G.backPick = { id: l.id, all, res };
+    syncBackPick();
     $('modal').hidden = true;   // the board must be clickable: the Duel box is shut for the move
     select(l.id);
     flash(`${nm(l)} backs away: click one of the gold marks, 1″ in a straight line.`);
@@ -5883,7 +5884,7 @@ function renderMarkers() {
     return `<button class="mk ${hc ? 'hc' : hcFirst ? 'wait' : ''}" data-f="${f.k}" aria-label="${hc ? `Heroic Combat by ${esc(who)}: resolve this fight first` : hcFirst ? `Fight ${i + 1}: waits for the Heroic Combat` : `Resolve fight ${i + 1}`}" title="${esc(F.good.map(nm).join(', '))} against ${esc(F.evil.map(nm).join(', '))}${hc ? ` · Heroic Combat by ${esc(who)}: resolve first` : hcFirst ? ' · waits until the Heroic Combat fights are done' : ''}">${SWORDS}<b>${hc ? '!' : i + 1}</b> ${F.good.length} v ${F.evil.length}${hc ? ' · Heroic Combat: first' : ''}</button>`; }).join('');
   if (!focusF) { if (open.length && !markHover) drawFightsOverview(open); else if (!open.length) clearG(fightG); }
 }
-function refresh() { if (!G) return; if (window.FigModel) G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); updateObjVis(); renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); saveSoon(); }
+function refresh() { if (!G) return; if (G.backPick) syncBackPick(); if (window.FigModel) G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); updateObjVis(); renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); saveSoon(); }
 /* floating labels above the models: state (charged, support, no shooting) and key gear */
 const GEARSVG = {
   bow: '<path d="M6 3c7 3 7 15 0 18M6 3v18" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 12h13M15 9l4 3-4 3" fill="none" stroke="currentColor" stroke-width="1.8"/>',
@@ -5966,7 +5967,13 @@ function placeBadges() {
 }
 function afterAction() { clearPrev(); refresh(); }
 
-const selG = new THREE.Group(), prevG = new THREE.Group(), measG = new THREE.Group(); scene.add(selG, prevG, measG);
+const selG = new THREE.Group(), prevG = new THREE.Group(), measG = new THREE.Group(), backG = new THREE.Group(); scene.add(selG, prevG, measG, backG);
+/* the legal Back Away marks for a model that the losing player moves by hand: a gold dot and ring on each line's end */
+function syncBackPick() {
+  clearG(backG);
+  if (!G || !G.backPick || !G.models[G.backPick.id]) return;
+  for (const c of G.backPick.all) { backG.add(loop3(c.x, c.z, .16, 0xffc760, 1), loop3(c.x, c.z, .05, 0xffc760, 1)); }
+}
 const clearG = g => { while (g.children.length) { const c = g.children.pop(); c.traverse && c.traverse(o => { o.geometry && o.geometry.dispose(); }); } };
 function loop3(cx, cz, r, color, op) { const pts = []; for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r; pts.push(new V(x, heightAt(x, z) + .07, z)); } return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op })); }
 function line3(pts, color, op = 1) { return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op })); }
@@ -6065,10 +6072,13 @@ async function clickAt(model, pt, shift) {
   if (G.backPick) {   // a Back Away the losing player makes by hand after a Duel
     const b = G.backPick, bm = G.models[b.id];
     if (!bm || !mine(bm.side) || !pt) return;
+    // the player points the way: the legal line nearest to the direction of the click (within about 6°) is taken
+    const ang = (x, z) => Math.atan2(x - bm.x, z - bm.z), a0 = ang(pt.x, pt.z);
+    const off = c => { let d = Math.abs(ang(c.x, c.z) - a0) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
     let best = null, bd = 1e9;
-    for (const c of b.all) { const d = Math.hypot(c.x - pt.x, c.z - pt.z); if (d < bd) { bd = d; best = c; } }
-    if (!best || bd > .3) return flash(`${nm(bm)} can only Back Away 1″ in a straight line: click one of the gold marks.`);
-    G.backPick = null; b.res(best); return;
+    for (const c of b.all) { const d = off(c); if (d < bd) { bd = d; best = c; } }
+    if (!best || Math.hypot(pt.x - bm.x, pt.z - bm.z) < .3 || bd > .11) return flash(`${nm(bm)} can only Back Away 1″ in a straight line: click in the direction of a gold mark.`);
+    G.backPick = null; syncBackPick(); b.res(best); return;
   }
   if (G.phase === 'deploy' && G.dep && G.dep.stage === 'objectives') {
     if (!mine(G.dep.who)) return;
@@ -6149,7 +6159,6 @@ function hover(e) {
   if (G.compel && pt) { const t = G.models[G.compel.target], full = G.compel.full, p = findPath(t, pt.x, pt.z, full ? 'move' : 'charge'), half = full === 3 ? moveBudget(t) : full ? S(t).mv : Math.ceil(S(t).mv / 2), bad = p.err || p.cost > half; if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0x9fb8ff)); prevG.add(ghost(t, pt.x, pt.z, !bad)); return tipShow(e, p.err ? p.err : fmt(p.cost) + ' / ' + fmt(half), !!bad); }
   if (G.pick && model) { const c = G.models[G.pick.caster], why = G.pick.key.startsWith('song_') ? songTarget(c, G.pick.key.slice(5), model) : canTarget(c, G.pick.key, model); return tipShow(e, `${nm(model)} · ${fmt(edge(c, model))}${why ? ' · ' + why : ''}`, !!why); }
   const s = selM();
-  if (G.backPick && G.models[G.backPick.id]) for (const c of G.backPick.all) prevG.add(loop3(c.x, c.z, .12, 0xffc760, .9));
   if (G.phase === 'deploy' && G.dep && G.dep.stage === 'objectives' && pt && !model && mine(G.dep.who)) { const why = objSpotWhy(pt.x, pt.z); prevG.add(loop3(pt.x, pt.z, OBJR + .1, why ? 0xd8432f : 0xf3e3b5, .95)); prevG.add(loop3(pt.x, pt.z, OBJR + 3, why ? 0xd8432f : 0xf3e3b5, .35)); return tipShow(e, why ? `Not here: ${why}` : `Place objective ${G.obj.length + 1} here`, !!why); }
   if (G.phase === 'deploy' && pt && !model && G.propSel != null) { const o = liveProps().find(q => q.id === G.propSel); if (o && o.kind === 'drum') { const ok = crewOf(o).some(c => Math.hypot(pt.x - c.x, pt.z - c.z) - o.r - c.r <= 1); return tipShow(e, ok ? 'Set the Drum down here' : 'More than 1″ from its Drummers', !ok); } if (o && o.kind === 'nest') return tipShow(e, 'Set the Nest down here', false); if (o) { const gal = alive(o.owner).find(m => m.gear.mirror), ok = !gal || Math.hypot(pt.x - gal.x, pt.z - gal.z) - o.r - gal.r <= 6; return tipShow(e, ok ? 'Set the Mirror down here' : 'More than 6″ from Galadriel', !ok); } }
   if ((!s || !s.alive || !mine(s.side)) && pt && !model && (G.obj || G.props)) { const o = (G.obj || []).concat(G.props || []).find(q => Math.hypot(q.x - pt.x, q.z - pt.z) <= q.r + .4); if (o) return tipShow(e, objTip(o)); }
@@ -6565,7 +6574,9 @@ function applyOwner() {
   const box = $('box'); box.querySelectorAll('.netwait').forEach(x => x.remove());
   const own = el => { const mg = el.closest('[data-might]'); return mg ? G.models[+mg.dataset.might].side : askOwner; };
   for (const el of box.querySelectorAll('button,input,select')) {
-    const o = own(el); if (o === 'any' || o === 'local' || o === NET.side) continue;
+    const o = own(el);
+    // a control the host had locked (its copy of this box carries the lock) is ours to press here
+    if (o === 'any' || o === 'local' || o === NET.side) { if (el.dataset.lock) { el.disabled = false; delete el.dataset.lock; } continue; }
     if (!el.dataset.lock) { el.dataset.lock = '1'; el.disabled = true; }
   }
   if (askOwner === 'good' || askOwner === 'evil') { if (askOwner !== NET.side) box.insertAdjacentHTML('beforeend', `<p class="netwait">Waiting for your opponent (${SIDE[askOwner].naam})…</p>`); }
