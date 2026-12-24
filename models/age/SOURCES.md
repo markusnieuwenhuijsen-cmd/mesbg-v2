@@ -17,3 +17,16 @@ All models come from MESBG_Cleaned, except the Mordor Orc (LOTR_Evil, the same m
 | morgul_stalker_sword.glb | Morgul Stalker | Morgul Stalker (efc34bfdb2a2a980) | 25 mm |
 
 Open: black_guard_sword faces away from the camera on the front sheet; turning it did not clearly help, so it is left unturned. Bn knight (mounted) is not in this batch.
+
+## Batch 2: captains (MESBG_Cleaned)
+| File | Unit | Source (index id) | Base |
+|---|---|---|---|
+| uruk_cap_m_sword.glb | Mordor Uruk-hai Captain | Mordor Uruk-hai Captain (77ac57fb3e41aca6); turned 180° | 25 mm |
+| uruk_cap_m_twohand.glb | Mordor Uruk-hai Captain, two-handed | Mordor Uruk-hai Captain: Two-handed weapon (65dd7927a9f9fd47); turned 180° | 25 mm |
+| morannon_cap_sword.glb | Morannon Orc Captain | Morannon Orc Captain (19624ccbcf6b10f8) | 25 mm |
+| morannon_cap_shield.glb | Morannon Orc Captain, shield | Morannon Orc Captain: Shield (a84610b3e6131cfa) | 25 mm |
+| bg_cap_sword.glb | Captain of the Black Guard | Captain of the Black Guard (bc047a4883b1afeb) | 25 mm |
+| troll_chief_sword.glb | Mordor Troll Chieftain | Mordor Troll Chieftain (1523a8e046eff7a9) | 60 mm |
+| taskmaster_sword.glb | Mordor Orc Taskmaster | Mordor Orc Taskmaster (f3e5d404a5a12763); turned 180° | 25 mm |
+
+Open: mordor_cap (captain, no model found yet), and the Troll Chieftain and Captain of the Black Guard look sideways on the front sheet; they are kept unturned.
