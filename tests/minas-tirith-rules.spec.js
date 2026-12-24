@@ -149,7 +149,7 @@ test.describe('Minas Tirith rule sheet', () => {
   test('the built rules show as built, the others as not built', async ({ app }) => {
     await startSmall(app.page, { sides: MT_RULES });
     const r = await app.page.evaluate(() => Object.fromEntries(['Resolute Fighter', 'Son of Gondor', 'Line of Command', 'Protectors of the White Tree', 'Captain of the Citadel Guard', 'Boldest of the Bold', 'Leader (Citadel Guard)'].map(n => [n, RULE_TEXT[n] && RULE_TEXT[n][1]])));
-    expect(r).toEqual({ 'Resolute Fighter': 1, 'Son of Gondor': 1, 'Line of Command': 1, 'Protectors of the White Tree': 1, 'Captain of the Citadel Guard': 1, 'Boldest of the Bold': 0, 'Leader (Citadel Guard)': 0 });
+    expect(r).toEqual({ 'Resolute Fighter': 1, 'Son of Gondor': 1, 'Line of Command': 1, 'Protectors of the White Tree': 1, 'Captain of the Citadel Guard': 1, 'Boldest of the Bold': 0, 'Leader (Citadel Guard)': 1 });
   });
 });
 
