@@ -23,5 +23,5 @@
     morgul_stalker: { sword: one('mm_morgul_stalker') }
     // mordor_shaman: no Mordor Orc Shaman in the index (checked 2026-12-24): still code-built
   };
-  for (const [uid, spec] of Object.entries(MM)) FigModel.register(uid, spec);
+  FigFiles.add(MM);
 })();

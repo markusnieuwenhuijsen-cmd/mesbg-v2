@@ -15,5 +15,5 @@
     mordor_troll: { sword: one('mm_mordor_troll') }
     // wraith_c (Ringwraith, Fell Beast) and mordor_shaman (no model) are not registered yet
   };
-  for (const [uid, spec] of Object.entries(BG)) FigModel.register(uid, spec);
+  FigFiles.add(BG);
 })();
