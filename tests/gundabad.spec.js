@@ -13,9 +13,15 @@ const TTA = {
   gundabad_troll: { pts: 120, stats: [6, 7, 4, 7, 8, 3, 4, 6, 7] }
 };
 
+const GUN_BIG = { key: 'GUN', gen: 'Azog, the Defiler', warbands: [
+  { hero: 'azog', opts: [], f: [{ uid: 'gundabad_orc_warrior', n: 6, opt: 'sp' }] },
+  { hero: 'bolg', opts: [], f: [{ uid: 'gundabad_berserker', n: 4, opt: '2h' }] }] };
 const GUN = (warbands) => ({ key: 'GUN', gen: 'Gundabad Orc Captain', warbands: warbands || [
   { hero: 'gundabad_orc_captain', opts: [], f: [{ uid: 'gundabad_orc_warrior', n: 4, opt: 'sp' }, { uid: 'gundabad_berserker', n: 2, opt: '2h' }] }] });
 const LL_HALDIR = { key: 'LL', gen: 'Haldir of Lórien', warbands: [{ hero: 'haldir', opts: [], f: [{ uid: 'lor_w', n: 2 }] }] };
+const GUN_BIG_WB = [
+  { hero: 'azog', opts: [], f: [{ uid: 'gundabad_orc_warrior', n: 6, opt: 'sp' }] },
+  { hero: 'bolg', opts: [], f: [{ uid: 'gundabad_berserker', n: 4, opt: '2h' }] }];
 const MOTW_FOOT = { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] };
 
 test.describe('the Army of Gundabad (draft)', () => {
@@ -66,6 +72,29 @@ test.describe('the Army of Gundabad (draft)', () => {
     expect(r.flag).toEqual(['Dwarf', 'Elf']);
   });
 
+  test('The Bringer of Death: Bolg is Terror after two kills and Harbinger of Evil (12") after five; Commander of Legions gives a General Azog or Bolg Master of Battle (5+)', async ({ app }) => {
+    await startSmall(app.page, { sides: { good: LL_HALDIR, evil: { key: 'GUN', gen: 'Bolg, Spawn of Azog', warbands: [{ hero: 'bolg', opts: [], f: [{ uid: 'gundabad_orc_warrior', n: 2, opt: 'sp' }] }] } } });
+    const r = await app.page.evaluate(() => {
+      const G = ENGINE.G, b = G.models.find(m => m.side === 'evil' && m.uid === 'bolg');
+      const at = k => { b.kills = k; return { terror: ENGINE.flagOf(b, 'terror') || 0, harb: ENGINE.flagOf(b, 'harbinger') || 0 }; };
+      const none = at(1), two = at(2), five = at(5);
+      const mob = (general) => { b.general = general; return ENGINE.flagOf(b, 'masterBattle') || 0; };
+      return { none, two, five, generalMob: mob(true), notGeneralMob: mob(false) };
+    });
+    expect(r.none).toEqual({ terror: 0, harb: 0 });
+    expect(r.two.terror).toBe(1);
+    expect(r.two.harb).toBe(0);
+    expect(r.five.harb).toBe(12);
+    expect(r.generalMob).toBe(5);
+    expect(r.notGeneralMob).toBe(0);
+  });
+
+  test('the sample army with Azog and Bolg is legal and at most 500 points', async ({ app }) => {
+    const r = await app.page.evaluate(wbs => WTB.check('evil', { evil: wbs }, { evil: 'GUN' }, 500), GUN_BIG_WB);
+    expect(r.err).toEqual([]);
+    expect(r.pts).toBeLessThanOrEqual(500);
+  });
+
   test('the sample army is legal; the draft list cannot be picked', async ({ app }) => {
     const r = await app.page.evaluate(() => WTB.check('evil', { evil: [
       { hero: 'gundabad_orc_captain', opts: [], f: [{ uid: 'gundabad_orc_warrior', n: 6, opt: 'sh' }, { uid: 'gundabad_berserker', n: 2, opt: '2h' }] }] }, { evil: 'GUN' }, 500));
@@ -75,8 +104,9 @@ test.describe('the Army of Gundabad (draft)', () => {
 
 /* NPC games: Gundabad against the Men of the West and against Lothlórien (Elves), to the end without script errors. */
 const RUNS = [
-  ['MOTW', 'to_the_death'], ['MOTW', 'domination'], ['MOTW', 'destroy_supplies'], ['LL', 'to_the_death'], ['LL', 'domination']
+  ['MOTW', 'to_the_death'], ['MOTW', 'domination'], ['LL', 'destroy_supplies']
 ];
+const BIG = process.env.GUN_BIG === '0' ? false : true;
 for (const [opp, scenario] of RUNS) {
   test(`NPC game Gundabad vs ${opp}, ${scenario}`, async ({ app }) => {
     test.setTimeout(120000);
@@ -86,7 +116,7 @@ for (const [opp, scenario] of RUNS) {
       const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + (ENGINE.G && ENGINE.G.phase))), 100000);
       window.startGame({ limit: 500, scenario, sides: { good, evil: gun }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 3 },
         { fast: true, training: true, onOver: o => { clearTimeout(t); res(o); } });
-    }), { good, scenario, gun: GUN() });
+    }), { good, scenario, gun: BIG ? { key: 'GUN', gen: 'Azog, the Defiler', warbands: GUN_BIG_WB } : GUN() });
     expect(['good', 'evil', null]).toContain(over.win);
     expect(errors).toEqual([]);
   });

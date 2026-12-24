@@ -12,9 +12,10 @@ Object.assign(UNITS, {
     kw: ['Orc', 'Gundabad', 'Infantry'], stats: [6, 7, 4, 5, 5, 3, 3, 5, 5], mwf: [3, 3, 1],
     melee: { type: 'hand' }, gear: 'Hand weapons',
     heroics: ['Heroic Challenge', 'Heroic March', 'Heroic Strength', 'Heroic Strike'], rules: ['Burly'],
-    /* volgt nog: General of the North (Stand Fast 12\" and friendly Orc Heroes), I am the Master (a choice in his Strikes against Heroes),
-       Commander of Legions (Master of Battle (5+) for the General), and the Stone Flail (no weapon profile in the game yet) */
-    flags: { burly: 1 },
+    /* General of the North: Stand Fast 12" (the High Kings' range). volgt nog: friendly Orc Heroes benefit from it, and I am the Master
+       (a choice in his Strikes against Heroes). Commander of Legions (Master of Battle (5+) for a General who is Azog or Bolg) is in flag() in game.js.
+       volgt nog: the Stone Flail (no weapon profile in the game yet). */
+    flags: { burly: 1, standFast: 12 },
     opts: [{ id: 'harm', naam: 'Heavy armour', pts: 10, armour: 2 }],
     look: { kind: 'orc', style: 'captain', height: 1.45 }
   },
@@ -23,10 +24,11 @@ Object.assign(UNITS, {
     kw: ['Orc', 'Gundabad', 'Infantry'], stats: [6, 7, 4, 5, 7, 3, 3, 5, 5], mwf: [3, 3, 1],
     melee: { type: '2h' }, gear: 'Heavy armour, two-handed weapon',
     heroics: ['Heroic Challenge', 'Heroic March', 'Heroic Strength', 'Heroic Strike'], rules: ['Ancient Enemies (Dwarf)(Elf)', 'Burly'],
-    /* volgt nog: The Bringer of Death (kills are not credited to the killer in combat yet: Terror at 2, Harbinger of Evil (12") at 5,
-       Mighty Hero at 8 (no such rule in the game yet)), the Fell Warg and the Orc Bow options (the Fell Warg needs a mount in the list) */
+    /* The Bringer of Death: Terror after two kills, Harbinger of Evil (12") after five (flag() in game.js). volgt nog: Mighty Hero at eight
+       (not a rule in the game yet). The Fell Warg is the Warg mount (same profile as TTA's Fell Warg) */
     flags: { ancientEnemies: ['Dwarf', 'Elf'], burly: 1 },
-    opts: [], look: { kind: 'orc', style: 'captain', height: 1.45 }
+    opts: [{ id: 'fellwarg', naam: 'Fell Warg', pts: 20, mount: 'warg' }, { id: 'bow', naam: 'Orc Bow', pts: 5, missile: 'orcbow' }],
+    look: { kind: 'orc', style: 'captain', height: 1.45 }
   },
   gundabad_orc_captain: {
     name: 'Gundabad Orc Captain', side: 'evil', hero: 1, pts: 60, base: 25,

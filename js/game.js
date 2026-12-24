@@ -342,7 +342,10 @@ const isHero = m => !!U(m).hero;
 const isCav = m => !!(m.mount && m.mount.alive);
 const isMonster = m => !!(U(m).flags.monster || (isCav(m) && MOUNTS[m.mount.key].monster));
 const armyOf = m => G && G.sides && G.sides[m.side] ? G.sides[m.side].key : null;
-const flag = (m, f) => U(m).flags[f] || (isCav(m) && MOUNTS[m.mount.key].flags && MOUNTS[m.mount.key].flags[f]) || (f === 'resistMagic' && armyOf(m) && armyResist(m) ? 1
+const flag = (m, f) => (f === 'masterBattle' && armyOf(m) === 'GUN' && m.general && (m.uid === 'azog' || m.uid === 'bolg')) ? 5   // Commander of Legions (Army of Gundabad): a General who is Azog or Bolg has Master of Battle (5+)
+  : (f === 'terror' && m.uid === 'bolg' && (m.kills || 0) >= 2) ? 1   // The Bringer of Death: Terror after two kills in Combat
+  : (f === 'harbinger' && m.uid === 'bolg' && (m.kills || 0) >= 5) ? 12   // The Bringer of Death: Harbinger of Evil (12") after five kills
+  : U(m).flags[f] || (isCav(m) && MOUNTS[m.mount.key].flags && MOUNTS[m.mount.key].flags[f]) || (f === 'resistMagic' && armyOf(m) && armyResist(m) ? 1
   : f === 'blades' && armyOf(m) === 'MM' && (m.uid === 'mordor_cap' || m.uid === 'mordor_orc') ? 1   // The Dead City (Minas Morgul)
   : f === 'fearless' && m.greatTroll ? 1   // Greatest of the Trolls (The Black Gate)
   : f === 'woodland' && scoutMarch(m) ? 1
@@ -2222,6 +2225,7 @@ async function wound(t, part, src, groups, opt = {}) {
     if (src && src.alive && t.general && flag(src, 'herald')) src.heraldWon = 1;   // Herald of Victory: a 6" banner from now on
     goldDeath(t, src);
     if (src) t.slayer = src.id;   // Unbreakable Bond: the model that slew him is noted
+    if (src && src.uid === 'bolg') src.kills = (src.kills || 0) + 1;   // The Bringer of Death: Bolg counts the models he kills in Combat
     kill(t);
     if (flag(t, 'warBeast')) await beastSlain(t, groups);
   } else {
