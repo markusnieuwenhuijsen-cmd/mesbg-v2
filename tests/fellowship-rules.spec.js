@@ -111,3 +111,23 @@ test.describe('The Fellowship: Boromir', () => {
     expect(await diceLeft(page)).toBe(0);
   });
 });
+
+/* Frodo: The One Ring option. He carries the ring from deployment; he is only Invisible once he puts it on in his Activation. */
+const FRO = {
+  good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
+    { hero: 'aragorn', opts: [], f: [] },
+    { hero: 'frodo', opts: ['ring'], f: [] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('The Fellowship: Frodo and The One Ring', () => {
+  test('Frodo can take The One Ring as an option and carries it, not yet worn', async ({ app }) => {
+    await startSmall(app.page, { sides: FRO });
+    const r = await app.page.evaluate(() => {
+      const fr = ENGINE.G.models.find(m => m.uid === 'frodo');
+      return { ring: !!fr.gear.ring, ringOn: !!fr.ringOn };
+    });
+    expect(r.ring).toBe(true);
+    expect(r.ringOn).toBe(false);
+  });
+});
