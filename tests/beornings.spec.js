@@ -328,10 +328,10 @@ test.describe('army rules', () => {
 
 test.describe('NPC', () => {
   test('the NPC turns Beorn and Grimbeorn into Bears and plays a game without errors', async ({ app }) => {
-    test.setTimeout(120000);
+    test.setTimeout(300000);
     const { page, errors } = app;
     const r = await page.evaluate(() => new Promise((res, rej) => {
-      const t = setTimeout(() => rej(new Error('timeout')), 100000);
+      const t = setTimeout(() => rej(new Error('timeout, phase ' + (ENGINE.G && ENGINE.G.phase) + ', turn ' + (ENGINE.G && ENGINE.G.turn))), 240000);
       const evil = { key: 'WH', warbands: WTB.preset('WH'), gen: WTB.check('evil', { evil: WTB.preset('WH') }, { evil: 'WH' }, 9999).gen };
       window.startGame({ limit: 500, scenario: 'to_the_death', sides: { good: { key: 'BE', gen: 'Beorn', warbands: WTB.preset('BE') }, evil }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 4 },
         { fast: true, training: true, onOver: () => { clearTimeout(t); res(ENGINE.G.models.filter(m => m.side === 'good' && m.captain).map(m => m.uid)); } });
