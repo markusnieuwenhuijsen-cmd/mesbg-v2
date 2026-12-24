@@ -5037,6 +5037,14 @@ function openCombat(f) {
       low.nat = nat; low.v = Math.max(1, nat - low.pen);
       D.notes.push(`She is always hungry: ${nm(h)} re-rolls a ${old} → ${low.v}.`); log(`She is always hungry: ${nm(h)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
     }
+    // The Bladelord's Skill (Knight of the White Tower): Engaged with an enemy Hero, he re-rolls a single Duel dice (the lowest of his own)
+    for (const side of ['good', 'evil']) for (const k of ms(side).filter(m => m.alive && flag(m, 'bladelord'))) {
+      if (!alive(other(side)).some(o => isHero(o) && touching(k, o))) continue;
+      const own = D.dice[side].filter(d => d.mid === k.id); if (!own.length) continue;
+      const low = own.reduce((a, b) => a.v <= b.v ? a : b), old = low.v, nat = d6();
+      low.nat = nat; low.v = Math.max(1, nat - low.pen);
+      D.notes.push(`The Bladelord’s Skill: ${nm(k)} re-rolls a ${old} → ${low.v}.`); log(`The Bladelord’s Skill: ${nm(k)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
+    }
     G.duel = D;
     aiDuelMight();
     if (['good', 'evil'].some(s => !isAI(s))) renderDuel();

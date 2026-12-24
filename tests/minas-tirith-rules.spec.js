@@ -11,7 +11,8 @@ const MT_RULES = {
     { hero: 'irolas', opts: [], f: [{ uid: 'citadel_guard', n: 1 }] },
     { hero: 'cirion', opts: [], f: [] },
     { hero: 'faramir', opts: [], f: [] },
-    { hero: 'denethor', opts: [], f: [] }] },
+    { hero: 'denethor', opts: [], f: [] },
+    { hero: 'knight_wt', opts: [], f: [] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
 };
 
@@ -191,10 +192,21 @@ test.describe('Minas Tirith: Boldest of the Bold (Cirion)', () => {
     return groups.map(g => g.label).find(l => l.includes('Blades of the Dead')) || '';
   });
 
-  test('against Blades of the Dead Cirion treats his Courage as 4: Defence 6', async ({ app }) => {
+  test('against Blades of the Dead in a full Duel, Cirion treats his Courage as 4: Defence 6', async ({ app }) => {
     const { page } = app;
-    await dice(page, 6, 6, 6, 6);
-    expect(await bladesLabel(page)).toContain('D6');
+    await page.evaluate(() => {
+      const G = ENGINE.G, c = G.models.find(m => m.uid === 'cirion'), o = G.models.find(m => m.uid === 'orc_w');
+      c.x = 0; c.z = 10; c.alive = 1; o.x = 0; o.z = 9; o.alive = 1; UNITS.orc_w.flags.blades = 1; G.ver++;
+    });
+    await dice(page, 1, 6, 6, 1, 6, 6, 6, 6);     // Cirion loses the Duel: the Blades Orc strikes him
+    await page.evaluate(() => { const G = ENGINE.G; G.phase = 'fight'; G.active = G.priority; ENGINE.pairCombats(); window.__fight = ENGINE.openCombat(G.fights[0]); });
+    const go = page.locator('#duelGo'), roll = page.locator('#box button[data-v="go"]');
+    await expect(go.or(roll)).toBeVisible();
+    if (await roll.isVisible()) await roll.click();
+    await go.click();
+    await page.evaluate(() => window.__fight);
+    await page.evaluate(() => { UNITS.orc_w.flags.blades = 0; });
+    expect(await page.locator('#diceBody').innerText()).toContain('D6');
     expect(app.errors).toEqual([]);
   });
 
@@ -290,6 +302,39 @@ test.describe('Minas Tirith: In Defence of the King, Sworn Protector, Wizard\'s 
     expect(r.onWarrior).toBe(2);
     expect(r.farWarrior).toBe(1);
     expect(r.none).toBe(1);
+    expect(app.errors).toEqual([]);
+  });
+});
+
+test.describe('Minas Tirith: The Bladelord\'s Skill (Knight of the White Tower)', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: MT_RULES }); });
+
+  // the Knight Duels an enemy Hero (the Orc Captain) in a full Combat
+  async function knightDuel(page, heroNear) {
+    await page.evaluate(heroNear => {
+      const G = ENGINE.G;
+      const k = G.models.find(m => m.uid === 'knight_wt'), oc = G.models.find(m => m.uid === 'orc_cap'), ow = G.models.find(m => m.uid === 'orc_w');
+      k.x = 0; k.z = 10; k.alive = 1; ow.x = 30; ow.z = 30; oc.x = 0; oc.z = heroNear ? 9 : 40; oc.alive = 1; G.ver++;
+    }, heroNear);
+    await dice(page, 1, 6, 1, 1, 1, 1, 1, 1, 1, 1);
+    await page.evaluate(() => { const G = ENGINE.G; G.phase = 'fight'; G.active = G.priority; ENGINE.pairCombats(); window.__fight = ENGINE.openCombat(G.fights[0]); });
+    const go = page.locator('#duelGo'), roll = page.locator('#box button[data-v="go"]');
+    await expect(go.or(roll)).toBeVisible();
+    if (await roll.isVisible()) await roll.click();
+    await go.click();
+    await page.evaluate(() => window.__fight);
+    return page.evaluate(() => ENGINE.G.log.map(e => e.t).filter(t => t.includes('Bladelord')));
+  }
+
+  test('engaged with an enemy Hero, the Knight re-rolls a Duel dice', async ({ app }) => {
+    const notes = await knightDuel(app.page, true);
+    expect(notes.length).toBe(1);
+    expect(app.errors).toEqual([]);
+  });
+
+  test('not engaged with an enemy Hero, the Knight does not re-roll', async ({ app }) => {
+    const notes = await knightDuel(app.page, false);
+    expect(notes.length).toBe(0);
     expect(app.errors).toEqual([]);
   });
 });

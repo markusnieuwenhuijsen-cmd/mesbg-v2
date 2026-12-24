@@ -120,7 +120,7 @@ Object.assign(UNITS, {
     kw: ['Hero','Infantry','Man','Gondor'], stats: [6, 6, 4, 4, 6, 2, 2, 6, 5], mwf: [2, 1, 1],
     melee: { type: 'hand' }, gear: 'Heavy armour, Hand weapon, White Sword of Gondor',
     heroicTier: 'Hero of Fortitude', heroics: ['Heroic Strike'],
-    rules: ['The Bladelord\'s Skill'], flags: {},
+    rules: ['The Bladelord\'s Skill'], flags: { bladelord: 1 },
     opts: [] },
   hurin: { name: 'Húrin the Tall, Warden of the Keys', side: 'good', hero: 1, unique: 1, pts: 80, base: 25, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
     kw: ['Hero','Infantry','Unique','Man','Gondor'], stats: [6, 5, 4, 4, 6, 2, 2, 5, 5], mwf: [3, 1, 1],
