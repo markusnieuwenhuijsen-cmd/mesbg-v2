@@ -28,3 +28,19 @@ Each file: the sculpt's JPEG texture restored byte for byte (hash checked by too
 | moria_gob_sword.glb | Moria Goblin Warrior, shield (sword kind) | Moria_Goblin_Warrior_Shield__ea1ef135.glb | ea1ef135 |
 | moria_bs_sword.glb | Moria Blackshield Warrior | Moria_Blackshield__c33b372d.glb | c33b372d |
 | moria_bs_spear.glb | Moria Blackshield Warrior, spear | Moria_Blackshield_Spear__f9434335.glb | f9434335 |
+
+## Moria, the rest (MESBG_Cleaned)
+
+| File | Unit | Pack file | Model id |
+|---|---|---|---|
+| moria_gob_cap.glb | Moria Goblin Captain (25 mm) | Moria_Goblin_Captain__2ee5192a.glb | 2ee5192a |
+| moria_bs_cap.glb | Moria Blackshield Captain (25 mm) | Moria_Blackshield_Captain__ad233d81.glb | ad233d81 |
+| moria_gob_shaman.glb | Moria Goblin Shaman (25 mm) | Moria_Goblin_Shaman__2575710f.glb | 2575710f |
+| moria_bs_shaman.glb | Moria Blackshield Shaman (25 mm) | Moria_Blackshield_Shaman__9085501b.glb | 9085501b |
+| moria_gob_drummer.glb | Moria Goblin Drummer (drum on the model, 25 mm) | Moria_Goblin_Drummer__aebb8e52.glb | aebb8e52 |
+| moria_bs_drum.glb | Moria Blackshield Drum Bearer (25 mm) | Moria_Blackshield_Drum__28c87559.glb | 28c87559 |
+| moria_balrog.glb | The Balrog (60 mm) | The_Balrog__dab45f94.glb | dab45f94 |
+| moria_watcher.glb | The Watcher in the Water (130 mm; water in the base) | The_Watcher_in_the_Water__06a51c11.glb | 06a51c11 |
+| moria_warg_marauder.glb | Warg Marauder (the Warg with three riders, 25 mm) | Warg_Maruader__314cad97.glb | 314cad97 |
+
+Open: the Drum object (Moria Goblin Drum, 2ce8bc91) is not used; the drummer's model carries the drum. The captain and shaman bases still have a white rock slab that the base tool did not cut; to check.

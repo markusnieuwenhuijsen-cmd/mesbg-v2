@@ -74,6 +74,8 @@
   function kindOf(m) {
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].mounted) return m.gear && m.gear.missile ? 'mounted' : (FILES[m.uid].mountedSh ? 'mountedSh' : 'mounted');
     if (m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].banner) return 'banner';
+    // a drum on the gear: the drummer's own model carries the drum (its file is kind 'drum')
+    if (m.gear && m.gear.drum && FILES[m.uid] && FILES[m.uid].drum) return 'drum';
     if (FILES[m.uid] && FILES[m.uid].hero) return 'hero';
     const mt = m.gear && m.gear.missile && typeof MISSILES !== 'undefined' ? MISSILES[m.gear.missile] : null;
     if (mt && mt.bow) return 'archer';
@@ -89,7 +91,7 @@
       if (m.on != null || !cache[m.uid] || !cache[m.uid][kindOf(m)]) return false;
       // the banner bearer's model carries its own banner; every other banner figure stays code-built
       // a Galadhrim Knight with a banner, mounted, takes the sword and shield model; the banner is added on its pole
-      return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !(k === 'banner' && (kindOf(m) === 'banner' || bannedKnight(m)))));
+      return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !(k === 'banner' && (kindOf(m) === 'banner' || bannedKnight(m))) && !(k === 'drum' && kindOf(m) === 'drum')));
     },
     // resolves when the files asked for so far have loaded (or failed)
     loaded: Promise.resolve(),
