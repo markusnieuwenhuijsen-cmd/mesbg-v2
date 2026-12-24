@@ -29,3 +29,6 @@ Collection: MESBG_Cleaned for all files. Steam Workshop id = source_id.
 
 ## eomer_foot.glb
 - Eomer w/ spear (foot), LOTR_Good, index id c998382a, file models/LOTR_Good/Eomer_w_spear__c998382a.glb in MESBG_Modellen_05. Base 25 mm via fix_model.py (sculpt hash OK). Used for the foot Eomer hero; eomer.glb stays for the mounted Eomer.
+
+## legolas.glb, elladan.glb, elladan_horses.glb
+- Legolas Greenleaf (MESBG_Cleaned bf9bfae7), Elladan (25c77eb7), Elladan Horses (42109db3, MESBG_Cleaned). Base 40 mm via fix_model.py, sculpt hash OK. Legolas's horse option has no mounted file yet.
