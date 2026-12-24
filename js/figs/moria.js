@@ -18,11 +18,13 @@
     bs_w: { spear: one('bs_spear'), sword: one('bs_sword') },
     prowler: { sword: one('prowler') },
     dweller: { sword: one('dweller') },
-    cave_troll: { sword: one('cave_troll') },
+    // the Cave Troll with a spear: the same unit, so the same model (the weapon icon shows the spear)
+    cave_troll: { sword: one('cave_troll'), spear: one('cave_troll') },
     // the Warg Marauder: the Warg with its three riders (the riders that dismount fight as Goblin Warriors)
-    warg_marauder: { sword: one('warg_marauder') },
-    // the Drummers: the drummer carries the drum on his model
-    gob_drum: { sword: one('gob_drummer'), drum: one('gob_drummer') },
-    bs_drum: { sword: one('bs_drum'), drum: one('bs_drum') }
+    // (its base gear is an Orc bow, so kindOf answers 'archer' too: the same file for both)
+    warg_marauder: { sword: one('warg_marauder'), archer: one('warg_marauder') },
+    // the crew of the drums: the Drummer (Goblin) and the Blackshield Drum Bearer (the drum units themselves are the crews' heavy object)
+    drummer: { sword: one('gob_drummer') },
+    bs_drummer: { sword: one('bs_drum') }
   });
 })();
