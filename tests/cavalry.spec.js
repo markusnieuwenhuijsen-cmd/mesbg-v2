@@ -90,7 +90,7 @@ test.describe('Shooting at a Cavalry model (Rules Manual, Shooting at Cavalry)',
 
 // test.fail: these two describe the Rules Manual; the game does not do it yet (see regelcontrole-gevecht.md C9-C12)
 test.describe('A mounted rider knocked down or failing a Jump (Rules Manual, Thrown Rider and Jumping)', () => {
-  test.fail('a rider who rolls a 1 on a Jump is Knocked Flying, but his Mount survives and stays with him', async ({ app }) => {
+  test('a rider who rolls a 1 on a Jump is Knocked Flying, but his Mount survives and stays with him', async ({ app }) => {
     const { page } = app;
     await mountCaptain(page);
     await dice(page, 6);                                       // the Strength 3 hit, which a 6 does not stop
@@ -102,15 +102,16 @@ test.describe('A mounted rider knocked down or failing a Jump (Rules Manual, Thr
     expect(app.errors).toEqual([]);
   });
 
-  test.fail('a mounted rider knocked Prone rolls the Thrown Rider chart and his Mount takes a Courage test', async ({ app }) => {
+  test.fail('a mounted rider knocked Prone rolls the Thrown Rider chart, and a horse (Attacks 0) flees once it has no rider', async ({ app }) => {
     const { page } = app;
     await mountCaptain(page);
-    await dice(page, 3, 2, 6, 6, 6, 6);                        // the chart, then a Courage test for the Mount
+    await dice(page, 3, 6);                                    // Thrown Rider chart roll (3 = rises from the dust)
     await page.evaluate(() => { ENGINE.knockDown(ENGINE.G.models[0]); });
     await page.waitForTimeout(300);
     const l = (await log(page)).join(' | ');
+    const s = await state(page);
     expect(l).toMatch(/Thrown Rider/);
-    expect(l).not.toMatch(/knocked out of the saddle/);        // the old shortcut: the Mount simply vanishes
+    expect(s.mount).toBeFalsy();                               // Attacks 0 horse: flees as soon as it has no rider (Separated Mounts)
     expect(app.errors).toEqual([]);
   });
 });

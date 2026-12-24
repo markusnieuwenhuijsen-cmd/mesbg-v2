@@ -3584,7 +3584,7 @@ async function afterObstacle(m, run) {
   if (run.failed && isCav(m) && !run.fell) {   // a rider whose Mount refuses the Obstacle is Knocked Flying
     const groups = []; log(`${nm(m)} is thrown from the saddle.`, m.side);
     if (m.gob) await marauderThrown(m, groups);
-    else { m.mount = null; sizeModel(m); refigure(m); m.prone = 1; m.st.knocked = 1; setProne(m); await woundRoll({ str: 3, tgt: m, noMight: 1, groups, label: `Knocked Flying S3 → ${nm(m)}` }); }
+    else { m.prone = 1; m.st.knocked = 1; setProne(m); await woundRoll({ str: 3, tgt: m, noMight: 1, groups, label: `Knocked Flying S3 → ${nm(m)}` }); }   // Thrown Rider 1: the Mount survives, the rider lands in base contact with it (Rules Manual, Thrown Rider Table)
     tray('Knocked Flying', groups);
   }
   if (run.fell) {
