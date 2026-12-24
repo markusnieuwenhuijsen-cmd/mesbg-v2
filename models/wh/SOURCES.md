@@ -36,3 +36,8 @@ All models come from the MESBG_Cleaned collection of the MESBG Models pack (TTS 
 | vrasku_hero.glb | Vrasku | da18e84525345e46 |
 
 Open questions (see the models-check notes): the Crebain flock, and the Dunlending Warrior variants (the plain warrior exists only in LOTR_Evil).
+
+## Changes after the first check (2026-12-24)
+- Riders: dun_horse_sword, warg_rider_archer and warg_rider_sword are rebased to 40 mm. The game gives a mounted figure the radius of its mount (MOUNTS in js/data.js: horse and warg 40 mm), while Tabletop Admiral lists these riders at 25 mm. The game is the one that matters on the table, so the file follows the game.
+- Facing: wildman_sword, orc_w_shield, orc_w_archer, orc_w_sword, thrydan_hero, oathmaker_hero, dun_chief_hero and orc_cap_hero are turned 180 degrees about the vertical axis so the face and chest point at the front view. The sculpt texture hashes are unchanged.
+- uruk_scout_sword is turned 180 degrees: on the front view the unturned figure shows its back, and the turned one faces the camera (sculpt texture hash unchanged).
