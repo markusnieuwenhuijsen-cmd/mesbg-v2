@@ -4580,7 +4580,7 @@ function shotInfo(m, e) {
   if (!err && inway.some(o => o.traitor && o.side !== m.side)) err = 'Gríma, whom they take for a friend, is in the way';
   // every obstruction in the order the shot meets them, closest to the shooter first (Rules Manual p.22)
   const order = [...l.pieces.map(p => ({ p, d: p.d })), ...inway.map(o => ({ o, d: Math.hypot(o.x - m.x, o.z - m.z) }))].sort((a, b) => a.d - b.d);
-  return { err, r, l, inway, eng, order };
+  return { err, r, l, inway, eng, order, combat };
 }
 function shootNeed(m, e) {
   let need = flag(m, 'orcArchers') && m.howdah ? m.howdah.sh : S(m).sh;
@@ -4642,7 +4642,7 @@ async function doShoot(m, e, opt = {}) {
   if (tgt && tgt === e && info.eng && !pin && flag(e, 'colossal')) groups.push({ label: `Colossal Frame: no roll for the models fighting ${nm(e)}`, side: m.side, dice: [] });
   if (tgt && tgt === e && info.eng && !pin && !flag(e, 'colossal')) {
     const r = d6(), ok = r >= 4; groups.push({ label: 'Shot into a fight', side: m.side, dice: [r], ok, res: ok ? 'the target' : 'a friend' });
-    if (!ok) { const fr = G.models.filter(o => o.alive && o.side === m.side && touching(o, e)).sort((a, b) => cdist(a, m) - cdist(b, m))[0]; if (fr) tgt = fr; }
+    if (!ok) { /* any friend of the shooter in the Combat, closest first (Rules Manual p.26) */ const fr = G.models.filter(o => o.alive && o.side === m.side && o !== m && info.combat.has(o.id) && los(m, o).vis > 0).sort((a, b) => cdist(a, m) - cdist(b, m))[0]; if (fr) tgt = fr; }
   }
   if (tgt) {
     let part = 'rider';
@@ -4654,7 +4654,8 @@ async function doShoot(m, e, opt = {}) {
     let part = 'rider';
     if (isCav(tgt)) {
       if (flag(m, 'sharpshooter') || m.fx.haccuracy) part = easier(W.s, tgt);
-      else { const n = MOUNTS[tgt.mount.key].monster ? 5 : 4, r = d6(); groups.push({ label: `Rider or Mount? (${n}+ rider${n > 4 ? ', Monster mount' : ''})`, side: m.side, dice: [r], ok: r >= n, res: r >= n ? 'rider' : 'mount' }); part = r >= n ? 'rider' : 'mount'; }
+      else { const n = MOUNTS[tgt.mount.key].monster ? 5 : 4; let r = d6(); if (r < n && accurate) r = d6();   // Heroic Accuracy / Take Aim: re-roll a failed test here too (Rules Manual p.67, p.82)
+        groups.push({ label: `Rider or Mount? (${n}+ rider${n > 4 ? ', Monster mount' : ''})`, side: m.side, dice: [r], ok: r >= n, res: r >= n ? 'rider' : 'mount' }); part = r >= n ? 'rider' : 'mount'; }
     }
     const partTxt = isCav(tgt) ? (part === 'mount' ? ` – the shot hits his ${MOUNTS[tgt.mount.key].naam}` : ' – the shot hits the rider') : '';
     let mod = 0;
