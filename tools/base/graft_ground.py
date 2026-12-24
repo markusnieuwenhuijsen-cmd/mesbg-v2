@@ -26,7 +26,13 @@ uvc = src.visual.uv[src.faces].mean(1)
 px = np.clip((uvc[:, 0] * W).astype(int), 0, W - 1); py = np.clip(((1 - uvc[:, 1]) * H).astype(int), 0, H - 1)
 lum = tex_img[py, px].mean(1)
 print('lum of selected before filter %.0f' % np.median(lum[sel]) if sel.any() else 'none')
-sel = sel & (lum > 85)
+import os
+sel = sel & (lum > float(os.environ.get('LUM_MIN', '85')))
+if os.environ.get('RING'):
+    # the stones and earth of the ground around the boots (the boots are inside radius 0.3)
+    ring = (rad > 0.30) & (rad < 0.46) & (fc[:, 1] < feet + 0.06)
+    sel = sel | ring
+    print('ring faces added', int(ring.sum()))
 print('source faces', len(src.faces), 'ground faces', int(sel.sum()), 'feet %.3f' % feet)
 fidx = src.faces[sel]
 used = np.unique(fidx)

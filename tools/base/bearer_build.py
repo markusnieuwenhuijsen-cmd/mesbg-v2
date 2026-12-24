@@ -23,7 +23,7 @@ uvc = g.visual.uv[f].mean(1)
 px = np.clip((uvc[:, 0] * W).astype(int), 0, W - 1); py = np.clip(((1 - uvc[:, 1]) * H).astype(int), 0, H - 1)
 lum255 = tex[py, px].mean(1) * 255
 # 1) the plinth: faces inside the disc, between 0.09 and 0.14 above the table, dark
-cut = (rad < 0.52) & (fc[:, 1] > 0.09) & (fc[:, 1] < 0.14) & (lum255 < 90)
+cut = ((rad < 0.52) & (fc[:, 1] > 0.09) & (fc[:, 1] < 0.14) & (lum255 < 90)) | ((rad > 0.36) & (rad < 0.52) & (fc[:, 1] > 0.05) & (fc[:, 1] < 0.21) & (lum255 < 90))
 print('plinth faces cut', int(cut.sum()))
 g.update_faces(~cut); g.remove_unreferenced_vertices()
 # texture work
@@ -39,11 +39,14 @@ def hsv2rgb(h, s, v):
     return np.stack([R, G, B], -1)
 h, sa, va = rgb2hsv(tex)
 # 2a) gold armour -> silver (keep the brightness)
-gold = (h >= 20) & (h <= 55) & (sa > 0.3) & (va > 0.15)
-sa = np.where(gold, sa * 0.12, sa)
+from scipy.ndimage import binary_dilation
+blue0 = (h >= 190) & (h <= 250) & (sa > 0.25) & (va > 0.08) & (va < 0.85)
+near_blue = binary_dilation(blue0, iterations=14)
+gold = (h >= 20) & (h <= 55) & (sa > 0.45) & (va > 0.35) & ~near_blue
+sa = np.where(gold, sa * 0.22, sa); va = np.where(gold, va * 0.85, va)
 # 2b) red tabard -> dark green
 red = ((h < 15) | (h > 335)) & (sa > 0.35) & (va > 0.15)
-h = np.where(red, 100.0, h); sa = np.where(red, 0.40, sa); va = np.where(red, va * 0.45, va)
+h = np.where(red, 100.0, h); sa = np.where(red, 0.40, sa); va = np.where(red, va * 0.5, va)
 # 2c) the blue cloth and flag (the original colour) -> green, as the Galadhrim set
 blue = (h >= 190) & (h <= 250) & (sa > 0.25) & (va > 0.08) & (va < 0.85)
 h = np.where(blue, 100.0, h)
