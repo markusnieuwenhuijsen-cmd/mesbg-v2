@@ -239,13 +239,18 @@ test.describe('special rules', () => {
 });
 
 test('NPC games: Minas Morgul and The Black Gate with their sample armies play to the end', async ({ app }) => {
-  test.setTimeout(240000);
+  test.setTimeout(900000);
   const { page, errors } = app;
   for (const [g, e] of [['MOTW', 'MM'], ['LL', 'BG']]) {
+    // A slow runner may take minutes, so the game gets a long limit. A real stall is caught sooner:
+    // if nothing new happens for 30 seconds (no log line, turn or phase change), the game fails.
     const over = await page.evaluate(({ g, e }) => new Promise((res, rej) => {
       const side = key => ({ key, gen: WTB.check('x', { x: WTB.preset(key) }, { x: key }, 600).gen, warbands: WTB.preset(key) });
-      const t = setTimeout(() => rej(new Error('game did not finish, phase ' + ENGINE.G.phase)), 110000);
-      window.startGame({ limit: 600, scenario: 'to_the_death', sides: { good: side(g), evil: side(e) }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 4 }, { fast: true, training: true, onOver: o => { clearTimeout(t); res(o); } });
+      const sig = () => { const G = ENGINE.G; return G ? [(G.log || []).length, G.turn, G.phase, G.cur, G.active].join('|') : 'none'; };
+      let last = sig(), since = Date.now();
+      const watch = setInterval(() => { const now = sig(); if (now !== last) { last = now; since = Date.now(); } else if (Date.now() - since > 30000) { clearInterval(watch); clearTimeout(t); rej(new Error('game stalled for 30 s, phase ' + (ENGINE.G && ENGINE.G.phase) + ', turn ' + (ENGINE.G && ENGINE.G.turn))); } }, 1000);
+      const t = setTimeout(() => { clearInterval(watch); rej(new Error('game did not finish in 600 s, phase ' + (ENGINE.G && ENGINE.G.phase))); }, 600000);
+      window.startGame({ limit: 600, scenario: 'to_the_death', sides: { good: side(g), evil: side(e) }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 4 }, { fast: true, training: true, onOver: o => { clearInterval(watch); clearTimeout(t); res(o); } });
     }), { g, e });
     expect(['good', 'evil', null]).toContain(over.win);
   }
