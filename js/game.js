@@ -1281,7 +1281,7 @@ function inTheWay(m, x0, z0, x1, z1, r, skip) {
 }
 // is the straight line clear of terrain, the board edge and objective markers (models are checked apart)?
 function backLineOk(m, x0, z0, x1, z1) {
-  const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1));
+  const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .02));   // fine steps: a wall band under 0.1" must not be stepped over
   for (let i = 1; i <= n; i++) {
     const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
     const r = blockedAt(x, z, m, 1); if (r && r !== 'another model') return false;   // models are checked apart (they may Make Way)
