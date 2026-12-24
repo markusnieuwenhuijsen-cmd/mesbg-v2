@@ -21,4 +21,4 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | mm_witchking_horse.glb | MESBG_Cleaned | The Witch-King of Angmar A: Horse, Morgul Blade | bb65d5fd | 39f829b2c9b71b80 |
 | mm_orc_warrior.glb | LOTR_Evil | Orc Warrior | 8e0c6777 | 8862249696697db8 |
 | bg_mouth.glb | MESBG_Cleaned | The Mouth of Sauron: | 84cc3e62 | fdd0fe281ee8e898 |
-| bg_troll_chief.glb | MESBG_Cleaned | Mordor Troll Chieftain: | 1523a8e0 | 3aff9504c562208a |
+| bg_troll_chief.glb | MESBG_Cleaned | Mordor Troll Chieftain: | 1523a8e0 | 34fd468a64d982c5 |
