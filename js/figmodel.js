@@ -78,6 +78,7 @@
     const mt = m.gear && m.gear.missile && typeof MISSILES !== 'undefined' ? MISSILES[m.gear.missile] : null;
     if (mt && mt.bow) return 'archer';
     if (m.gear && (m.gear.spear || m.gear.woodSpear)) return 'spear';
+    if (m.gear && m.gear.shield && FILES[m.uid] && FILES[m.uid].shield) return 'shield';
     return 'sword';
   }
   // how far the sculpted figure sinks into the table: its shared base then rests on the grass, not above it
