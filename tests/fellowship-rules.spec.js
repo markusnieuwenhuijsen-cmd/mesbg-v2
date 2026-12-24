@@ -131,3 +131,44 @@ test.describe('The Fellowship: Frodo and The One Ring', () => {
     expect(r.ringOn).toBe(false);
   });
 });
+
+/* The Fellowship versions of Merry and Pippin use the TTA profile (10 pts, Defence 3, Wounds 1, Courage 6). */
+const FPM = {
+  good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
+    { hero: 'aragorn', opts: [], f: [] },
+    { hero: 'merry_fp', opts: [], f: [] },
+    { hero: 'pippin_fp', opts: [], f: [] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('The Fellowship: Merry and Pippin profiles', () => {
+  test('Merry and Pippin of The Fellowship have the TTA profile, not the Men of the West one', async ({ app }) => {
+    await startSmall(app.page, { sides: FPM });
+    const r = await app.page.evaluate(() => {
+      const f = uid => { const m = ENGINE.G.models.find(m => m.uid === uid); const s = ENGINE.S(m); return { d: s.d, w: s.w, c: s.c, i: s.i }; };
+
+      return { merry: f("merry_fp"), pippin: f("pippin_fp") };
+    });
+    expect(r.merry).toMatchObject({ d: 3, w: 1, c: 6, i: 6 });
+    expect(r.pippin).toMatchObject({ d: 3, w: 1, c: 6, i: 7 });
+  });
+});
+
+/* Only a Pony: Bill the Pony never provides a Stand Fast, though he is a Hero. */
+const BILL = {
+  good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
+    { hero: 'aragorn', opts: [], f: [] },
+    { hero: 'bill', opts: [], f: [] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('The Fellowship: Only a Pony', () => {
+  test('Bill the Pony never provides a Stand Fast', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: BILL });
+    const bill = await page.evaluate(() => ENGINE.G.models.find(m => m.uid === 'bill').id);
+    await page.evaluate(id => { ENGINE.G.active = 'good'; ENGINE.G.priority = 'good'; ENGINE.G.phase = 'move'; }, bill);
+    const sf = await page.evaluate(async id => { const m = ENGINE.G.models[id]; await ENGINE.beginActivation(m); return ENGINE.G.standFast.find(x => x.id === id) || null; }, bill);
+    expect(sf).toBeNull();
+  });
+});
