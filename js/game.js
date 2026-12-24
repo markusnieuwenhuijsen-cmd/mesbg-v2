@@ -6574,9 +6574,7 @@ function applyOwner() {
   const box = $('box'); box.querySelectorAll('.netwait').forEach(x => x.remove());
   const own = el => { const mg = el.closest('[data-might]'); return mg ? G.models[+mg.dataset.might].side : askOwner; };
   for (const el of box.querySelectorAll('button,input,select')) {
-    const o = own(el);
-    // a control the host had locked (its copy of this box carries the lock) is ours to press here
-    if (o === 'any' || o === 'local' || o === NET.side) { if (el.dataset.lock) { el.disabled = false; delete el.dataset.lock; } continue; }
+    const o = own(el); if (o === 'any' || o === 'local' || o === NET.side) continue;
     if (!el.dataset.lock) { el.dataset.lock = '1'; el.disabled = true; }
   }
   if (askOwner === 'good' || askOwner === 'evil') { if (askOwner !== NET.side) box.insertAdjacentHTML('beforeend', `<p class="netwait">Waiting for your opponent (${SIDE[askOwner].naam})…</p>`); }
