@@ -3126,6 +3126,14 @@ async function beastSlain(b, groups) {
   await fallFrom(b, ridersOf(b), groups, 'from the dying War Beast');
 }
 /* shooting at a War Beast with a Howdah: aim at the Beast or at the Howdah */
+/* Sharpshooter (Rules Manual p.129): a model that targets a Cavalry model may choose its rider or its Mount.
+   The player picks before the shot; the NPC, or a test that answers 'auto', takes the easier part (see easier()). */
+async function aimCav(m, e) {
+  if (isAI(m.side) || window.WT_TEST_AIMCAV === 'auto') return null;
+  const mt = MOUNTS[e.mount.key], rd = partD(e, 'rider'), md = partD(e, 'mount');
+  const r = await ask(`<h3>Aim at…</h3><p class="sub">Sharpshooter: ${esc(nm(m).split(',')[0])} may pick the rider or the Mount.</p><div class="btnrow col"><button class="seal" data-v="rider">The rider · ${esc(nm(e).split(',')[0])} · D${rd}</button><button data-v="mount">The ${esc(mt.naam)} · D${md}</button></div>`, m.side);
+  return r.v;
+}
 async function aimHowdah(m, b) {
   if (isAI(m.side)) return window.AI && AI.aimHowdah ? AI.aimHowdah(m, b) : 'rider';
   const r = await ask(`<h3>Aim at…</h3><div class="btnrow col"><button class="seal" data-v="rider">${esc(nm(b))} · D${S(b).d}, ${b.w} Wound${b.w > 1 ? 's' : ''}</button><button data-v="howdah">its Howdah · D${b.howdah.d}, ${b.howdah.w} Wound${b.howdah.w > 1 ? 's' : ''}</button></div>`, m.side);
@@ -4598,6 +4606,7 @@ async function doShoot(m, e, opt = {}) {
   busy = true;
   // a War Beast with a Howdah: the shooter picks the Beast or its Howdah before rolling
   const aim = e.howdah && e.howdah.w > 0 ? await aimHowdah(m, e) : 'rider';
+  const cavAim = isCav(e) && !e.engine && (flag(m, 'sharpshooter') || m.fx.haccuracy) ? await aimCav(m, e) : null;
   const W = MISSILES[m.gear.missile], groups = [];
   m.st.shots = (m.st.shots || 0) + 1; m.st.shot = 1;
   m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m);
@@ -4653,7 +4662,7 @@ async function doShoot(m, e, opt = {}) {
   if (tgt) {
     let part = 'rider';
     if (isCav(tgt)) {
-      if (flag(m, 'sharpshooter') || m.fx.haccuracy) part = easier(W.s, tgt);
+      if (flag(m, 'sharpshooter') || m.fx.haccuracy) part = cavAim || easier(W.s, tgt);
       else { const n = MOUNTS[tgt.mount.key].monster ? 5 : 4; let r = d6(); if (r < n && accurate) r = d6();   // Heroic Accuracy / Take Aim: re-roll a failed test here too (Rules Manual p.67, p.82)
         groups.push({ label: `Rider or Mount? (${n}+ rider${n > 4 ? ', Monster mount' : ''})`, side: m.side, dice: [r], ok: r >= n, res: r >= n ? 'rider' : 'mount' }); part = r >= n ? 'rider' : 'mount'; }
     }
