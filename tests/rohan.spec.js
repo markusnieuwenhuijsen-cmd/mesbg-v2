@@ -258,3 +258,31 @@ test.describe('Kingdom of Rohan: Fear no enemy', () => {
     expect(r.auto).toBe('Fear no enemy');
   });
 });
+
+/* Composition (Kingdom of Rohan, TTA): Riders of Rohan do not count towards the Bow Limit. */
+test.describe('Kingdom of Rohan: Composition', () => {
+  test('Riders of Rohan do not count towards the Bow Limit; Rohan Warriors with bows still do', async ({ app }) => {
+    const { page } = app;
+    const riders = [{ uid: 'rider_rohan', opt: '', n: 4 }];
+    const archers = [{ uid: 'w_rohan', opt: 'bow', n: 4 }];
+    const r = await page.evaluate(({ riders, archers }) => {
+      const chk = wbs => WTB.check('good', { good: wbs }, { good: 'KR' }, 500);
+      return { riders: chk([{ hero: 'eomer', opts: ['ff'], f: riders }]).bows, archers: chk([{ hero: 'eomer', opts: ['ff'], f: archers }]).bows };
+    }, { riders, archers });
+    expect(r.riders).toBe(0);
+    expect(r.archers).toBe(4);
+  });
+});
+
+/* Home of the Horse Lords (Kingdom of Rohan army bonus): a friendly model passes its Horse Lord roll on a natural 5. */
+test.describe('Kingdom of Rohan: Home of the Horse Lords', () => {
+  test('a natural 5 on the Horse Lord roll ignores a Mount wound', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: { good: { key: 'KR', gen: 'Éomer, Marshal of the Riddermark', warbands: [{ hero: 'eomer', opts: ['ff'], f: [] }] }, evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] } } });
+    const id = await page.evaluate(() => ENGINE.G.models.find(m => m.uid === 'eomer').id);
+    await dice(page, 5);
+    await page.evaluate(async id => { const m = ENGINE.G.models[id]; await ENGINE.wound(m, 'mount', null, []); }, id);
+    expect(await diceLeft(page)).toBe(0);
+    expect(await page.evaluate(id => ENGINE.G.models[id].mount.alive, id)).toBe(1);
+  });
+});
