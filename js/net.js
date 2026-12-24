@@ -243,6 +243,8 @@ function draw() {
   if (S.state === 'choose' || S.state === 'error') {
     box.innerHTML = `${S.state === 'error' ? `<p class="onerr">${esc(S.error)}</p>` : ''}
     <div class="online">
+      <section class="oncard onarmy"><h3>Your army</h3><p class="muted">Pick the army for each side. You can change it again on the build page until you press Ready.</p>
+        <div class="settings">${['good', 'evil'].map(side => `<label>${side === 'good' ? 'The Free Peoples' : 'The Shadow'} <select id="onArmy_${side}">${LISTS.filter(l => l.side === side && OPEN_LISTS[l.id]).map(l => { const k = OPEN_LISTS[l.id]; return `<option value="${k}" ${R && R.lists && R.lists[side] === k ? 'selected' : ''}>${esc(ARMY[k].naam)}</option>`; }).join('')}</select></label>`).join('')}</div></section>
       <section class="oncard"><h3>Host a game</h3><p class="muted">You choose the battle and get a code of five letters to give your opponent.</p>
         <div class="settings">
           <label>Points per army <select id="onPts">${[300, 400, 500, 600, 700, 800, 1000].map(n => `<option ${n === (R ? R.limit : 500) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -257,6 +259,7 @@ function draw() {
     </div>
     <p class="fine">Both screens must be online at the same time. The screen that creates the game rolls all the dice, so both players always see the same table. A free public service (PeerJS) only introduces the two browsers to each other.</p>`;
     if (R && R.map) $('onMap').value = R.map;
+    if (R && R.lists) for (const side of ['good', 'evil']) $('onArmy_' + side).onchange = e => { R.lists[side] = e.target.value; R.sides[side] = B().preset(e.target.value); B().save(); };
     $('onHost').onclick = host;
     $('onJoin').onclick = () => join($('onCode').value);
     $('onCode').onkeydown = e => { if (e.key === 'Enter') join(e.target.value); };
