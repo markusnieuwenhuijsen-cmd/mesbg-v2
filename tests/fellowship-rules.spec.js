@@ -69,3 +69,45 @@ test.describe('The Fellowship: army rules', () => {
     expect(await diceLeft(page)).toBe(1);
   });
 });
+
+/* Boromir: "Protect the little ones!" Within 3" of a friendly Fellowship Hobbit he is Fearless and re-rolls failed To Wound rolls in Strikes. */
+const BOR = {
+  good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
+    { hero: 'aragorn', opts: [], f: [] },
+    { hero: 'boromir', opts: [], f: [] },
+    { hero: 'frodo', opts: [], f: [] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('The Fellowship: Boromir', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: BOR }); });
+
+  const place = (page, hobbitX) => page.evaluate(hobbitX => {
+    const G = ENGINE.G, b = G.models.find(m => m.uid === 'boromir'), fr = G.models.find(m => m.uid === 'frodo'), orc = G.models.find(m => m.uid === 'orc_w');
+    b.x = 0; b.z = 0; fr.x = hobbitX; fr.z = 0; orc.x = 0; orc.z = 1.5; G.ver++;
+  }, hobbitX);
+
+  test('Protect the little ones!: Boromir is Fearless within 3" of a Hobbit, and not otherwise', async ({ app }) => {
+    const { page } = app;
+    await place(page, 2);
+    const near = await page.evaluate(() => ({ fear: !!ENGINE.flag(ENGINE.G.models.find(m => m.uid === 'boromir'), 'fearless') }));
+    // Frodo gone (not alive): no Hobbit near, and no "You have my sword" either
+    await place(page, 2);
+    await page.evaluate(() => { ENGINE.G.models.find(m => m.uid === 'frodo').alive = 0; ENGINE.G.ver++; });
+    const far = await page.evaluate(() => ({ fear: !!ENGINE.flag(ENGINE.G.models.find(m => m.uid === 'boromir'), 'fearless') }));
+    expect(near.fear).toBe(true);
+    expect(far.fear).toBe(false);
+  });
+
+  test('Protect the little ones!: near a Hobbit Boromir re-rolls failed To Wound rolls in Strikes', async ({ app }) => {
+    const { page } = app;
+    await place(page, 2);
+    await dice(page, 2, 6);
+    const ok = await page.evaluate(async () => {
+      const G = ENGINE.G, b = G.models.find(m => m.uid === 'boromir'), orc = G.models.find(m => m.uid === 'orc_w');
+      return ENGINE.woundRoll({ src: b, str: 4, tgt: orc, part: 'rider', strike: 1, noMight: true, groups: [], label: 'Strike' });
+    });
+    expect(ok).toBe(true);
+    expect(await diceLeft(page)).toBe(0);
+  });
+});
