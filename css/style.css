@@ -604,8 +604,12 @@ details.dice .fresh{margin-top:6px}
 .mk.wait{opacity:.5;filter:saturate(.4)}
 
 /* a docked choice keeps its Confirm row in view; the list above it scrolls */
-#modal.dock .btnrow{position:sticky;bottom:0;background:var(--panel);padding:10px 0 6px;margin:0;z-index:1}
-#modal.dock .box{padding-bottom:18px}
+#modal.dock .box{display:flex;flex-direction:column}
+#modal.dock .dockbody{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 4px 10px 0;-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),transparent);mask-image:linear-gradient(#000 calc(100% - 18px),transparent)}
+#modal.dock .btnrow{flex:0 0 auto;margin:8px 0 0;padding-top:10px;border-top:1px solid var(--line);background:var(--panel)}
+#modal.dock .box{padding-bottom:14px}
+#modal.dock .box button.heroName{white-space:nowrap}
+@media (max-height:500px){#modal.dock .her,#modal.dock .cols{grid-template-columns:minmax(0,1fr)}#modal.dock .box{padding:10px 12px 12px}#modal.dock .box p.sub{display:none}#modal.dock .box h4{font-size:14px;margin:0 0 2px}#modal.dock .box .hrow{margin:0 0 2px}#modal.dock .box .hdesc{display:none}#modal.dock .box .her>div{margin:0 0 4px}#modal.dock .box h3{font-size:16px;margin:0 0 4px}#modal.dock .box p{font-size:12px;margin:2px 0}#modal.dock .box .pills span{padding:0 9px;min-height:30px;line-height:28px;font-size:13px}#modal.dock .box button.heroName{font-size:14px;min-height:30px;padding:2px}#modal.dock .box .hn{margin:0}#modal.dock .box .hrow{margin:0 0 4px}}
 @media (max-height:500px){#modal.dock .box{max-height:calc(100vh - 76px);width:min(340px,100%)}#modal.dock{padding:6px 8px}}
 /* the explanatory banner steps out of the way while a choice is open */
 body:has(#modal:not([hidden])) #hint{display:none}

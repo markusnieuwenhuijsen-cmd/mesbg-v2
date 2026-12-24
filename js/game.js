@@ -1888,7 +1888,15 @@ function flash(t) { if (FAST) return; if (isHost() && G && (actor || whoActs() =
 /* ================= Dialogs ================= */
 let pending = null;
 $('box').addEventListener('change', e => { const i = e.target; if (i.type !== 'radio' || !/^h\d+$/.test(i.name)) return; const d = i.closest('.hrow') && i.closest('.hrow').querySelector('.hdesc'); if (d) d.textContent = i.value ? HEROIC_TXT[i.value] || '' : ''; });
-function ask(html, owner) { return new Promise(res => { askOwner = owner || 'any'; $('box').innerHTML = html; $('modal').hidden = false; if (G) $('modal').classList.add('dock'); pending = res; applyOwner(); const f = $('box').querySelector('button:not([disabled])'); f && f.focus(); }); }
+/* A docked choice: everything above its Confirm row goes into a scrolling body, so the buttons never sit under the row. */
+function dockBody() {
+  const box = $('box'), kids = [...box.children];
+  if (kids.length < 2 || !kids[kids.length - 1].classList.contains('btnrow') || box.querySelector(':scope > .dockbody')) return;
+  const body = document.createElement('div'); body.className = 'dockbody';
+  kids.slice(0, -1).forEach(k => body.appendChild(k));
+  box.insertBefore(body, box.firstChild);
+}
+function ask(html, owner) { return new Promise(res => { askOwner = owner || 'any'; $('box').innerHTML = html; $('modal').hidden = false; if (G) { $('modal').classList.add('dock'); dockBody(); } pending = res; applyOwner(); const f = $('box').querySelector('button:not([disabled])'); f && f.focus(); }); }
 $('box').addEventListener('click', e => {
   const b = e.target.closest('[data-v]'); if (!b || !pending) return;
   const vals = {}; $('box').querySelectorAll('input,select').forEach(i => { if (i.type === 'radio') { if (i.checked) vals[i.name] = i.value; else if (!(i.name in vals)) vals[i.name] = ''; return; } vals[i.name || i.id] = i.type === 'checkbox' ? i.checked : i.value; });
