@@ -1,0 +1,53 @@
+# How to add an army or a model
+
+Read `docs/ARCHITECTURE.md` first for the file map. Every rule change must follow `CLAUDE.md`: no official rule, profile or point is changed, and the source for each number is Tabletop Admiral (or the Rules Manual where Tabletop Admiral has no entry).
+
+## Adding an army list
+
+An army is a set of units (profiles and points), a list entry, a builder preset and any special rules. Use an existing army of the same kind as the model: `js/data-mordor.js` shows how a second data file adds to the shared objects.
+
+1. **Data file.** Create `js/data-<army>.js`, loaded after `data.js`, in the same style as `data-mordor.js`:
+   ```js
+   /* War Table – <Army name> data, checked against Tabletop Admiral (date). */
+   Object.assign(OPEN_LISTS, { <list_name>: '<CODE>' });
+   Object.assign(UNITS, {
+     some_unit: { name: '…', side: 'evil', hero: 0, pts: 0, base: 0, kw: ['…'], stats: [/* as the other units */], mwf: [0, 0, 0], /* gear and flags */ },
+   });
+   Object.assign(ARMY, {
+     '<CODE>': { naam: '<Army name>', side: 'evil', heroes: { some_unit: 'minor' }, warriors: ['…'], regels: [['Title', 'Rule text']] },
+   });
+   ```
+   - Copy a unit of the same kind and change its values. Take the numbers from Tabletop Admiral, not from memory.
+   - `LISTS` (in `data.js`) already names every list, locked or open. Make sure the name there matches the key in `OPEN_LISTS`: the key is the list's id, lowercased with underscores.
+   - Add `<script src="js/data-<army>.js"></script>` to `index.html` after the last data file.
+2. **Builder preset.** In `js/builder.js`, add `<CODE>: [ { hero: '…', opts: [], f: [['unit', 'option', count]] }, … ]` to `PRESETS`. This is the army that the builder starts with.
+3. **Composition rules.** Put them in the army's `regels` text and, where the builder must enforce them, in the builder's check (search for `check` in `js/builder.js`). Use the existing armies as examples.
+4. **Special rules in the engine.** A unit flag in `UNITS` (for example `flags: { someRule: 1 }`) is read with `flag(m, 'someRule')`. Add the behaviour where that flag is used in `js/game.js` (search for an existing similar flag). Do not invent a rule that is not in the Rules Manual or Tabletop Admiral.
+5. **Look.** Give the army an emblem and colour in `js/look.js` (`EMBLEMS`). Without an entry it gets the emblem of its side. For figure looks, add to `STYLES` in `js/models.js` (helmet, shield, banner, cloth colour), or use sculpted files (see below).
+6. **NPC.** If the army has new powers, give them a value in `js/ai.js` (search for the power's key). Without a value the NPC uses the default.
+7. **Tests.** Copy `tests/lastalliance.spec.js` to `tests/<army>.spec.js` and change it to the new army. At minimum: the army builds with its preset, its points match the list, and an NPC game plays to the end on one map.
+8. **Run.** `npm ci`, `npx playwright install --with-deps chromium`, then `npx playwright test tests/<army>.spec.js --trace off`, and finally `npm test`.
+
+## Adding a sculpted model
+
+The table shows a sculpted GLB file for a unit when one exists; otherwise the code-made figure from `js/models.js` is used.
+
+1. **Files.** Put two GLB files in `models/`:
+   - `<name>_far_512.glb` for the table (small texture, about 512 px);
+   - `<name>_close_1k.glb` (or `_2k`) for close-up views.
+   Keep each file small (ideally a few hundred KB). The original models are many tens of MB and stay outside the repository; `tools/base/` has the scripts that cut and shrink them.
+2. **Register.** In the army's file in `js/figs/` (for example `js/figs/lothlorien.js`), add the unit to `FigFiles.add({...})`:
+   ```js
+   FigFiles.add({
+     some_unit: { archer: { far: 'models/<name>_far_512.glb', close: 'models/<name>_close_1k.glb' } },
+   });
+   ```
+   The kinds are `archer`, `spear`, `sword`, `hero` (a named Hero on foot), `mounted`, `mountedSh`, `banner` and `mirror`. A kind with no files stays code-made.
+3. **Check.** Open the game, put the unit on the table and look at it from close and far. The base is measured from the file, so do not type a size.
+4. **Tests.** Run `npm test -- --shard=1/4` (or the file that covers that army), for Elf figures also `tests/elf-bases.spec.js`, which checks the bases of the sculpted figures.
+
+## Checklist before a pull request
+- [ ] No official rule, profile or point was changed without a source (Tabletop Admiral or the Rules Manual), and the PR says which.
+- [ ] `npm test` passes, or the failing tests are named in the PR.
+- [ ] New files are listed in `index.html` in the right order.
+- [ ] No large raw model files were added to `models/`.
