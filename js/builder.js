@@ -247,8 +247,9 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (key === 'LOM' && !unitLegal(key, w.hero, f.uid)) err.push(lomWhy(w.hero, f.uid));
     }
   });
-  const bowLimit = Math.ceil(warriors / 3), thrLimit = Math.ceil(warriors / 3);
-  if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (a third of the warriors).`);
+  // Harad: up to half of the warriors may carry bows (Tabletop Admiral adjustLimits, bow 50%)
+  const bowLimit = Math.ceil(warriors * (key === 'HAR' ? 1 / 2 : 1 / 3)), thrLimit = Math.ceil(warriors / 3);
+  if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (${key === 'HAR' ? 'half' : 'a third'} of the warriors).`);
   if (throws > thrLimit) err.push(`Too many throwing weapons: ${throws}, at most ${thrLimit}.`);
   if (pts > limit) err.push(`${pts} points is more than the limit of ${limit}.`);
   if (!wbs.length) err.push('Add at least one warband.');

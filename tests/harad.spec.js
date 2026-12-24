@@ -1,0 +1,50 @@
+// The Harad army (HAR): registered, not open yet. Points from Tabletop Admiral (game data 2026.12.23, list "Harad"),
+// the Bow Limit of half the Warriors, and The Scorpion's Sting in a game.
+const { test, expect, startSmall } = require('./helpers');
+
+/* Tabletop Admiral, list "Harad": points of the units that are in the list now. The War Mûmak and the Mumak War Leader
+   are not in the list yet (no profile in the game data). */
+const TTA_PTS = { golden_king: 130, harad_king: 70, betrayer: 130, harad_taskmaster: 45, harad_chieftain: 50,
+  watcher_karna: 9, abrakhan_guard: 9, harad_raider: 11, harad_warrior: 6 };
+
+const HARAD = { key: 'HAR', gen: 'Haradrim Taskmaster', warbands: [
+  { hero: 'harad_taskmaster', opts: [], f: [{ uid: 'harad_warrior', n: 3, opt: 'bow' }, { uid: 'harad_warrior', n: 3, opt: 'sp' }] }] };
+
+test.describe('the Harad army', () => {
+  test('is registered, its units cost what Tabletop Admiral says, and it is not open yet', async ({ app }) => {
+    const r = await app.page.evaluate(TTA => ({
+      army: !!ARMY.HAR, naam: ARMY.HAR && ARMY.HAR.naam,
+      open: Object.values(OPEN_LISTS).includes('HAR'),
+      pts: Object.fromEntries(Object.keys(TTA).map(k => [k, UNITS[k] && UNITS[k].pts])),
+      heroes: Object.keys(ARMY.HAR.heroes).sort(), warriors: ARMY.HAR.warriors.slice().sort()
+    }), TTA_PTS);
+    expect(r.army).toBe(true);
+    expect(r.naam).toBe('Harad');
+    expect(r.open).toBe(false);
+    expect(r.pts).toEqual(TTA_PTS);
+    expect(r.heroes).toEqual(['betrayer', 'golden_king', 'harad_chieftain', 'harad_king', 'harad_taskmaster']);
+    expect(r.warriors).toEqual(['abrakhan_guard', 'harad_raider', 'harad_warrior', 'watcher_karna']);
+  });
+
+  test('half of the Warriors may carry bows; more than half is too many', async ({ app }) => {
+    const r = await app.page.evaluate(() => {
+      const chk = (n, bows) => WTB.check('evil', { evil: [{ hero: 'harad_taskmaster', opts: [], f: [
+        { uid: 'harad_warrior', n: bows, opt: 'bow' }, { uid: 'harad_warrior', n: n - bows, opt: 'sp' }] }] }, { evil: 'HAR' }, 500).err.join(' ');
+      return { half: chk(6, 3), over: chk(6, 4), odd: chk(9, 5), oddOver: chk(9, 6) };
+    });
+    expect(r.half).toBe('');
+    expect(r.over).toMatch(/Too many bows: 4, at most 3 \(half of the warriors\)/);
+    expect(r.odd).toBe('');
+    expect(r.oddOver).toMatch(/Too many bows: 6, at most 5 \(half of the warriors\)/);
+  });
+
+  test('The Scorpion’s Sting: Poisoned Attacks (bow) become Poisoned Attacks on all weapons', async ({ app }) => {
+    await startSmall(app.page, { sides: { good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] }, evil: HARAD } });
+    const r = await app.page.evaluate(() => {
+      const G = ENGINE.G, ms = G.models.filter(m => m.side === 'evil' && m.uid === 'harad_warrior');
+      return { n: ms.length, poisoned: ms.map(m => ENGINE.flagOf(m, 'poisoned')) };
+    });
+    expect(r.n).toBeGreaterThan(0);
+    expect(r.poisoned.every(p => p === 'all')).toBe(true);
+  });
+});

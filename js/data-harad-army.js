@@ -1,0 +1,25 @@
+/* War Table – the Harad army (HAR) of the Shadow: the Haradrim without their War Mûmak. Profiles, points, tiers and options from
+   Tabletop Admiral (game data 2026.12.23, list "Harad"). Units are the ones in data-harad.js. Registered but NOT open yet:
+   the list opens (OPEN_LISTS) once its tests pass. The War Mûmak and the Mumak War Leader are not included yet (see
+   new-armies-evil.md). Army rules, own short summaries:
+   - up to 50% of the Warriors may carry bows (TTA adjustLimits, bow 50%): handled in builder.js check();
+   - The Scorpion's Sting: friendly models with Poisoned Attacks (bow) get Poisoned Attacks on all their weapons: flag() in game.js.
+   Loaded after data-harad.js. */
+
+Object.assign(ARMY, {
+  HAR: {
+    naam: 'Harad', side: 'evil',
+    heroes: { golden_king: 'valour', harad_king: 'valour', betrayer: 'valour',
+              harad_taskmaster: 'fortitude', harad_chieftain: 'fortitude' },
+    warriors: ['watcher_karna', 'abrakhan_guard', 'harad_raider', 'harad_warrior'],
+    regels: [
+      ['Harad Bows', 'Up to half of the Warriors in a Harad army may be armed with bows, instead of a third.'],
+      ['The Scorpion’s Sting', 'Friendly models with Poisoned Attacks (bow) exchange it for Poisoned Attacks on all of their weapons.']
+    ]
+  }
+});
+
+Object.assign(RULE_TEXT, {
+  'Harad Bows': ['Up to half of the Warriors in a Harad army may be armed with bows, instead of a third.', 1],
+  'The Scorpion’s Sting': ['Friendly models with Poisoned Attacks (bow) exchange it for Poisoned Attacks on all of their weapons.', 1]
+});
