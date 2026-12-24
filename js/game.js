@@ -4229,6 +4229,8 @@ function castable(m, forAI) {
   if (!U(m).powers || G.phase !== 'move' || m.side !== G.active) return '';
   if (m.st.cast) return 'has already used a power';
   if (m.prone) return 'is Prone';
+  // Rules Manual p.114: a Flying model must land to Cast, so it cannot Cast while it is above other models
+  if (flag(m, 'fly') && alive().some(o => o !== m && !o.engine && Math.hypot(o.x - m.x, o.z - m.z) < m.r + o.r - .01)) return 'is above other models: it must land before it Casts';
   if (canActivate(m, forAI) && G.cur !== m.id) return canActivate(m, forAI);
   if (will(m) < 1 && !(m.uid === 'saruman' && voiceLeft())) return 'no Will left';
   if (castWill(m) < 1) return 'cannot use its last Will point (Will of Evil)';
@@ -4296,7 +4298,11 @@ async function castResolve(m, key, cv, nd, tgt) {
     if (res) { if (m.st.nature) { m.W += m.st.nature; m.st.nature = 0; log(`${nm(m)} regains the Will through the Powers of Nature.`, m.side); } log(`${nm(tgt)} resists ${P.naam}.`, tgt.side); tray('Magic', groups); busy = false; return afterCast(m); }
   }
   // Rules Manual p.116: a power that targets all models in range may be Resisted by one of its targets; if it is resisted, none is affected
-  if (key === 'bruinen') { const first = alive(other(m.side)).find(o => edge(o, m) <= 3); if (first && await resist(m, first, Math.max(...dice), groups, key)) { if (m.st.nature) { m.W += m.st.nature; m.st.nature = 0; } log(`${nm(first)} resists Wrath of Bruinen.`, first.side); tray('Magic', groups); busy = false; return afterCast(m); } }
+  if (key === 'bruinen') {
+    const cands = alive(other(m.side)).filter(o => edge(o, m) <= 3), byWill = cands.slice().sort((a, b) => will(b) - will(a));
+    let first = byWill[0] || null;
+    if (first && cands.length > 1 && !isAI(other(m.side))) { const r = await ask(`<h3>Wrath of Bruinen</h3><p>One model of your army may Resist (if it passes, the whole Wrath has no effect). Choose which one.</p><div class="btnrow">${cands.map((o, i) => `<button ${i ? '' : 'class="seal"'} data-v="${i}">${esc(nm(o))} (${will(o)} Will)</button>`).join('')}</div>`, other(m.side)); first = cands[+r.v] || first; }
+    if (first && await resist(m, first, Math.max(...dice), groups, key)) { if (m.st.nature) { m.W += m.st.nature; m.st.nature = 0; } log(`${nm(first)} resists Wrath of Bruinen.`, first.side); tray('Magic', groups); busy = false; return afterCast(m); } }
   await applyPower(m, key, tgt, groups);
   if (m.st.nature) { m.W += m.st.nature; log(`${nm(m)} draws on the Powers of Nature and regains ${m.st.nature} Will.`, m.side); m.st.nature = 0; }
   tray('Magic', groups); busy = false;

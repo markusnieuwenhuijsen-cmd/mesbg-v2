@@ -71,3 +71,22 @@ test.describe('Wrath of Bruinen can be Resisted (Rules Manual p.116)', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe('Wrath of Bruinen: the defending player chooses the Resisting model', () => {
+  test('with two enemies in range the defender picks which one may Resist; picking the warrior (no Will) lets the Wrath through', async ({ app }) => {
+    const { page, errors } = app; await startSmall(page, { sides: LA });
+    await page.evaluate(({ e, t, w }) => {
+      const G = ENGINE.G; G.models[e].x = 0; G.models[e].z = 0;
+      G.models[t].x = 0; G.models[t].z = 2; G.models[t].W = 2;
+      G.models[w].x = 1; G.models[w].z = 2; G.ver++;
+    }, { e: ELROND, t: ORC_CAP, w: ORC_CAP + 1 });
+    await dice(page, 6);                                   // the casting die only: no Resist is rolled if the warrior is chosen
+    await page.evaluate(() => { window.__b = ENGINE.castResolve(ENGINE.G.models[7], 'bruinen', 4, 1, ENGINE.G.models[7]); });
+    await page.locator('#box button[data-v="1"]').click(); // defender picks the warrior
+    await page.evaluate(() => window.__b);
+    const r = await page.evaluate(({ t, w }) => ({ cap: !!ENGINE.G.models[t].prone, war: !!ENGINE.G.models[w].prone }), { t: ORC_CAP, w: ORC_CAP + 1 });
+    expect(r.cap).toBe(true);
+    expect(r.war).toBe(true);
+    expect(errors).toEqual([]);
+  });
+});
