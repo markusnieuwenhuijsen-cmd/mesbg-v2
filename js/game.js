@@ -1302,21 +1302,18 @@ function backAwaySpot(l, winners, opts = {}) {
   const all = backAwayAll(l, winners, opts, true);
   return all.find(c => !c.mw.length) || all[0] || null;
 }
-/* the losing player's choice of Back Away (the NPC keeps its own): the suggested line first, one click to accept */
-async function pickBackAway(l, winners, opts = {}) {
+/* the losing player moves the model by hand (Rules Manual p.33-35): a click on one of the gold marks, the legal 1″ lines. The NPC keeps its own choice. No legal line = Trapped, no question. */
+function pickBackAway(l, winners, opts = {}) {
   const def = backAwaySpot(l, winners, opts);
-  if (!def || isAI(l.side) || window.WT_TEST_BACKAWAY === 'auto') return def;
-  const all = backAwayAll(l, winners, opts), list = [def].concat(all.filter(c => Math.hypot(c.x - def.x, c.z - def.z) > .05));
-  if (list.length < 2) return def;
-  const d0 = backDirs(l, winners)[0];
-  const txt = c => {
-    const a = Math.atan2(c.x - l.x, c.z - l.z); let d = (a - d0) * 180 / Math.PI; d = ((d + 540) % 360) - 180;
-    const dir = Math.abs(d) < 5 ? 'Straight back' : `Turned ${Math.round(Math.abs(d) / 5) * 5}° to the ${d > 0 ? 'left' : 'right'}`;
-    return dir + (c.mw.length ? `, ${c.mw.map(w => nm(G.models[w.id])).join(' and ')} make${c.mw.length === 1 ? 's' : ''} way` : '');
-  };
-  const r = await ask(`<h3>${esc(nm(l))}: choose the Back Away</h3><p>Each line is a legal 1″ move. The ✓ one is suggested: click it to accept, or pick another.</p>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-height:50vh;overflow:auto">${list.map((c, i) => `<button class="${i ? '' : 'seal'}" data-v="${i}" title="${esc(txt(c))}">${esc(txt(c).replace('Turned ', '').replace(' to the ', ' ').replace(/°/, '° '))}${i ? '' : ' ✓'}</button>`).join('')}</div>`, l.side);
-  return list[+r.v] || def;
+  if (isAI(l.side) || window.WT_TEST_BACKAWAY === 'auto') return Promise.resolve(def);
+  const all = backAwayAll(l, winners, opts);
+  if (!all.length) return Promise.resolve(null);
+  return new Promise(res => {
+    G.backPick = { id: l.id, all, res };
+    $('modal').hidden = true;   // the board must be clickable: the Duel box is shut for the move
+    select(l.id);
+    flash(`${nm(l)} backs away: click one of the gold marks, 1″ in a straight line.`);
+  });
 }
 /* a loser with no line open, whose only way out is over the edge of a drop: where it lands and how far it falls, or null */
 function dropSpot(l, winners) {
@@ -6065,6 +6062,14 @@ async function clickAt(model, pt, shift) {
     const pk = G.pick; return castResolve(c, pk.key, pk.cv, pk.nd, model);
   }
   const s = selM();
+  if (G.backPick) {   // a Back Away the losing player makes by hand after a Duel
+    const b = G.backPick, bm = G.models[b.id];
+    if (!bm || !mine(bm.side) || !pt) return;
+    let best = null, bd = 1e9;
+    for (const c of b.all) { const d = Math.hypot(c.x - pt.x, c.z - pt.z); if (d < bd) { bd = d; best = c; } }
+    if (!best || bd > .3) return flash(`${nm(bm)} can only Back Away 1″ in a straight line: click one of the gold marks.`);
+    G.backPick = null; b.res(best); return;
+  }
   if (G.phase === 'deploy' && G.dep && G.dep.stage === 'objectives') {
     if (!mine(G.dep.who)) return;
     if (pt && !model) return depPlaceObj(G.dep.who, pt.x, pt.z);
@@ -6144,6 +6149,7 @@ function hover(e) {
   if (G.compel && pt) { const t = G.models[G.compel.target], full = G.compel.full, p = findPath(t, pt.x, pt.z, full ? 'move' : 'charge'), half = full === 3 ? moveBudget(t) : full ? S(t).mv : Math.ceil(S(t).mv / 2), bad = p.err || p.cost > half; if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0x9fb8ff)); prevG.add(ghost(t, pt.x, pt.z, !bad)); return tipShow(e, p.err ? p.err : fmt(p.cost) + ' / ' + fmt(half), !!bad); }
   if (G.pick && model) { const c = G.models[G.pick.caster], why = G.pick.key.startsWith('song_') ? songTarget(c, G.pick.key.slice(5), model) : canTarget(c, G.pick.key, model); return tipShow(e, `${nm(model)} · ${fmt(edge(c, model))}${why ? ' · ' + why : ''}`, !!why); }
   const s = selM();
+  if (G.backPick && G.models[G.backPick.id]) for (const c of G.backPick.all) prevG.add(loop3(c.x, c.z, .12, 0xffc760, .9));
   if (G.phase === 'deploy' && G.dep && G.dep.stage === 'objectives' && pt && !model && mine(G.dep.who)) { const why = objSpotWhy(pt.x, pt.z); prevG.add(loop3(pt.x, pt.z, OBJR + .1, why ? 0xd8432f : 0xf3e3b5, .95)); prevG.add(loop3(pt.x, pt.z, OBJR + 3, why ? 0xd8432f : 0xf3e3b5, .35)); return tipShow(e, why ? `Not here: ${why}` : `Place objective ${G.obj.length + 1} here`, !!why); }
   if (G.phase === 'deploy' && pt && !model && G.propSel != null) { const o = liveProps().find(q => q.id === G.propSel); if (o && o.kind === 'drum') { const ok = crewOf(o).some(c => Math.hypot(pt.x - c.x, pt.z - c.z) - o.r - c.r <= 1); return tipShow(e, ok ? 'Set the Drum down here' : 'More than 1″ from its Drummers', !ok); } if (o && o.kind === 'nest') return tipShow(e, 'Set the Nest down here', false); if (o) { const gal = alive(o.owner).find(m => m.gear.mirror), ok = !gal || Math.hypot(pt.x - gal.x, pt.z - gal.z) - o.r - gal.r <= 6; return tipShow(e, ok ? 'Set the Mirror down here' : 'More than 6″ from Galadriel', !ok); } }
   if ((!s || !s.alive || !mine(s.side)) && pt && !model && (G.obj || G.props)) { const o = (G.obj || []).concat(G.props || []).find(q => Math.hypot(q.x - pt.x, q.z - pt.z) <= q.r + .4); if (o) return tipShow(e, objTip(o)); }
@@ -6451,7 +6457,7 @@ const SAVE = 'wartable-battle';
 const live = () => !!G && G.phase !== 'over' && !G.training && !G.left;
 /* A battle can only be picked up between two actions. Everything the game waits for in the middle of one is
    a dialog, a pause, a moving figure or a click on the table, so without any of those it is a safe moment. */
-const quiet = () => live() && ['deploy', 'move', 'shoot', 'fight'].includes(G.phase) && !busy && !aiBusy && !pending && !asleep && !tweens.length && !G.duel && !G.compel && !G.lightning && !G.placeW && !G.vinePick && !(G.phase === 'deploy' && G.dep && G.dep.asking);
+const quiet = () => live() && ['deploy', 'move', 'shoot', 'fight'].includes(G.phase) && !busy && !aiBusy && !pending && !G.backPick && !asleep && !tweens.length && !G.duel && !G.compel && !G.lightning && !G.placeW && !G.vinePick && !(G.phase === 'deploy' && G.dep && G.dep.asking);
 let saveDue = false, saveT = 0;
 function saveSoon() { if (!live() || isGuest()) return; saveDue = true; if (!saveT) saveT = setTimeout(saveTry, 60); }
 function saveTry() { saveT = 0; if (saveDue && live() && !saveBattle()) saveT = setTimeout(saveTry, 200); }
