@@ -176,3 +176,26 @@ test.describe('Kingdom of Rohan: Spear Mastery', () => {
     expect(r).toBe(false);
   });
 });
+
+/* NPC against NPC: a Kingdom of Rohan army against the White Hand, three turns, no errors. */
+test.describe('Kingdom of Rohan NPC games', () => {
+  for (const scenario of ['to_the_death', 'domination']) {
+    test(`Kingdom of Rohan vs White Hand, ${scenario}, runs to the end without errors`, async ({ app }) => {
+      test.setTimeout(120000);
+      const { page, errors } = app;
+      const over = await page.evaluate(({ scenario }) => new Promise((res, rej) => {
+        const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + (ENGINE.G && ENGINE.G.phase))), 100000);
+        window.startGame({ limit: 500, scenario, sides: {
+          good: { key: 'KR', gen: 'Éomer, Marshal of the Riddermark', warbands: [
+            { hero: 'eomer', opts: ['ff'], f: [{ uid: 'w_rohan', n: 6 }, { uid: 'rohan_outrider', n: 2 }] }] },
+          evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 8 }] }] } },
+          ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 3 },
+          { fast: true, training: true, onOver: o => { clearTimeout(t); res(o); } });
+      }), { scenario });
+      expect(['good', 'evil', null]).toContain(over.win);
+      expect(over.vp.good).toBeGreaterThanOrEqual(0);
+      expect(over.vp.evil).toBeGreaterThanOrEqual(0);
+      expect(errors).toEqual([]);
+    });
+  }
+});
