@@ -604,7 +604,8 @@ details.dice .fresh{margin-top:6px}
 .mk.wait{opacity:.5;filter:saturate(.4)}
 
 /* a docked choice keeps its Confirm row in view; the list above it scrolls */
-#modal.dock .btnrow{position:sticky;bottom:-16px;background:var(--panel);padding-top:10px;margin-bottom:-4px;z-index:1}
+#modal.dock .btnrow{position:sticky;bottom:0;background:var(--panel);padding:10px 0 6px;margin:0;z-index:1}
+#modal.dock .box{padding-bottom:18px}
 @media (max-height:500px){#modal.dock .box{max-height:calc(100vh - 76px);width:min(340px,100%)}#modal.dock{padding:6px 8px}}
 /* the explanatory banner steps out of the way while a choice is open */
 body:has(#modal:not([hidden])) #hint{display:none}
