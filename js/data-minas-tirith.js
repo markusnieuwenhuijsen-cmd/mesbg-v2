@@ -161,3 +161,10 @@ Object.assign(UNITS, {
 });
 
 Object.assign(ARMY.MT.heroes, {cirion: 'fortitude',knight_wt: 'fortitude',hurin: 'valour',ingold: 'fortitude',boromir_wt: 'valour',faramir: 'valour',denethor: 'valour',irolas: 'fortitude'});
+
+/* Rule texts for the sheet: [text, built]. Built means the rule's effect is in the engine and has a test. Rules that are not
+   built show as "no" on the sheet. A name that another army already defines keeps its text. */
+const MINAS_TIRITH_BUILT = ['Resolute Fighter', 'Son of Gondor', 'Line of Command', 'Protectors of the White Tree', 'Captain of the Citadel Guard'];
+for (const [name, text] of Object.entries(MINAS_TIRITH_RULE_TEXT)) {
+  if (!(name in RULE_TEXT)) RULE_TEXT[name] = [text, MINAS_TIRITH_BUILT.includes(name) ? 1 : 0];
+}
