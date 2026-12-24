@@ -346,6 +346,8 @@ const flag = (m, f) => U(m).flags[f] || (isCav(m) && MOUNTS[m.mount.key].flags &
   : f === 'blades' && armyOf(m) === 'MM' && (m.uid === 'mordor_cap' || m.uid === 'mordor_orc') ? 1   // The Dead City (Minas Morgul)
   : f === 'fearless' && m.greatTroll ? 1   // Greatest of the Trolls (The Black Gate)
   : f === 'woodland' && scoutMarch(m) ? 1
+  : f === 'backstab' && armyOf(m) === 'COR' && kwHas(m, 'Corsair') ? 1   // The Last Stroke of Doom (Corsair Fleets): friendly Corsairs have Backstabbers
+  : (f === 'fearless' || f === 'sharpshooter') && armyOf(m) === 'COR' && m.general && m.uid === 'corsair_captain' ? 1   // The Fleetmaster: the General Captain is Fearless and Sharpshooter
   : f === 'generalHunter' && m.uid === 'lurtz' && armyOf(m) === 'LS' ? 1
   : f === 'generalHunter' && m.general && U(m).flags.tribalKing ? 1
   : f === 'resistMagic' && m.on != null && G.models[m.on] && sigilsOn(G.models[m.on]) ? 1 : undefined);
@@ -379,11 +381,13 @@ function hatredOf(w, t) {
 const orcTime = w => kwHas(w, 'Mordor Orc') && G.sides[w.side] && G.sides[w.side].orcTime === G.turn && alive(w.side).some(g => flag(g, 'timeOfOrc') && edge(g, w) <= 12);
 function S(m) {
   const u = U(m); let [mv, f, sh, s, d, a, w, c, i] = u.stats;
+  if (armyOf(m) === 'COR' && m.general && m.uid === 'corsair_captain') { a = 3; w = 3; }   // The Fleetmaster (Corsair Fleets): Attacks and Wounds 3
   if (m.withered) s -= m.withered;   // Wither
   if (m.drained) c += m.drained;     // Drain Courage
   if (u.flags.endRace && G && G.models && G.models.some(o => o.alive && o.side !== m.side && touching(o, m) && kwHas(o, 'Man'))) f += 1;   // End the Race of Men
   // a shield gives +1 Defence, but not to a model that also carries a bow, crossbow, two-handed weapon or pike (Rules Manual p.111)
   const wpMis = MISSILES[m.gear.missile || m.gear.missileKeep];
+  if (u.flags.pavise && !engaged(m)) d += 3;   // Pavise (Tabletop Admiral): +3 Defence rather than +1, not while Engaged in Combat; the shield rule below is unchanged
   if ((m.gear.shield || m.gear.shieldThrown) && !u.shieldBase && !(wpMis && wpMis.bow) && !m.gear.twoH && !m.gear.pike) d += 1;
   else if ((m.gear.shield || m.gear.shieldThrown) && flag(m, 'shieldThrow')) d += 1;   // Lurtz: the Shield Throw text says he keeps the +1 Defence of his shield (data.js)
   if (u.shieldBase && m.noShield) d -= 1;

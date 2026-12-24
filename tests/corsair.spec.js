@@ -6,7 +6,8 @@ const { test, expect, startSmall } = require('./helpers');
 const TTA = {
   corsair_captain: { pts: 55, stats: [6, 5, 3, 4, 4, 2, 2, 6, 6] },
   corsair_captain_leader: { pts: 55, stats: [6, 5, 3, 4, 4, 3, 3, 6, 6] },
-  corsair_of_umbar: { pts: 8, stats: [6, 4, 4, 3, 3, 1, 1, 7, 7] }
+  corsair_of_umbar: { pts: 8, stats: [6, 4, 4, 3, 3, 1, 1, 7, 7] },
+  corsair_crossbowman: { pts: 10, stats: [6, 4, 4, 3, 3, 1, 1, 7, 7] }
 };
 
 test.describe('the Corsair Fleets (draft)', () => {
@@ -39,6 +40,40 @@ test.describe('the Corsair Fleets (draft)', () => {
     const r = await app.page.evaluate(W => WTB.check('evil', { evil: W }, { evil: 'COR' }, 500), [
       { hero: 'corsair_captain', opts: [], f: [{ uid: 'corsair_of_umbar', n: 6, opt: 'sp' }] }]);
     expect(r.err).toEqual([]);
+  });
+});
+
+test.describe('the Corsair Fleets: Pavise, The Fleetmaster, The Last Stroke of Doom', () => {
+  test('Pavise gives +3 Defence (not +1) while not Engaged; The Fleetmaster makes the General Captain A3 W3, Fearless and Sharpshooter; Corsairs have Backstabbers', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: {
+      good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] },
+      evil: { key: 'COR', gen: 'Corsair Captain', warbands: [{ hero: 'corsair_captain', opts: [], f: [{ uid: 'corsair_crossbowman', n: 2 }, { uid: 'corsair_of_umbar', n: 2, opt: 'sp' }] }] } } });
+    const ids = await page.evaluate(() => {
+      const G = ENGINE.G, ev = G.models.filter(m => m.side === 'evil');
+      return { cap: ev.find(m => m.uid === 'corsair_captain').id, xb: ev.find(m => m.uid === 'corsair_crossbowman').id,
+        foe: G.models.find(m => m.side === 'good').id };
+    });
+    const r = await page.evaluate(({ cap, xb, foe }) => {
+      const G = ENGINE.G, c = G.models[cap], x = G.models[xb], f = G.models[foe];
+      const place = (m, px, pz) => { m.x = px; m.z = pz; ENGINE.refigure(m); };
+      place(c, -6, 10); place(x, 0, 10); place(f, 0, -10); G.ver++;
+      const away = { d: ENGINE.S(x).d, a: ENGINE.S(c).a, w: ENGINE.S(c).w, fear: !!ENGINE.flagOf(c, 'fearless'), sharp: !!ENGINE.flagOf(c, 'sharpshooter'),
+        stab: !!ENGINE.flagOf(x, 'backstab'), stabFoe: !!ENGINE.flagOf(f, 'backstab') };
+      place(f, 0, 10.9); G.ver++;
+      const engaged = { d: ENGINE.S(x).d };
+      return { away, engaged, general: !!c.general };
+    }, ids);
+    expect(r.general).toBe(true);
+    expect(r.away.d).toBe(6);       // Defence 3 + Pavise 3
+    expect(r.engaged.d).toBe(3);    // Pavise gives nothing while Engaged
+    expect(r.away.a).toBe(3);       // The Fleetmaster
+    expect(r.away.w).toBe(3);
+    expect(r.away.fear).toBe(true);
+    expect(r.away.sharp).toBe(true);
+    expect(r.away.stab).toBe(true); // The Last Stroke of Doom
+    expect(r.away.stabFoe).toBe(false);
+    expect(app.errors).toEqual([]);
   });
 });
 
