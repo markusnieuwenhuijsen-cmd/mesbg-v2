@@ -31,3 +31,19 @@ Open: black_guard_sword faces away from the camera on the front sheet; turning i
 | taskmaster_sword.glb | Mordor Orc Taskmaster | Mordor Orc Taskmaster (f3e5d404a5a12763); turned 180° | 25 mm |
 
 Open: check the Troll Chieftain against PR 51 before merging; the Captain of the Black Guard is kept unturned (the ±90° tests were not clearly better).
+
+## Batch 3, part 1: Heroes on Fell Beast (60 mm mount base, not yet turned or checked in game)
+
+| File | Unit | Source (LOTR_Evil or Cleaned, id) | Base |
+|---|---|---|---|
+| witchking_fb.glb | The Witch-king of Angmar (Armoured Fell Beast, Morgul Blade) | Cleaned, 6055b420 | 60 mm |
+| knight_umbar_fb.glb | The Knight of Umbar on Fell Beast | LOTR_Evil, da16af5f | 60 mm |
+| betrayer_fb.glb | The Betrayer on Fell Beast | LOTR_Evil, 372caebb | 60 mm |
+| undying_fb.glb | The Undying on Fell Beast | LOTR_Evil, 2887d769 | 60 mm |
+| shadow_lord_fb.glb | The Shadow Lord on Fell Beast | LOTR_Evil, 08bf2770 | 60 mm |
+| dark_marshal_fb.glb | The Dark Marshal on Fell Beast | LOTR_Evil, 53b7b630 | 60 mm |
+| dwimmerlaik_fb.glb | The Dwimmerlaik on Fell Beast | LOTR_Evil, d5d8b9cb | 60 mm |
+| tainted_fb.glb | The Tainted on Fell Beast | LOTR_Evil, 739b7789 | 60 mm |
+| khamul_fb.glb | Khamul the Easterling on Fell Beast | LOTR_Evil, aa7be7b5 | 60 mm |
+
+Twijfelgeval: the fell-beast riders exist only in LOTR_Evil, so the Witch-king (Cleaned) is the only one from MESBG_Cleaned. Turn and in-game check still to do.
