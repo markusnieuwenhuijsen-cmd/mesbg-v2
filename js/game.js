@@ -191,7 +191,7 @@ function treeMeshes(th) {
   });
 }
 /* a tree that stands between the camera and a model is seen through, so the model behind it stays visible (only how it looks; sight and cover are unchanged) */
-const TREE_SEE_THROUGH = .3;
+const TREE_SEE_THROUGH = .18, TREE_SEE_THROUGH_NEAR = .06;   // a tree in the way; one right by the camera nearly disappears, so it does not cover the whole view
 function seeThroughTrees() {
   if (!TREE_FADE.length) return;
   const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
@@ -206,9 +206,11 @@ function seeThroughTrees() {
       const ox = cx + dx * s - t.x, oz = cz + dz * s - t.z, h = cy + (p.y - cy) * s;
       if (ox * ox + oz * oz < t.r * t.r && h > t.y - .2 && h < t.y + t.top) { hide = true; break; }
     }
-    if (hide === t.faded) continue;
-    t.faded = hide;
-    for (const o of t.parts) { const mt = o.material; mt.transparent = hide; mt.opacity = hide ? TREE_SEE_THROUGH : 1; mt.depthWrite = !hide; mt.needsUpdate = true; }
+    const op = hide ? (Math.hypot(t.x - cx, t.z - cz) < 8 ? TREE_SEE_THROUGH_NEAR : TREE_SEE_THROUGH) : 1;
+    if (hide === t.faded && op === t.op) continue;
+    const changed = hide !== t.faded;
+    t.faded = hide; t.op = op;
+    for (const o of t.parts) { const mt = o.material; mt.transparent = hide; mt.opacity = op; mt.depthWrite = !hide; if (changed) mt.needsUpdate = true; }
   }
 }
 function scatter(N, geo, mat, at, shadow) {   // many small things in one draw call; at() gives [x, y, z, scale] or null
