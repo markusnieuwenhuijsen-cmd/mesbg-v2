@@ -245,3 +245,33 @@ test.describe('The Fellowship: Official Meals', () => {
     expect(r).toEqual({ fr: true, ar: false });
   });
 });
+
+/* For the Shire!: within 3" of Boromir, Merry and Pippin spend Boromir's Might points as if they were their own (fixed dice: no prompt needed in the donor check). */
+const FTS = {
+  good: { key: 'FP', gen: 'Boromir', warbands: [
+    { hero: 'boromir', opts: [], f: [] },
+    { hero: 'merry_fp', opts: [], f: [] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('The Fellowship: For the Shire!', () => {
+  const place = page => page.evaluate(() => {
+    const G = ENGINE.G, me = G.models.find(m => m.uid === 'merry_fp'), bo = G.models.find(m => m.uid === 'boromir');
+    me.x = bo.x + bo.r + me.r + 1; me.z = bo.z;
+    return { me: me.id, bo: bo.id };
+  });
+  test('Merry within 3" of Boromir spends Boromir\'s Might', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: FTS });
+    const ids = await place(page);
+    const r = await page.evaluate(ids => ({ donor: ENGINE.mightDonor(ENGINE.G.models[ids.me]).id === ids.bo }), ids);
+    expect(r.donor).toBe(true);
+  });
+  test('Merry far from Boromir spends his own Might', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: FTS });
+    const ids = await place(page);
+    const r = await page.evaluate(ids => { const G = ENGINE.G; G.models[ids.me].x += 20; return ENGINE.mightDonor(G.models[ids.me]).id === ids.me; }, ids);
+    expect(r).toBe(true);
+  });
+});
