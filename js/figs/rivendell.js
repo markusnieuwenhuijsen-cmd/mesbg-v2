@@ -4,8 +4,8 @@
   FigFiles.add({
     // the High Elves' cloth is blue: their own files, recoloured offline (the green cloth turned blue, the rest unchanged)
     // the Rivendell Warrior: Markus's own blue Meshy models (they have priority over the pack)
-    // Markus's blue Meshy warriors; the banner has no Meshy model yet, so the pack's Rivendell Warrior banner
-    riv_w: Object.assign({}, BLUE_SETS, { banner: { far: 'models/riv_w_banner_tts.glb', close: 'models/riv_w_banner_tts.glb' } }),
+    // Markus's blue Meshy warriors. The banner is a badge on them (the pack's banner model is kept as an alternative, not linked)
+    riv_w: BLUE_SETS,
     // the Rivendell Knight on horse: 40 mm base (cavalry)
     // the Knight with a banner keeps the mounted sculpt; the pack's banner model is a figure on foot, so the banner shows as a badge
     riv_knight: { mounted: { far: 'models/riv_knight_tts.glb', close: 'models/riv_knight_tts.glb' } },
