@@ -1648,7 +1648,9 @@ function los(a, b) {
   if (stalk) { vis = 0; for (const r of rays) r.ok = false; }
   return { vis, total: pts.length, pieces: [...pieces.values()], rays, stalk };
 }
-const canSee = (a, b) => !(b.ringOn && a.side !== b.side && b.alive && !flag(a, 'willOfEvil')) && los(a, b).vis > 0;   // Will of Evil: Ringwraiths ignore Invisible
+const canSee = (a, b) => !(b.ringOn && a.side !== b.side && b.alive && !flag(a, 'willOfEvil')) && los(a, b).vis > 0;
+/* Expert Rider (Rules Manual p.125): a model with it does not need Line of Sight to Charge */
+const seesToCharge = (a, b) => canSee(a, b) || !!flag(a, 'expertRider');   // Will of Evil: Ringwraiths ignore Invisible
 
 /* ================= Path finding ================= */
 const GS = .5, GN = BOARD / GS;
@@ -3762,7 +3764,7 @@ async function doCharge(m, e, forAI, pref) {
   const lust = mc ? [] : lustTargets(m);
   if (lust.length && !lust.includes(e)) { if (forAI || isAI(m.side)) e = lust[0]; else return flash(`Lust for Gold: ${nm(m)} must charge ${lust.map(nm).join(' or ')}, who carr${lust.length > 1 ? 'y' : 'ies'} his gold.`); }
   const ghost = e.ringOn && e.side !== m.side && !flag(m, 'willOfEvil');
-  if (!ghost && !canSee(m, e)) return flash(`${nm(m)} cannot see ${nm(e)} at the start of its move.`);
+  if (!ghost && !seesToCharge(m, e)) return flash(`${nm(m)} cannot see ${nm(e)} at the start of its move.`);
   if (ghost && m.st.ghostFail === e.id) return flash(`${nm(m)} has lost sight of ${nm(e)} this turn.`);
   let spot = chargeSpot(m, e, pref); if (!spot) return flash(`${nm(e)} is out of reach.`);
   if (!await beginActivation(m, true)) return;
@@ -3878,7 +3880,7 @@ function mustCharge(m) {
   if (!G.chal || m.st.ringDrag) return null;
   const c = G.chal.find(c => c.acc && chalLive(c) && (c.by === m.id || c.tgt === m.id)); if (!c) return null;
   const f = G.models[c.by === m.id ? c.tgt : c.by];
-  if (touching(m, f) || (f.ringOn && !flag(m, 'willOfEvil')) || !canSee(m, f)) return null;
+  if (touching(m, f) || (f.ringOn && !flag(m, 'willOfEvil')) || !seesToCharge(m, f)) return null;
   return chargeSpot(m, f) ? f : null;
 }
 /* ---------- Skin-changer (Beorn and Grimbeorn, Tabletop Admiral) ----------
@@ -3927,7 +3929,7 @@ function berserkTarget(m) {
   if (!flag(m, 'berserk') || !m.alive || m.st.formed || m.st.moved || m.prone || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || m.st.noMove) return null;
   let best = null;
   for (const e of foesOf(m.side)) {
-    if (e.ringOn || edge(m, e) > moveBudget(m) + .2 || !canSee(m, e)) continue;
+    if (e.ringOn || edge(m, e) > moveBudget(m) + .2 || !seesToCharge(m, e)) continue;
     const sp = chargeSpot(m, e); if (!sp || endTether(m, sp.x, sp.z)) continue;
     if (!best || sp.cost < best.c) best = { e, c: sp.cost };
   }
@@ -6297,8 +6299,8 @@ async function clickAt(model, pt, shift) {
     if (group.size && !group.has(model.id)) clearGroup();
     if (s && s.alive && model.side !== s.side && s.side === G.active && mine(s.side)) {
       if (G.phase === 'move' && (!canActivate(s) || G.cur === s.id) && !s.st.moved && !s.prone) {
-        if (canSee(s, model) && chargeSpot(s, model, pt)) return doCharge(s, model, false, pt);
-        flash(canSee(s, model) ? `${nm(model)} is out of reach.` : `${nm(s)} cannot see ${nm(model)}.`); return select(model.id);
+        if (seesToCharge(s, model) && chargeSpot(s, model, pt)) return doCharge(s, model, false, pt);
+        flash(seesToCharge(s, model) ? `${nm(model)} is out of reach.` : `${nm(s)} cannot see ${nm(model)}.`); return select(model.id);
       }
       if (G.phase === 'shoot' && !canShoot(s)) { const i = shotInfo(s, model); if (!i.err) return doShoot(s, model); flash('Cannot shoot: ' + i.err); return select(model.id); }
     }
@@ -6312,7 +6314,7 @@ async function clickAt(model, pt, shift) {
   if (pt && s && s.alive && G.phase === 'move' && s.side === G.active && mine(s.side) && group.size > 1 && group.has(s.id) && groupList().length > 1) return groupMove(pt.x, pt.z);
   if (pt && s && s.alive && G.phase === 'move' && s.side === G.active && mine(s.side)) {
     const sn = !s.st.moved && (!canActivate(s) || G.cur === s.id) ? snapTarget(s, pt) : null;
-    if (sn && sn.kind === 'charge' && canSee(s, sn.o) && chargeSpot(s, sn.o, pt)) return doCharge(s, sn.o, false, pt);
+    if (sn && sn.kind === 'charge' && seesToCharge(s, sn.o) && chargeSpot(s, sn.o, pt)) return doCharge(s, sn.o, false, pt);
     if (sn && sn.kind === 'support' && supportSpot(s, sn.o, pt)) return doSupport(s, sn.o, false, pt);
     return doMove(s, pt.x, pt.z);
   }
@@ -6356,7 +6358,7 @@ function hover(e) {
     const lim = hcMv(s), sn = !model ? snapTarget(s, pt) : null;
     const chargeT = model && model.side !== s.side ? model : sn && sn.kind === 'charge' ? sn.o : null;
     if (chargeT) {
-      const sees = canSee(s, chargeT), c = sees ? chargeSpot(s, chargeT, pt) : null, ok = !!c && c.cost <= lim + 1e-6;
+      const sees = seesToCharge(s, chargeT), c = sees ? chargeSpot(s, chargeT, pt) : null, ok = !!c && c.cost <= lim + 1e-6;
       if (c) prevG.add(line3(groundLine(c.pts), ok ? 0xffc760 : 0xd8432f), ghost(s, c.x, c.z, ok), loop3(chargeT.x, chargeT.z, chargeT.r + .08, 0xffc760, .9));
       tipShow(e, !sees ? 'No line of sight: cannot charge' : !c ? `${nm(chargeT)} is out of reach for a charge` : `Charge ${nm(chargeT)} · ${fmt(c.cost)} / ${fmt(lim)}`, !ok);
     } else if (pt && !model) {
@@ -6379,7 +6381,7 @@ function hover(e) {
     const chargeT = model && model.side !== s.side ? model : sn && sn.kind === 'charge' ? sn.o : null;
     const supT = model && model.side === s.side && model !== s && canSpear(s) && (engaged(model) || (s.gear.pike && model.gear.pike && supportingNow(model))) ? model : sn && sn.kind === 'support' ? sn.o : null;
     if (chargeT) {
-      const sees = canSee(s, chargeT), c = sees ? chargeSpot(s, chargeT, pt) : null;
+      const sees = seesToCharge(s, chargeT), c = sees ? chargeSpot(s, chargeT, pt) : null;
       if (c) { prevG.add(line3(groundLine(c.pts), 0xffc760), ghost(s, c.x, c.z, true), loop3(chargeT.x, chargeT.z, chargeT.r + .08, 0xffc760, .9)); for (const o of c.also) prevG.add(loop3(o.x, o.z, o.r + .08, 0xffc760, .9)); tipShow(e, `Charge ${nm(chargeT)}${c.also.length ? ' and ' + c.also.map(nm).join(' and ') : ''} · ${fmt(c.cost)}${c.over ? ' · over the barrier: he defends' : ''}${!skipsTests(s) && crossings(s, c.pts).length ? ' · Jump or Climb Test' : ''}${terrorOf(chargeT, s) ? ' · Terror test' : ''}`); }
       else tipShow(e, sees ? `${nm(chargeT)} is out of reach for a charge` : 'No line of sight: cannot charge', true);
     } else if (supT) {
@@ -6888,7 +6890,7 @@ window.WTGAME = {
 window.ENGINE = {
   poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
   get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
-  canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, hatredOf, courageBonus, shotsAllowed, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
+  canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, seesToCharge, canSee, hatredOf, courageBonus, shotsAllowed, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, dropSpot, barrierOf, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,

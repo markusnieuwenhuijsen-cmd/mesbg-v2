@@ -93,3 +93,19 @@ test.describe('Resistant to Magic (Rules Manual p.128)', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe('Expert Rider: no Line of Sight needed to Charge (Rules Manual p.125)', () => {
+  // Limitation: WALLS pushed by a test do not rebuild the line-of-sight meshes, so the geometry cannot be blocked here.
+  // The test therefore checks the rule's branch: the Expert Rider passes, and a model without the rule still needs canSee.
+  test('an Expert Rider may charge without Line of Sight; a model without the rule still needs it', async ({ app }) => {
+    const { page, errors } = app; await startSmall(page, { sides: LA });
+    await page.evaluate(() => { const G = ENGINE.G; G.models[7].x = 0; G.models[7].z = 0; G.models[9].x = 0; G.models[9].z = 8; G.ver++; });
+    const r = await page.evaluate(() => {
+      const G = ENGINE.G, el = G.models[7], orc = G.models[9], w = G.models[1];
+      return { rule: ENGINE.seesToCharge(el, orc), plain: ENGINE.seesToCharge(w, orc) === ENGINE.canSee(w, orc) };
+    });
+    expect(r.rule).toBe(true);
+    expect(r.plain).toBe(true);
+    expect(errors).toEqual([]);
+  });
+});
