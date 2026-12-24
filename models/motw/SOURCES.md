@@ -1,0 +1,28 @@
+# Men of the West models: sources
+
+These sculpts come from the Tabletop Simulator Steam Workshop collections in the index MESBG_models.json
+(Markus's PC, 2026-12-24). They were converted to GLB, textures kept, facing and bases adjusted in our files.
+The original makers and licences are not confirmed in the index (see the index README). Remove a file, or the
+whole folder, if a maker objects.
+
+Collection: MESBG_Cleaned for all files. Steam Workshop id = source_id.
+
+| File | Unit in index | Collection | Steam id | Pack |
+|---|---|---|---|---|
+| aragorn.glb | Aragorn, King Elessar | MESBG_Cleaned | 3517347780 | MESBG_Modellen_01.zip |
+| cap_mt.glb | Captain of Minas Tirith | MESBG_Cleaned | 3517347780 | MESBG_Modellen_01.zip |
+| cap_rohan.glb | Captain of Rohan | MESBG_Cleaned | 3517347780 | MESBG_Modellen_01.zip |
+| imrahil.glb | Prince Imrahil | MESBG_Cleaned | 3517347780 | MESBG_Modellen_04.zip |
+| beregond.glb | Beregond, Guard of the Citadel | MESBG_Cleaned | 3517347780 | MESBG_Modellen_01.zip |
+| cap_da.glb | Captain of Dol Amroth | MESBG_Cleaned | 3517347780 | MESBG_Modellen_01.zip |
+| gandalf.glb | Gandalf the White | MESBG_Cleaned | 3517347780 | MESBG_Modellen_02.zip |
+| gimli.glb | Gimli, Son of Gloin | MESBG_Cleaned | 3517347780 | MESBG_Modellen_02.zip |
+| gwaihir.glb | Gwaihir | MESBG_Cleaned | 3517347780 | MESBG_Modellen_02.zip |
+| merry.glb | Meriadoc Brandybuck | MESBG_Cleaned | 3517347780 | MESBG_Modellen_03.zip |
+| pippin.glb | Peregrin Took, Guard of the Citadel | MESBG_Cleaned | 3517347780 | MESBG_Modellen_04.zip |
+| eomer.glb | Eomer, Marshal of the Riddermark: Firefoot | MESBG_Cleaned | 3517347780 | MESBG_Modellen_01.zip |
+| eagle.glb | Great Eagle | MESBG_Cleaned | 3517347780 | MESBG_Modellen_02.zip |
+| knight_da.glb | Knight of Dol Amroth | MESBG_Cleaned | 3517347780 | MESBG_Modellen_03.zip |
+| maa_da.glb | Man-at-arms of Dol Amroth | MESBG_Cleaned | 3517347780 | MESBG_Modellen_03.zip |
+| w_mt.glb | Warrior of Minas Tirith: Shield | MESBG_Cleaned | 3517347780 | MESBG_Modellen_04.zip |
+| w_rohan.glb | Warrior of Rohan: Shield | MESBG_Cleaned | 3517347780 | MESBG_Modellen_04.zip |
