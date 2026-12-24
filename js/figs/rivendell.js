@@ -4,6 +4,13 @@
   FigFiles.add({
     // the High Elves' cloth is blue: their own files, recoloured offline (the green cloth turned blue, the rest unchanged)
     riv_w: BLUE_SETS,
+    // the Rivendell Captain on foot, and the Rivendell and Lindon heroes (TTS Workshop models, one file each)
+    riv_cap: { hero: { far: 'models/riv_cap_tts.glb', close: 'models/riv_cap_tts.glb' } },
+    arwen: { hero: { far: 'models/arwen_tts.glb', close: 'models/arwen_tts.glb' } },
+    lindir: { hero: { far: 'models/lindir_tts.glb', close: 'models/lindir_tts.glb' } },
+    cirdan: { hero: { far: 'models/cirdan_tts.glb', close: 'models/cirdan_tts.glb' } },
+    elladan: { hero: { far: 'models/elladan_tts.glb', close: 'models/elladan_tts.glb' } },
+    elrohir: { hero: { far: 'models/elrohir_tts.glb', close: 'models/elrohir_tts.glb' } },
     // Glorfindel on foot; he also stands in while mounted until his own mounted model exists
     glorfindel: {
       hero: { far: 'models/glorfindel_far_512.glb', close: 'models/glorfindel_close_2k.glb' },
