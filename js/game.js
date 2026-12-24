@@ -1339,12 +1339,16 @@ function pickBackAway(l, winners, opts = {}) {
   if (isAI(l.side) || window.WT_TEST_BACKAWAY === 'auto') return Promise.resolve(def);
   const all = backAwayAll(l, winners, opts);
   if (!all.length) return Promise.resolve(null);
-  return new Promise(res => {
+  // a Make Way is always optional (Rules Manual p.35): when no straight line is free and a friend must step aside, the player
+  // may decline and let the model be Trapped
+  const askMW = all.every(c => c.mw.length) && !opts.noMakeWay;
+  const decide = askMW ? ask(`<h3>Make Way?</h3><p class="sub">${esc(nm(l))} has no free line to Back Away. A friend may Make Way to open one, which is optional.</p><div class="btnrow col"><button data-v="y">Let a friend Make Way</button><button class="seal" data-v="n">Stay put: ${esc(nm(l))} is Trapped</button></div>`, l.side) : Promise.resolve({ v: 'y' });
+  return decide.then(r => r.v === 'n' ? null : new Promise(res => {
     G.backPick = { id: l.id, all, res, base: backDirs(l, winners)[0], name: nm(l) };
     syncBackPick(); netSnapSoon();
     $('modal').hidden = true;   // the board must be clickable: the Duel box is shut for the move
     select(l.id);
-  });
+  }));
 }
 /* a loser with no line open, whose only way out is over the edge of a drop: where it lands and how far it falls, or null */
 function dropSpot(l, winners) {
@@ -6803,7 +6807,7 @@ window.ENGINE = {
   get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
-  doBackAway, dropSpot, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
+  doBackAway, dropSpot, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
   costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, d6, newTurn, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
