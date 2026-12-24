@@ -177,7 +177,7 @@ function armyCard(side, l) {
   const names = heroes.slice(0, 3).map(([h]) => hName(h).split(',')[0]);
   return `<button class="tile open army ${pk ? 'pick' : ''}" data-list="${k}" data-side="${side}" aria-pressed="${pk}" style="--ac:${look.color}">
     <span class="crest">${look.svg}</span>
-    <span class="ai"><b>${esc(A.naam)}</b><small>${esc(BOOKS[l.book] || '')}</small>
+    <span class="ai"><b>${esc(A.naam)}</b>${A.newModels ? '<span class="nm">(updated models)</span>' : ''}<small>${esc(BOOKS[l.book] || '')}</small>
       <span class="heroes">${esc(names.join(', '))}${heroes.length > 3 ? ` and ${heroes.length - 3} more` : ''}</span></span>
     <span class="check" aria-hidden="true">${pk ? 'Chosen' : 'Choose'}</span></button>`;
 }

@@ -134,6 +134,7 @@ h3.good{color:var(--good)}h3.evil{color:var(--evil)}
 .army .ai{display:flex;flex-direction:column;gap:2px;padding-right:58px}
 .army .ai b{font:600 18px/1.2 var(--title);color:var(--text)}
 .army .ai small{font-size:13px;color:var(--muted);font-style:italic}
+.army .ai .nm{font-size:13px;color:var(--muted)}
 .army .heroes{font-size:14px;color:var(--text2);margin-top:4px}
 .army .check{position:absolute;top:10px;right:10px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:999px;color:var(--muted);border:1px solid var(--line2)}
 .army.pick{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 6px 22px rgba(201,164,92,.12)}

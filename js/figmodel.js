@@ -56,6 +56,7 @@
   FILES.gal_knight = Object.assign({}, FILES.gal_w, FILES.gal_knight);
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
   const NOT_SHOWN = ['banner', 'horn', 'drum'];
+  const bannedKnight = m => m.uid === 'gal_knight' && kindOf(m).indexOf('mounted') === 0;   // his sculpt has no banner: one is added
   const NEAR = 6;                  // distance (game units) at which the close-up version takes over
   const cache = {};                // cache[uid][kind] = { far, base, close, closeBase, url }
   const byUrl = {};                // one download per file
@@ -114,7 +115,8 @@
     applies(m) {
       if (m.on != null || !cache[m.uid] || !cache[m.uid][kindOf(m)]) return false;
       // the banner bearer's model carries its own banner; every other banner figure stays code-built
-      return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !(k === 'banner' && kindOf(m) === 'banner')));
+      // a Galadhrim Knight with a banner, mounted, takes the sword and shield model; the banner is added on its pole
+      return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !(k === 'banner' && (kindOf(m) === 'banner' || bannedKnight(m)))));
     },
     // resolves when the files asked for so far have loaded (or failed)
     loaded: Promise.resolve(),
@@ -191,6 +193,8 @@
       else close.position.set(pf[0], pf[1], pf[2]);
       close.visible = false;
       holder.add(far); holder.add(close);
+      // the Lothlórien banner (the cloth is picked as in models.js), on the back of a sculpt that has none
+      if (m.gear && m.gear.banner && kind !== 'banner') bannerPole(holder, Object.assign({}, m.gear, { bannerKind: 'lorien' }));
       g.userData.lod = { far, close }; g.userData.holder = holder; g.userData.key = m.uid + '|' + kind; g.userData.r = r;
       g.userData.upgraded = !!c.close;
       live.add(g);
