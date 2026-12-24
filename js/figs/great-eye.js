@@ -9,7 +9,7 @@
     mordor_uruk: { sword: f('mordor_uruk_sword'), twohand: f('mordor_uruk_twohand') },
     black_guard: { sword: f('black_guard_sword') },
     bn_warrior: { sword: f('bn_warrior_sword') },
-    mordor_warg: { archer: f('mordor_warg_archer') },
+    mordor_warg: { archer: f('mordor_warg_archer'), sword: f('mordor_warg_sword') },
     mordor_troll: { sword: f('mordor_troll_sword') },
     orc_tracker: { archer: f('orc_tracker_archer') },
     morgul_stalker: { sword: f('morgul_stalker_sword') },
@@ -29,7 +29,7 @@
     enforcer: { hero: f('enforcer') }, bn_marshal: { hero: f('bn_marshal') },
     wraith_c: { hero: f('wraith_c') }, gothmog: { hero: f('gothmog') },
     // heroes on a fell beast (the rider and beast as one model, 60 mm base)
-    witchking: { mounted: f('witchking_fb') }, knight_umbar: { mounted: f('knight_umbar_fb') },
+    witchking: { mounted: f('mm_witchking_afb') }, knight_umbar: { mounted: f('knight_umbar_fb') },
     betrayer: { mounted: f('betrayer_fb') }, undying: { mounted: f('undying_fb') },
     shadow_lord: { mounted: f('shadow_lord_fb') }, dark_marshal: { mounted: f('dark_marshal_fb') },
     dwimmerlaik: { mounted: f('dwimmerlaik_fb') }, tainted: { mounted: f('tainted_fb') },
