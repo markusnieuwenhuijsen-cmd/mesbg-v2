@@ -456,7 +456,7 @@ Object.assign(UNITS, {
 
 Object.assign(ARMY, {
   AGE: {
-    naam: 'Army of the Great Eye', side: 'evil',
+    naam: 'Army of the Great Eye', side: 'evil', newModels: 1,
     heroes: { witchking: 'legend',
               knight_umbar: 'valour', betrayer: 'valour', undying: 'valour', shadow_lord: 'valour', dark_marshal: 'valour', dwimmerlaik: 'valour',
               tainted: 'valour', khamul: 'valour', wraith_c: 'valour', gothmog: 'valour', mouth: 'valour', razgush: 'valour',
