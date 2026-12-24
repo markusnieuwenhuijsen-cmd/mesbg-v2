@@ -345,7 +345,6 @@ const armyOf = m => G && G.sides && G.sides[m.side] ? G.sides[m.side].key : null
 const flag = (m, f) => U(m).flags[f] || (isCav(m) && MOUNTS[m.mount.key].flags && MOUNTS[m.mount.key].flags[f]) || (f === 'resistMagic' && armyOf(m) && armyResist(m) ? 1
   : f === 'blades' && armyOf(m) === 'MM' && (m.uid === 'mordor_cap' || m.uid === 'mordor_orc') ? 1   // The Dead City (Minas Morgul)
   : f === 'fearless' && m.greatTroll ? 1   // Greatest of the Trolls (The Black Gate)
-  : f === 'fearless' && m.uid === 'eomer' && armyOf(m) === 'KR' ? 1   // Fear no enemy (Kingdom of Rohan army bonus): Éomer is Fearless
   : f === 'woodland' && scoutMarch(m) ? 1
   : f === 'generalHunter' && m.uid === 'lurtz' && armyOf(m) === 'LS' ? 1
   : f === 'generalHunter' && m.general && U(m).flags.tribalKing ? 1
@@ -1991,8 +1990,6 @@ function courageAuto(m, why, vs) {
   const side = m.side;
   if (crownBlocks(m, vs)) return G.passed[m.id + why] ? 'already passed this turn' : '';
   if (flag(m, 'fearless') || m.fx.enrage) return 'Fearless';
-  // Fear no enemy (Kingdom of Rohan): friendly Rohan models that can draw Line of Sight to Éomer automatically pass their Courage Tests
-  if (armyOf(m) === 'KR' && kwHas(m, 'Rohan') && alive(side).some(o => o.uid === 'eomer' && o !== m && canSee(m, o))) return 'Fear no enemy';
   // Aura of Command: the caster and friends within 6"
   const aura = G.powers.find(p => p.key === 'aura' && G.models[p.caster].alive && G.models[p.caster].side === side && edge(G.models[p.caster], m) <= 6);
   if (aura) return 'Aura of Command';
