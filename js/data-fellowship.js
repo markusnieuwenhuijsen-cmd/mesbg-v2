@@ -40,3 +40,21 @@ const FELLOWSHIP_BONUSES = {
   'The Bond of Fellowship': 'Friendly models within 3" of another friendly Fellowship model may re-roll a single failed To Wound roll when making Strikes.',
   'Traverse the Wilderness': 'Friendly Fellowship models gain the Woodland Creature and Mountain Dweller special rules.'
 };
+
+/* Registration (not open: OPEN_LISTS has no FP, so the builder does not offer the army yet).
+   Heroes and tiers from TTA; units that already have a model (Aragorn, Gimli, Legolas, Merry, Pippin, Gandalf the White's
+   counterpart is not used) are reused. Boromir, Frodo, Sam, Bill and Gandalf the Grey have no model yet. */
+Object.assign(ARMY, {
+  FP: {
+    naam: 'The Fellowship', side: 'good',
+    heroes: { aragorn: 'valour', gimli: 'valour', legolas: 'valour', boromir: 'valour', frodo: 'fortitude', sam: 'fortitude',
+              merry: 'independent', pippin: 'independent', gandalf_grey: 'legend' },
+    warriors: ['bill'],
+    regels: [
+      ['“You have my sword”', FELLOWSHIP_BONUSES['You have my sword']],
+      ['The Bond of Fellowship', FELLOWSHIP_BONUSES['The Bond of Fellowship']],
+      ['Traverse the Wilderness', FELLOWSHIP_BONUSES['Traverse the Wilderness']],
+      ['Composition', 'The Fellowship is always deployed as a single Warband. (Not built yet.)']
+    ]
+  }
+});
