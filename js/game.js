@@ -1737,7 +1737,9 @@ function buildGrid(m, mode, target) {
     const x = -HALF + (gx + .5) * GS, z = -HALF + (gz + .5) * GS;
     let b = blockedAt(x, z, m, 0, null, 1) ? 1 : 0;
     if (!b && heldAt(m, x, z, ledgeAt(x, z))) b = 1;
-    if (!b && (mode === 'move' || target)) for (const e of czs) {
+    // a charge that is inside its target's Control Zone may ignore the other enemies' zones (p.27-28, Examples 6-9)
+    const inTarget = !!target && Math.hypot(x - target.x, z - target.z) - target.r - m.r < 1 - 1e-3;
+    if (!b && (mode === 'move' || target) && !inTarget) for (const e of czs) {
       if (e === target) continue;
       const ed = Math.hypot(x - e.x, z - e.z) - e.r - m.r;
       if (ed < 1 && !czStops(e, x, z, m)) { if (startIn.includes(e)) { if (ed < edge(m, e) - .05) { b = 1; break; } } else { b = 1; break; } }
