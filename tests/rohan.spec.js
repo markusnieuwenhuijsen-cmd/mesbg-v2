@@ -137,7 +137,8 @@ test.describe('Kingdom of Rohan: Vanguard', () => {
   test('without Vanguard the Outrider out of range takes the Courage Test and flees', async ({ app }) => {
     const { page } = app;
     const id = await setup(page);
-    await page.evaluate(() => { UNITS.rohan_outrider.flags.vanguard = 0; });
+    // Éomer is taken off the table: otherwise Fear no enemy (Line of Sight to him) passes the Courage Test
+    await page.evaluate(() => { UNITS.rohan_outrider.flags.vanguard = 0; ENGINE.G.models.find(m => m.uid === 'eomer').alive = 0; });
     await dice(page, 1, 1);
     const r = await page.evaluate(async id => { const m = ENGINE.G.models[id]; await ENGINE.beginActivation(m, false); return { alive: !!m.alive }; }, id);
     expect(r.alive).toBe(false);
