@@ -1784,7 +1784,10 @@ function segClear(m, x0, z0, x1, z1, mode, target) {
   const startIn = en.filter(e => hasCZ(e) && edge(m, e) < 1 && !czStops(e, m.x, m.z, m));
   let lv = levelAt(x0, z0), rim = LEDGES.length && ledgeEdge(x0, z0, m.r) ? -1 : null, inT = false;
   // a charge that Jumps, Leaps or Climbs is forced over the terrain: where it lands is handled by landedFoe (the Jump landing rule)
-  const forced = mode === 'charge' && target && crossings(m, [[x0, z0], [x1, z1]]).length > 0;
+  // the zones that count here, worked out once: hasCZ is slow, and this runs at every step of the path
+  const czs = mode === 'move' || (mode === 'charge' && target) ? en.filter(e => hasCZ(e)) : [];
+  let forced = null, skipCZ = false;   // forced: a Jump or Climb in this segment, worked out only when a zone is in the way (cheap, so asked late)
+  const isForced = () => forced == null ? (forced = crossings(m, [[x0, z0], [x1, z1]]).length > 0) : forced;
   for (let i = 1; i <= n; i++) {
     const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
     const r = blockedAt(x, z, m, 0, target, 1); if (r) return r;
@@ -1799,10 +1802,10 @@ function segClear(m, x0, z0, x1, z1, mode, target) {
     const held = heldAt(m, x, z, up); if (held) return `${nm(held)} defends the ${up ? 'ledge' : 'barrier'}`;
     // a charge: the first Control Zone it enters must be its target's; once inside that, it may ignore the others (p.27-28)
     if (mode === 'charge' && target && !inT && Math.hypot(x - target.x, z - target.z) - target.r - m.r < 1 - 1e-3) inT = true;
-    if (mode === 'move' || (mode === 'charge' && target && !inT && !forced)) for (const e of en) {
-      if (!hasCZ(e) || e === target) continue;
+    if (mode === 'move' || (mode === 'charge' && target && !inT && !skipCZ)) for (const e of czs) {
+      if (e === target) continue;
       const ed = Math.hypot(x - e.x, z - e.z) - e.r - m.r;
-      if (ed < 1 - 1e-3 && !czStops(e, x, z, m)) { if (!startIn.includes(e)) return 'Control Zone of ' + nm(e); if (ed < edge(m, e) - .05) return 'closer to ' + nm(e); }
+      if (ed < 1 - 1e-3 && !czStops(e, x, z, m)) { if (mode === 'charge' && isForced()) { skipCZ = true; break; } if (!startIn.includes(e)) return 'Control Zone of ' + nm(e); if (ed < edge(m, e) - .05) return 'closer to ' + nm(e); }
     }
   }
   return '';
