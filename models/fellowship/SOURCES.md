@@ -1,4 +1,4 @@
 # models/fellowship
 
-GLB files from the TTS model pack (MESBG_Cleaned collection, index MESBG_models.json). Only the files a unit in js/figs/fellowship.js uses are here.
-Use: approved by Markus (2026-12-24): the models may be used on the site for everyone who uses it. Not an open licence: do not add files without his OK.
+GLB-bestanden uit de collectie MESBG_Cleaned (TTS-afgeleid, index MESBG_models.json). Alleen de bestanden die een unit in js/figs/fellowship.js gebruikt staan hier. Bestandsnaam: <unit>_<kind>_<model-id>.glb, waarbij kind hero (te voet) of mounted (te paard) is.
+Toevoegen van bestanden: alleen voor een unit die ze gebruikt, met een regel in js/figs/fellowship.js.
