@@ -5308,6 +5308,8 @@ async function resolveDuel() {
         if (hordesOfMordor(w, f, win)) m2++;
         const vsMount = part === 'mount', ancient = !!(flag(w, 'ancientEnemies') && kwHas(t, flag(w, 'ancientEnemies')));
         if (vsMount && w.gear.pike && t.st.charged) m2++;   // Pike (p.79): +1 To Wound against the Mount of a Cavalry model that Charged
+        // Captain of the Citadel Guard (Irolas, Minas Tirith): friendly Citadel Guard within 3" of Irolas get +1 To Wound in Strikes
+        if (w.uid === 'citadel_guard' && alive(w.side).some(o => o.uid === 'irolas' && edge(o, w) <= 3 + 1e-6)) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Captain of the Citadel Guard'))) groups.push({ label: `Captain of the Citadel Guard: Irolas is near, +1 To Wound`, side: w.side, dice: [] }); }
         // Son of Gondor (Boromir, Minas Tirith): +1 To Wound in a turn in which he Charges
         if (flag(w, 'sonOfGondor') && w.st.charged) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Son of Gondor'))) groups.push({ label: `Son of Gondor: ${nm(w)} charged, +1 To Wound`, side: w.side, dice: [] }); }
         await woundRoll({ src: w, str, tgt: t, part, mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || orcTime(w), strike: 1,

@@ -7,11 +7,12 @@ const MT_RULES = {
     { hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 3 }] },
     { hero: 'ingold', opts: [], f: [] },
     { hero: 'boromir_wt', opts: [], f: [] },
-    { hero: 'hurin', opts: [], f: [{ uid: 'fountain_guard', n: 1 }] }] },
+    { hero: 'hurin', opts: [], f: [{ uid: 'fountain_guard', n: 1 }] },
+    { hero: 'irolas', opts: [], f: [{ uid: 'citadel_guard', n: 1 }] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
 };
 
-test.describe('Minas Tirith: Resolute Fighter', () => {
+test.describe('Minas Tirith army rules', () => {
   test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: MT_RULES }); });
 
   // a Warrior of Minas Tirith (loser) faces an Orc; Ingold stands 2" behind the Warrior
@@ -113,6 +114,33 @@ test.describe('Minas Tirith: Resolute Fighter', () => {
     });
     expect(r.near).toBe(2);
     expect(r.far).toBe(1);
+    expect(app.errors).toEqual([]);
+  });
+
+  // a Citadel Guard Duels an Orc; every roll succeeds, so no Might prompt blocks the test
+  async function citadelFight(page, irolasX) {
+    await page.evaluate(irolasX => {
+      const G = ENGINE.G;
+      const c = G.models.find(m => m.uid === 'citadel_guard'), o = G.models.find(m => m.uid === 'orc_w'), ir = G.models.find(m => m.uid === 'irolas');
+      c.x = 0; c.z = 10; o.x = 0; o.z = 9; ir.x = irolasX; ir.z = 10; ir.alive = 1; c.alive = 1; G.ver++;
+    }, irolasX);
+    await dice(page, 6, 6, 6, 6, 6, 6, 6, 6);
+    await page.evaluate(() => { const G = ENGINE.G; G.phase = 'fight'; G.active = G.priority; ENGINE.pairCombats(); window.__fight = ENGINE.openCombat(G.fights[0]); });
+    const go = page.locator('#duelGo'), roll = page.locator('#box button[data-v="go"]');
+    await expect(go.or(roll)).toBeVisible();
+    if (await roll.isVisible()) await roll.click();
+    await go.click();
+    await page.evaluate(() => window.__fight);
+    return page.locator('#diceBody').innerText();
+  }
+
+  test('Captain of the Citadel Guard: a Citadel Guard within 3" of Irolas gets +1 To Wound', async ({ app }) => {
+    expect(await citadelFight(app.page, 2)).toContain('Captain of the Citadel Guard');
+    expect(app.errors).toEqual([]);
+  });
+
+  test('Captain of the Citadel Guard: a Citadel Guard far from Irolas gets no bonus', async ({ app }) => {
+    expect(await citadelFight(app.page, 30)).not.toContain('Captain of the Citadel Guard');
     expect(app.errors).toEqual([]);
   });
 });
