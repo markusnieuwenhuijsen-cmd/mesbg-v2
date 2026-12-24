@@ -1,0 +1,38 @@
+// The Corsair Fleets (COR): a draft, closed for players. Profiles and points against Tabletop Admiral (game data 2026.12.18).
+// Built now: Corsair Captain, Corsair Captain Leader and Corsair of Umbar. Left out for now (see the PR): the Corsair Reaver (Mindless Killers),
+// the Corsair Crossbowman (Pavise), the Corsair Bo'sun (Commanding Bellow), Delgamar (Ruthless Commander), Dalamyr (Smoke Bombs),
+// the Corsair Ballista and Siege Crew (siege), and the army bonuses The Fleetmaster and Ballistae Assault. The Last Stroke of Doom is also left out.
+Object.assign(UNITS, {
+  corsair_captain: {
+    name: 'Corsair Captain', side: 'evil', hero: 1, pts: 55, base: 25,
+    kw: ['Man', 'Corsair', 'Umbar', 'Infantry'], stats: [6, 5, 3, 4, 4, 2, 2, 6, 6], mwf: [2, 1, 1],
+    melee: { type: '2h' }, gear: 'Light armour, hand weapon, two-handed weapon, throwing weapons',
+    heroics: ['Heroic March'], rules: [], flags: {},
+    opts: [], look: { kind: 'man', style: 'numenorCaptain', height: 1.3 }
+  },
+  corsair_captain_leader: {
+    name: 'Corsair Captain Leader', side: 'evil', hero: 1, pts: 55, base: 25,
+    kw: ['Man', 'Corsair', 'Umbar', 'Infantry'], stats: [6, 5, 3, 4, 4, 3, 3, 6, 6], mwf: [2, 1, 1],
+    melee: { type: '2h' }, gear: 'Light armour, hand weapon, two-handed weapon and throwing weapons',
+    heroics: ['Heroic March'], rules: ['Fearless', 'Sharpshooter'], flags: { fearless: 1, sharpshooter: 1 },
+    opts: [], look: { kind: 'man', style: 'numenorCaptain', height: 1.3 }
+  },
+  corsair_of_umbar: {
+    name: 'Corsair of Umbar', side: 'evil', pts: 8, base: 25, must: 1,
+    kw: ['Man', 'Corsair', 'Umbar', 'Infantry'], stats: [6, 4, 4, 3, 3, 1, 1, 7, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Light armour, hand weapon',
+    heroics: [], rules: [], flags: {},
+    opts: [{ id: 'bow', naam: 'Bow', pts: 1, missile: 'bow' },
+           { id: 'sp', naam: 'Spear', pts: 1, spear: 1 }],
+    look: { kind: 'man', style: 'numenorCaptain', height: 1.3 }
+  }
+});
+
+Object.assign(ARMY, {
+  COR: {
+    naam: 'Corsair Fleets', side: 'evil',
+    heroes: { corsair_captain: 'fortitude', corsair_captain_leader: 'fortitude' },
+    warriors: ['corsair_of_umbar'],
+    regels: []
+  }
+});
