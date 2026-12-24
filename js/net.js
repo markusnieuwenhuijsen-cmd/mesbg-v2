@@ -68,8 +68,15 @@ function attachConn(c) {
   S.conn = c;
   c.on('data', onData);
   c.on('close', () => { if (S.conn === c) onClose(); });
-  c.on('error', e => console.warn('connection', e));
+  // PeerJS reports a set-up that fails before the line opens (e.g. the network blocks a direct
+  // connection) only as an error, without a close. Without this the guest waits forever.
+  c.on('error', e => {
+    console.warn('connection', e);
+    if (S.conn === c && !c.open && S.role === 'guest' && S.state === 'joining') fail(JOIN_FAILED);
+  });
 }
+const JOIN_FAILED = 'Could not set up a connection to the game. Check the code, make sure your opponent is online, and try again.';
+const JOIN_WAIT = 25000;   // a guest who has not connected by then gets a message instead of waiting on
 
 /* ---------- host ---------- */
 async function host() {
@@ -118,6 +125,7 @@ async function join(code) {
     const c = S.peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { key: S.key } });
     attachConn(c);
     c.on('open', () => send({ t: 'hello', v: 1 }));
+    setTimeout(() => { if (S.conn === c && !c.open && S.role === 'guest' && S.state === 'joining') fail(JOIN_FAILED); }, JOIN_WAIT);
   });
   S.peer.on('error', e => {
     if (e.type === 'peer-unavailable') return fail(`No open game with the code ${code}. Check the code, or ask your opponent to create the game again.`);
