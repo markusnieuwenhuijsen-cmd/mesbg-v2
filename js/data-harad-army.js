@@ -1,11 +1,12 @@
 /* War Table – the Harad army (HAR) of the Shadow: the Haradrim and their War Mûmakil. Profiles, points, tiers and options from
-   Tabletop Admiral (game data 2026.12.23, list "Harad"). Units are the ones in data-harad.js (the Mûmak units included). Registered but NOT open yet:
-   the list opens (OPEN_LISTS) once its tests pass. Army rules, own short summaries:
+   Tabletop Admiral (game data 2026.12.23, list "Harad"). Units are the ones in data-harad.js (the Mûmak units included). Open (OPEN_LISTS) once its tests pass. Army rules, own short summaries:
    - up to 50% of the Warriors may carry bows (TTA adjustLimits, bow 50%): handled in builder.js check();
    - War Beasts from the South: friendly Mûmak models are Harbingers of Evil (12"): flag() in game.js.
    - Monstrous Rampage: a Hero atop a Mûmak may once per game declare a Heroic Combat for free: rampageFree() in game.js.
    - The Scorpion's Sting: friendly models with Poisoned Attacks (bow) get Poisoned Attacks on all their weapons: flag() in game.js.
    Loaded after data-harad.js. */
+
+Object.assign(OPEN_LISTS, { harad: 'HAR' });
 
 Object.assign(ARMY, {
   HAR: {
