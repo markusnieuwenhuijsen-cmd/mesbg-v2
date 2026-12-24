@@ -12,7 +12,7 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | mm_morgul_stalker.glb | MESBG_Cleaned | Morgul Stalker | efc34bfd | 50b6f526677edafa |
 | mm_orc_captain.glb | MESBG_Cleaned | Orc Commander (Mordor Orc Captain, proposal) | c9b65aef | 9c805c88058e0188 |
 | mm_orc_tracker.glb | MESBG_Cleaned | Orc Tracker | 6c2b0a11 | 881acd2e8b9e556d |
-| mm_ringwraith_foot.glb | MESBG_Cleaned | Ringwraith C | 6bd2e338 | e93769965040da71 |
+| mm_ringwraith_foot.glb | MESBG_Cleaned | Ringwraith C | 6bd2e338 | 7454fca45040da71 |
 | mm_ringwraith_horse.glb | MESBG_Cleaned | Ringwraith B: Horse | 50ad253f | ee77012b99e989c7 |
 | mm_spectre.glb | MESBG_Cleaned | Spectre | a5b521e4 | a20665ddb354e868 |
 | mm_taskmaster.glb | MESBG_Cleaned | Mordor Orc Taskmaster | f3e5d404 | 051f1e022004fca5 |
