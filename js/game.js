@@ -5159,7 +5159,10 @@ async function resolveDuel() {
   if (g !== e) why = `highest dice ${Math.max(g, e)}`;
   else if (win) why = `tie, higher Fight (${Math.max(topF(D, 'good'), topF(D, 'evil'))})`;
   else {
-    const elf = s => ms(s).some(m => (U(m).melee.elven || m.gear.sting) && !D.shielding[s]);
+    // Bone-breaker (Razgush): an enemy Elf engaged with him, or supporting a model engaged with him, gets no Elven bonus in a drawn roll-off
+    const bbFoes = s => ms(other(s)).filter(b => U(b).melee.boneBreaker);
+    const engBone = m => { const bs = bbFoes(m.side); if (!bs.length) return false; if (bs.some(b => touching(m, b))) return true; const k = f.supOf && f.supOf[m.id]; return k != null && bs.some(b => touching(G.models[k], b)); };
+    const elf = s => ms(s).some(m => (U(m).melee.elven || m.gear.sting) && !D.shielding[s] && !engBone(m));
     const eg = elf('good'), ee = elf('evil'), r = d6();
     if (eg && !ee) { win = r >= 3 ? 'good' : 'evil'; why = `tie, Elven weapon: rolled ${r}`; }
     else if (ee && !eg) { win = r <= 4 ? 'evil' : 'good'; why = `tie, Elven weapon: rolled ${r}`; }
