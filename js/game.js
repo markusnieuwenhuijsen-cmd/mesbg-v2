@@ -164,15 +164,22 @@ function ledgeMeshes(th) {
     }
   }
 }
+const TREE_FADE = [];   // per tree: its meshes and rough size, so a tree in the way can be seen through
 function treeMeshes(th) {
+  TREE_FADE.length = 0;
   TREES.forEach(([x, z, kind], i) => {
-    const pid = 't' + i, y = heightAt(x, z);
+    const pid = 't' + i, y = heightAt(x, z), from = terrG.children.length;
+    const done = () => {   // this tree gets its own materials, so it can fade without the others
+      const parts = terrG.children.slice(from);
+      for (const o of parts) { o.material = o.material.clone(); o.userData.ownMat = true; }
+      TREE_FADE.push({ x, z, y, r: kind === 1 ? 1.8 : kind === 2 ? .6 : 1.6, top: kind === 2 ? 3 : kind === 1 ? 3.6 : 4.8, parts, faded: false });
+    };
     if (kind === 2) {   // a dead tree: bare grey trunk and crooked branches
       const tm = M(0x4a443c, { roughness: 1, flatShading: true });
       const tr = part(new THREE.CylinderGeometry(.1, .28, 2.6, 7), tm, x, y + 1.3, z); tr.rotation.z = (rnd() - .5) * .2; tAdd(tr); addLos(tr, 'tree', pid);
       for (let k = 0; k < 4; k++) { const a = k * 1.7 + rnd(), L = .9 + rnd() * .7, b = part(new THREE.CylinderGeometry(.04, .09, L, 5), tm, x + Math.cos(a) * L * .35, y + 1.5 + k * .3, z + Math.sin(a) * L * .35);
         b.rotation.set(Math.sin(a) * .9, 0, -Math.cos(a) * .9); tAdd(b); addLos(b, 'tree', pid); }
-      return;
+      done(); return;
     }
     const tr = part(new THREE.CylinderGeometry(.16, .3, 2.1, 8), M(th.trunk, { roughness: 1 }), x, y + 1.05, z); tAdd(tr); addLos(tr, 'tree', pid);
     if (kind === 0 || kind === 3) [[1.5, 1.5, 1.6], [1.15, 1.35, 2.4], [.78, 1.15, 3.1], [.42, .8, 3.7]].forEach(([r, h, yy], k) => {
@@ -180,7 +187,31 @@ function treeMeshes(th) {
       if (kind === 3) { const s = part(new THREE.ConeGeometry(r * .78, h * .55, 9), M(0xeef2f6, { flatShading: true, roughness: .8 }), x, y + yy + .3 + h * .42, z); s.rotation.y = c.rotation.y; tAdd(s); }
     });
     else for (let k = 0; k < 5; k++) { const r = .7 + rnd() * .5, a = k * 1.3; const b = part(new THREE.IcosahedronGeometry(r, 1), M(th.leaves[1][k % 3], { flatShading: true, roughness: .9 }), x + Math.cos(a) * .6, y + 2.3 + rnd() * .9, z + Math.sin(a) * .6); tAdd(b); addLos(b, 'tree', pid); }
+    done();
   });
+}
+/* a tree that stands between the camera and a model is seen through, so the model behind it stays visible (only how it looks; sight and cover are unchanged) */
+const TREE_SEE_THROUGH = .18, TREE_SEE_THROUGH_NEAR = .06;   // a tree in the way; one right by the camera nearly disappears, so it does not cover the whole view
+function seeThroughTrees() {
+  if (!TREE_FADE.length) return;
+  const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+  const pts = G ? G.models.filter(m => m.alive && !hiddenM(m)).map(m => ({ x: m.x, z: m.z, y: heightAt(m.x, m.z) + m.height * .5 })) : [];
+  for (const t of TREE_FADE) {
+    let hide = false;
+    for (const p of pts) {
+      const dx = p.x - cx, dz = p.z - cz, hl = dx * dx + dz * dz;
+      if (hl < 1) continue;   // right at the camera (eye view): nothing in between
+      const s = ((t.x - cx) * dx + (t.z - cz) * dz) / hl;   // where the line of sight passes the tree
+      if (s < 0 || s > .96) continue;                        // the tree must stand in front of the model
+      const ox = cx + dx * s - t.x, oz = cz + dz * s - t.z, h = cy + (p.y - cy) * s;
+      if (ox * ox + oz * oz < t.r * t.r && h > t.y - .2 && h < t.y + t.top) { hide = true; break; }
+    }
+    const op = hide ? (Math.hypot(t.x - cx, t.z - cz) < 8 ? TREE_SEE_THROUGH_NEAR : TREE_SEE_THROUGH) : 1;
+    if (hide === t.faded && op === t.op) continue;
+    const changed = hide !== t.faded;
+    t.faded = hide; t.op = op;
+    for (const o of t.parts) { const mt = o.material; mt.transparent = hide; mt.opacity = op; mt.depthWrite = !hide; if (changed) mt.needsUpdate = true; }
+  }
 }
 function scatter(N, geo, mat, at, shadow) {   // many small things in one draw call; at() gives [x, y, z, scale] or null
   const im = new THREE.InstancedMesh(geo, mat, N), dd = new THREE.Object3D(); let n = 0;
@@ -1895,7 +1926,15 @@ function flash(t) { if (FAST) return; if (isHost() && G && (actor || whoActs() =
 /* ================= Dialogs ================= */
 let pending = null;
 $('box').addEventListener('change', e => { const i = e.target; if (i.type !== 'radio' || !/^h\d+$/.test(i.name)) return; const d = i.closest('.hrow') && i.closest('.hrow').querySelector('.hdesc'); if (d) d.textContent = i.value ? HEROIC_TXT[i.value] || '' : ''; });
-function ask(html, owner) { return new Promise(res => { askOwner = owner || 'any'; $('box').innerHTML = html; $('modal').hidden = false; pending = res; applyOwner(); const f = $('box').querySelector('button:not([disabled])'); f && f.focus(); }); }
+/* A docked choice: everything above its Confirm row goes into a scrolling body, so the buttons never sit under the row. */
+function dockBody() {
+  const box = $('box'), kids = [...box.children];
+  if (kids.length < 2 || !kids[kids.length - 1].classList.contains('btnrow') || box.querySelector(':scope > .dockbody')) return;
+  const body = document.createElement('div'); body.className = 'dockbody';
+  kids.slice(0, -1).forEach(k => body.appendChild(k));
+  box.insertBefore(body, box.firstChild);
+}
+function ask(html, owner) { return new Promise(res => { askOwner = owner || 'any'; $('box').innerHTML = html; $('modal').hidden = false; if (G) { $('modal').classList.add('dock'); dockBody(); } pending = res; applyOwner(); const f = $('box').querySelector('button:not([disabled])'); f && f.focus(); }); }
 $('box').addEventListener('click', e => {
   const b = e.target.closest('[data-v]'); if (!b || !pending) return;
   const vals = {}; $('box').querySelectorAll('input,select').forEach(i => { if (i.type === 'radio') { if (i.checked) vals[i.name] = i.value; else if (!(i.name in vals)) vals[i.name] = ''; return; } vals[i.name || i.id] = i.type === 'checkbox' ? i.checked : i.value; });
@@ -2376,6 +2415,41 @@ function whipsFree(m, h, groups) {
   groups.push({ label: `Whips of the Master: ${nm(m)} (4+)`, side: m.side, dice: [r], ok, res: ok ? 'free' : 'Might spent' });
   return ok;
 }
+/* Heroic choice: tap a Hero's name to see where he stands. He gets a gold ring and the camera
+   comes close. On a narrow screen (phone) the dialog steps aside until Back; on a wide screen it stays
+   beside the table. */
+let peekSave = null, peekRing = null;
+const narrowScreen = () => innerWidth <= 760;
+function clearPeekRing() { if (peekRing) { scene.remove(peekRing); peekRing = null; } }
+function peekHero(id) {
+  const m = G.models[id]; if (!m) return;
+  clearPeekRing();
+  peekRing = new THREE.Group();
+  for (const d of [0, .12, .24]) peekRing.add(loop3(m.x, m.z, m.r + .7 + d, 0xf6c443, .95));
+  scene.add(peekRing);
+  if (narrowScreen() && !peekSave) peekSave = { p: camera.position.clone(), t: controls.target.clone() };
+  hov = null; updateRings();
+  const tgt = new V(m.x, heightAt(m.x, m.z) + .5, m.z);
+  const dir = camera.position.clone().sub(controls.target); if (dir.length() < .1) dir.set(0, 1, 1);
+  const pos = tgt.clone().addScaledVector(dir.normalize(), 16);
+  const p0 = camera.position.clone(), t0 = controls.target.clone();
+  tween(500, k => { const q = ease(k); camera.position.lerpVectors(p0, pos, q); controls.target.lerpVectors(t0, tgt, q); });
+  if (!narrowScreen()) return;
+  $('modal').hidden = true;
+  let bar = $('peekbar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'peekbar'; document.body.appendChild(bar); bar.addEventListener('click', e => { if (e.target.closest('[data-back]')) peekBack(); }); }
+  bar.innerHTML = `<span>${esc(nm(m).split(',')[0])}</span><button type="button" class="seal" data-back>Back to choice</button>`;
+  bar.hidden = false;
+}
+function peekBack() {
+  clearPeekRing();
+  if (!peekSave) { $('peekbar') && ($('peekbar').hidden = true); return; }
+  const s = peekSave; peekSave = null; updateRings();
+  const p0 = camera.position.clone(), t0 = controls.target.clone();
+  tween(400, k => { const q = ease(k); camera.position.lerpVectors(p0, s.p, q); controls.target.lerpVectors(t0, s.t, q); });
+  $('peekbar').hidden = true; $('modal').hidden = false;
+}
+$('box').addEventListener('click', e => { const b = e.target.closest('[data-peek]'); if (b) peekHero(+b.dataset.peek); });
 async function declareHeroics(phase) {
   const cols = {}, dec = {};
   for (const s of ['good', 'evil']) cols[s] = alive(s).filter(m => HEROIC[phase].some(h => canDeclare(m, h, phase)));
@@ -2389,8 +2463,10 @@ async function declareHeroics(phase) {
     if (s === 'good' && frodoOK && AI.forFrodo()) frodo = true;
   }
   const humanCols = ['good', 'evil'].filter(s => !isAI(s) && (cols[s].length || (s === 'good' && frodoOK)));
+  let docked = null;
   if (humanCols.length) {
-    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><span class="who" data-mid="${m.id}">${esc(nm(m).split(',')[0])}</span> <small title="${esc(mightTxt(m))}">${might(m)} Might${heroicCost(m) > 1 ? ' · costs 2 (Wormtongue)' : ''}${freeCombat(m) ? ' · Combat is free' : ''}</small></p>
+    docked = $('modal').classList.contains('dock'); $('modal').classList.add('dock');   // the choice sits beside the table, as the fight panels do
+    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><button type="button" class="who heroName" data-peek="${m.id}" title="Show where he stands on the table">${esc(nm(m).split(',')[0])} <span aria-hidden="true">◎</span></button> <small title="${esc(mightTxt(m))}">${might(m)} Might${heroicCost(m) > 1 ? ' · costs 2 (Wormtongue)' : ''}${freeCombat(m) ? ' · Combat is free' : ''}</small></p>
         <div class="pills" role="radiogroup" aria-label="Heroic Action for ${esc(nm(m))}"><label><input type="radio" name="h${m.id}" value="" checked><span>No</span></label>${HEROIC[phase].filter(h => canDeclare(m, h, phase)).map(h => `<label title="${esc(HEROIC_TXT[h] || '')}"><input type="radio" name="h${m.id}" value="${h}"><span>${h.replace('Heroic ', '')}</span></label>`).join('')}</div><p class="hdesc"></p></div>`).join('') : '<p class="muted">No Heroes able to act now.</p>'}
         ${s === 'good' && frodoOK ? `<label class="ch frodo"><input type="checkbox" name="forFrodo"> “For Frodo!” – Aragorn rallies his men (once per game)</label>` : ''}</div>`;
     const phaseTxt = `${phase[0].toUpperCase() + phase.slice(1)} phase · 1 Might each`;
@@ -2414,6 +2490,8 @@ async function declareHeroics(phase) {
     if (r.vals.forFrodo) frodo = true;
     }
   }
+  if (docked === false) $('modal').classList.remove('dock');
+  clearPeekRing();
   const whips = [], mob = [], free = await masterOfBattle(dec, phase, mob);
   if (mob.length) tray('Master of Battle', mob);
   for (const [id, h] of Object.entries(dec)) {
@@ -6358,6 +6436,7 @@ function frame() {
   }
   placeBadges();
   updateFlames(now);
+  seeThroughTrees();
   renderer.render(scene, camera);
 }
 frame();
@@ -6543,6 +6622,7 @@ function applyOwner() {
   const box = $('box'); box.querySelectorAll('.netwait').forEach(x => x.remove());
   const own = el => { const mg = el.closest('[data-might]'); return mg ? G.models[+mg.dataset.might].side : askOwner; };
   for (const el of box.querySelectorAll('button,input,select')) {
+    if (el.dataset.peek != null) continue;
     const o = own(el); if (o === 'any' || o === 'local' || o === NET.side) continue;
     if (!el.dataset.lock) { el.dataset.lock = '1'; el.disabled = true; }
   }
@@ -6557,7 +6637,7 @@ new MutationObserver(mirrorSoon).observe($('box'), { childList: true, subtree: t
 new MutationObserver(mirrorSoon).observe($('modal'), { attributes: true });
 // guest: a click in the dialog goes to the screen that runs the game
 $('box').addEventListener('click', e => {
-  if (!NET) return;
+  if (!NET || e.target.closest('[data-peek]')) return;
   if (e.target.closest('[data-lock]')) { e.stopImmediatePropagation(); return; }
   if (!isGuest() || askOwner === 'local') return;
   e.stopImmediatePropagation();
@@ -6654,6 +6734,8 @@ window.WTGAME = {
     homeCam(NET.side);
     tray('Deployment', [{ label: 'Adjust your deployment, then press Deployment done', side: 'n', dice: [] }]);
     refresh();
+    // the sculpted models for this battle's units: a guest never runs startGame, so load them here as the host does
+    if (window.FigModel) FigModel.load(G.models.map(m => m.uid)).then(() => { if (!G) return; objSig = null; G.models.forEach(m => { const o = objs[m.id]; if (o && !o.userData.lod && FigModel.applies(m)) refigure(m); }); });
   },
   hostMsg: netHostMsg, guestMsg: netGuestMsg,
   testClick(mid, pt) { const model = mid != null ? G.models[mid] : null; if (isGuest()) { if (blocked()) { sel = mid; NETX.lookSel = mid; return; } NETX.lookSel = null; return NET.send({ t: 'click', mid, pt, shift: false }); } return clickAt(model, pt ? new V(pt.x, 0, pt.z) : null, false); },
@@ -6668,10 +6750,10 @@ window.WTGAME = {
 /* Engine interface for the NPC */
 window.ENGINE = {
   poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
-  get G() { return G; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
+  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
-  doBackAway, dropSpot, crawl, polyLen, startHcMove, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
+  doBackAway, dropSpot, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
   costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, d6, newTurn, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
