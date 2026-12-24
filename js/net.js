@@ -44,6 +44,7 @@ const linked = () => !!((S.conn && S.conn.open) || S.bc || (S.mq && S.mq.client.
 const RELAY_URL = 'wss://broker.hivemq.com:8884/mqtt';
 const RELAY_LIB = 'https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js';
 const RELAY_WAIT = 20000;
+const RELAY_AFTER = 10000;   // the relay starts this long after the direct line is tried; the direct line may still win
 let relayLib = null;
 function loadRelay() {
   if (window.mqtt) return Promise.resolve();
@@ -111,7 +112,6 @@ async function openRelayHost() {
 async function relayJoin(code) {
   if (S.relay || S.state !== 'joining' || S.code !== code) return;
   S.relay = true;
-  const c = S.conn; S.conn = null; try { c && c.close(); } catch (e) { }
   let R;
   try {
     R = await openRelay(code, 'guest');
@@ -173,7 +173,6 @@ function attachConn(c) {
   });
 }
 const JOIN_FAILED = 'Could not set up a connection to the game. Check the code, make sure your opponent is online, and try again.';
-const JOIN_WAIT = 60000;   // a guest who has not connected by then gets a message instead of waiting on
 
 /* ---------- host ---------- */
 async function host() {
@@ -223,7 +222,7 @@ async function join(code) {
     const c = S.peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { key: S.key } });
     attachConn(c);
     c.on('open', () => send({ t: 'hello', v: 1 }));
-    setTimeout(() => { if (S.conn === c && !c.open && S.role === 'guest' && S.state === 'joining') relayJoin(code); }, JOIN_WAIT);
+    setTimeout(() => { if (S.conn === c && !c.open && S.role === 'guest' && S.state === 'joining') relayJoin(code); }, RELAY_AFTER);
   });
   S.peer.on('error', e => {
     if (e.type === 'peer-unavailable') return fail(`No open game with the code ${code}. Check the code, or ask your opponent to create the game again.`);

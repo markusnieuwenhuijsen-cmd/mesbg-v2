@@ -39,10 +39,10 @@ test('online: a guest whose line cannot be set up is told so, not left waiting',
 });
 
 test('online: a guest whose host never answers gets a message after a while', async ({ page }) => {
-  test.setTimeout(90000);
+  test.setTimeout(60000);
   await joinWith(page, 'silent');
   await expect(page.locator('#onBody')).toContainText('Looking for game');
-  await expect(page.locator('#onBody')).toContainText('Could not set up a connection', { timeout: 70000 });
+  await expect(page.locator('#onBody')).toContainText('Could not set up a connection', { timeout: 30000 });
 });
 
 // A stand-in for the public MQTT broker: every page of the test shares one BroadcastChannel.
