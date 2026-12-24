@@ -11,6 +11,13 @@ Open `index.html` through GitHub Pages; no build step is needed. The NPC keeps w
 
 Unofficial fan project. Middle-earth names belong to their owners; rule texts in the game are short summaries of our own.
 
+## For developers
+
+- [CLAUDE.md](CLAUDE.md): how to run and test, and the rules work that must not change.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): what each file does, the turn sequence, combat, online play and the NPC.
+- [docs/HOW-TO-ADD.md](docs/HOW-TO-ADD.md): adding an army list or a sculpted model.
+- [docs/SPLIT-PLAN.md](docs/SPLIT-PLAN.md): the plan for splitting `js/game.js`.
+
 ## Tests
 
 The rules engine has automated tests in `tests/`: a smoke test that loads the page and plays NPC games for every playable army pair and scenario, and rule checks for movement, shooting and In The Way, combat and scenario scoring, and the battlefields (terrain rules, fair set-up and NPC games on each map). The dice are fixed per test (`window.WT_TEST_DICE`), so every result is exact.
