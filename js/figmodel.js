@@ -52,6 +52,8 @@
       mounted: { far: 'models/elrond_mounted_far_512.glb', close: 'models/elrond_mounted_close_1k.glb' }
     }
   };
+  // a Galadhrim Knight on foot (his horse slain, or thrown) looks like the Galadhrim Warrior with the same gear
+  FILES.gal_knight = Object.assign({}, FILES.gal_w, FILES.gal_knight);
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
   const NOT_SHOWN = ['banner', 'horn', 'drum'];
   const NEAR = 6;                  // distance (game units) at which the close-up version takes over
