@@ -198,7 +198,7 @@ test.describe('Minas Tirith: Boldest of the Bold (Cirion)', () => {
       const G = ENGINE.G, c = G.models.find(m => m.uid === 'cirion'), o = G.models.find(m => m.uid === 'orc_w');
       c.x = 0; c.z = 10; c.alive = 1; o.x = 0; o.z = 9; o.alive = 1; UNITS.orc_w.flags.blades = 1; G.ver++;
     });
-    await dice(page, 1, 6, 6, 1, 6, 6, 6, 6);     // Cirion loses the Duel: the Blades Orc strikes him
+    await dice(page, 1, 1, 6, 6, 6, 6, 6, 6);     // the Blades Orc wins the Duel and strikes Cirion
     await page.evaluate(() => { const G = ENGINE.G; G.phase = 'fight'; G.active = G.priority; ENGINE.pairCombats(); window.__fight = ENGINE.openCombat(G.fights[0]); });
     const go = page.locator('#duelGo'), roll = page.locator('#box button[data-v="go"]');
     await expect(go.or(roll)).toBeVisible();
