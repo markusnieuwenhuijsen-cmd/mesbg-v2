@@ -2379,13 +2379,13 @@ function peekHero(id) {
   const m = G.models[id]; if (!m) return;
   clearPeekRing();
   peekRing = new THREE.Group();
-  for (const [r, op] of [[m.r + 1.1, .95], [m.r + 1.5, .6]]) peekRing.add(loop3(m.x, m.z, r, 0xf6c443, op));
+  for (const d of [0, .12, .24]) peekRing.add(loop3(m.x, m.z, m.r + .7 + d, 0xf6c443, .95));
   scene.add(peekRing);
   if (narrowScreen() && !peekSave) peekSave = { p: camera.position.clone(), t: controls.target.clone() };
   hov = null; updateRings();
   const tgt = new V(m.x, heightAt(m.x, m.z) + .5, m.z);
   const dir = camera.position.clone().sub(controls.target); if (dir.length() < .1) dir.set(0, 1, 1);
-  const pos = tgt.clone().addScaledVector(dir.normalize(), 12);
+  const pos = tgt.clone().addScaledVector(dir.normalize(), 16);
   const p0 = camera.position.clone(), t0 = controls.target.clone();
   tween(500, k => { const q = ease(k); camera.position.lerpVectors(p0, pos, q); controls.target.lerpVectors(t0, tgt, q); });
   if (!narrowScreen()) return;
@@ -6706,7 +6706,7 @@ window.ENGINE = {
   get G() { return G; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
-  doBackAway, dropSpot, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
+  doBackAway, dropSpot, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
   costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, d6, newTurn, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,

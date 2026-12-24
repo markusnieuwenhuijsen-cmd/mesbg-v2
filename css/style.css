@@ -593,7 +593,7 @@ details.dice .fresh{margin-top:6px}
 #modal.dock .vs{align-self:center;font-size:13px}
 #modal.dock .box h3{font-size:21px}
 #modal.dock .col h4{font-size:17px}
-@media (max-width:760px){#modal.dock{place-items:end center;padding:10px}#modal.dock .box{max-height:46vh;overflow-y:auto}#modal.dock .btnrow{position:sticky;bottom:-16px;background:var(--panel);padding-top:10px;margin-bottom:-4px}}
+@media (max-width:760px){#modal.dock{place-items:end center;padding:10px}#modal.dock .box{max-height:46vh;overflow-y:auto}}
 @media (max-width:620px){.her{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:minmax(0,1fr)}.vs{display:none}}
 @media (max-width:420px){#modal.dock .cols{grid-template-columns:minmax(0,1fr)}#modal.dock .vs{display:none}}
 
@@ -602,3 +602,9 @@ details.dice .fresh{margin-top:6px}
 /* fights waiting for a Heroic Combat to be resolved first */
 .mk.hc{box-shadow:0 0 0 3px rgba(255,106,77,.35),var(--shadow);font-weight:700}
 .mk.wait{opacity:.5;filter:saturate(.4)}
+
+/* a docked choice keeps its Confirm row in view; the list above it scrolls */
+#modal.dock .btnrow{position:sticky;bottom:-16px;background:var(--panel);padding-top:10px;margin-bottom:-4px;z-index:1}
+@media (max-height:500px){#modal.dock .box{max-height:calc(100vh - 76px);width:min(340px,100%)}#modal.dock{padding:6px 8px}}
+/* the explanatory banner steps out of the way while a choice is open */
+body:has(#modal:not([hidden])) #hint{display:none}
