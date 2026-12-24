@@ -89,8 +89,9 @@ const ROHAN_WARRIORS = {
 Object.assign(ARMY, {
   KR: {
     naam: 'Kingdom of Rohan', side: 'good',
-    heroes: { eomer: 'valour', cap_rohan: 'fortitude' },
-    warriors: ['w_rohan'],
+    heroes: { eomer: 'valour', cap_rohan: 'fortitude', theoden: 'legend', theodred: 'valour', deorwine: 'fortitude', elfhelm: 'fortitude',
+              gamling: 'fortitude', hama: 'fortitude', grimbold: 'fortitude', king_huntsman: 'minor' },
+    warriors: ['w_rohan', 'rohan_outrider', 'rider_rohan'],
     regels: [
       ['“Ride for ruin and the world’s ending”', 'Friendly Rohan Cavalry gain +1 Strength on a turn in which they Charge.'],
       ['Home of the Horse Lords', 'When rolling for their Horse Lord special rule, friendly models pass on a natural 5+ rather than a 6.'],
