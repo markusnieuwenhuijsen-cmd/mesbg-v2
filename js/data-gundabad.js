@@ -7,6 +7,17 @@
 
 Object.assign(UNITS, {
   /* ===== Army of Gundabad ===== */
+  azog: {
+    name: 'Azog, the Defiler', side: 'evil', hero: 1, unique: 1, pts: 175, base: 25,
+    kw: ['Orc', 'Gundabad', 'Infantry'], stats: [6, 7, 4, 5, 5, 3, 3, 5, 5], mwf: [3, 3, 1],
+    melee: { type: 'hand' }, gear: 'Hand weapons',
+    heroics: ['Heroic Challenge', 'Heroic March', 'Heroic Strength', 'Heroic Strike'], rules: ['Burly'],
+    /* volgt nog: General of the North (Stand Fast 12\" and friendly Orc Heroes), I am the Master (a choice in his Strikes against Heroes),
+       Commander of Legions (Master of Battle (5+) for the General), and the Stone Flail (no weapon profile in the game yet) */
+    flags: { burly: 1 },
+    opts: [{ id: 'harm', naam: 'Heavy armour', pts: 10, armour: 2 }],
+    look: { kind: 'orc', style: 'captain', height: 1.45 }
+  },
   gundabad_orc_captain: {
     name: 'Gundabad Orc Captain', side: 'evil', hero: 1, pts: 60, base: 25,
     kw: ['Orc', 'Gundabad', 'Infantry'], stats: [6, 5, 5, 5, 7, 2, 2, 6, 7], mwf: [2, 1, 1],
@@ -47,7 +58,7 @@ Object.assign(UNITS, {
 Object.assign(ARMY, {
   GUN: {
     naam: 'Army of Gundabad', side: 'evil',
-    heroes: { gundabad_orc_captain: 'fortitude' },
+    heroes: { azog: 'legend', gundabad_orc_captain: 'fortitude' },
     warriors: ['gundabad_orc_warrior', 'gundabad_berserker', 'gundabad_troll'],
     regels: [
       ['Ancient Enemies (Dwarf)(Elf)', 'Re-rolls 1s To Wound in Combat against Dwarves and Elves.']
