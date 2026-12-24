@@ -1,0 +1,56 @@
+# CLAUDE.md – notes for working on War Table
+
+Read this first, then `docs/ARCHITECTURE.md` (which file does what) and `docs/HOW-TO-ADD.md` (adding an army or a model).
+
+## What this is
+War Table is a 3D table for the Middle-earth Strategy Battle Game. It is plain HTML, CSS and JavaScript:
+no bundler, no build step, no framework. GitHub Pages serves the files of `main` as they are.
+The only npm packages (`package.json`) are the test tools: Playwright and three.js (for the tests).
+
+## Run it
+- Open `index.html` in a browser, or serve the folder over HTTP. Both work.
+- Three.js 0.147 and PeerJS load from jsDelivr; the fonts come from Google Fonts. Online play needs those.
+
+## Test it
+```
+npm ci
+npx playwright install --with-deps chromium
+npm test                        # the whole suite (about 10 minutes split over four shards on CI)
+npm test -- --shard=1/4         # one part
+npx playwright test tests/rivendell.spec.js --trace off   # one file
+```
+- Tests open the real `index.html` in headless Chromium. Three.js comes from `node_modules`, so no network is needed.
+- Dice are fixed per test through `window.WT_TEST_DICE`. Tests that need the 3D picture say so; the others stub the renderer.
+- `tests/helpers.js` has `openApp` and `startSmall`, which the other specs build on.
+- `window.ENGINE` exposes rules functions for the tests. If you rename one, check `grep -rn "ENGINE\." tests`.
+- A human-controlled Hero whose roll fails opens a Might prompt that blocks the test. Use warriors, or fix the dice.
+
+## CI
+- `.github/workflows/tests.yml` runs the suite in four matrix shards on every pull request and on pushes to `main`.
+- A new push to a pull request cancels the still-running run of that same pull request. Runs on `main` are never cancelled.
+- A pull request that changes only `*.md` or `docs/**` does not start the suite. Such a PR has no Tests check.
+- Do not skip, disable or weaken tests to get a green check.
+
+## Rules work: Markus's standing rules
+These come from the project owner (Markus). They override anything else in this file.
+1. Never change official MESBG rules, unit profiles or points. Balance work may only fix rules bugs, NPC play or the sample army lists.
+2. For army rules, profiles and points, Tabletop Admiral (https://modular.tabletopadmiral.com/mesbg) is the reference. It has the latest FAQs. The data files say which source each list used.
+3. For core game mechanics that Tabletop Admiral does not cover, the 2024 Rules Manual is the source. The Rules Manual PDF is not in this repository.
+4. Scenarios follow the official Matched Play Guide.
+5. Good never shoots into combat, except Legolas through his special rule.
+6. A Moria army is not Broken while the Balrog lives. That is correct.
+
+## Pitfalls
+- **Silent freeze in combat.** An exception inside `openCombat` (js/game.js) leaves `busy` set to true, and the fight phase stops without a message. To find it, run NPC games with `page.on('pageerror', …)` logging.
+- **Load order matters.** `index.html` loads the scripts in a fixed order: data, then the figure models, then maps, game, AI, builder, net. Code that runs at load time (for example `scene.add(...)`) needs its dependencies loaded first. Keep the order when you add a file.
+- **Each file is one block.** `js/game.js`, `js/ai.js`, `js/builder.js`, `js/net.js` and the `models-*.js` files start with `{` and end with `}`. Their `const`s are private to the block. Other files reach them only through `window.*` (`window.ENGINE`, `window.AI`, `window.startGame`, `window.WTB`, `window.WTNET`, and so on). Do not add a global that a second file needs without going through one of those.
+- **NPC tests.** In a test, setting `G.ctrl.<side> = 'ai'` while that side is active in the Move Phase lets the NPC act and take the queued dice. Keep both sides human and click the prompt instead.
+- **GitHub runners have no GPU.** Drawing the 3D table is slow there. Only the "3D table drawn" smoke tests draw it; the others stub `WT_RENDERER.render`.
+- **Saved battles.** A battle is kept in `localStorage` under `wartable-battle`. If you change the shape of `G`, the save format changes too (see `saveBattle` and `readSave` in js/game.js).
+
+## Conventions
+- Comments and rule texts are in English. The UI is in English.
+- Keep the `window.*` names listed above stable. The tests and the other files depend on them.
+- Models in `models/` are referenced by name from `js/figmodel.js` and `js/figs/*.js`. Check those files before you rename or delete one.
+- `tools/base/` holds one-off Python and Node scripts that prepared the 3D models. The app does not load them.
+- Do not commit local scratch files, screenshots from test runs, or `test-results/`.

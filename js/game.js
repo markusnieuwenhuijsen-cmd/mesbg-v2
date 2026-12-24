@@ -3159,6 +3159,14 @@ async function beastSlain(b, groups) {
   await fallFrom(b, ridersOf(b), groups, 'from the dying War Beast');
 }
 /* shooting at a War Beast with a Howdah: aim at the Beast or at the Howdah */
+/* Sharpshooter (Rules Manual p.129): a model that targets a Cavalry model may choose its rider or its Mount.
+   The player picks before the shot; the NPC, or a test that answers 'auto', takes the easier part (see easier()). */
+async function aimCav(m, e) {
+  if (isAI(m.side) || window.WT_TEST_AIMCAV === 'auto') return null;
+  const mt = MOUNTS[e.mount.key], rd = partD(e, 'rider'), md = partD(e, 'mount');
+  const r = await ask(`<h3>Aim at…</h3><p class="sub">Sharpshooter: ${esc(nm(m).split(',')[0])} may pick the rider or the Mount.</p><div class="btnrow col"><button class="seal" data-v="rider">The rider · ${esc(nm(e).split(',')[0])} · D${rd}</button><button data-v="mount">The ${esc(mt.naam)} · D${md}</button></div>`, m.side);
+  return r.v;
+}
 async function aimHowdah(m, b) {
   if (isAI(m.side)) return window.AI && AI.aimHowdah ? AI.aimHowdah(m, b) : 'rider';
   const r = await ask(`<h3>Aim at…</h3><div class="btnrow col"><button class="seal" data-v="rider">${esc(nm(b))} · D${S(b).d}, ${b.w} Wound${b.w > 1 ? 's' : ''}</button><button data-v="howdah">its Howdah · D${b.howdah.d}, ${b.howdah.w} Wound${b.howdah.w > 1 ? 's' : ''}</button></div>`, m.side);
@@ -3454,7 +3462,7 @@ async function beginActivation(m, charging) {
     if (isHero(m) && !m.ringOn) { G.standFast.push({ id: m.id, r: flag(m, 'curunir') || m.st.headTaker ? 12 : flag(m, 'standFast') || 6, heroes: flag(m, 'curunir') || m.st.headTaker ? true : flag(m, 'standFastKw') || false, windlord: !!flag(m, 'windlord') }); log(`${nm(m)} calls: Stand Fast!${m.st.headTaker ? ' (12″, Heroes and Warriors alike)' : ''}`, m.side); }
   }
   // Heroic Resolve (Rules Manual, Heroic Resolve section): an Engaged Hero of a Broken army may Activate only to call Stand Fast; nothing else
-  if (engaged(m)) { m.st.act = 2; if (G.cur === m.id) G.cur = null; log(`${nm(m)} calls Stand Fast from combat (Heroic Resolve).`, m.side); refresh(); return false; }
+  if (G.sides[m.side].broken && isHero(m) && engaged(m)) { m.st.act = 2; if (G.cur === m.id) G.cur = null; log(`${nm(m)} calls Stand Fast from combat (Heroic Resolve).`, m.side); refresh(); return false; }
   m.st.act = 1; G.cur = m.id;
   if (m.ringOn && !m.st.ringWill) { m.st.ringWill = 1; if (!await sauronsWill(m)) return false; }
   if (G.mv.sub === 'heroic' && G.mv.hero === m.id) {
@@ -4638,7 +4646,7 @@ function shotInfo(m, e) {
   if (!err && inway.some(o => o.traitor && o.side !== m.side)) err = 'Gríma, whom they take for a friend, is in the way';
   // every obstruction in the order the shot meets them, closest to the shooter first (Rules Manual p.22)
   const order = [...l.pieces.map(p => ({ p, d: p.d })), ...inway.map(o => ({ o, d: Math.hypot(o.x - m.x, o.z - m.z) }))].sort((a, b) => a.d - b.d);
-  return { err, r, l, inway, eng, order };
+  return { err, r, l, inway, eng, order, combat };
 }
 function shootNeed(m, e) {
   let need = flag(m, 'orcArchers') && m.howdah ? m.howdah.sh : S(m).sh;
@@ -4656,6 +4664,7 @@ async function doShoot(m, e, opt = {}) {
   busy = true;
   // a War Beast with a Howdah: the shooter picks the Beast or its Howdah before rolling
   const aim = e.howdah && e.howdah.w > 0 ? await aimHowdah(m, e) : 'rider';
+  const cavAim = isCav(e) && !e.engine && (flag(m, 'sharpshooter') || m.fx.haccuracy) ? await aimCav(m, e) : null;
   const W = MISSILES[m.gear.missile], groups = [];
   m.st.shots = (m.st.shots || 0) + 1; m.st.shot = 1;
   m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m);
@@ -4700,7 +4709,7 @@ async function doShoot(m, e, opt = {}) {
   if (tgt && tgt === e && info.eng && !pin && flag(e, 'colossal')) groups.push({ label: `Colossal Frame: no roll for the models fighting ${nm(e)}`, side: m.side, dice: [] });
   if (tgt && tgt === e && info.eng && !pin && !flag(e, 'colossal')) {
     const r = d6(), ok = r >= 4; groups.push({ label: 'Shot into a fight', side: m.side, dice: [r], ok, res: ok ? 'the target' : 'a friend' });
-    if (!ok) { const fr = G.models.filter(o => o.alive && o.side === m.side && touching(o, e)).sort((a, b) => cdist(a, m) - cdist(b, m))[0]; if (fr) tgt = fr; }
+    if (!ok) { /* any friend of the shooter in the Combat, closest first (Rules Manual p.26) */ const fr = G.models.filter(o => o.alive && o.side === m.side && o !== m && info.combat.has(o.id) && los(m, o).vis > 0).sort((a, b) => cdist(a, m) - cdist(b, m))[0]; if (fr) tgt = fr; }
   }
   if (tgt) {
     let part = 'rider';
@@ -4711,8 +4720,9 @@ async function doShoot(m, e, opt = {}) {
   if (tgt) {
     let part = 'rider';
     if (isCav(tgt)) {
-      if (flag(m, 'sharpshooter') || m.fx.haccuracy) part = easier(W.s, tgt);
-      else { const n = MOUNTS[tgt.mount.key].monster ? 5 : 4, r = d6(); groups.push({ label: `Rider or Mount? (${n}+ rider${n > 4 ? ', Monster mount' : ''})`, side: m.side, dice: [r], ok: r >= n, res: r >= n ? 'rider' : 'mount' }); part = r >= n ? 'rider' : 'mount'; }
+      if (flag(m, 'sharpshooter') || m.fx.haccuracy) part = cavAim || easier(W.s, tgt);
+      else { const n = MOUNTS[tgt.mount.key].monster ? 5 : 4; let r = d6(); if (r < n && accurate) r = d6();   // Heroic Accuracy / Take Aim: re-roll a failed test here too (Rules Manual p.67, p.82)
+        groups.push({ label: `Rider or Mount? (${n}+ rider${n > 4 ? ', Monster mount' : ''})`, side: m.side, dice: [r], ok: r >= n, res: r >= n ? 'rider' : 'mount' }); part = r >= n ? 'rider' : 'mount'; }
     }
     const partTxt = isCav(tgt) ? (part === 'mount' ? ` – the shot hits his ${MOUNTS[tgt.mount.key].naam}` : ' – the shot hits the rider') : '';
     let mod = 0;
@@ -4802,7 +4812,7 @@ function barrierOf(f) {
     const a = G.models[L.a], d = G.models[L.d];
     if (!f[a.side].includes(a.id) || !f[d.side].includes(d.id)) continue;
     const foesOfA = f[d.side].some(i => i !== d.id && G.models[i].alive && touching(G.models[i], a)), foesOfD = f[a.side].some(i => i !== a.id && G.models[i].alive && touching(G.models[i], d));
-    return { a, d, what: L.door ? 'doorway' : levelAt(d.x, d.z) ? 'ledge' : 'barrier', x: d.x, z: d.z, safe: !foesOfA && !foesOfD, cross: !foesOfA };
+    return { a, d, what: L.door ? 'doorway' : levelAt(d.x, d.z) ? 'ledge' : 'barrier', x: d.x, z: d.z, safe: !d.prone && !foesOfA && !foesOfD, cross: !foesOfA };   // a Prone model never defends a Barrier (Rules Manual p.39)
   }
   return null;
 }
@@ -5583,7 +5593,10 @@ function f_hcNote(w, opts) { return opts.includes('barge') ? '' : `<p class="mut
 async function doRend(w, t, groups) {
   if (!t || !t.alive) return;
   let attacks = S(w).a; if (flag(w, 'monstrousCharge') && w.st.charged) attacks++;
-  const part = isCav(t) ? (U(t).stats[3] <= MOUNTS[t.mount.key].s ? 'rider' : 'mount') : 'rider';
+  // Rend (Rules Manual p.91): against a Cavalry model the attacker's player must choose the rider or the Mount. The NPC
+  // takes the part with the lower Strength (the easier To Wound); a test that answers 'auto' does the same.
+  const npcPart = !isCav(t) ? 'rider' : U(t).stats[3] <= MOUNTS[t.mount.key].s ? 'rider' : 'mount';
+  const part = !isCav(t) ? 'rider' : (isAI(w.side) || window.WT_TEST_AIMCAV === 'auto') ? npcPart : await ask(`<h3>Rend: which part?</h3><p class="sub">${esc(nm(w).split(',')[0])} rends ${esc(nm(t).split(',')[0])}: the rider or the ${esc(MOUNTS[t.mount.key].naam)}.</p><div class="btnrow col"><button class="seal" data-v="rider">The rider · Strength ${U(t).stats[3]}</button><button data-v="mount">The ${esc(MOUNTS[t.mount.key].naam)} · Strength ${MOUNTS[t.mount.key].s}</button></div>`, w.side).then(r => r.v);
   log(`${nm(w)} Rends ${nm(t)}.`, w.side);
   for (let i = 0; i < attacks && t.alive && (part === 'rider' || isCav(t)); i++) await woundRoll({ src: w, str: S(w).s, tgt: t, part, useStr: 1, groups, label: `${nm(w)} Rend → ${part === 'mount' ? MOUNTS[t.mount.key].naam : nm(t)}` });
 }
@@ -6885,8 +6898,8 @@ window.ENGINE = {
   get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
-  doBackAway, dropSpot, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
-  cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
+  doBackAway, dropSpot, barrierOf, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
+  cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, doBarge, doHurl, doRend, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
   costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, d6, newTurn, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
   moveGreatEye, greatEyeRing, eyeNear, eyeSpots, eyeScore, doSiegeShot, moveEngine, engineMoveWhy, siegeInfo, siegeFiring, disableEngines, inArc, flingBack,
