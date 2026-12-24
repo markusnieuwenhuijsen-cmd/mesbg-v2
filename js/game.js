@@ -3359,17 +3359,28 @@ async function startMovePhase() {
   for (const [id, h] of Object.entries(dec)) { const m = G.models[id];
     if (h === 'Heroic Resolve') m.fx.hresolve = 1; if (h === 'Heroic Channelling') m.fx.hchannel = 1; if (h === 'Heroic March') m.fx.hmarch = 1; }
   const movers = Object.entries(dec).filter(([, h]) => h === 'Heroic Move').map(([id]) => +id);
-  const queue = heroicOrder(movers, 'Heroic Move');
+  const queue = await heroicOrder(movers, 'Heroic Move');
   G.mv = { sub: queue.length ? 'heroic' : 'normal', queue, hero: null };
   if (queue.length) nextHeroicMover(); else { G.active = G.priority; G.cur = null; await stampedes(G.active); await aiEngines(G.active); }
   refresh();
 }
 /* Heroic Actions of the same kind on both sides: the player with Priority rolls, 1-3 Evil goes first, 4+ Good, and they alternate */
-function heroicOrder(ids, what) {
+async function heroicOrder(ids, what) {
   const lists = { good: ids.filter(i => G.models[i].side === 'good'), evil: ids.filter(i => G.models[i].side === 'evil') }, queue = [];
   let s = lists.good.length ? 'good' : 'evil';
   if (lists.good.length && lists.evil.length) { const r = d6(); s = r >= 4 ? 'good' : 'evil'; tray(`${what} – who goes first?`, [{ label: `${SIDE[G.priority].naam} rolls`, side: G.priority, dice: [r], ok: true, res: SIDE[s].naam + ' first' }]); }
-  while (lists.good.length || lists.evil.length) { if (lists[s].length) queue.push(lists[s].shift()); s = other(s); }
+  while (lists.good.length || lists.evil.length) {
+    if (lists[s].length) {
+      // Rules Manual (Heroic Actions): two Heroes of one side are resolved in the order their controlling player chooses; the NPC keeps its own order
+      let pick = lists[s][0];
+      if (lists[s].length > 1 && !isAI(s) && window.WT_TEST_ORDER !== 'auto') {
+        const r = await ask(`<h3>Who goes first?</h3><p>${esc(SIDE[s].naam)} – ${esc(what)}: two Heroes act. Pick the one that goes first.</p><div class="choice">${lists[s].map(i => `<button data-v="${i}">${esc(nm(G.models[i]))}</button>`).join('')}</div>`, s);
+        if (lists[s].includes(+r.v)) pick = +r.v;
+      }
+      lists[s].splice(lists[s].indexOf(pick), 1); queue.push(pick);
+    }
+    s = other(s);
+  }
   return queue;
 }
 function nextHeroicMover() {
@@ -4501,7 +4512,7 @@ async function startShootPhase() {
   await andFlame();
   for (const m of alive().filter(m => flag(m, 'tentacles'))) { m.st.tentN = d6(); tray('Shoot Phase · Grasping Tentacles', [{ label: `${nm(m)}: D6 shots`, side: m.side, dice: [m.st.tentN], ok: true, res: `${m.st.tentN} shot${m.st.tentN > 1 ? 's' : ''}` }]); }
   for (const m of alive().filter(m => flag(m, 'trollChain'))) m.gear.missile = m.st.moved ? 'chain' : 'trollstones';
-  const queue = heroicOrder(Object.entries(dec).filter(([, h]) => h === 'Heroic Shoot').map(([id]) => +id), 'Heroic Shoot');
+  const queue = await heroicOrder(Object.entries(dec).filter(([, h]) => h === 'Heroic Shoot').map(([id]) => +id), 'Heroic Shoot');
   G.sh = { sub: queue.length ? 'heroic' : 'normal', queue, hero: null };
   G.active = G.priority;
   if (queue.length) await nextHeroicShooter();

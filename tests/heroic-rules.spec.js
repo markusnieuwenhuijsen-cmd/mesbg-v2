@@ -89,3 +89,43 @@ test.describe('With Me! and At the Double! are the Hero\'s choice', () => {
     expect(app.errors).toEqual([]);
   });
 });
+
+test.describe('Two Heroes of one side: the player picks who acts first (Heroic Actions)', () => {
+  test('the player chooses the order of two Heroic Moves; the NPC keeps its order', async ({ app }) => {
+    const { page } = app;
+    await page.evaluate(() => { window.WT_TEST_ORDER = 'ask'; window.__ord = ENGINE.heroicOrder([0, 1], 'Heroic Move'); });
+    await page.locator('#box button[data-v="1"]').click();
+    expect(await page.evaluate(() => window.__ord)).toEqual([1, 0]);
+    expect(app.errors).toEqual([]);
+  });
+});
+
+test.describe('Serpent\'s Weapon and Heroic Strike (Fight Value order)', () => {
+  test('Heroic Strike is added after the Serpent\'s Weapon bonus, so the 10 cap applies to the total', async ({ app }) => {
+    const { page } = app;
+    const f = await page.evaluate(() => {
+      const G = ENGINE.G, m = G.models[0];
+      m.uid = 'raza';                       // Raza, Fang of the Serpent: The Serpent's Weapon (+2 Fight against his chosen target)
+      G.sides[m.side].razaT = 6;            // the chosen target must be in base contact to give the +2
+      m.x = 0; m.z = 10; G.models[6].x = 0; G.models[6].z = 9; G.ver++;
+      m.fx.mimic = { f: 8, a: 1, s: 1 };    // a Fight Value of 8 before anything else
+      m.fx.hstrike = 3;
+      return ENGINE.S(m).f;
+    });
+    expect(f).toBe(10);                     // 8 + 2 + 3 capped at 10; if the D3 came first, 8 + 3 = 11 capped at 10, then +2 = 12
+    expect(app.errors).toEqual([]);
+  });
+});
+
+test.describe('Heroic Accuracy (Shoot phase)', () => {
+  test('an Engaged Hero with Deadly Shot cannot declare Heroic Accuracy; once free he can', async ({ app }) => {
+    const { page } = app;
+    // give the Captain the Heroic Accuracy action for this test only (each test starts a fresh page)
+    await page.evaluate(() => { UNITS.cap_mt.heroics.push('Heroic Accuracy'); UNITS.cap_mt.flags.deadlyShot = 1; ENGINE.G.phase = 'shoot'; ENGINE.G.active = 'good'; });
+    await page.evaluate(({ cap, orc }) => { const G = ENGINE.G; G.models[cap].x = 0; G.models[cap].z = 10; G.models[orc].x = 0; G.models[orc].z = 9.2; G.ver++; }, { cap: CAP, orc: ORC });
+    expect(await page.evaluate(id => ENGINE.canDeclare(ENGINE.G.models[id], 'Heroic Accuracy', 'shoot'), CAP)).toBe(false);
+    await page.evaluate(({ orc }) => { const G = ENGINE.G; G.models[orc].x = 0; G.models[orc].z = -30; G.ver++; }, { orc: ORC });
+    expect(await page.evaluate(id => ENGINE.canDeclare(ENGINE.G.models[id], 'Heroic Accuracy', 'shoot'), CAP)).toBe(true);
+    expect(app.errors).toEqual([]);
+  });
+});
