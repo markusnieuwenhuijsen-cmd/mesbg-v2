@@ -367,7 +367,7 @@ function bestMove(m, side) {
     list.push({ x: cx, z: cz, v: posValue(m, cx, cz, side, d) + noise(side) * .2 });
   }
   list.sort((a, b) => b.v - a.v);
-  let tries = 0, missed = 0;
+  let tries = 0, missed = 0, cut0 = null; // a route cut short by a blocker is kept only if no whole route scores about as well
   for (const c of list) {
     if (c.v <= stay.v || tries >= 8) break;
     tries++;
@@ -392,12 +392,13 @@ function bestMove(m, side) {
       if (x.blockedAt(cut[0], cut[1], m) || x.endTether(m, cut[0], cut[1])) continue;
       const q = x.findPath(m, cut[0], cut[1], 'move'); if (q.err || q.cost > budget + 1e-6) continue;
       const v2 = posValue(m, cut[0], cut[1], side, q.cost);
-      if (v2 > stay.v) return { x: cut[0], z: cut[1], v: v2 };
+      if (v2 > stay.v && (!cut0 || v2 > cut0.v)) cut0 = { x: cut[0], z: cut[1], v: v2 };
       continue;
     }
     const v = posValue(m, c.x, c.z, side, p.cost);
-    if (v > stay.v) return c;
+    if (v > stay.v) return cut0 && cut0.v > v + .15 ? cut0 : c;
   }
+  if (cut0) return cut0;
   // nothing found among the usual spots (boxed in by trees or rocks, say): try short straight steps all round
   if (budget > 0 && (missed || (terrainHit && !list.some(c => c.v > stay.v)))) {
     let pick = null;
