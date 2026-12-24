@@ -2237,7 +2237,9 @@ function greatResilience(t, groups) {
 }
 async function thrown(t, groups) {
   if (t.gob) return marauderThrown(t, groups);
-  const r = d6(); t.mount = null; sizeModel(t); refigure(t);
+  let r = d6();
+  if (r < 6 && flag(t, 'expertRider')) { const r2 = d6(); groups.push({ label: `Expert Rider re-rolls the Thrown Rider Test: ${nm(t)}`, side: t.side, dice: [r, r2], ok: r2 === 6, res: 'the new roll stands' }); r = r2; }   // Expert Rider (Rules Manual p.125): re-roll any Thrown Rider Test
+  t.mount = null; sizeModel(t); refigure(t);
   if (r === 1) { groups.push({ label: `Thrown Rider ${nm(t)}`, side: t.side, dice: [r], ok: false, res: 'Knocked Flying' }); t.prone = 1; t.st.knocked = 1; setProne(t); await woundRoll({ str: 3, tgt: t, groups, label: 'Fall S3' }); }
   else if (r < 6) { groups.push({ label: `Thrown Rider ${nm(t)}`, side: t.side, dice: [r], ok: false, res: 'cannot act this turn' }); t.st.knocked = 1; }
   else groups.push({ label: `Thrown Rider ${nm(t)}`, side: t.side, dice: [r], ok: true, res: 'leaps into action' });
@@ -6871,7 +6873,7 @@ window.WTGAME = {
 window.ENGINE = {
   poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
   get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
-  canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
+  canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, dropSpot, barrierOf, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
