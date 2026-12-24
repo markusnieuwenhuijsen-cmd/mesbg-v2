@@ -1633,16 +1633,17 @@ function los(a, b) {
   for (const [o, y] of pts) {
     const tp = new V(b.x + px * o, hb + .13 + y * H, b.z + pz * o), dir = tp.clone().sub(eye), dist = dir.length(); dir.normalize();
     let block = null;
-    for (let s = 1; s < 30; s++) { const q = eye.clone().addScaledVector(dir, dist * s / 30); if (q.y < heightAt(q.x, q.z) - .02) { const lg = q.y >= groundAt(q.x, q.z) - .02; block = { pid: lg ? 'ledge' : 'hill', label: lg ? 'ledge' : 'hill' }; break; } }
+    for (let s = 1; s < 30; s++) { const q = eye.clone().addScaledVector(dir, dist * s / 30); if (q.y < heightAt(q.x, q.z) - .02) { const lg = q.y >= groundAt(q.x, q.z) - .02; block = { pid: lg ? 'ledge' : 'hill', label: lg ? 'ledge' : 'hill', d: Math.hypot(q.x - a.x, q.z - a.z) }; break; } }
     if (!block) { losRay.set(eye, dir); losRay.near = 0; losRay.far = dist - .05;
-      for (const h of losRay.intersectObjects(losMeshes, false)) { if (ignoreNear.includes(h.object.userData.pid)) continue; block = { pid: h.object.userData.pid, label: h.object.userData.label }; break; } }
-    if (block) pieces.set(block.pid, block.label); else vis++;
+      for (const h of losRay.intersectObjects(losMeshes, false)) { if (ignoreNear.includes(h.object.userData.pid)) continue; block = { pid: h.object.userData.pid, label: h.object.userData.label, d: Math.hypot(h.point.x - a.x, h.point.z - a.z) }; break; } }
+    // d: how far from the shooter the piece stands, so In The Way Tests can be taken closest first (Rules Manual p.22)
+    if (block) { const prev = pieces.get(block.pid); if (!prev || block.d < prev.d) pieces.set(block.pid, block); } else vis++;
     rays.push({ from: eye, to: tp, ok: !block });
   }
   // Stalk Unseen: an Infantry model in an Elven cloak, partly hidden by terrain, cannot be seen beyond 6"
   const stalk = !!(b.gear && (b.gear.cloak || flag(b, 'stalk')) && !isCav(b) && vis > 0 && vis < pts.length && pieces.size && Math.hypot(b.x - a.x, b.z - a.z) - a.r - b.r > 6);
   if (stalk) { vis = 0; for (const r of rays) r.ok = false; }
-  return { vis, total: pts.length, pieces: [...pieces.entries()].map(([pid, label]) => ({ pid, label })), rays, stalk };
+  return { vis, total: pts.length, pieces: [...pieces.values()], rays, stalk };
 }
 const canSee = (a, b) => !(b.ringOn && a.side !== b.side && b.alive && !flag(a, 'willOfEvil')) && los(a, b).vis > 0;   // Will of Evil: Ringwraiths ignore Invisible
 
@@ -4577,7 +4578,9 @@ function shotInfo(m, e) {
     .sort((a, b) => a.t - b.t).map(q => q.o);
   if (!err && m.side === 'good' && inway.some(o => o.side === 'good' || G.models.some(f => f.alive && f.side === 'good' && touching(f, o)))) err = 'a friend is in the way';
   if (!err && inway.some(o => o.traitor && o.side !== m.side)) err = 'Gríma, whom they take for a friend, is in the way';
-  return { err, r, l, inway, eng };
+  // every obstruction in the order the shot meets them, closest to the shooter first (Rules Manual p.22)
+  const order = [...l.pieces.map(p => ({ p, d: p.d })), ...inway.map(o => ({ o, d: Math.hypot(o.x - m.x, o.z - m.z) }))].sort((a, b) => a.d - b.d);
+  return { err, r, l, inway, eng, order };
 }
 function shootNeed(m, e) {
   let need = flag(m, 'orcArchers') && m.howdah ? m.howdah.sh : S(m).sh;
@@ -4614,17 +4617,22 @@ async function doShoot(m, e, opt = {}) {
   const pin = info.eng && flag(m, 'pinpoint'), pointBlank = touching(m, e) && flag(m, 'deadlyShot');
   if (pin) { m.st.shots = shotsAllowed(m); groups.push({ label: 'Pinpoint Shot: no In The Way rolls, uses all his shots', side: m.side, dice: [] }); }
   const noWay = W.tentacles;
-  if (tgt && !pin && !noWay) for (const p of info.l.pieces) {
-    let r = d6(); if (r < 4 && accurate) r = d6(); if (r < 4) r = await askMight(m, r, 4, 'In The Way Test');
-    const ok = r >= 4; groups.push({ label: `In The Way: ${p.label}`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'blocked' });
-    if (!ok) { tgt = null; log(`In The Way: ${nm(m)}'s shot strikes the ${p.label} (rolled ${r}).`, m.side); break; }
-    log(`In The Way: the shot passes the ${p.label} (rolled ${r}).`, m.side);
-  }
-  if (tgt && !pin && !pointBlank && !noWay) for (const o of info.inway) {
-    let r = d6(); if (r < 4 && accurate) r = d6(); if (r < 4) r = await askMight(m, r, 4, 'In The Way Test');
-    const ok = r >= 4; groups.push({ label: `In The Way: ${nm(o)}`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'hit' });
-    log(`In The Way: the shot ${ok ? 'passes' : 'hits'} ${nm(o)} (rolled ${r}).`, m.side);
-    if (!ok) { tgt = o; break; }
+  // the obstructions are tested one at a time, closest to the shooter first; the first one the shot hits ends it
+  if (tgt && !pin && !noWay) for (const s of info.order) {
+    if (s.o) {
+      const o = s.o;
+      if (pointBlank) continue;
+      let r = d6(); if (r < 4 && accurate) r = d6(); if (r < 4) r = await askMight(m, r, 4, 'In The Way Test');
+      const ok = r >= 4; groups.push({ label: `In The Way: ${nm(o)}`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'hit' });
+      log(`In The Way: the shot ${ok ? 'passes' : 'hits'} ${nm(o)} (rolled ${r}).`, m.side);
+      if (!ok) { tgt = o; break; }
+    } else {
+      const p = s.p;
+      let r = d6(); if (r < 4 && accurate) r = d6(); if (r < 4) r = await askMight(m, r, 4, 'In The Way Test');
+      const ok = r >= 4; groups.push({ label: `In The Way: ${p.label}`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'blocked' });
+      if (!ok) { tgt = null; log(`In The Way: ${nm(m)}'s shot strikes the ${p.label} (rolled ${r}).`, m.side); break; }
+      log(`In The Way: the shot passes the ${p.label} (rolled ${r}).`, m.side);
+    }
   }
   if (tgt && !pin && e.on != null) { const b = G.models[e.on]; if (b && b.alive && b.howdah && b.howdah.w > 0) {
     let r = d6(); if (r < 4 && accurate) r = d6(); if (r < 4) r = await askMight(m, r, 4, 'In The Way Test');
