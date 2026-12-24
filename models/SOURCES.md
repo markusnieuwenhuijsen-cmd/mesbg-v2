@@ -43,7 +43,7 @@ Each file: the sculpt's JPEG texture restored byte for byte (hash checked by too
 | moria_watcher.glb | The Watcher in the Water (130 mm; water in the base) | The_Watcher_in_the_Water__06a51c11.glb | 06a51c11 |
 | moria_warg_marauder.glb | Warg Marauder (the Warg with three riders, 25 mm) | Warg_Maruader__314cad97.glb | 314cad97 |
 
-Open: the Drum object (Moria Goblin Drum, 2ce8bc91) is not used; the drummer's model carries the drum. The captain and shaman bases still have a white rock slab that the base tool did not cut; to check.
+Open: the Drum object (Moria Goblin Drum, 2ce8bc91) is not used. The drum units' crews are the units 'drummer' (Goblin Drummer, moria_gob_drummer) and 'bs_drummer' (Blackshield Drum Bearer, moria_bs_drum); the game draws the crew, so the drum itself is not a figure. The captain and shaman bases still have a white rock slab that the base tool did not cut; to check.
 
 ## The Beornings (MESBG_Cleaned)
 
