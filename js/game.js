@@ -4295,6 +4295,8 @@ async function castResolve(m, key, cv, nd, tgt) {
     const res = await resist(m, tgt, Math.max(...dice), groups, key);
     if (res) { if (m.st.nature) { m.W += m.st.nature; m.st.nature = 0; log(`${nm(m)} regains the Will through the Powers of Nature.`, m.side); } log(`${nm(tgt)} resists ${P.naam}.`, tgt.side); tray('Magic', groups); busy = false; return afterCast(m); }
   }
+  // Rules Manual p.116: a power that targets all models in range may be Resisted by one of its targets; if it is resisted, none is affected
+  if (key === 'bruinen') { const first = alive(other(m.side)).find(o => edge(o, m) <= 3); if (first && await resist(m, first, Math.max(...dice), groups, key)) { if (m.st.nature) { m.W += m.st.nature; m.st.nature = 0; } log(`${nm(first)} resists Wrath of Bruinen.`, first.side); tray('Magic', groups); busy = false; return afterCast(m); } }
   await applyPower(m, key, tgt, groups);
   if (m.st.nature) { m.W += m.st.nature; log(`${nm(m)} draws on the Powers of Nature and regains ${m.st.nature} Will.`, m.side); m.st.nature = 0; }
   tray('Magic', groups); busy = false;
