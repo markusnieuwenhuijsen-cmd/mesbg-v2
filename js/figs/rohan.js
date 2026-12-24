@@ -12,5 +12,9 @@
     king_huntsman: { hero: one('rohan/king_huntsman_hero_77afae292954a181') },
     rider_rohan: { mounted: one('rohan/rider_rohan_mounted_76bc398c23670646') },
     rohan_outrider: { hero: one('rohan/rohan_outrider_hero_b276212e34b9cb12'), mounted: one('rohan/rohan_outrider_mounted_836a329c78c19587') },
+    // Men of the West units also in The Kingdom of Rohan: the same files as in models/motw/ (same unit, same sculpt)
+    eomer: { hero: one('motw/eomer_foot'), mounted: one('motw/eomer') },
+    cap_rohan: { hero: one('motw/cap_rohan') },
+    w_rohan: { own: ['horn', 'banner'], sword: one('motw/w_rohan'), spear: one('motw/w_rohan'), archer: one('motw/w_rohan') },
   });
 })();
