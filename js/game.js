@@ -408,7 +408,7 @@ function S(m) {
   if (u.flags.tribalKing && m.general) a = Math.max(a, 3);   // Tribal King
   if (u.flags.cultWarrior && G && G.models && G.models.some(o => o.alive && o.side === m.side && o !== m && isHero(o) && kwHas(o, 'Black Dragon') && edge(o, m) <= 3)) f += 1;   // Warrior of the Dragon Cult
   if (u.flags.serpentWeapon && G && G.sides && G.sides[m.side] && G.sides[m.side].razaT != null) { const t = G.models[G.sides[m.side].razaT]; if (t && t.alive && touching(t, m)) f += 2; }   // The Serpent's Weapon
-  if (m.fx.hstrike) f = Math.min(10, f + m.fx.hstrike);   // Heroic Strike (p.86): applied after every other effect on Fight Value, max 10
+  if (m.fx.hstrike) f = Math.min(10, f + m.fx.hstrike);   // Heroic Strike section: applied after every other effect on Fight Value, max 10
   if (m.bup) { if (m.bup.gnarled) d = Math.max(d, 8); if (m.bup.foul) a = Math.max(a, 4); }   // War Mûmak upgrades: Gnarled Hide, Foul Temperament
   if (G.fx.gale === m.side) mv = Math.ceil(mv / 2);
   return { mv, f, sh, s, d, a, w, c, i };
@@ -2092,7 +2092,7 @@ async function woundRoll(o) {
     return { v, nat };
   };
   const a = await rollOne(need[0]); const dice = [a.v]; let ok = hd ? a.nat === 6 : a.v >= need[0];
-  // (Heroic Defence, p.85, overrides any special rule: only a natural 6 wounds, so Durtuz applies only when hd is off)
+  // (Heroic Defence, Rules Manual, overrides any special rule: only a natural 6 wounds, so Durtuz applies only when hd is off)
   if (durtuz && !hd && a.nat >= 5) { ok = true; o.groups.push({ label: `Durtuz: a natural ${a.nat} always wounds a Hero`, side: o.src.side, dice: [] }); }
   else if (ok && need[1]) { const b = await rollOne(need[1]); dice.push(b.v); ok = hd ? b.nat === 6 : b.v >= need[1]; }
   const modTxt = !hd && o.mod ? `, ${o.mod > 0 ? '+' : ''}${o.mod} already added to the dice` : '';
@@ -2413,7 +2413,7 @@ function canDeclare(m, h, phase) {
   if (might(m) < heroicCost(m, h) && !rightHandOK(m, h)) return false;
   if (phase === 'move' && ['Heroic Move', 'Heroic March'].includes(h) && engaged(m)) return false;
   if (h === 'Heroic Shoot') return phase === 'shoot' && !engaged(m) && (!shootBar(m) || (!m.ringOn && looseList(m).length > 0));   // only offered when it lets somebody shoot
-  if (phase === 'shoot' && engaged(m)) return false;   // Heroic Accuracy: never while Engaged (Rules Manual p.67); Deadly Shot only lets him shoot
+  if (phase === 'shoot' && engaged(m)) return false;   // Heroic Accuracy: never while Engaged (Rules Manual, Heroic Accuracy section); Deadly Shot only lets him shoot
   if (h === 'Heroic Challenge') return phase === 'fight' && challengeTargets(m).length > 0;
   if (phase === 'fight' && !engaged(m) && !G.fights.some(f => f.sup.good.includes(m.id) || f.sup.evil.includes(m.id))) return false;
   if (h === 'Heroic Channelling' && !U(m).powers) return false;
@@ -3381,6 +3381,13 @@ function nextHeroicMover() {
   log(`${nm(h)} acts first thanks to a Heroic Move.`, h.side);
   if (!isAI(G.priority) || !isAI(h.side)) flash(`Heroic Move: ${nm(h)} acts before the side with Priority.`);
 }
+/* a Hero’s optional shout (With Me!, At the Double!): the NPC always shouts; the test suite shouts unless it asks for the prompt */
+async function shoutOK(m, phrase, what) {
+  if (isAI(m.side) || window.WT_TEST_SHOUT === 'auto') return true;
+  const r = await ask(`<h3>Shout “${esc(phrase)}”?</h3><p>${esc(nm(m))} may shout <b>${esc(phrase)}</b> as he Activates. Every friend within 6″ is then affected: each one must finish its ${what} within 6″ of him, or forgo its Activation.</p>
+    <div class="btnrow"><button class="seal" data-v="y">Shout ${esc(phrase)}</button><button data-v="n">Keep quiet</button></div>`, m.side);
+  return r.v === 'y';
+}
 async function beginActivation(m, charging) {
   if (G.cur === m.id) return true;
   if (G.cur != null) finishActivation(G.models[G.cur]);
@@ -3388,7 +3395,7 @@ async function beginActivation(m, charging) {
   const groups = [];
   if ((flag(m, 'meatMenu') || flag(m, 'headTaker')) && !m.st.uglukAsked) { m.st.uglukAsked = 1; await uglukStart(m); if (!m.alive) return false; }
   if (flag(m, 'hungry') && !m.st.hungryAsked) { m.st.hungryAsked = 1; await shelobHungry(m); }
-  if (G.sides[m.side].broken && !engaged(m) && !flag(m, 'warBeast') && m.on == null) {
+  if (G.sides[m.side].broken && (!engaged(m) || standFastOnly(m)) && !flag(m, 'warBeast') && m.on == null) {
     let pass = false; const sd = G.sides[m.side];
     if (m.st.headTaker) { groups.push({ label: `Head Taker ${nm(m)}`, side: m.side, dice: [], ok: true, res: 'passes' }); pass = true; }
     else if (m.fx.hresolve) pass = await courage(m, 'broken', groups, { resolve: 1 });
@@ -3402,17 +3409,24 @@ async function beginActivation(m, charging) {
     if (!pass) { m.st.act = 2; kill(m, 'flees the battle'); refresh(); return false; }
     if (isHero(m) && !m.ringOn) { G.standFast.push({ id: m.id, r: flag(m, 'curunir') || m.st.headTaker ? 12 : flag(m, 'standFast') || 6, heroes: flag(m, 'curunir') || m.st.headTaker ? true : flag(m, 'standFastKw') || false, windlord: !!flag(m, 'windlord') }); log(`${nm(m)} calls: Stand Fast!${m.st.headTaker ? ' (12″, Heroes and Warriors alike)' : ''}`, m.side); }
   }
+  // Heroic Resolve (Rules Manual, Heroic Resolve section): an Engaged Hero of a Broken army may Activate only to call Stand Fast; nothing else
+  if (engaged(m)) { m.st.act = 2; if (G.cur === m.id) G.cur = null; log(`${nm(m)} calls Stand Fast from combat (Heroic Resolve).`, m.side); refresh(); return false; }
   m.st.act = 1; G.cur = m.id;
   if (m.ringOn && !m.st.ringWill) { m.st.ringWill = 1; if (!await sauronsWill(m)) return false; }
   if (G.mv.sub === 'heroic' && G.mv.hero === m.id) {
-    for (const o of alive(m.side)) if (!m.ringOn && o !== m && heroReach(m, o) <= 6 && (!engaged(o) || flag(o, 'warBeast')) && !o.st.act && heroicFor(m, o) && (!flag(m, 'windlord') || flag(o, 'eagle') || flag(o, 'wizard'))) o.st.withMe = m.id;
-    log(`${nm(m)} calls: With Me!`, m.side);
+    // “With Me!” is optional (Rules Manual, Heroic Move section): it binds the friends around him, so the player chooses
+    if (await shoutOK(m, 'With Me!', 'Move')) {
+      for (const o of alive(m.side)) if (!m.ringOn && o !== m && heroReach(m, o) <= 6 && (!engaged(o) || flag(o, 'warBeast')) && !o.st.act && heroicFor(m, o) && (!flag(m, 'windlord') || flag(o, 'eagle') || flag(o, 'wizard'))) o.st.withMe = m.id;
+      log(`${nm(m)} calls: With Me!`, m.side);
+    } else log(`${nm(m)} keeps quiet: no With Me!`, m.side);
   }
   if ((m.fx.hmarch || (m.gear.drum && !charging && G.mv.sub !== 'heroic')) && !m.st.marched) {
     const drum = !m.fx.hmarch && m.gear.drum, rng = drum ? 12 : 6;
+    // “At the Double!” is optional for a Heroic March (Rules Manual, Heroic March section); a war drum always works. The Hero himself never charges this phase either way.
+    const shout = drum || await shoutOK(m, 'At the Double!', 'Move');
     m.st.marched = 1; m.st.atDouble = m.id;
-    for (const o of alive(m.side)) if (!m.ringOn && o !== m && (drum ? edge(o, m) : heroReach(m, o)) <= rng && !engaged(o) && !o.st.act && (drum ? !miasma(o) && !flag(o, 'loneHunter') : heroicFor(m, o)) && (!drum || kwHas(o, flag(m, 'drumKw') || 'Isengard'))) o.st.atDouble = m.id;
-    log(drum ? `${nm(m)} beats the war drum: At the Double!` : `${nm(m)} calls: At the Double!`, m.side);
+    if (shout) for (const o of alive(m.side)) if (!m.ringOn && o !== m && (drum ? edge(o, m) : heroReach(m, o)) <= rng && !engaged(o) && !o.st.act && (drum ? !miasma(o) && !flag(o, 'loneHunter') : heroicFor(m, o)) && (!drum || kwHas(o, flag(m, 'drumKw') || 'Isengard'))) o.st.atDouble = m.id;
+    log(drum ? `${nm(m)} beats the war drum: At the Double!` : shout ? `${nm(m)} calls: At the Double!` : `${nm(m)} keeps quiet: no At the Double!`, m.side);
   }
   if (flag(m, 'cunningMind') && ((m.st.atDouble != null && m.st.atDouble !== m.id) || (G.mv.sub === 'heroic' && m.st.withMe != null && G.mv.hero !== m.id))) await cunningMind(m, 'moves with a friend’s Heroic Action');
   return true;
@@ -3469,6 +3483,7 @@ function heroicFor(h, o) {
   return true;
 }
 function finishActivation(m) { if (!m) return; if (m.st.walked && !m.st.moved) m.st.moved = m.st.walked; if (m.st.act === 1) { m.st.act = 2; G.lastAct = m.id; } if (G.cur === m.id) G.cur = null; }
+const standFastOnly = m => !!(m.fx.hresolve && G.sides[m.side].broken && isHero(m) && !m.ringOn && !m.st.headTaker && m.st.act !== 2);
 function canActivate(m, forAI) {
   if (G.phase !== 'move' || !m.alive || m.side !== G.active || (busy && !forAI)) return 'not their turn';
   if (m.st.act === 2) return 'already activated';
@@ -3478,7 +3493,7 @@ function canActivate(m, forAI) {
   if (m.on != null && !rappelOK(m)) return 'rides the War Beast: it moves with the Beast';
   if (m.engine) return 'a Siege Engine does not Activate: three models (two for a small one) that touch it at the start of the Move Phase may push it';
   if (engaged(m) && flag(m, 'warBeast')) { const sum = chargedStr(m); if (sum > S(m).s) return `is held fast: the models that charged it have Strength ${sum} together, more than its ${S(m).s}`; }
-  else if (engaged(m)) {
+  else if (engaged(m) && !standFastOnly(m)) {
     // say who holds him: a charge from an enemy Heroic Move comes before the side with Priority moves
     const foes = alive(other(m.side)).filter(o => touching(m, o)), hm = foes.find(o => o.st.hmCharge);
     return hm ? `is locked in combat: ${nm(hm)} charged him with a Heroic Move, which goes before Priority` : `is locked in combat with ${foes.map(nm).join(', ')}`;
@@ -4492,7 +4507,7 @@ async function startShootPhase() {
   if (queue.length) await nextHeroicShooter();
   refresh();
 }
-/* Heroic Shoot (Rules Manual p.81): the Hero shoots before everybody else. He may shout Loose!: every friend within 6" may then
+/* Heroic Shoot (Rules Manual, Heroic Shoot section): the Hero shoots before everybody else. He may shout Loose!: every friend within 6" may then
    shoot too, in any order and at different targets, but whoever does not cannot shoot later in the phase. */
 const looseList = h => alive(h.side).filter(o => o !== h && !o.engine && heroReach(h, o) <= 6 && heroicFor(h, o) && !shootBar(o));
 async function nextHeroicShooter() {
@@ -4718,10 +4733,10 @@ async function startFightPhase() {
   const dec = await declareHeroics('fight');
   for (const [id, h] of Object.entries(dec)) {
     const m = G.models[id];
-    if (h === 'Heroic Strike') { const r = d3(); m.fx.hstrike = r; log(`${nm(m)}: Heroic Strike +${r} Fight.`, m.side); }
+    if (h === 'Heroic Strike') { m.fx.hstrikeDue = 1; log(`${nm(m)} declares Heroic Strike: D3 added to his Fight at the start of his first Combat.`, m.side); }
     if (h === 'Heroic Strength') m.fx.hstrength = 1;
     if (h === 'Heroic Defence') m.fx.hdefence = 1;
-    if (h === 'Heroic Combat') { const f = G.fights.find(f => !f.done && (f.good.includes(m.id) || f.evil.includes(m.id))); if (f) f.hc = (f.hc || []).concat(m.id); }
+    if (h === 'Heroic Combat') { const fm = m.on != null && G.models[m.on] ? G.models[m.on] : m; /* a rider fights through his War Beast */ const f = G.fights.find(f => !f.done && (f.good.includes(fm.id) || f.evil.includes(fm.id))); if (f) f.hc = (f.hc || []).concat(m.id); }
   }
   for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Challenge') await issueChallenge(G.models[id]);
   for (const m of alive()) if (flag(m, 'ironskin') && !m.fx.hdefence && G.fights.some(f => f[m.side].includes(m.id) && f[other(m.side)].some(i => isHero(G.models[i])))) { m.fx.hdefence = 1; log(`${nm(m)}: Ironskin – a free Heroic Defence.`, m.side); }
@@ -4870,6 +4885,8 @@ function openCombat(f) {
     if (busy || f.done) return done();
     const hcLeft = G.fights.filter(x => !x.done && x.hc && x.hc.length);
     if (hcLeft.length && !(f.hc && f.hc.length)) { flash(`Resolve the Heroic Combat fight${hcLeft.length > 1 ? 's' : ''} first (the red marker${hcLeft.length > 1 ? 's' : ''} with !).`); return done(); }
+    // Heroic Strike (Rules Manual, Heroic Strike section): the D3 is rolled at the start of the first Combat the Hero is involved in this Fight Phase
+    { const F = fightMembers(f); for (const m of F.good.concat(F.evil)) if (m.fx.hstrikeDue) { const r = d3(); m.fx.hstrikeDue = 0; m.fx.hstrike = r; log(`${nm(m)}: Heroic Strike +${r} Fight.`, m.side); } }
     if (!f.good.some(i => G.models[i].alive) || !f.evil.some(i => G.models[i].alive)) { f.done = 1; log('This fight falls away: one side is gone.'); afterAction(); return done(); }
     busy = true;
     if (['good', 'evil'].some(s => !isAI(s))) focusFight(f);
@@ -5279,7 +5296,7 @@ async function resolveDuel() {
   if (B && B.a.alive) await afterBarrier(B, notes);
   f.done = 1;
   let hcWin = null;
-  // Rules Manual p.64: the winning side must have a Hero who declared Heroic Combat in this fight; War Beasts (and Chariots) never move
+  // Rules Manual, Heroic Combat section: the winning side must have a Hero who declared Heroic Combat in this fight; War Beasts (and Chariots) never move
   // on it, and a model that already had its Heroic Combat move this turn may fight again but not move.
   const hcHero = f.hc ? f.hc.map(id => G.models[id]).find(h => h.alive && h.side === win) : null;
   if (hcHero && losers.every(l => !l.alive)) { hcWin = winners.filter(w => w.alive && !w.st.visage && !flag(w, 'warBeast') && w.st.hcMoved !== G.turn && (!hcHero.ringOn || w.id === hcHero.id)).map(w => w.id);
@@ -5650,7 +5667,7 @@ async function endPhase() {
   for (const s of ['good', 'evil']) { const left = alive(s); if (left.length === 1 && left[0].ringOn) kill(left[0], 'succumbs to the Ring and is lost (My Precious!)'); }
   const low = ['good', 'evil'].filter(s => standing(s) <= G.sides[s].start * .25 || !standing(s));
   for (const m of alive().filter(m => m.fx.enrage)) { const groups = []; log(`The rage leaves ${nm(m)}.`, m.side); await wound(m, 'rider', null, groups); tray('Enrage Beast', groups); }
-  for (const m of alive()) Object.assign(m.fx, { transfix: 0, hstrike: 0, hstrength: 0, hdefence: 0, hresolve: 0, forFrodo: 0, haccuracy: 0, hmarch: 0, hchannel: 0, bladewrath: 0, enrage: 0, enchant: 0, hymn: 0, lay: 0, callous: 0, callousRisk: 0, meat: 0 });
+  for (const m of alive()) Object.assign(m.fx, { transfix: 0, hstrike: 0, hstrikeDue: 0, hstrength: 0, hdefence: 0, hresolve: 0, forFrodo: 0, haccuracy: 0, hmarch: 0, hchannel: 0, bladewrath: 0, enrage: 0, enchant: 0, hymn: 0, lay: 0, callous: 0, callousRisk: 0, meat: 0 });
   await paralyseRecover();
   if (low.length || (G.maxTurns && G.turn >= G.maxTurns)) return finishGame();
   await newTurn();
