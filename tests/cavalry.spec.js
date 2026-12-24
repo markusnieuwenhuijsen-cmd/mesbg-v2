@@ -131,3 +131,19 @@ test.describe('A Mount with Attacks loses its rider (Rules Manual p.70, Separate
     });
   }
 });
+
+test.describe('Courage of a mounted model (Rules Manual p.69, Cavalry and Courage Tests)', () => {
+  test('a Cavalry model takes its Courage Test on the rider\u2019s Courage value, not the Mount\u2019s', async ({ app }) => {
+    const { page } = app;
+    await mountCaptain(page);                                     // Mount: horse, Courage 7
+    await dice(page, 3, 4);                                       // 2d6 = 7
+    const res = await page.evaluate(async () => {
+      const G = ENGINE.G, m = G.models[0], groups = [];
+      const pass = await ENGINE.courage(m, 'test', groups);
+      return { pass, need: ENGINE.S(m).c, mountC: 7 };
+    });
+    expect(res.need).not.toBe(res.mountC);                        // the rider's own Courage differs from the horse's 7
+    expect(res.pass).toBe(7 >= res.need);                         // tested against the rider's value
+    expect(app.errors).toEqual([]);
+  });
+});
