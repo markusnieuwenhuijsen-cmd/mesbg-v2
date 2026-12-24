@@ -5602,7 +5602,7 @@ async function doBarge(w, movers, notes) {
   log(`${nm(w)} Barges into the enemy!`, w.side);
   movers = movers.slice().sort((a, b) => Math.hypot(b.x - w.x, b.z - w.z) - Math.hypot(a.x - w.x, a.z - w.z));
   for (const l of movers) {
-    if (!l.alive) continue;
+    if (!l.alive || flag(l, 'immovable')) continue;   // an Immovable Object (War Beast, Smaug) cannot be Barged (Rules Manual p.98)
     const p = pushOut(l, w.x, w.z, 3), x0 = l.x, z0 = l.z;
     for (const q of p.mw || []) { const o = G.models[q.id], ox = o.x, oz = o.z; o.x = q.x; o.z = q.z; animPath(o, [[ox, oz], [o.x, o.z]]); notes.push(`${nm(o)} Makes Way for ${nm(l)}.`); }
     l.x = p.x; l.z = p.z; animPath(l, [[x0, z0], [l.x, l.z]]);
