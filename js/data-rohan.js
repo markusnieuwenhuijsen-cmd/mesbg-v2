@@ -4,7 +4,7 @@
    Stats are [Move, Fight, Shoot, Strength, Defence, Attacks, Wounds, Courage, Intelligence]; mwf = [Might, Will, Fate]. */
 
 const ROHAN_UNITS = {
-  erkenbrand: { name: 'Erkenbrand, Captain of Rohan', side: 'good', hero: 1, unique: 1, pts: 90, base: 25, legacy: 1,
+  erkenbrand: { name: 'Erkenbrand, Captain of Rohan', side: 'good', hero: 1, unique: 1, pts: 90, base: 25, legacy: 1, pending: 'Volgt nog: TTA geeft geen tekst voor Horn of the Hammerhand (Erkenbrand)',
     kw: ['Man', 'Hero', 'Cavalry', 'Unique'], stats: [6, 5, 4, 4, 7, 2, 2, 6, 6], mwf: [2, 2, 2],
     gear: 'Heavy armour, hand weapon, shield, horse, Horn of the Hammerhand',
     heroicTier: 'Hero of Fortitude', heroics: ['Heroic March', 'Heroic Strength'],
@@ -47,7 +47,7 @@ const ROHAN_UNITS = {
     rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'The Price of Grief'],
     opts: [{ name: 'Firefoot with armour', pts: 25, choose: 'a' }, { name: 'Firefoot', pts: 20, choose: 'a', availableIn: ['Kingdom of Rohan'] },
            { name: 'Shield', pts: 5 }, { name: 'Throwing spears', pts: 5 }] },
-  eowyn: { name: 'Éowyn, Shieldmaiden of Rohan', side: 'good', hero: 1, unique: 1, pts: 60, base: 25,
+  eowyn: { name: 'Éowyn, Shieldmaiden of Rohan', side: 'good', hero: 1, unique: 1, pts: 60, base: 25, pending: 'Volgt nog: TTA geeft geen tekst voor I shall kill you if you touch him',
     kw: ['Man', 'Hero', 'Infantry', 'Unique'], stats: [6, 5, 4, 4, 4, 2, 2, 4, 5], mwf: [2, 2, 3],
     gear: 'Hand weapon', heroicTier: 'Minor Hero', heroics: ['Heroic Defence', 'Heroic Resolve', 'Heroic Strike'],
     rules: ['Expert Rider', 'Horse Lord', 'I shall kill you if you touch him'],
