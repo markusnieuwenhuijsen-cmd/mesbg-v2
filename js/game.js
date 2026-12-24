@@ -1114,8 +1114,7 @@ function inRuins(m) {
 }
 /* knocked Prone by a Magical Power or special rule: a Cavalry model is Knocked Flying, so its rider takes a Strength 3 hit (Thrown Rider Table) */
 async function knockOver(o, groups, src) {
-  const flying = isCav(o); knockDown(o);
-  if (flying && o.alive && o.prone) await woundRoll({ src, str: 3, tgt: o, part: 'rider', groups, label: `Knocked Flying S3 → ${nm(o)}`, noMight: 1 });
+  knockDown(o); await flushThrown(groups);
 }
 async function tremorLine(m, groups) {
   const foe = alive(other(m.side)).sort((a, b) => cdist(a, m) - cdist(b, m))[0]; if (!foe) return;
@@ -2230,6 +2229,10 @@ function greatResilience(t, groups) {
   if (r === 6) log(`Great Resilience: ${nm(t)} shrugs off the Wound.`, t.side);
   return r === 6;
 }
+/* Thrown Rider rolls due from knockDown (Rules Manual p.70-71): run before anything else happens to the rider */
+async function flushThrown(groups = []) {
+  for (const m of G.models.filter(x => x.alive && x.st.thrownDue)) { m.st.thrownDue = 0; if (m.mount) await thrown(m, groups); }
+}
 async function thrown(t, groups) {
   if (t.gob) return marauderThrown(t, groups);
   const r = d6(); t.mount = null; sizeModel(t); refigure(t);
@@ -3329,9 +3332,7 @@ async function invokeBruinen() {
       if (!ok) continue;
       await woundRoll({ src: by, str: 4, tgt: o, groups, label: `Bruinen S4 → ${nm(o)}`, noMight: 1 });
       if (!o.alive) continue;
-      const flying = isCav(o); knockDown(o);
-      // a Cavalry model knocked Prone counts as Knocked Flying: the rider also suffers a Strength 3 hit
-      if (flying && o.alive) await woundRoll({ src: by, str: 3, tgt: o, part: 'rider', groups, label: `Knocked Flying S3 → ${nm(o)}`, noMight: 1 });
+      knockDown(o); await flushThrown(groups);   // Thrown Rider roll, rider Knocked Flying on a 1
     }
     tray('Invoke the Bruinen', groups); G.ver++; refresh();
   }
@@ -3400,6 +3401,7 @@ async function shoutOK(m, phrase, what) {
   return r.v === 'y';
 }
 async function beginActivation(m, charging) {
+  await flushThrown();
   if (G.cur === m.id) return true;
   if (G.cur != null) finishActivation(G.models[G.cur]);
   if (m.st.act === 2) { flash(`${nm(m)} has already activated.`); return false; }
@@ -4457,7 +4459,7 @@ function knockDown(o) {
     else log(`Unyielding Combat Stance (${r}): ${nm(o)} keeps his footing.`, o.side);
     G.ver++; return; }
     log(`Unyielding Combat Stance (${r}): ${nm(o)} is knocked down after all.`, o.side); }
-  if (isCav(o)) { log(`${nm(o)} is knocked out of the saddle.`, o.side); o.mount.alive = 0; o.mount = null; sizeModel(o); refigure(o); o.prone = 1; o.st.knocked = 1; setProne(o); return; }
+  if (isCav(o)) { o.prone = 1; o.st.thrownDue = 1; setProne(o); log(`${nm(o)} is knocked out of the saddle (Thrown Rider roll due).`, o.side); G.ver++; return; }
   o.prone = 1; setProne(o); G.ver++;
 }
 async function doCompel(x, z) {
@@ -5302,7 +5304,9 @@ async function resolveDuel() {
     for (let i = 0; i < n && l.alive; i++) await woundRoll({ str: 3, tgt: l, noMight: 1, groups, label: `Falling S3 → ${nm(l)}` });
     if (l.alive) { l.prone = 1; setProne(l); G.ver++; }
   }
+  await flushThrown(groups);   // a rider knocked over before Strikes loses his Strikes at once
   await afterStrikes(f, win, trapped, groups, notes);
+  await flushThrown(groups);
   // Trapped (Rules Manual, Trapped section): once the Strikes are made, a Trapped model that is still alive is slightly separated
   // from the enemies touching it, so they are no longer in base contact. The enemy moves, the Trapped model stays where it is.
   for (const id of trapped) { const t = G.models[id]; if (!t || !t.alive) continue;
@@ -6849,7 +6853,7 @@ window.ENGINE = {
   costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, d6, newTurn, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
   moveGreatEye, greatEyeRing, eyeNear, eyeSpots, eyeScore, doSiegeShot, moveEngine, engineMoveWhy, siegeInfo, siegeFiring, disableEngines, inArc, flingBack,
   doTrample, runStampede, stampedes, stampedeTest, tramplePath, syncAboard, ridersOf, seatOf, chargedStr, howdahGone, beastSlain, fallFrom, aimHowdah, startMovePhase,
-  unitWith, wound, knockDown, thrown, afterObstacle, obstacleTests, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, marauderLoss, marauderThrown, deathTouch, paralyse, paralyseRecover, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, heroicOrder, startFightPhase, nextShoot, looseList, shootBar, ursineFury, greatResilience, doCrush, bannerFor, kitOf, passBanner, nextMove, heroIcon
+  unitWith, wound, knockDown, flushThrown, thrown, afterObstacle, obstacleTests, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, marauderLoss, marauderThrown, deathTouch, paralyse, paralyseRecover, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, heroicOrder, startFightPhase, nextShoot, looseList, shootBar, ursineFury, greatResilience, doCrush, bannerFor, kitOf, passBanner, nextMove, heroIcon
 };
 
 }

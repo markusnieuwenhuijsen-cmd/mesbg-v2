@@ -102,11 +102,11 @@ test.describe('A mounted rider knocked down or failing a Jump (Rules Manual, Thr
     expect(app.errors).toEqual([]);
   });
 
-  test.fail('a mounted rider knocked Prone rolls the Thrown Rider chart, and a horse (Attacks 0) flees once it has no rider', async ({ app }) => {
+  test('a mounted rider knocked Prone rolls the Thrown Rider chart, and a horse (Attacks 0) flees once it has no rider', async ({ app }) => {
     const { page } = app;
     await mountCaptain(page);
     await dice(page, 3, 6);                                    // Thrown Rider chart roll (3 = rises from the dust)
-    await page.evaluate(() => { ENGINE.knockDown(ENGINE.G.models[0]); });
+    await page.evaluate(async () => { ENGINE.knockDown(ENGINE.G.models[0]); await ENGINE.flushThrown(); });
     await page.waitForTimeout(300);
     const l = (await log(page)).join(' | ');
     const s = await state(page);
