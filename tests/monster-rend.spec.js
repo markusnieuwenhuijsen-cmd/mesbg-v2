@@ -23,3 +23,14 @@ test('Rend on a Cavalry model: the player picks the Mount, and the To Wound roll
   expect(labels.some(l => l.includes('Rend → Galadhrim Knight'))).toBe(false);
   expect(app.errors).toEqual([]);
 });
+
+test('Rend on an infantry model needs no choice of part and does not fail', async ({ app }) => {
+  const { page } = app;
+  await startSmall(page, { sides: SIDES });
+  const w = await put(page, { side: 'evil', uid: 'orc_w', n: 0 }, 0, 0);
+  const t = await put(page, { side: 'good', uid: 'haldir', n: 0 }, 0, 0);
+  await dice(page, 6, 6, 6, 6, 6, 6);
+  const labels = await page.evaluate(async ({ w, t }) => { const G = ENGINE.G, groups = []; G.models[t].alive = 1; G.models[t].w = ENGINE.U(G.models[t]).w; await ENGINE.doRend(G.models[w], G.models[t], groups); return groups.map(g => g.label); }, { w, t });
+  expect(labels.some(l => l.includes('Rend →'))).toBe(true);
+  expect(app.errors).toEqual([]);
+});
