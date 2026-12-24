@@ -3437,7 +3437,7 @@ async function beginActivation(m, charging) {
     if (isHero(m) && !m.ringOn) { G.standFast.push({ id: m.id, r: flag(m, 'curunir') || m.st.headTaker ? 12 : flag(m, 'standFast') || 6, heroes: flag(m, 'curunir') || m.st.headTaker ? true : flag(m, 'standFastKw') || false, windlord: !!flag(m, 'windlord') }); log(`${nm(m)} calls: Stand Fast!${m.st.headTaker ? ' (12″, Heroes and Warriors alike)' : ''}`, m.side); }
   }
   // Heroic Resolve (Rules Manual, Heroic Resolve section): an Engaged Hero of a Broken army may Activate only to call Stand Fast; nothing else
-  if (engaged(m)) { m.st.act = 2; if (G.cur === m.id) G.cur = null; log(`${nm(m)} calls Stand Fast from combat (Heroic Resolve).`, m.side); refresh(); return false; }
+  if (G.sides[m.side].broken && isHero(m) && engaged(m)) { m.st.act = 2; if (G.cur === m.id) G.cur = null; log(`${nm(m)} calls Stand Fast from combat (Heroic Resolve).`, m.side); refresh(); return false; }
   m.st.act = 1; G.cur = m.id;
   if (m.ringOn && !m.st.ringWill) { m.st.ringWill = 1; if (!await sauronsWill(m)) return false; }
   if (G.mv.sub === 'heroic' && G.mv.hero === m.id) {
