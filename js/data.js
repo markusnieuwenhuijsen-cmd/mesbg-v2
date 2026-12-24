@@ -693,7 +693,7 @@ const UNITS = {
     heroics: ['Heroic Channelling', 'Heroic Defence', 'Heroic Resolve'],
     rules: ['Expert Rider', 'Woodland Creature'], flags: { expertRider: 1, woodland: 1 },
     powers: [['renew', 12, 3], ['bruinen', 0, 4]],
-    opts: [{ id: 'asfaloth', naam: 'Asfaloth', pts: 20, mount: 'asfaloth' }],
+    opts: [{ id: 'asfaloth', naam: 'Asfaloth', pts: 20, mount: 'asfaloth' }, { id: 'hadh', naam: 'Hadhafang', pts: 0, hadhafang: 1, hahGear: 1 }],
     look: { kind: 'elf', style: 'arwen', height: 1.36 }
   },
   lindir: {
