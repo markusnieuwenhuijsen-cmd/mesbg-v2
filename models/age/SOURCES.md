@@ -26,7 +26,7 @@ Open: black_guard_sword faces away from the camera on the front sheet; turning i
 | morannon_cap_sword.glb | Morannon Orc Captain | Morannon Orc Captain (19624ccbcf6b10f8) | 25 mm |
 | morannon_cap_shield.glb | Morannon Orc Captain, shield | Morannon Orc Captain: Shield (a84610b3e6131cfa) | 25 mm |
 | bg_cap_sword.glb | Captain of the Black Guard | Captain of the Black Guard (bc047a4883b1afeb) | 25 mm |
-| troll_chief_sword.glb | Mordor Troll Chieftain | Mordor Troll Chieftain (1523a8e046eff7a9); turned -90° so it faces the camera | 60 mm |
+| troll_chief_sword.glb | Mordor Troll Chieftain | Mordor Troll Chieftain (1523a8e046eff7a9); turned 180° from the upload, matching the Minas Morgul and Black Gate Troll Chieftain (checked in game beside a Lothlórien Warrior) | 60 mm |
 | mordor_cap_sword.glb | Mordor Orc Captain | Orc Commander (c9b65aef60d28e25), same file as PR 51 | 25 mm |
 | taskmaster_sword.glb | Mordor Orc Taskmaster | Mordor Orc Taskmaster (f3e5d404a5a12763); turned 180° | 25 mm |
 
