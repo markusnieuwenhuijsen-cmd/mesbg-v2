@@ -5007,7 +5007,7 @@ function openCombat(f) {
       const r = ms(side).find(m => flag(m, 'swiftParry') && !m.fx.transfix), foe = other(side);
       if (!r || !D.dice[foe].length) continue;
       const hi = D.dice[foe].reduce((a, b) => a.v >= b.v ? a : b), myBest = Math.max(...D.dice[side].map(d => d.v), 0);
-      if (hi.v < myBest) continue;
+      if (hi.v < myBest || hi.v < 4) continue;   // Rules Manual/TTA: Rúmil MAY force the re-roll; a re-roll of a 1-3 only risks a worse dice (average 3.5)
       const old = hi.v, nat = d6(); hi.nat = nat; hi.v = nat === 6 && D.use2h[hi.mid] ? 6 : Math.max(1, nat - hi.pen);
       D.notes.push(`Swift Parry: ${nm(r)} makes the enemy re-roll a ${old} → ${hi.v}.`); log(`Swift Parry: ${nm(r)} makes the enemy re-roll a ${old} (now ${hi.v}).`, side);
     }
