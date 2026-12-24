@@ -1459,6 +1459,8 @@ function objMesh(o) {
     g.add(part(new THREE.CylinderGeometry(.55, .7, .14, 14), pale, 0, .07, 0));
     g.add(part(new THREE.CylinderGeometry(.12, .2, .3, 10), pale, 0, .28, 0, .2, 0, .15));
     for (let i = 0; i < 7; i++) { const sh = part(new THREE.TetrahedronGeometry(.09 + (i % 3) * .03), silver, Math.sin(i * 2.3) * .45, .16, Math.cos(i * 2.3) * .45, i, i * .7, 0); g.add(sh); }
+  } else if (o.kind === 'mirror' && window.FigModel && FigModel.prop('galadriel', 'mirror', o.r)) {
+    g.add(FigModel.prop('galadriel', 'mirror', o.r));
   } else if (o.kind === 'mirror') {
     const silver = M(0xc9ccd0, { metalness: .8, roughness: .3 }), pale = M(0xd8d2c2, { roughness: .8 }), water = M(0x30465c, { metalness: .2, roughness: .05, emissive: 0x0c1a2a });
     g.add(part(new THREE.CylinderGeometry(.55, .7, .14, 14), pale, 0, .07, 0));
@@ -5861,7 +5863,7 @@ function renderMarkers() {
     return `<button class="mk ${hc ? 'hc' : hcFirst ? 'wait' : ''}" data-f="${f.k}" aria-label="${hc ? `Heroic Combat by ${esc(who)}: resolve this fight first` : hcFirst ? `Fight ${i + 1}: waits for the Heroic Combat` : `Resolve fight ${i + 1}`}" title="${esc(F.good.map(nm).join(', '))} against ${esc(F.evil.map(nm).join(', '))}${hc ? ` · Heroic Combat by ${esc(who)}: resolve first` : hcFirst ? ' · waits until the Heroic Combat fights are done' : ''}">${SWORDS}<b>${hc ? '!' : i + 1}</b> ${F.good.length} v ${F.evil.length}${hc ? ' · Heroic Combat: first' : ''}</button>`; }).join('');
   if (!focusF) { if (open.length && !markHover) drawFightsOverview(open); else if (!open.length) clearG(fightG); }
 }
-function refresh() { if (!G) return; updateObjVis(); renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); saveSoon(); }
+function refresh() { if (!G) return; if (window.FigModel) G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); updateObjVis(); renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); saveSoon(); }
 /* floating labels above the models: state (charged, support, no shooting) and key gear */
 const GEARSVG = {
   bow: '<path d="M6 3c7 3 7 15 0 18M6 3v18" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 12h13M15 9l4 3-4 3" fill="none" stroke="currentColor" stroke-width="1.8"/>',
@@ -6365,7 +6367,7 @@ window.startGame = (roster, opts = {}) => {
   }
   buildFigures(); $('hud').hidden = false;
   // sculpted models for the units of this battle, loaded after the battle has started; figures already on the table are rebuilt when they arrive
-  if (window.FigModel) { const gid0 = G.gid; FigModel.load(G.models.map(m => m.uid)).then(() => { if (G.gid !== gid0) return; G.models.forEach(m => { const o = objs[m.id]; if (o && !o.userData.lod && FigModel.applies(m)) refigure(m); }); }); }
+  if (window.FigModel) { const gid0 = G.gid; FigModel.load(G.models.map(m => m.uid)).then(() => { if (G.gid !== gid0) return; objSig = null; G.models.forEach(m => { const o = objs[m.id]; if (o && !o.userData.lod && FigModel.applies(m)) refigure(m); }); }); }
   log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name} on ${MAP.name}, ${roster.limit} points.`);
   if (G.training) tray('Deployment', [{ label: 'The NPC trains against itself', side: 'n', dice: [] }]);
   homeCam(humanSide() || 'good');
@@ -6387,6 +6389,9 @@ let pRenderer = null, pScene = null, pCam = null;
 window.WT_PORTRAIT = (side, uid, optIds = []) => {
   const key = side + '|' + uid + '|' + optIds.join(','), done = portraits.get(key);
   if (done) return done;
+  // the sculpted model of this unit is still loading: draw the old figure now, and the new one when it has arrived
+  const pend = !!(window.FigModel && FigModel.pending(uid));
+  if (pend) FigModel.load([uid]).then(() => { portraits.delete(key); const img = document.querySelector('img.portrait[data-portrait="' + key + '"]'); if (img) img.src = WT_PORTRAIT(side, uid, optIds); });
   if (!pRenderer) {
     pRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     pRenderer.setSize(160, 160); pRenderer.outputEncoding = THREE.sRGBEncoding; pRenderer.toneMapping = THREE.ACESFilmicToneMapping; pRenderer.toneMappingExposure = 1.15;
@@ -6409,7 +6414,7 @@ window.WT_PORTRAIT = (side, uid, optIds = []) => {
   pRenderer.render(pScene, pCam);
   const url = pRenderer.domElement.toDataURL('image/png');
   pScene.remove(fig);
-  portraits.set(key, url);
+  if (!pend) portraits.set(key, url);
   return url;
 };
 window.resumeGame = () => { if (!live() && !restoreBattle()) return; $('hud').hidden = false; refresh(); if (G.phase === 'over') showOver(); if (G.phase === 'deploy' && G.dep && $('modal').hidden) { G.dep.asking = 0; depContinue(); } };

@@ -1042,7 +1042,7 @@ const ARMY = {
     ]
   },
   LL: {
-    naam: 'Lothlórien', side: 'good',
+    naam: 'Lothlórien', side: 'good', newModels: 1,
     heroes: { galadriel: 'legend', celeborn: 'valour', haldir: 'fortitude', gal_cap: 'fortitude', lor_cap: 'fortitude',
               rumil: 'fortitude', orophin: 'fortitude', stormcaller: 'fortitude' },
     warriors: ['gal_w', 'lor_w', 'guard_gc', 'gal_knight', 'sentinel'],

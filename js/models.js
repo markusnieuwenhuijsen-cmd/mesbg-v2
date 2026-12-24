@@ -684,6 +684,18 @@ function humanoid(st, o = {}) {
 }
 
 /* wapens en uitrusting */
+// a banner on a pole, carried on the figure's back (also added to a sculpted figure that has none)
+function bannerPole(up, gear) {
+  const b = new THREE.Group(); b.position.set(-.12, 0, -.12); up.add(b);
+  b.add(part(G3.cyl(.02, .02, 2.5, 6), M(0x5a4130), 0, .75, 0));
+  b.add(part(G3.box(.56, .025, .025), M(0x5a4130), -.26, 1.98, 0));
+  b.add(part(G3.cone(.04, .12, 6), gear.bannerKind === 'gondor' ? METAL() : gear.bannerKind === 'rohan' ? GOLD() : DARKMETAL(), 0, 2.06, 0));
+  const geo = new THREE.PlaneGeometry(.5, .76, 6, 8), p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, Math.sin((x + .25) * 8 + y * 2) * .035); }
+  geo.computeVertexNormals();
+  b.add(part(geo, new THREE.MeshStandardMaterial({ map: bannerTex(gear.bannerKind), side: THREE.DoubleSide, roughness: .9 }), -.27, 1.6, 0, 0, .25, 0));
+}
+
 function arm(g, gear) {
   const up = g.userData.to;
   const R = [.27, .05, .27], L = [-.2, .1, .26];
@@ -862,16 +874,7 @@ function arm(g, gear) {
       for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; sh.add(part(G3.sph(.009, 6, 5), t === 'rohan' ? GOLD() : METAL(), Math.cos(a) * r * .86, Math.sin(a) * r * .86, .02)); }
     }
   }
-  if (gear.banner) {
-    const b = new THREE.Group(); b.position.set(-.12, 0, -.12); up.add(b);
-    b.add(part(G3.cyl(.02, .02, 2.5, 6), M(0x5a4130), 0, .75, 0));
-    b.add(part(G3.box(.56, .025, .025), M(0x5a4130), -.26, 1.98, 0));
-    b.add(part(G3.cone(.04, .12, 6), gear.bannerKind === 'gondor' ? METAL() : gear.bannerKind === 'rohan' ? GOLD() : DARKMETAL(), 0, 2.06, 0));
-    const geo = new THREE.PlaneGeometry(.5, .76, 6, 8), p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, Math.sin((x + .25) * 8 + y * 2) * .035); }
-    geo.computeVertexNormals();
-    b.add(part(geo, new THREE.MeshStandardMaterial({ map: bannerTex(gear.bannerKind), side: THREE.DoubleSide, roughness: .9 }), -.27, 1.6, 0, 0, .25, 0));
-  }
+  if (gear.banner) bannerPole(up, gear);
   if (gear.whip) { // a coiled leather whip at the hip, its lash hanging down
     const lea = M(0x2a1c12, { roughness: .9 });
     for (let i = 0; i < 3; i++) up.add(part(G3.tor(.07 - i * .006, .009), lea, -.2, -.12 - i * .012, .05, Math.PI / 2 + .3, 0, .2));
