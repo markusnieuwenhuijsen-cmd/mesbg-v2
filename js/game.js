@@ -1278,24 +1278,45 @@ function makeWaySpot(o, l, x1, z1, taken, max = 1) {
   }
   return null;
 }
-function backAwaySpot(l, winners, opts = {}) {
-  if (l.prone) return null;
-  const dirs = backDirs(l, winners);
+/* every legal Back Away for a loser: a straight line that is free, or one where friends Make Way (straight back first) */
+function backAwayAll(l, winners, opts = {}, stop = false) {
+  if (l.prone) return [];
+  const dirs = backDirs(l, winners), out = [];
   const free = (o) => o.side === l.side && canMakeWay(o) && !(opts.noMakeWay);
-  let best = null;
   for (const a of dirs) {
     const x = l.x + Math.sin(a) * BACK, z = l.z + Math.cos(a) * BACK;
     if (!clearOfFoes(l, x, z) || !backLineOk(l, l.x, l.z, x, z)) continue;
     const way = inTheWay(l, l.x, l.z, x, z, l.r, null);
-    if (!way.length) return { x, z, mw: [] };
-    if (best || !way.every(free)) continue;   // only friends that are not Engaged can Make Way
+    if (!way.length) { out.push({ x, z, mw: [] }); if (stop) break; continue; }
+    if (stop && out.length) continue;   // the first Make Way option is enough for the NPC's own choice
+    if (!way.every(free)) continue;   // only friends that are not Engaged can Make Way
     // one friend may Make Way; Phalanx (an Infantry loser): up to two friends with Phalanx
     if (way.length > 1 && !(way.length === 2 && flag(l, 'phalanx') && !isCav(l) && way.every(o => flag(o, 'phalanx')))) continue;
     const mw = [];
     for (const o of way) { const sp = makeWaySpot(o, l, x, z, mw); if (!sp) break; mw.push(sp); }
-    if (mw.length === way.length) best = { x, z, mw: mw.map(({ id, x, z }) => ({ id, x, z })) };
+    if (mw.length === way.length) out.push({ x, z, mw: mw.map(({ id, x, z }) => ({ id, x, z })) });
   }
-  return best;
+  return out;
+}
+function backAwaySpot(l, winners, opts = {}) {
+  const all = backAwayAll(l, winners, opts, true);
+  return all.find(c => !c.mw.length) || all[0] || null;
+}
+/* the losing player's choice of Back Away (the NPC keeps its own): the suggested line first, one click to accept */
+async function pickBackAway(l, winners, opts = {}) {
+  const def = backAwaySpot(l, winners, opts);
+  if (!def || isAI(l.side) || window.WT_TEST_BACKAWAY === 'auto') return def;
+  const all = backAwayAll(l, winners, opts), list = [def].concat(all.filter(c => Math.hypot(c.x - def.x, c.z - def.z) > .05));
+  if (list.length < 2) return def;
+  const d0 = backDirs(l, winners)[0];
+  const txt = c => {
+    const a = Math.atan2(c.x - l.x, c.z - l.z); let d = (a - d0) * 180 / Math.PI; d = ((d + 540) % 360) - 180;
+    const dir = Math.abs(d) < 5 ? 'Straight back' : `Turned ${Math.round(Math.abs(d) / 5) * 5}° to the ${d > 0 ? 'left' : 'right'}`;
+    return dir + (c.mw.length ? `, ${c.mw.map(w => nm(G.models[w.id])).join(' and ')} make${c.mw.length === 1 ? 's' : ''} way` : '');
+  };
+  const r = await ask(`<h3>${esc(nm(l))}: choose the Back Away</h3><p>Each line is a legal 1″ move. The ✓ one is suggested: click it to accept, or pick another.</p>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-height:50vh;overflow:auto">${list.map((c, i) => `<button class="${i ? '' : 'seal'}" data-v="${i}" title="${esc(txt(c))}">${esc(txt(c).replace('Turned ', '').replace(' to the ', ' ').replace(/°/, '° '))}${i ? '' : ' ✓'}</button>`).join('')}</div>`, l.side);
+  return list[+r.v] || def;
 }
 /* a loser with no line open, whose only way out is over the edge of a drop: where it lands and how far it falls, or null */
 function dropSpot(l, winners) {
@@ -5016,12 +5037,12 @@ async function resolveDuel() {
   for (let moved = true; pending.length && moved;) {
     moved = false;
     for (const l of pending.slice()) {
-      const sp = backAwaySpot(l, winners, { noMakeWay: true }) || null;
+      const sp = await pickBackAway(l, winners, { noMakeWay: true });
       if (sp) { doBackAway(l, sp, notes); pending.splice(pending.indexOf(l), 1); moved = true; }
     }
   }
   for (const l of pending) {
-    const sp = backAwaySpot(l, winners);
+    const sp = await pickBackAway(l, winners);
     if (sp) doBackAway(l, sp, notes);
     else if (flag(l, 'agility')) notes.push(`${nm(l)} cannot Back Away, but Preternatural Agility: he never counts as Trapped.`);
     else if (dropSpot(l, winners)) { falls.push({ l, sp: dropSpot(l, winners) }); notes.push(`${nm(l)} has nowhere to Back Away but over the edge: he will fall once the Strikes are made.`); }
