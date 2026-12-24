@@ -63,3 +63,19 @@ Twijfelgeval: the fell-beast riders exist only in LOTR_Evil, so the Witch-king (
 | razgush.glb | Razgûsh, War Leader of the North | a530ac05 | 25 mm |
 
 Sculpt hash OK for all nine. Turns and in-game checks still to do.
+
+## Batch 3, part 3: remaining Heroes (25 mm bases; not yet turned or checked in game)
+
+| File | Unit | Source | Base |
+|---|---|---|---|
+| guritz.glb | Guritz, Master of Reserves | Cleaned, c0dfadb5 | 25 mm |
+| muzgur.glb | Muzgûr, Orc Shaman | Cleaned, a376fc63 | 25 mm |
+| mordor_shaman.glb | Mordor Orc Shaman | Cleaned, Angmar Orc Shaman c0d8764e | 25 mm |
+| mordor_drummer.glb | Mordor Orc Drummer | Cleaned, 38230734 | 25 mm |
+| bg_drummer.glb | Black Guard Drummer | Cleaned, 5076cdc2 | 25 mm |
+| enforcer.glb | Gothmog's Enforcer | Cleaned, f1101dba | 25 mm |
+| bn_marshal.glb | Black Numenorean Marshal w/ 2H Weapon | LOTR_Evil, e025d72f | 25 mm |
+| wraith_c.glb | Ringwraith C | Cleaned, 6bd2e338 (2,713 triangles, low) | 25 mm |
+| gothmog.glb | Gothmog | LOTR_Evil, e0f6afa4 (4,193 triangles, low) | 25 mm |
+
+Twijfelgevallen: Gothmog and Wraith C are very low in triangles, so they may look rough; check in game. Black Numenorean Marshal comes from LOTR_Evil, not MESBG_Cleaned.
