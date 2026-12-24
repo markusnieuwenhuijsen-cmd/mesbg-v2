@@ -3452,7 +3452,7 @@ async function beginActivation(m, charging) {
     if (isHero(m) && !m.ringOn) { G.standFast.push({ id: m.id, r: flag(m, 'curunir') || m.st.headTaker ? 12 : flag(m, 'standFast') || 6, heroes: flag(m, 'curunir') || m.st.headTaker ? true : flag(m, 'standFastKw') || false, windlord: !!flag(m, 'windlord') }); log(`${nm(m)} calls: Stand Fast!${m.st.headTaker ? ' (12″, Heroes and Warriors alike)' : ''}`, m.side); }
   }
   // Heroic Resolve (Rules Manual, Heroic Resolve section): an Engaged Hero of a Broken army may Activate only to call Stand Fast; nothing else
-  if (engaged(m)) { m.st.act = 2; if (G.cur === m.id) G.cur = null; log(`${nm(m)} calls Stand Fast from combat (Heroic Resolve).`, m.side); refresh(); return false; }
+  if (G.sides[m.side].broken && isHero(m) && engaged(m)) { m.st.act = 2; if (G.cur === m.id) G.cur = null; log(`${nm(m)} calls Stand Fast from combat (Heroic Resolve).`, m.side); refresh(); return false; }
   m.st.act = 1; G.cur = m.id;
   if (m.ringOn && !m.st.ringWill) { m.st.ringWill = 1; if (!await sauronsWill(m)) return false; }
   if (G.mv.sub === 'heroic' && G.mv.hero === m.id) {
@@ -5603,7 +5603,7 @@ async function doRend(w, t, groups) {
   let attacks = S(w).a; if (flag(w, 'monstrousCharge') && w.st.charged) attacks++;
   // Rend (Rules Manual p.91): against a Cavalry model the attacker's player must choose the rider or the Mount. The NPC
   // takes the part with the lower Strength (the easier To Wound); a test that answers 'auto' does the same.
-  const npcPart = U(t).stats[3] <= MOUNTS[t.mount.key].s ? 'rider' : 'mount';
+  const npcPart = !isCav(t) ? 'rider' : U(t).stats[3] <= MOUNTS[t.mount.key].s ? 'rider' : 'mount';
   const part = !isCav(t) ? 'rider' : (isAI(w.side) || window.WT_TEST_AIMCAV === 'auto') ? npcPart : await ask(`<h3>Rend: which part?</h3><p class="sub">${esc(nm(w).split(',')[0])} rends ${esc(nm(t).split(',')[0])}: the rider or the ${esc(MOUNTS[t.mount.key].naam)}.</p><div class="btnrow col"><button class="seal" data-v="rider">The rider · Strength ${U(t).stats[3]}</button><button data-v="mount">The ${esc(MOUNTS[t.mount.key].naam)} · Strength ${MOUNTS[t.mount.key].s}</button></div>`, w.side).then(r => r.v);
   log(`${nm(w)} Rends ${nm(t)}.`, w.side);
   for (let i = 0; i < attacks && t.alive && (part === 'rider' || isCav(t)); i++) await woundRoll({ src: w, str: S(w).s, tgt: t, part, useStr: 1, groups, label: `${nm(w)} Rend → ${part === 'mount' ? MOUNTS[t.mount.key].naam : nm(t)}` });
