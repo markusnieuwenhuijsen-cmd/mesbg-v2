@@ -18,47 +18,16 @@
     sword:  { far: 'models/sword_far_blue.glb',  close: 'models/sword_far_blue.glb',  },
     spear:  { far: 'models/spear_far_blue.glb',  close: 'models/spear_far_blue.glb',  }
   };
-  // THE TABLE: unit key -> its sculpted files by kind ('archer', 'spear', 'sword'; 'hero' for a named hero on foot,
-  // 'mounted' for the same hero on his horse). To add a model: add its GLB files to models/, then one entry here.
-  // A kind without files leaves that figure code-built. The base disc is measured from each file, so no size is typed in.
-  const FILES = {
-    // the Galadhrim Warrior with a banner: Markus's own model, which carries its own banner (no banner is added in code)
-    gal_w: Object.assign({}, SETS, { banner: { far: 'models/gal_banner_far_512.glb', close: 'models/gal_banner_close_1k.glb' } }), riv_w: BLUE_SETS,
-    // the Galadhrim Court Guard: Markus's own model (spear kind, as his gear); it no longer borrows the Galadhrim spear
-    guard_gc: { spear: { far: 'models/guard_gc_far_512.glb', close: 'models/guard_gc_close_1k.glb' } },
-    // the Lothlorien Warrior: its bow, its Wood Elf spear, or else its sword (throwing weapons too)
-    // the Lothlorien Warrior: its bow (archer) or its Wood Elf spear (spear); a bow is shown first, as on every Elf
-    lor_w: { archer: { far: 'models/lor_archer_far_512.glb', close: 'models/lor_archer_close_1k.glb' },
-             spear: { far: 'models/lor_spear_far_512.glb', close: 'models/lor_spear_close_1k.glb' },
-             sword: { far: 'models/lor_sword_far_512.glb', close: 'models/lor_sword_close_1k.glb' } },
-    // the Wood Elf Sentinel: its own bow model (the Sentinel always carries a bow)
-    sentinel: { archer: { far: 'models/sentinel_far_512.glb', close: 'models/sentinel_close_1k.glb' } },
-    // Galadriel, Lady of Light: her own model on foot, as a Hero (her crown and gear as on every Hero)
-    galadriel: { hero: { far: 'models/galadriel_far_512.glb', close: 'models/galadriel_close_1k.glb' },
-                 mirror: { far: 'models/mirror_far_512.glb', close: 'models/mirror_far_512.glb' } },
-    // Celeborn, Lord of Galadhrim: his own model on foot, as a Hero
-    celeborn: { hero: { far: 'models/celeborn_far_512.glb', close: 'models/celeborn_close_1k.glb' } },
-    // Haldir: his model with the bow is used with or without the Elf bow; the bow icon shows only when he takes it
-    haldir: { hero: { far: 'models/haldir_far_512.glb', close: 'models/haldir_close_1k.glb' } },
-    // Rúmil, Warden of Caras Galadhon: his own model on foot, as a Hero
-    rumil: { hero: { far: 'models/rumil_far_512.glb', close: 'models/rumil_close_1k.glb' } },
-    // Orophin, Elf of Lothlorien: his own model on foot, as a Hero
-    lor_cap: { hero: { far: 'models/lor_cap_far_512.glb', close: 'models/lor_cap_close_1k.glb' } },
-    gal_cap: { hero: { far: 'models/gal_cap_far_512.glb', close: 'models/gal_cap_close_1k.glb' } },
-    orophin: { hero: { far: 'models/orophin_far_512.glb', close: 'models/orophin_close_1k.glb' } },
-    gal_knight: { mounted: { far: 'models/gal_knight_far_512.glb', close: 'models/gal_knight_close_1k.glb' }, mountedSh: { far: 'models/gal_knight_sh_far_512.glb', close: 'models/gal_knight_sh_close_1k.glb' } },
-    // Glorfindel on foot; he also stands in while mounted until his own mounted model exists
-    glorfindel: {
-      hero: { far: 'models/glorfindel_far_512.glb', close: 'models/glorfindel_close_2k.glb' },
-      mounted: { far: 'models/glorfindel_mounted_far_512.glb', close: 'models/glorfindel_mounted_close_2k.glb' }
-    },
-    elrond: {
-      hero: { far: 'models/elrond_far_512.glb', close: 'models/elrond_close_1k.glb' },
-      mounted: { far: 'models/elrond_mounted_far_512.glb', close: 'models/elrond_mounted_close_1k.glb' }
-    }
+  // THE TABLE is split by army: each js/figs/<army>.js adds its units with FigFiles.add(). A unit key -> its sculpted
+  // files by kind ('archer', 'spear', 'sword'; 'hero' for a named hero on foot, 'mounted' for the same hero on his
+  // horse, 'banner', 'mirror'). A kind without files leaves that figure code-built. To add a model: add its GLB files
+  // to models/, then one entry in the army's file. The base disc is measured from each file, so no size is typed in.
+  const FILES = {};
+  window.FigFiles = {
+    SETS, BLUE_SETS,
+    add(table) { Object.assign(FILES, table); },
+    table: () => FILES
   };
-  // a Galadhrim Knight on foot (his horse slain, or thrown) looks like the Galadhrim Warrior with the same gear
-  FILES.gal_knight = Object.assign({}, FILES.gal_w, FILES.gal_knight);
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
   const NOT_SHOWN = ['banner', 'horn', 'drum'];
   const bannedKnight = m => m.uid === 'gal_knight' && kindOf(m).indexOf('mounted') === 0;   // his sculpt has no banner: one is added
@@ -104,8 +73,11 @@
   }
   // which sculpted model a figure takes, from its gear (bow first, then spear, else sword)
   function kindOf(m) {
+    if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].beast && (MOUNTS[m.mount.key] || {}).look === 'fellbeast') return 'beast';
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].mounted) return m.gear && m.gear.missile ? 'mounted' : (FILES[m.uid].mountedSh ? 'mountedSh' : 'mounted');
     if (m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].banner) return 'banner';
+    // a drum on the gear: the drummer's own model carries the drum (its file is kind 'drum')
+    if (m.gear && m.gear.drum && FILES[m.uid] && FILES[m.uid].drum) return 'drum';
     if (FILES[m.uid] && FILES[m.uid].hero) return 'hero';
     const mt = m.gear && m.gear.missile && typeof MISSILES !== 'undefined' ? MISSILES[m.gear.missile] : null;
     if (mt && mt.bow) return 'archer';
@@ -115,13 +87,16 @@
   // how far the sculpted figure sinks into the table: its shared base then rests on the grass, not above it
   const SINK = 0;
   const FigModel = {
+    // another file (js/figs-*.js) adds the sculpted units of its army: spec maps kind -> {far, close}
+    register(uid, spec) { FILES[uid] = Object.assign({}, FILES[uid] || {}, spec); },
     ready(uid) { return !!cache[uid]; },
     // a figure is drawn sculpted only if its kind of model is loaded and it stands on its own base
     applies(m) {
       if (m.on != null || !cache[m.uid] || !cache[m.uid][kindOf(m)]) return false;
       // the banner bearer's model carries its own banner; every other banner figure stays code-built
       // a Galadhrim Knight with a banner, mounted, takes the sword and shield model; the banner is added on its pole
-      return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !(k === 'banner' && (kindOf(m) === 'banner' || bannedKnight(m)))));
+      const own = (FILES[m.uid] && FILES[m.uid].own) || [];
+      return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !own.includes(k) && !(k === 'banner' && (kindOf(m) === 'banner' || bannedKnight(m))) && !(k === 'drum' && kindOf(m) === 'drum')));
     },
     // resolves when the files asked for so far have loaded (or failed)
     loaded: Promise.resolve(),
@@ -132,7 +107,7 @@
       const list = [];
       for (const uid of [...new Set(uids)]) {
         if (!FILES[uid]) continue;
-        for (const [kind, k] of Object.entries(FILES[uid])) if (!(cache[uid] && cache[uid][kind])) list.push([uid, kind, k]);
+        for (const [kind, k] of Object.entries(FILES[uid])) if (kind !== 'own' && !(cache[uid] && cache[uid][kind])) list.push([uid, kind, k]);
       }
       const all = Promise.all(list.map(([uid, kind, k]) => gltf(k.far).then(far => {
         if (far) { cache[uid] = cache[uid] || {}; cache[uid][kind] = { far, base: measure(far), close: null, closeBase: null, closing: false, url: k }; }
@@ -143,7 +118,7 @@
     // true while a unit's files are not all in (the army builder asks before it draws a portrait)
     pending(uid) {
       if (!FILES[uid] || location.protocol === 'file:') return false;
-      return Object.keys(FILES[uid]).some(kind => !(cache[uid] && cache[uid][kind]));
+      return Object.keys(FILES[uid]).some(kind => kind !== 'own' && !(cache[uid] && cache[uid][kind]));
     },
     // true when a figure is drawn differently now than when it was built (a mount was lost, or a file has arrived)
     stale(m, g) {
@@ -228,5 +203,7 @@
       }
     }
   };
+  // for tests: which kind of figure a model gets, and the file table, without loading any file
+  FigModel.kindOf = kindOf;
   window.FigModel = FigModel;
 })();

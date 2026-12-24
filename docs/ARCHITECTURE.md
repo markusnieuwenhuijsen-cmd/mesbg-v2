@@ -1,0 +1,112 @@
+# Architecture
+
+How War Table is put together, file by file. Everything here was checked against the code at commit `9c5f4a2` (main, 2026-12-24). Line numbers drift; search for the function name when they do not match.
+
+## Shape of the app
+- A static site: `index.html`, `css/style.css`, `js/*.js`, `models/*.glb`, `img/`. No build, no modules. Scripts are loaded in the order of `index.html`.
+- Two kinds of script:
+  - **Data**: `js/data.js`, `js/data-mordor.js`, `js/data-harad.js`, `js/maps.js`, `js/look.js`. Plain objects and arrays.
+  - **Code**: everything else. Most code files are one `{ … }` block, so their top-level names are private. They talk to each other through `window.*` objects (see below).
+- Screens (`index.html`): `scrMenu`, `scrArmies`, `scrBuild`, `scrOnline`, `scrNpc`, `scrRecord`, `scrHow`, `scrRules`, plus the 3D table with its HUD (`#hud`, `#modal`, `#box`, `#logList`). `showScreen` in `js/builder.js` switches between them.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `index.html` | Markup of all screens, the HUD and the modal; loads three.js and the scripts. |
+| `css/style.css` | The dark and gold look, the HUD layout and the phone layout. |
+| `js/data.js` | Rules data. `BOOKS`, `LISTS` (every army list, playable or locked), `OPEN_LISTS` (playable list key → army code), `SCENARIOS`, `TIERS` (Hero tiers), `MISSILES`, `MOUNTS`, `UNITS` (profiles by unit id), `ARMY` (per army code: name, side, Heroes with their tier, warrior units, rule texts), `RULE_TEXT`, `POWERS` (spell and power texts), `STATUS`. |
+| `js/data-mordor.js` | Adds to the same objects: Minas Morgul (`MM`), The Black Gate (`BG`), Army of the Great Eye (`AGE`), the Nazgûl and the Mordor units. |
+| `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
+| `js/maps.js` | The five battlefields: `MAPS`, `MAP_ORDER` (`classic`, `forest`, `ruins`, `pass`, `marsh`). Plain data: `name`, `theme`, `hills`, `walls`, `lowWalls`, `areas` (woods, water, marsh, rubble), `trees`, `rocks`, `doors`. |
+| `js/look.js` | Emblem and colour for each army card in the menus (`EMBLEMS`). |
+| `js/models.js` | Builds the code-made 3D figures: bodies, helmets, shields, banners, horses, and `STYLES` per unit look. `buildFigure(m)` draws one model. Also sets `MATS`/textures. |
+| `js/figmodel.js` | Loads the sculpted GLB figures from `models/`. `FigFiles` lists which files a unit set uses. `FigModel.load(ids)` loads only the units in the battle. Until a file has loaded, the code-made figure from `models.js` is used. |
+| `js/figs/lothlorien.js`, `js/figs/rivendell.js` | Declare which sculpted files belong to the Lothlórien/Galadhrim and Rivendell/Lindon units (`SETS`, `BLUE_SETS`). |
+| `js/models-mordor.js`, `js/models-eye.js`, `js/models-harad.js` | Figure builders for the Mordor, Great Eye and Harad units. They share helpers through `window.MORDOR3D`. |
+| `js/game.js` | The rules engine and the table: state, terrain, movement, shooting, combat, heroic actions, scenarios, the turn sequence, the input, the render loop, saving and the online glue. About 6,800 lines. Details below. |
+| `js/ai.js` | The NPC. `window.AI`: scores moves, shots, charges, priority and heroics with the real rule odds, weighted by a "temperament" (`GENES`) that it learns (see below). |
+| `js/builder.js` | Menus and the army builder: `PRESETS` (a starting army per list), army and option choice, the NPC journal, training games. Exposes `window.WTB`. |
+| `js/net.js` | Online play (PeerJS). `window.WTNET`: lobby, seats, sending and receiving messages. |
+| `js/record.js` | The Book of Battles: finished battles kept in `localStorage` (`window.WTREC`). |
+| `js/usage.js` | Anonymous usage counts. Sent only from the public `github.io` site. `window.WTUSE`. |
+| `tests/*.spec.js` | Playwright tests, one file per topic. `tests/helpers.js` has `openApp` and `startSmall`. |
+| `playwright.config.js`, `package.json` | Test setup. `npm test` runs Playwright. The app itself needs nothing from npm. |
+| `.github/workflows/tests.yml` | CI: four test shards per pull request and on `main`. |
+| `tools/base/` | One-off Python and Node scripts that prepared the GLB models (cutting, decimating, recolouring). Not used by the app. Needs `trimesh`, `numpy`, `Pillow`, and `@gltf-transform/*` for the `.cjs` script. |
+| `models/` | The sculpted figures the app loads (`*_far_*.glb` for the table, `*_close_*.glb` for close-ups). |
+| `docs/maps/`, `docs/ui-redesign/` | Screenshots of the battlefields and of the redesigned screens. Not used by the app. |
+| `img/` | `tree.png` and `vista.png` (used by the terrain). |
+| `.nojekyll` | Tells GitHub Pages to serve the files as they are. Keep it. |
+
+## Window objects (the way files talk)
+| Object | Set in | Used by |
+|---|---|---|
+| `window.ENGINE` | game.js (end of file) | ai.js (rules queries), the tests (many functions, see the comment in game.js) |
+| `window.AI` | ai.js | game.js (`isAI(...)` branches), builder.js (levels, journal) |
+| `window.startGame(roster, opts)`, `window.stopGame()` | game.js | builder.js, net.js, ai.js (training), tests |
+| `window.WTSAVE` | game.js | builder.js (resume a saved battle) |
+| `window.WTGAME` | game.js | net.js (host and guest messages) |
+| `window.WTNET` | net.js | builder.js, game.js |
+| `window.WTB` | builder.js | tests and the menu |
+| `window.WTREC`, `window.WTUSE` | record.js, usage.js | game.js, builder.js |
+| `window.MAPS`, `window.MAP_ORDER` | maps.js | builder.js |
+| `window.FigModel`, `window.FigFiles` | figmodel.js | game.js, figs/*.js |
+| `window.WT_RENDERER`, `window.WT_U`, `window.WT_PORTRAIT`, `window.showScreen` | game.js, builder.js | tests, models.js, menus |
+| `window.WT_TEST_DICE`, `WT_TEST_FATE`, `WT_TEST_BACKAWAY`, `WT_TEST_MAXMSG`, `WT_TEST_TRANSPORT` | set by tests | game.js, net.js |
+
+## Main state in `js/game.js`
+The battle is one object, `G` (read it with `ENGINE.G` from tests or from the console). Its main fields:
+- `G.models`: every figure. Each has `side`, `uid` (unit id in `UNITS`), `x`, `z`, `r` (base radius), `alive`, `prone`, `st` (per-turn state: `act`, `moved`, `shot`, `cast`…), `fx` (effects that last), `gear`, `M`/`W` (Might and Will), `ux` (upgrades), `mount`, `on` (the model it rides), `wb` (warband index).
+- `G.sides[good|evil]`: army code `key`, name, `broken`, and flags for armies with special rules.
+- `G.ctrl[side]`: `'human'` or `'ai'`.
+- `G.phase`: `deploy`, `priority`, `move`, `shoot`, `fight`, `end`, `over`.
+- `G.turn`, `G.priority` (who has Priority), `G.active` (who acts now), `G.chooser`.
+- `G.dep`: deployment state (Matched Play Guide, see `depStart`).
+- `G.mv`, `G.sh`: sub-state of the Move and Shoot phases (`sub`: `normal`, `heroic`…).
+- `G.fights`: the fights of this turn. `G.duel`: the open combat dialog.
+- `G.obj`, `G.props`, `G.links`, `G.chal`, `G.powers`: objectives and supplies, scenario props (Mirror, drums, nests, Great Eye), linked models (riding, doors), Challenges, active powers.
+- `G.log`, `G.over`, `G.scen`, `G.zone`, `G.edge`, `G.obj`.
+
+Two module-level variables sit outside `G`: `busy` (an action is running; input waits) and `aiBusy` (the NPC is acting).
+
+## Terrain and movement
+- `buildTerrain()` builds the 3D table from `MAP` (set by `setMap(key)`, line ~268). The same data drives the rules: `inWood`, `inDifficult`, `heightAt`, `levelAt`.
+- Blocking and line of sight: `blockedAt`, `los`, `canSee` (line ~1609–1648).
+- Paths: `buildGrid` and `findPath` (line ~1783–1831) search a route over a 0.5″ grid. `costMul` gives the cost of Difficult Terrain and climbs; `crossings` finds the barriers and ledges a path crosses.
+- Movement entry points: `doMove` (line ~3583), `doCharge` (~3695), `dismountSpot`, `throwStop`, `inTheWay` and the Back Away code (~1274–1430, "In The Way").
+
+## Turn sequence
+1. **Setup** (`window.startGame`): `buildArmies` (roster → models), `buildFigures`, `depStart` (Matched Play deployment, objectives first, then warbands in turn).
+2. **`newTurn`** (line ~2321): turn counter up, per-turn state cleared, `freePoints` (Mighty Hero, Staff of Power…), the Serpent's Weapon target on turn 1, Broken checks.
+3. **Priority** (`G.phase = 'priority'`): a roll-off (with the Mirror of Galadriel and Palantír options), the winner chooses who has Priority.
+4. **Move** (`startMovePhase`, ~3350, which first calls `declareHeroics('move')`; `nextMove`, ~4163). Each model activates (`beginActivation`, ~3385), moves or charges, then `finishActivation`.
+5. **Shoot** (`startShootPhase`, ~4481, which calls `declareHeroics('shoot')`; `nextShoot`, ~4709). `canShoot`, `shotInfo`, `shootNeed`, `doShoot` (~4594).
+6. **Fight** (`startFightPhase`, ~4718, which calls `declareHeroics('fight')`; `nextFight`, ~5638). `pairCombats` (~4751) makes the fights; `openCombat` (~4876) opens one: the dice, the Might and Fate prompts, the strikes (`renderDuel`, `closeDuel`), and the Back Away and Make Way choices.
+7. **End** (`endPhase`, ~5644): fire and burning supplies, drums, engines, Victory Points (`scoreVP`, ~5661). Then back to step 2.
+8. **Game over**: `finishGame` (~5716) records the battle; `showOver` shows the result.
+
+`advance()` (~5740) moves the battle one step forward. Human players drive it with clicks and prompts. For the NPC, `aiPump` → `aiStep` (~5752) runs: `AI.movePhase` or `AI.shootPhase` decides the side's actions, then `advance` is called; in the fight phase `openCombat` is opened for each unfinished fight.
+
+## A combat, in short
+`openCombat(f)` takes the models on both sides of a fight, works out their Fight values and Strength, asks the players for Might/Fate (or the NPC decides via `AI.might`), rolls the dice with `d6()`, and turns the result into wounds with `woundNeed` and `wound(t, part, src, groups)` (~2120). `kill` (~2243) removes a model; Broken and Courage checks run from `courageAuto`/`courageBonus`. The dialog stays open until every strike is shown (`closeDuel`).
+
+## Online play
+- `js/net.js` uses PeerJS only to introduce two browsers. After that the browsers talk directly.
+- The **host** runs the rules and the dice. The **guest** sees the same table and sends clicks (`t: 'click'`, `'boxclick'`).
+- Messages (`t`): `hello`, `lobby`, `army`, `ready`, `unready`, `start`, `ping`, `resync`, `full`, `bye`, `piece` (long messages are split into pieces), `snap`, `click`, `box`, `boxclick`, `card`, `modal`, `tray`, `flash`, `next`, `fight`, `undo`, `esc`. The host sends a full snapshot of `G` (`netJSON`) so the guest can resync.
+- `NET.role` is `host` or `guest`; `NET.side` is the army that screen plays. `mine(side)` decides what a screen may click.
+
+## The NPC (`js/ai.js`)
+- Scores each option with rule-based odds: `duelWin`, `pW` (wound odds), `courageOdds`, `value`, `posValue`, `bestMove`, `bestCharge`, `combatOptions`.
+- Its "temperament" is `brain.w`, a set of weights (`GENES`). After each game it changes the weights with an evolution step (`gauss`, `sigma`) and keeps what won. Training games (`training`) mirror the variations.
+- The brain is saved in `localStorage` under `wartable-npc-v1` (`BRAIN_V` = 2 format). Levels (`LEVELS`: squire, veteran, warlord) change how much noise the NPC adds to its choices.
+
+## Saving and the Book of Battles
+- A battle survives a refresh: `saveBattle` writes `G`, the log, the rolls, the NPC brain and the online seat to `localStorage` under `wartable-battle`. `readSave` and `restoreBattle` load it. It is saved only while the battle is live (`live()`); `saveSoon` queues a save and `saveTry` retries while a save is not possible.
+- `js/record.js` keeps finished battles under its own key (`WTREC`).
+
+## Known gotchas
+- An exception inside `openCombat` leaves `busy` set, and the fight phase freezes silently. Look for `pageerror` in tests.
+- A file's `const` names are private to its block. Shared things go through `window.*`.
+- Load order in `index.html` matters.

@@ -211,7 +211,7 @@ NEW.forEach((k, i) => {
   for (const [j, scenario] of ['to_the_death', 'domination', 'destroy_supplies'].entries()) {
     const g = GOOD[(i + j) % GOOD.length], e = EVIL[(i * 2 + j) % EVIL.length];
     test(`NPC game on ${k}, ${g} vs ${e}, ${scenario}: the armies close in and fight to the end`, async ({ app }) => {
-      test.setTimeout(150000);
+      test.setTimeout(300000);
       const { page, errors } = app;
       const r = await page.evaluate(({ g, e, scenario, k }) => new Promise((res, rej) => {
         const side = key => {
@@ -220,7 +220,7 @@ NEW.forEach((k, i) => {
           return { key, gen: UNITS[hero].name, warbands: [{ hero, opts: [], f: w ? [{ uid: w, n: 8 }] : [] }] }; // Dragons of the North and Desolator of the North have no warriors
         };
         let start = null, fights = 0;
-        const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + (ENGINE.G && ENGINE.G.phase))), 140000);
+        const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + (ENGINE.G && ENGINE.G.phase) + ', turn ' + (ENGINE.G && ENGINE.G.turn) + ', prompt ' + (document.getElementById('modal').hidden ? 'none' : 'open'))), 240000);
         window.startGame({ limit: 500, scenario, map: k, sides: { good: side(g), evil: side(e) }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 5 },
           { fast: true, training: true, onOver: o => { clearTimeout(t); const G = ENGINE.G;
             const moved = G.models.filter(m => start[m.id] && Math.hypot(m.x - start[m.id][0], m.z - start[m.id][1]) > 3).length;

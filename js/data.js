@@ -662,9 +662,7 @@ const UNITS = {
            { id: 'bow', naam: 'Elf bow', pts: 2, missile: 'elfbow' },
            { id: 'shsp', naam: 'Shield and Elven spear', pts: 2, shield: 1, spear: 1 },
            { id: 'sh', naam: 'Shield', pts: 1, shield: 1 },
-           { id: 'kg', naam: 'King’s Guard', pts: 1, kingsGuard: 1, onlyWith: ['gilgalad'] },
-           { id: 'kgsh', naam: 'King’s Guard with shield', pts: 2, kingsGuard: 1, shield: 1, onlyWith: ['gilgalad'] },
-           { id: 'kgshsp', naam: 'King’s Guard with shield and Elven spear', pts: 3, kingsGuard: 1, shield: 1, spear: 1, onlyWith: ['gilgalad'] }],
+           { id: 'kg', naam: 'King’s Guard', pts: 1, kingsGuard: 1, onlyWith: ['gilgalad'] }],
     look: { kind: 'elf', style: 'rivendell', height: 1.35 }
   },
   num_w: {
@@ -695,7 +693,7 @@ const UNITS = {
     heroics: ['Heroic Channelling', 'Heroic Defence', 'Heroic Resolve'],
     rules: ['Expert Rider', 'Woodland Creature'], flags: { expertRider: 1, woodland: 1 },
     powers: [['renew', 12, 3], ['bruinen', 0, 4]],
-    opts: [{ id: 'asfaloth', naam: 'Asfaloth', pts: 20, mount: 'asfaloth' }],
+    opts: [{ id: 'asfaloth', naam: 'Asfaloth', pts: 20, mount: 'asfaloth' }, { id: 'hadh', naam: 'Hadhafang', pts: 0, hadhafang: 1, hahGear: 1 }],
     look: { kind: 'elf', style: 'arwen', height: 1.36 }
   },
   lindir: {

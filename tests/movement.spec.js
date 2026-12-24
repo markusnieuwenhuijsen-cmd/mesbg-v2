@@ -140,3 +140,15 @@ test('a charge inside its target’s Control Zone may ignore an overlapping zone
   if (r.spot) { expect(r.entered).toBe(true); expect(r.badBefore).toBeGreaterThanOrEqual(.9); expect(r.endsInContact).toBe(true); }   // the path is checked in steps of 0.1″: a little slack at the corner
   expect(app.errors).toEqual([]);
 });
+
+test('Difficult Terrain counts while any part of the base is in it, not only the centre (Rules Manual p.10)', async ({ app }) => {
+  const { page } = app;
+  const a = await put(page, W(0), -15.5, -14.5);
+  const r = await page.evaluate(id => {
+    const m = ENGINE.G.models[id], w = ENGINE.AREAS.find(q => q.kind === 'wood');
+    // a spot just outside the wood: the centre is clear, but the edge of the base reaches into it
+    const d = w.r + m.r * .5, x = w.x + d, z = w.z;
+    return { centreOpen: !ENGINE.areaAt(x, z), mul: ENGINE.costMul(m, x, z), farOpen: ENGINE.costMul(m, w.x + w.r + m.r * 3, w.z) };
+  }, a);
+  expect(r).toEqual({ centreOpen: true, mul: 2, farOpen: 1 });
+});

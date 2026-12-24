@@ -145,7 +145,9 @@ test.describe('rules', () => {
     const { page } = app;
     await place(page, [[ELROND, 0, 10], [ORC, 0, 8], [ORC2, 2, 10]]);
     await dice(page, 5, 1, 1);                            // cast on a 5; two S2 hits against D4 that need a 5 and fail
-    const r = await page.evaluate(async ({ e, a, b }) => { const G = ENGINE.G; await ENGINE.castResolve(G.models[e], 'bruinen', 4, 1, G.models[e]); return [G.models[a].prone, G.models[b].prone, G.models[a].alive, G.models[b].alive]; }, { e: ELROND, a: ORC, b: ORC2 });
+    await page.evaluate(({ e }) => { const G = ENGINE.G; window.__bruin = ENGINE.castResolve(G.models[e], 'bruinen', 4, 1, G.models[e]); }, { e: ELROND });
+    await page.locator('#box button[data-v="0"]').click();   // the defender picks the first model in range (both are Warriors: no Resist)
+    const r = await page.evaluate(async ({ e, a, b }) => { const G = ENGINE.G; await window.__bruin; return [G.models[a].prone, G.models[b].prone, G.models[a].alive, G.models[b].alive]; }, { e: ELROND, a: ORC, b: ORC2 });
     expect(r).toEqual([1, 1, 1, 1]);
     expect(await diceLeft(page)).toBe(0);
   });

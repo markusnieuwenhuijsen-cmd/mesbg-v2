@@ -27,7 +27,7 @@ test('audit back away', async ({ app }) => { const { page } = app;
         let free = false;
         for (let a = 0; a < 36 && !free; a++) { const x = L.x + Math.sin(a * Math.PI / 18), z = L.z + Math.cos(a * Math.PI / 18);
           let ok = !foes.some(e => Math.hypot(x - e.x, z - e.z) - e.r - L.r <= .06);
-          for (let i = 1; i <= 10 && ok; i++) { const q = L.x + (x - L.x) * i / 10, w = L.z + (z - L.z) * i / 10; const b = ENGINE.blockedAt(q, w, L, 1); if (b) ok = false; }
+          for (let i = 1; i <= 50 && ok; i++) { const q = L.x + (x - L.x) * i / 50, w = L.z + (z - L.z) * i / 50; const b = ENGINE.blockedAt(q, w, L, 1); if (b) ok = false; }   // every 0.02" (a wall band under 0.1" was stepped over before)
           if (ok) free = true; }
         if (free) { out.freeNull++; if (out.ex.length < 4) out.ex.push({ k, L: [L.x, L.z, L.r], W: [W.x, W.z], why: 'free line but Trapped' }); }
         continue;
