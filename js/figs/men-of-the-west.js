@@ -19,7 +19,8 @@
     knight_da: { sword: { far: 'models/motw/knight_da.glb', close: 'models/motw/knight_da.glb' }, spear: { far: 'models/motw/knight_da.glb', close: 'models/motw/knight_da.glb' }, archer: { far: 'models/motw/knight_da.glb', close: 'models/motw/knight_da.glb' } , mounted: { far: 'models/motw/knight_lance.glb', close: 'models/motw/knight_lance.glb' } },
     maa_da: { sword: { far: 'models/motw/maa_da.glb', close: 'models/motw/maa_da.glb' }, spear: { far: 'models/motw/maa_da.glb', close: 'models/motw/maa_da.glb' }, archer: { far: 'models/motw/maa_da.glb', close: 'models/motw/maa_da.glb' } },
     // Warrior of Minas Tirith: the option models from the index (MESBG_Cleaned), each with the same sculpt texture
-    w_mt: { sword: { far: 'models/motw/w_sh.glb', close: 'models/motw/w_sh.glb' }, spear: { far: 'models/motw/w_shsp.glb', close: 'models/motw/w_shsp.glb' }, archer: { far: 'models/motw/w_bow.glb', close: 'models/motw/w_bow.glb' }, banner: { far: 'models/motw/w_banner.glb', close: 'models/motw/w_banner.glb' } },
+    // the horn-and-shield option has no model of its own: the shield model is used, the horn shows as its badge
+    w_mt: { own: ['horn'], sword: { far: 'models/motw/w_sh.glb', close: 'models/motw/w_sh.glb' }, spear: { far: 'models/motw/w_shsp.glb', close: 'models/motw/w_shsp.glb' }, archer: { far: 'models/motw/w_bow.glb', close: 'models/motw/w_bow.glb' }, banner: { far: 'models/motw/w_banner.glb', close: 'models/motw/w_banner.glb' } },
     w_rohan: { sword: { far: 'models/motw/w_rohan.glb', close: 'models/motw/w_rohan.glb' }, spear: { far: 'models/motw/w_rohan.glb', close: 'models/motw/w_rohan.glb' }, archer: { far: 'models/motw/w_rohan.glb', close: 'models/motw/w_rohan.glb' } },
   });
 })();
