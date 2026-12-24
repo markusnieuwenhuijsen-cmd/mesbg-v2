@@ -5740,6 +5740,12 @@ async function endPhase() {
   if (low.length || (G.maxTurns && G.turn >= G.maxTurns)) return finishGame();
   await newTurn();
 }
+/* Line of Command (Húrin, Minas Tirith): while Húrin is alive and on the battlefield, the opponent gains no Victory Points for
+   wounding or slaying a General with the Gondor keyword */
+function lineOfCommand(side) {
+  const gen = G.models[G.sides[side].general];
+  return !!gen && kwHas(gen, 'Gondor') && alive(side).some(m => m.uid === 'hurin');
+}
 function scoreVP() {
   const vp = { good: 0, evil: 0 }, rows = { good: [], evil: [] };
   const broken = s => G.sides[s].broken || brokenNow(s);
@@ -5756,7 +5762,7 @@ function scoreVP() {
         if (burnt > theirs) add(1, 'destroyed more supplies than the enemy');
       }
       const big = G.scen === 'domination' ? 2 : 3;
-      if (gen) { if (!gen.alive) add(big, 'enemy General slain'); else if (gen.lost) add(1, 'enemy General wounded'); }
+      if (gen && !lineOfCommand(e)) { if (!gen.alive) add(big, 'enemy General slain'); else if (gen.lost) add(1, 'enemy General wounded'); }
       if (broken(e)) add(broken(s) ? 1 : 3, broken(s) ? 'enemy Broken' : 'enemy Broken, we are not');
       if (G.scen === 'destroy_supplies') { if (!bn(e)) add(2, 'enemy has no banner left'); if (bn(s) > bn(e)) add(2, 'more banners than the enemy'); else if (bn(s)) add(1, 'own banner still flying'); }
     }
@@ -5766,7 +5772,7 @@ function scoreVP() {
   for (const s of ['good', 'evil']) {
     const e = other(s), gen = G.models[G.sides[e].general];
     const add = (n, t) => { if (n) { vp[s] += n; rows[s].push([t, n]); } };
-    if (gen) { if (!gen.alive) add(5, 'enemy General slain'); else if (gen.lost && gen.w === 1) add(3, 'enemy General badly wounded'); else if (gen.lost) add(1, 'enemy General wounded'); }
+    if (gen && !lineOfCommand(e)) { if (!gen.alive) add(5, 'enemy General slain'); else if (gen.lost && gen.w === 1) add(3, 'enemy General badly wounded'); else if (gen.lost) add(1, 'enemy General wounded'); }
     if (broken(e)) add(broken(s) ? 3 : 5, broken(s) ? 'enemy Broken' : 'enemy Broken, we are not');
     if (!bn(e)) add(2, 'enemy has no banner left');
     if (bn(s) > bn(e)) add(2, 'more banners than the enemy'); else if (bn(s)) add(1, 'own banner still flying');

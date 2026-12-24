@@ -6,7 +6,8 @@ const MT_RULES = {
   good: { key: 'MT', gen: 'Captain of Minas Tirith', warbands: [
     { hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 3 }] },
     { hero: 'ingold', opts: [], f: [] },
-    { hero: 'boromir_wt', opts: [], f: [] }] },
+    { hero: 'boromir_wt', opts: [], f: [] },
+    { hero: 'hurin', opts: [], f: [] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
 };
 
@@ -84,6 +85,19 @@ test.describe('Minas Tirith: Resolute Fighter', () => {
 
   test('Son of Gondor: without a charge Boromir gets no bonus', async ({ app }) => {
     expect(await boromirFight(app.page, 0)).not.toContain('Son of Gondor');
+    expect(app.errors).toEqual([]);
+  });
+
+  test('Line of Command: while Húrin lives the enemy gains no points for slaying the Gondor General', async ({ app }) => {
+    const { page } = app;
+    const kill = ids => page.evaluate(ids => { for (const id of ids) ENGINE.G.models.find(m => m.uid === id).alive = 0; ENGINE.G.ver++; }, ids);
+    await kill(['cap_mt']);
+    const withHurin = await page.evaluate(() => ENGINE.scoreVP());
+    expect(withHurin.rows.evil.map(r => r[0])).not.toContain('enemy General slain');
+    await page.evaluate(() => { const G = ENGINE.G; G.models.find(m => m.uid === 'cap_mt').alive = 1; G.models.find(m => m.uid === 'hurin').alive = 0; G.ver++; });
+    await kill(['cap_mt']);
+    const without = await page.evaluate(() => ENGINE.scoreVP());
+    expect(without.rows.evil.map(r => r[0])).toContain('enemy General slain');
     expect(app.errors).toEqual([]);
   });
 });
