@@ -1321,6 +1321,8 @@ function doBackAway(l, sp, notes) {
     if (notes) notes.push(`${nm(o)} Makes Way for ${nm(l)}.`);
   }
   const x0 = l.x, z0 = l.z; l.x = sp.x; l.z = sp.z; animPath(l, [[x0, z0], [l.x, l.z]]);
+  // the Log is shared online, so both players see where each model went after a Duel
+  log(`${nm(l)} backs away${sp.mw && sp.mw.length ? ' (' + sp.mw.map(w => nm(G.models[w.id])).join(', ') + ' make way)' : ''}.`, l.side);
 }
 /* "We cannot get out, they are coming.": Moria Goblins fighting an enemy that would be Trapped gain +1 Fight */
 function cannotGetOut(f) {
@@ -5023,7 +5025,7 @@ async function resolveDuel() {
     if (sp) doBackAway(l, sp, notes);
     else if (flag(l, 'agility')) notes.push(`${nm(l)} cannot Back Away, but Preternatural Agility: he never counts as Trapped.`);
     else if (dropSpot(l, winners)) { falls.push({ l, sp: dropSpot(l, winners) }); notes.push(`${nm(l)} has nowhere to Back Away but over the edge: he will fall once the Strikes are made.`); }
-    else { trapped.add(l.id); notes.push(`${nm(l)} cannot Back Away and is Trapped: double Strikes.`); }
+    else { trapped.add(l.id); notes.push(`${nm(l)} cannot Back Away and is Trapped: double Strikes.`); log(`${nm(l)} cannot Back Away and is Trapped.`, l.side); }
   }
   G.ver++;
   if (ender) {
