@@ -18,68 +18,15 @@
     sword:  { far: 'models/sword_far_blue.glb',  close: 'models/sword_far_blue.glb',  },
     spear:  { far: 'models/spear_far_blue.glb',  close: 'models/spear_far_blue.glb',  }
   };
-  // THE TABLE: unit key -> its sculpted files by kind ('archer', 'spear', 'sword'; 'hero' for a named hero on foot,
-  // 'mounted' for the same hero on his horse). To add a model: add its GLB files to models/, then one entry here.
-  // A kind without files leaves that figure code-built. The base disc is measured from each file, so no size is typed in.
-  const FILES = {
-    // the Galadhrim Warrior with a banner: Markus's own model, which carries its own banner (no banner is added in code)
-    gal_w: Object.assign({}, SETS, { banner: { far: 'models/gal_banner_far_512.glb', close: 'models/gal_banner_close_1k.glb' } }), riv_w: BLUE_SETS,
-    // the Galadhrim Court Guard: Markus's own model (spear kind, as his gear); it no longer borrows the Galadhrim spear
-    guard_gc: { spear: { far: 'models/guard_gc_far_512.glb', close: 'models/guard_gc_close_1k.glb' } },
-    // the Lothlorien Warrior: its bow, its Wood Elf spear, or else its sword (throwing weapons too)
-    // the Lothlorien Warrior: its bow (archer) or its Wood Elf spear (spear); a bow is shown first, as on every Elf
-    lor_w: { archer: { far: 'models/lor_archer_far_512.glb', close: 'models/lor_archer_close_1k.glb' },
-             spear: { far: 'models/lor_spear_far_512.glb', close: 'models/lor_spear_close_1k.glb' },
-             sword: { far: 'models/lor_sword_far_512.glb', close: 'models/lor_sword_close_1k.glb' } },
-    // the Wood Elf Sentinel: its own bow model (the Sentinel always carries a bow)
-    sentinel: { archer: { far: 'models/sentinel_far_512.glb', close: 'models/sentinel_close_1k.glb' } },
-    // Galadriel, Lady of Light: her own model on foot, as a Hero (her crown and gear as on every Hero)
-    galadriel: { hero: { far: 'models/galadriel_far_512.glb', close: 'models/galadriel_close_1k.glb' },
-                 mirror: { far: 'models/mirror_far_512.glb', close: 'models/mirror_far_512.glb' } },
-    // Celeborn, Lord of Galadhrim: his own model on foot, as a Hero
-    celeborn: { hero: { far: 'models/celeborn_far_512.glb', close: 'models/celeborn_close_1k.glb' } },
-    // Haldir: his model with the bow is used with or without the Elf bow; the bow icon shows only when he takes it
-    haldir: { hero: { far: 'models/haldir_far_512.glb', close: 'models/haldir_close_1k.glb' } },
-    // Rúmil, Warden of Caras Galadhon: his own model on foot, as a Hero
-    rumil: { hero: { far: 'models/rumil_far_512.glb', close: 'models/rumil_close_1k.glb' } },
-    // Orophin, Elf of Lothlorien: his own model on foot, as a Hero
-    lor_cap: { hero: { far: 'models/lor_cap_far_512.glb', close: 'models/lor_cap_close_1k.glb' } },
-    gal_cap: { hero: { far: 'models/gal_cap_far_512.glb', close: 'models/gal_cap_close_1k.glb' } },
-    orophin: { hero: { far: 'models/orophin_far_512.glb', close: 'models/orophin_close_1k.glb' } },
-    gal_knight: { mounted: { far: 'models/gal_knight_far_512.glb', close: 'models/gal_knight_close_1k.glb' }, mountedSh: { far: 'models/gal_knight_sh_far_512.glb', close: 'models/gal_knight_sh_close_1k.glb' } },
-    // Glorfindel on foot; he also stands in while mounted until his own mounted model exists
-    glorfindel: {
-      hero: { far: 'models/glorfindel_far_512.glb', close: 'models/glorfindel_close_2k.glb' },
-      mounted: { far: 'models/glorfindel_mounted_far_512.glb', close: 'models/glorfindel_mounted_close_2k.glb' }
-    },
-    elrond: {
-      hero: { far: 'models/elrond_far_512.glb', close: 'models/elrond_close_1k.glb' },
-      mounted: { far: 'models/elrond_mounted_far_512.glb', close: 'models/elrond_mounted_close_1k.glb' }
-    },
-    // Smaug, the Desolator: one model (Markus's MESBG pack, MESBG_Cleaned), used for the far and the close-up view
-    smaug: { hero: { far: 'models/smaug.glb', close: 'models/smaug.glb' } },
-    // the Dragon (Dragons of the North, Moria): one model for every combination of options; the options show as badges
-    dragon: { hero: { far: 'models/dragon.glb', close: 'models/dragon.glb' } },
-    // the Cave Drake (Moria, Dragons of the North)
-    cave_drake: { hero: { far: 'models/cave_drake.glb', close: 'models/cave_drake.glb' } },
-    // Moria and Depths of Moria: the Heroes, one model each (sources in models/SOURCES.md)
-    durburz: { hero: { far: 'models/moria_durburz.glb', close: 'models/moria_durburz.glb' } },
-    druzhag: { hero: { far: 'models/moria_druzhag.glb', close: 'models/moria_druzhag.glb' } },
-    groblog: { hero: { far: 'models/moria_groblog.glb', close: 'models/moria_groblog.glb' } },
-    ashrak: { hero: { far: 'models/moria_ashrak.glb', close: 'models/moria_ashrak.glb' } },
-    // the Moria Goblin Warriors: one model per weapon (bow, spear, else shield and sword); the same files serve every list
-    gob_w: { archer: { far: 'models/moria_gob_archer.glb', close: 'models/moria_gob_archer.glb' },
-             spear: { far: 'models/moria_gob_spear.glb', close: 'models/moria_gob_spear.glb' },
-             sword: { far: 'models/moria_gob_sword.glb', close: 'models/moria_gob_sword.glb' } },
-    // the Blackshield Warriors (Moria): spear or sword
-    bs_w: { spear: { far: 'models/moria_bs_spear.glb', close: 'models/moria_bs_spear.glb' },
-            sword: { far: 'models/moria_bs_sword.glb', close: 'models/moria_bs_sword.glb' } },
-    prowler: { sword: { far: 'models/moria_prowler.glb', close: 'models/moria_prowler.glb' } },
-    dweller: { sword: { far: 'models/moria_dweller.glb', close: 'models/moria_dweller.glb' } },
-    cave_troll: { sword: { far: 'models/moria_cave_troll.glb', close: 'models/moria_cave_troll.glb' } }
+  // THE TABLE is split by army: each js/figs/<army>.js adds its units with FigFiles.add(). A unit key -> its sculpted
+  // files by kind ('archer', 'spear', 'sword'; 'hero' for a named hero on foot, 'mounted' for the same hero on his
+  // horse, 'banner', 'mirror'). A kind without files leaves that figure code-built. To add a model: add its GLB files
+  // to models/, then one entry in the army's file. The base disc is measured from each file, so no size is typed in.
+  const FILES = {};
+  window.FigFiles = {
+    SETS, BLUE_SETS,
+    add(table) { Object.assign(FILES, table); }
   };
-  // a Galadhrim Knight on foot (his horse slain, or thrown) looks like the Galadhrim Warrior with the same gear
-  FILES.gal_knight = Object.assign({}, FILES.gal_w, FILES.gal_knight);
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
   const NOT_SHOWN = ['banner', 'horn', 'drum'];
   const bannedKnight = m => m.uid === 'gal_knight' && kindOf(m).indexOf('mounted') === 0;   // his sculpt has no banner: one is added
