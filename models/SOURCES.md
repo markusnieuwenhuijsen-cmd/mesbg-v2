@@ -26,7 +26,7 @@ Each file: the sculpt's JPEG texture restored byte for byte (hash checked by too
 | moria_gob_archer.glb | Moria Goblin Warrior, bow | Moria_Goblin_Warrior_Bow__90e52fe7.glb | 90e52fe7 |
 | moria_gob_spear.glb | Moria Goblin Warrior, spear | Moria_Goblin_Warrior_Spear__270a6013.glb | 270a6013 |
 | moria_gob_sword.glb | Moria Goblin Warrior, shield (sword kind) | Moria_Goblin_Warrior_Shield__ea1ef135.glb | ea1ef135 |
-| moria_bs_sword.glb | Moria Blackshield Warrior | Moria_Blackshield__c33b372d.glb | c33b372d |
+| moria_bs_sword.glb | Moria Blackshield Warrior (turned 180 degrees to face the front; sculpt JPEG unchanged) | Moria_Blackshield__c33b372d.glb | c33b372d |
 | moria_bs_spear.glb | Moria Blackshield Warrior, spear | Moria_Blackshield_Spear__f9434335.glb | f9434335 |
 
 ## Moria, the rest (MESBG_Cleaned)
