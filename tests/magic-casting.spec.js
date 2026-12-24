@@ -80,13 +80,16 @@ test.describe('Wrath of Bruinen: the defending player chooses the Resisting mode
       G.models[t].x = 0; G.models[t].z = 2; G.models[t].W = 2;
       G.models[w].x = 1; G.models[w].z = 2; G.ver++;
     }, { e: ELROND, t: ORC_CAP, w: ORC_CAP + 1 });
-    await dice(page, 6);                                   // the casting die only: no Resist is rolled if the warrior is chosen
+    // the casting die, then 6s for every later roll (the Strength 2 hits): no Resist is rolled if the warrior is chosen,
+    // and a queue that runs out would fall back to random dice
+    await dice(page, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6);
     await page.evaluate(() => { window.__b = ENGINE.castResolve(ENGINE.G.models[7], 'bruinen', 4, 1, ENGINE.G.models[7]); });
     await page.locator('#box button[data-v="1"]').click(); // defender picks the warrior
     await page.evaluate(() => window.__b);
-    const r = await page.evaluate(({ t, w }) => ({ cap: !!ENGINE.G.models[t].prone, war: !!ENGINE.G.models[w].prone }), { t: ORC_CAP, w: ORC_CAP + 1 });
+    const r = await page.evaluate(({ t, w }) => ({ cap: !!ENGINE.G.models[t].prone, war: !!ENGINE.G.models[w].prone, warAlive: !!ENGINE.G.models[w].alive }), { t: ORC_CAP, w: ORC_CAP + 1 });
     expect(r.cap).toBe(true);
-    expect(r.war).toBe(true);
+    // the S2 hit takes the warrior down (Prone, or removed if its wound is lost)
+    expect(r.war || !r.warAlive).toBe(true);
     expect(errors).toEqual([]);
   });
 });
