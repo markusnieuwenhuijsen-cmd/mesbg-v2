@@ -7,7 +7,7 @@ const MT_RULES = {
     { hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 3 }] },
     { hero: 'ingold', opts: [], f: [] },
     { hero: 'boromir_wt', opts: [], f: [] },
-    { hero: 'hurin', opts: [], f: [] }] },
+    { hero: 'hurin', opts: [], f: [{ uid: 'fountain_guard', n: 1 }] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
 };
 
@@ -98,6 +98,21 @@ test.describe('Minas Tirith: Resolute Fighter', () => {
     await kill(['cap_mt']);
     const without = await page.evaluate(() => ENGINE.scoreVP());
     expect(without.rows.evil.map(r => r[0])).toContain('enemy General slain');
+    expect(app.errors).toEqual([]);
+  });
+
+  test('Protectors of the White Tree: a Guard of the Fountain Court within 6" of the Gondor General is Dominant (2)', async ({ app }) => {
+    const { page } = app;
+    const r = await page.evaluate(() => {
+      const G = ENGINE.G, gd = G.models.find(m => m.uid === 'fountain_guard'), gen = G.models.find(m => m.uid === 'cap_mt');
+      gen.x = 0; gen.z = 10; gd.x = 0; gd.z = 14; G.ver++;
+      const near = ENGINE.dominance(gd);
+      gd.x = 0; gd.z = 30; G.ver++;
+      const far = ENGINE.dominance(gd);
+      return { near, far };
+    });
+    expect(r.near).toBe(2);
+    expect(r.far).toBe(1);
     expect(app.errors).toEqual([]);
   });
 });

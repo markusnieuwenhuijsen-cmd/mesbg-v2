@@ -87,7 +87,7 @@ Object.assign(UNITS, {
     opts: [{ id: 'banner', naam: 'Exchange lance and shield for banner', pts: 25, banner: 1 }], look: { kind: 'man', style: 'citadel', height: 1.3 } },
   fountain_guard: { name: 'Guard of the Fountain Court', side: 'good', pts: 10, base: 25,
     kw: ['Man', 'Gondor', 'Infantry', 'Elite'], stats: [6, 4, 4, 3, 6, 1, 1, 7, 6], mwf: null,
-    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, spear', rules: ['Bodyguard', 'Protectors of the White Tree'], flags: { bodyguard: 1 },
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, spear', rules: ['Bodyguard', 'Protectors of the White Tree'], flags: { bodyguard: 1, protectorsTree: 1 },
     opts: [], look: { kind: 'man', style: 'citadel', height: 1.3 } },
   citadel_guard: { name: 'Citadel Guard', side: 'good', pts: 8, base: 25,
     kw: ['Man', 'Gondor', 'Infantry', 'Elite'], stats: [6, 4, 4, 3, 5, 1, 1, 7, 6], mwf: null,
