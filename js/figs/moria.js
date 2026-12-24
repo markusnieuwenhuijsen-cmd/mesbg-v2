@@ -18,7 +18,8 @@
     bs_w: { spear: one('bs_spear'), sword: one('bs_sword') },
     prowler: { sword: one('prowler') },
     dweller: { sword: one('dweller') },
-    cave_troll: { sword: one('cave_troll') },
+    // the Cave Troll with a spear: the same unit, so the same model (the weapon icon shows the spear)
+    cave_troll: { sword: one('cave_troll'), spear: one('cave_troll') },
     // the Warg Marauder: the Warg with its three riders (the riders that dismount fight as Goblin Warriors)
     // (its base gear is an Orc bow, so kindOf answers 'archer' too: the same file for both)
     warg_marauder: { sword: one('warg_marauder'), archer: one('warg_marauder') },

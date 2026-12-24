@@ -1,19 +1,18 @@
-// Which unit and option combinations of Moria, Depths of Moria, Dragons of the North, Desolator of the North and
-// The Beornings have no sculpted GLB. Nothing is loaded: for each model the game asks for a figure kind, and we check
+// Which unit and option combinations of the open armies (OPEN_LISTS) have no sculpted GLB. Nothing is loaded: for each model the game asks for a figure kind, and we check
 // that the file table has an entry for it and that the file exists on disk. Only units in ALLOWED may stay code-built.
 const fs = require('fs');
 const path = require('path');
 const { test, expect, openApp, startSmall, SMALL } = require('./helpers');
 test.setTimeout(600000);
 
-// code-built on purpose, see models/SOURCES.md: Ashrak (heap of rock, left out); the Cave Troll with a spear
-// (no sculpted troll with a spear exists in the packs yet; the spear troll stays code-built until one is supplied)
-const ALLOWED = ['ashrak sword', 'cave_troll spear'];
-const ARMIES = ['MO', 'DM', 'DN', 'DS', 'BE'];
+// code-built on purpose, see models/SOURCES.md: Ashrak (heap of rock, left out)
+const ALLOWED = ['ashrak sword'];
 const ROOT = path.join(__dirname, '..');
 
-test('every Moria, Dragon and Beorning unit and option has a sculpted GLB (or is allowed)', async ({ page }) => {
+test('every unit and option of Moria, Depths, Dragons, Desolator and Beornings has a sculpted GLB (or is allowed)', async ({ page }) => {
   await openApp(page, { render: false });
+  // by default only the armies whose models are on main; FIGURE_ALL=1 checks every open army (for the report)
+  const ARMIES = process.env.FIGURE_ALL ? await page.evaluate(() => Object.values(OPEN_LISTS)) : ['MO', 'DM', 'DN', 'DS', 'BE'];
   const missing = new Map(); // "army uid kind" -> the option sets that need it
   for (const key of ARMIES) {
     const warbands = await page.evaluate(k => {
@@ -34,7 +33,8 @@ test('every Moria, Dragon and Beorning unit and option has a sculpted GLB (or is
       }
       return out;
     }, key);
-    const side = key === 'BE' ? 'good' : 'evil';
+    // the army under test plays evil; SMALL good is only the opponent
+    const side = 'evil';
     const sides = { good: SMALL.good, evil: SMALL.evil };
     sides[side] = { key, gen: 'test', warbands };
     await startSmall(page, { sides });
