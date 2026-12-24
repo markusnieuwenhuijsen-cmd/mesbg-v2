@@ -64,6 +64,14 @@ Object.assign(UNITS, {
     heroics: [], rules: ['Ancient Enemies (Dwarf)(Elf)', 'Dominant (4)', 'Large Target', 'Terror'],
     flags: { ancientEnemies: ['Dwarf', 'Elf'], largeTarget: 1, terror: 1, monster: 1 },
     opts: [], look: { kind: 'troll', height: 2.3 }
+  },
+  gundabad_war_bat: {
+    name: 'War Bat', side: 'evil', pts: 25, base: 40,
+    kw: ['Bat', 'Gundabad', 'Infantry', 'Beast'], stats: [12, 3, 6, 4, 4, 2, 2, 7, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Razor-sharp teeth and talons',
+    heroics: [], rules: ['Fly', 'Piercing Talons', 'Pluck'],
+    flags: { fly: 1, piercingTalons: 1, pluck: 1 },
+    opts: [], look: { kind: 'crebain', height: 0.9 }
   }
 });
 
@@ -89,7 +97,7 @@ Object.assign(ARMY, {
   GUN: {
     naam: 'Army of Gundabad', side: 'evil',
     heroes: { azog: 'legend', bolg: 'valour', gundabad_orc_captain: 'fortitude' },
-    warriors: ['gundabad_orc_warrior', 'gundabad_berserker', 'gundabad_troll'],
+    warriors: ['gundabad_orc_warrior', 'gundabad_berserker', 'gundabad_troll', 'gundabad_war_bat'],
     regels: [
       ['Ancient Enemies (Dwarf)(Elf)', 'Re-rolls 1s To Wound in Combat against Dwarves and Elves.']
     ]

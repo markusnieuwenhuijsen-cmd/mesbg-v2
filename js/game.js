@@ -2097,6 +2097,8 @@ function poisonNow(o) {
 }
 const poisonMastered = m => alive(m.side).some(b => b.fx.poisons && edge(b, m) <= 6);
 async function woundRoll(o) {
+  // Piercing Talons (War Bat): +1 To Wound when making Strikes in a turn in which it Charges
+  if (o.strike && o.src && flag(o.src, 'piercingTalons') && o.src.st.charged) o.mod = (o.mod || 0) + 1;
   if (window.__wounds) window.__wounds.push({ src: o.src ? o.src.id : null, str: o.str, tgt: o.tgt ? o.tgt.id : null, mod: o.mod || 0 });   // read-only test hook
   const { tgt } = o; const part = o.part || 'rider';
   if (o.src && o.src.side !== tgt.side) {
@@ -3775,6 +3777,28 @@ async function doDismount(m, px, pz) {
   if (moveBudget(m) < .05) for (const o of riders) finishActivation(o);
   refresh(); return true;
 }
+/* Pluck (War Bat): when it Charges, it may pick one enemy model on a 25mm base that it moved over; on a D6 of 4+ that model is knocked Prone.
+   The path is the charge path (spot.pts). The picked model is the human's choice, the NPC takes the first one in the path. */
+async function pluck(m, e, pts, groups) {
+  const seen = new Set(), over = [];
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .1));
+    for (let k = 0; k <= n; k++) {
+      const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n;
+      for (const o of G.models) if (o.alive && o !== m && o !== e && o.side !== m.side && o.on == null && U(o).base === 25 && !seen.has(o.id) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) { seen.add(o.id); over.push(o); }
+    }
+  }
+  if (!over.length) return;
+  let pick = over[0];
+  if (!isAI(m.side) && over.length > 1) {
+    const v = (await ask(`<h3>Pluck</h3><p class="sub">${esc(nm(m).split(',')[0])} may pick one enemy on a 25mm base it moved over: on a 4+ it is knocked Prone.</p><div class="btnrow">${over.map((o, i) => `<button data-v="${i}">${esc(nm(o).split(',')[0])}</button>`).join('')}</div>`, m.side)).v;
+    pick = over[+v] || over[0];
+  }
+  const r = d6(), ok = r >= 4 && pick.alive;
+  groups.push({ label: `Pluck: ${nm(m)} on ${nm(pick)}`, side: m.side, dice: [r], ok, res: ok ? 'knocked Prone' : 'holds its feet' });
+  tray('Pluck', groups);
+  if (ok) { await knockOver(pick, groups, m); log(`${nm(pick)} is plucked off its feet by ${nm(m)}.`, m.side); }
+}
 async function doCharge(m, e, forAI, pref) {
   if (flag(m, 'warBeast')) return doTrample(m, e.x, e.z, { forAI });
   if (e.on != null) return flash(`${nm(e)} rides a War Beast and cannot be charged.`);
@@ -3867,6 +3891,7 @@ async function doCharge(m, e, forAI, pref) {
   log(`${nm(m)} charges ${nm(e)}${spot.also && spot.also.length ? ' and ' + spot.also.map(nm).join(' and ') : ''} (${fmt(spot.cost)})${spot.over || (G.links || []).some(L => L.a === m.id && linkOn(L)) ? ', who defends his position' : ''}.`, m.side);
   goldPickup(m, spot.pts);
   if (takeShards(m)) undo[undo.length - 1].clean = false;
+  if (flag(m, 'pluck')) await pluck(m, e, spot.pts, groups);
   if (whirl.length) await whirlOfSteel(m, whirl);
   if (flag(m, 'fellLight')) { undo[undo.length - 1].clean = false; await fellLight(m); }
   if (!U(m).powers || m.st.cast) finishActivation(m);
@@ -6957,7 +6982,7 @@ window.ENGINE = {
   bondKiller, issueChallenge, allianceMod, mType, doomOn, doomStop,
   poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
   get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
-  canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, seesToCharge, canSee, hatredOf, dominance, voiceStart, courageBonus, shotsAllowed, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
+  canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, seesToCharge, canSee, hatredOf, dominance, voiceStart, courageBonus, shotsAllowed, doMove, doCharge, pluck, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, dropSpot, barrierOf, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, doBarge, doHurl, doRend, stampedeTest, allianceMod, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,

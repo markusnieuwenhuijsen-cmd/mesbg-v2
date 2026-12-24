@@ -10,7 +10,8 @@ const TTA = {
   gundabad_orc_captain: { pts: 60, stats: [6, 5, 5, 5, 7, 2, 2, 6, 7] },
   gundabad_orc_warrior: { pts: 9, stats: [6, 4, 5, 4, 5, 1, 1, 7, 8] },
   gundabad_berserker: { pts: 15, stats: [8, 4, 5, 4, 5, 2, 1, 4, 8] },
-  gundabad_troll: { pts: 120, stats: [6, 7, 4, 7, 8, 3, 4, 6, 7] }
+  gundabad_troll: { pts: 120, stats: [6, 7, 4, 7, 8, 3, 4, 6, 7] },
+  gundabad_war_bat: { pts: 25, stats: [12, 3, 6, 4, 4, 2, 2, 7, 8] }
 };
 
 const GUN_BIG = { key: 'GUN', gen: 'Azog, the Defiler', warbands: [
@@ -25,6 +26,41 @@ const GUN_BIG_WB = [
 const MOTW_FOOT = { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] };
 
 test.describe('the Army of Gundabad (draft)', () => {
+  test('War Bat: Piercing Talons adds +1 To Wound only in a turn it Charges; Pluck knocks a 25mm enemy it moved over Prone on a 4+', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: {
+      good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] },
+      evil: { key: 'GUN', gen: 'Gundabad Orc Captain', warbands: [{ hero: 'gundabad_orc_captain', opts: [], f: [{ uid: 'gundabad_war_bat', n: 2 }] }] } } });
+    const ids = await page.evaluate(() => {
+      const G = ENGINE.G;
+      return { bat: G.models.find(m => m.side === 'evil' && m.uid === 'gundabad_war_bat').id, foe: G.models.find(m => m.side === 'good' && m.uid === 'w_mt').id };
+    });
+    await page.evaluate(({ bat, foe }) => {
+      const G = ENGINE.G, b = G.models[bat], f = G.models[foe];
+      b.x = 0; b.z = 10; f.x = 0; f.z = 13; ENGINE.refigure(b); ENGINE.refigure(f); G.ver++;
+    }, ids);
+    // Piercing Talons: a Strike made in the turn of a charge gets +1 To Wound; the same Strike without a charge does not
+    const mods = await page.evaluate(({ bat, foe }) => {
+      const G = ENGINE.G, b = G.models[bat], f = G.models[foe], out = [];
+      window.__wounds = [];
+      b.st = { charged: 1 }; ENGINE.woundRoll({ src: b, str: 4, tgt: f, strike: 1, part: 'rider', noMight: 1, groups: [], label: 'x' });
+      b.st = {}; ENGINE.woundRoll({ src: b, str: 4, tgt: f, strike: 1, part: 'rider', noMight: 1, groups: [], label: 'y' });
+      return window.__wounds.map(w => w.mod);
+    }, ids);
+    expect(mods).toEqual([1, 0]);
+    // Pluck: the bat moves from (0,10) to (0,16) over the enemy at (0,13); a 4 knocks it Prone
+    await dice(page, 4);
+    const pr = await page.evaluate(({ bat, foe }) => {
+      const G = ENGINE.G, b = G.models[bat], f = G.models[foe];
+      const groups = [];
+      f.alive = true; f.prone = 0; f.x = 0; f.z = 13; G.ver++;   // the Strikes above may have slain it; Pluck needs a live model
+      return ENGINE.pluck(b, { id: -1, alive: true, side: 'evil', x: 0, z: 16, r: 0.5 }, [[0, 10], [0, 16]], groups).then(() => ({ prone: !!f.prone }));
+    }, ids);
+    expect(pr.prone).toBe(true);
+    expect(app.errors).toEqual([]);
+  });
+
+
   test('its units cost what Tabletop Admiral says, the list is registered and closed to players', async ({ app }) => {
     const r = await app.page.evaluate(TTA => ({
       army: !!ARMY.GUN, naam: ARMY.GUN && ARMY.GUN.naam,
