@@ -32,3 +32,4 @@ Collection: MESBG_Cleaned for all files. Steam Workshop id = source_id.
 
 ## legolas.glb, elladan.glb, elladan_horses.glb
 - Legolas Greenleaf (MESBG_Cleaned bf9bfae7), Elladan (25c77eb7), Elladan Horses (42109db3, MESBG_Cleaned). Base 40 mm via fix_model.py, sculpt hash OK. Legolas's horse option has no mounted file yet.
+- legolas_horse.glb: rotated 270 degrees on the root node (rotate_yaw.py) so the horse's head points at the enemy (checked from the opponent side; 0, 90, 180 compared in /mnt/project-files/models-check/motw-legolas-horse-angles.png).
