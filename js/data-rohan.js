@@ -154,3 +154,7 @@ Object.assign(UNITS, {
     rules: ['Expert Rider', 'Vanguard'], flags: { expertRider: 1, vanguard: 1 },
     opts: [{ id: 'horse', naam: 'Horse', pts: 5, mount: 'horse' }] }
 });
+
+/* The Price of Grief (Éomer): if Théoden or Éowyn is removed as a casualty, Éomer re-rolls failed To Wound rolls in Strikes for the rest
+   of the game (engine: game.js kill + woundRoll). Not built: "when Éomer Moves he must Charge an enemy model if possible". */
+Object.assign(UNITS.eomer.flags, { priceGrief: 1 });

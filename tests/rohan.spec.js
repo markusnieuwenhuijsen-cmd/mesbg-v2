@@ -199,3 +199,40 @@ test.describe('Kingdom of Rohan NPC games', () => {
     });
   }
 });
+
+/* The Price of Grief: when Théoden or Éowyn is removed as a casualty, Éomer re-rolls failed To Wound rolls in Strikes. */
+const POG = {
+  good: { key: 'KR', gen: 'Théoden, King of Rohan', warbands: [
+    { hero: 'theoden', opts: [], f: [] },
+    { hero: 'eomer', opts: ['ff'], f: [{ uid: 'w_rohan', n: 2 }] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('Kingdom of Rohan: The Price of Grief', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: POG }); });
+
+  // a Strike of Éomer at Strength 4 into a Defence 5 warrior needs a 5+: a first roll of 2 fails, and a re-roll of 6 wounds
+  const strike = page => page.evaluate(async () => {
+    const G = ENGINE.G, eo = G.models.find(m => m.uid === 'eomer'), orc = G.models.find(m => m.uid === 'orc_w');
+    const groups = [];
+    const ok = await ENGINE.woundRoll({ src: eo, str: 4, tgt: orc, part: 'rider', strike: 1, noMight: true, groups, label: 'Strike' });
+    return { ok, first: groups.map(g => g.dice).flat() };
+  });
+
+  test('when Théoden is slain, Éomer re-rolls failed To Wound rolls in Strikes', async ({ app }) => {
+    const { page } = app;
+    await page.evaluate(() => { const G = ENGINE.G, t = G.models.find(m => m.uid === 'theoden'); ENGINE.kill(t, 'is slain'); });
+    await dice(page, 2, 6);
+    const r = await strike(page);
+    expect(r.ok).toBe(true);
+    expect(await diceLeft(page)).toBe(0);                 // the 2 was re-rolled into the 6
+  });
+
+  test('before Théoden falls, Éomer does not re-roll', async ({ app }) => {
+    const { page } = app;
+    await dice(page, 2, 6);
+    const r = await strike(page);
+    expect(r.ok).toBe(false);
+    expect(await diceLeft(page)).toBe(1);                 // the 6 was not used
+  });
+});
