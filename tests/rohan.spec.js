@@ -180,25 +180,31 @@ test.describe('Kingdom of Rohan: Spear Mastery', () => {
 
 /* NPC against NPC: a Kingdom of Rohan army against the White Hand, three turns, no errors. */
 test.describe('Kingdom of Rohan NPC games', () => {
-  for (const scenario of ['to_the_death', 'domination']) {
-    test(`Kingdom of Rohan vs White Hand, ${scenario}, runs to the end without errors`, async ({ app }) => {
+  const GAMES = [
+    ['to_the_death', { hero: 'eomer', opts: ['ff'], f: [{ uid: 'w_rohan', n: 6 }, { uid: 'rohan_outrider', n: 2 }] }],
+    ['domination', { hero: 'eomer', opts: ['ff'], f: [{ uid: 'w_rohan', n: 6 }, { uid: 'rohan_outrider', n: 2 }] }],
+    ['destroy_supplies', { hero: 'theoden', opts: [], f: [{ uid: 'w_rohan', n: 6 }, { uid: 'rider_rohan', n: 2 }] }],
+    ['to_the_death', { hero: 'theoden', opts: [], f: [{ uid: 'w_rohan', n: 4 }, { uid: 'rider_rohan', n: 4 }] }],
+    ['domination', { hero: 'eomer', opts: ['ff'], f: [{ uid: 'w_rohan', n: 4 }, { uid: 'rider_rohan', n: 4 }] }],
+  ];
+  GAMES.forEach(([scenario, w], gi) => {
+    test(`Kingdom of Rohan vs White Hand, game ${gi + 1} (${scenario}), runs to the end without errors`, async ({ app }) => {
       test.setTimeout(120000);
       const { page, errors } = app;
-      const over = await page.evaluate(({ scenario }) => new Promise((res, rej) => {
-        const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + (ENGINE.G && ENGINE.G.phase))), 100000);
+      const over = await page.evaluate(({ scenario, w }) => new Promise((res, rej) => {
+        const t = setTimeout(() => rej(new Error("game did not finish in time, phase " + (ENGINE.G && ENGINE.G.phase))), 400000);
         window.startGame({ limit: 500, scenario, sides: {
-          good: { key: 'KR', gen: 'Éomer, Marshal of the Riddermark', warbands: [
-            { hero: 'eomer', opts: ['ff'], f: [{ uid: 'w_rohan', n: 6 }, { uid: 'rohan_outrider', n: 2 }] }] },
+          good: { key: 'KR', gen: 'Éomer, Marshal of the Riddermark', warbands: [w] },
           evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 8 }] }] } },
-          ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 3 },
+          ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 40 },
           { fast: true, training: true, onOver: o => { clearTimeout(t); res(o); } });
-      }), { scenario });
+      }), { scenario, w });
       expect(['good', 'evil', null]).toContain(over.win);
       expect(over.vp.good).toBeGreaterThanOrEqual(0);
       expect(over.vp.evil).toBeGreaterThanOrEqual(0);
       expect(errors).toEqual([]);
     });
-  }
+  });
 });
 
 /* The Price of Grief: when Théoden or Éowyn is removed as a casualty, Éomer re-rolls failed To Wound rolls in Strikes. */
