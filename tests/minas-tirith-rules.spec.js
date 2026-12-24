@@ -339,3 +339,26 @@ test.describe('Minas Tirith: The Bladelord\'s Skill (Knight of the White Tower)'
   });
 });
 
+
+test.describe('Minas Tirith: Wizard\'s Pupil through a whole turn', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: MT_RULES }); });
+
+  test('Good wins the Priority roll and gives Priority away: Faramir is Dominant (2) for the turn', async ({ app }) => {
+    const { page } = app;
+    await dice(page, 6, 1);                         // Good 6, Evil 1: Good wins the Priority roll
+    await page.evaluate(() => { ENGINE.newTurn(); });
+    const give = page.locator('#modal button[data-v="evil"], #box button[data-v="evil"]').first();
+    await expect(give).toBeVisible();
+    await give.click();
+    // Priority is set once the choice is made; the turn then waits at the Move phase, so newTurn itself is not awaited
+    await expect.poll(() => page.evaluate(() => ENGINE.G.phase)).toBe('move');
+    const r = await page.evaluate(() => {
+      const G = ENGINE.G, fa = G.models.find(m => m.uid === 'faramir');
+      return { pupil: G.pupil, priority: G.priority, dom: ENGINE.dominance(fa) };
+    });
+    expect(r.priority).toBe('evil');
+    expect(r.pupil && r.pupil.side).toBe('good');
+    expect(r.dom).toBe(2);
+    expect(app.errors).toEqual([]);
+  });
+});
