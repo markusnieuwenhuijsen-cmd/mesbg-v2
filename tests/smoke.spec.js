@@ -49,16 +49,17 @@ const open = Object.values(OPEN_LISTS);
 const GOOD = open.filter(k => ARMY[k].side === 'good'), EVIL = open.filter(k => ARMY[k].side === 'evil');
 for (const g of GOOD) for (const e of EVIL) for (const scenario of ['to_the_death', 'domination', 'destroy_supplies']) {
   test(`NPC game ${g} vs ${e}, ${scenario}, runs to the end without errors`, async ({ app }) => {
-    test.setTimeout(120000);
+    // NPC games: CI runners are about 5x slower than a local run (a game takes 50-75 s under load locally), so the caps are per game and generous; the timer still ends a stuck game
+    test.setTimeout(300000);
     const { page, errors } = app;
-    const over = await page.evaluate(({ g, e, scenario }) => new Promise((res, rej) => {
+    const over =await page.evaluate(({ g, e, scenario }) => new Promise((res, rej) => {
       // the first Hero of each army that is allowed, with up to 8 warriors of its first warrior type
       const side = key => {
         const A = ARMY[key], hero = Object.keys(A.heroes).find(h => UNITS[h] && !UNITS[h].unique && UNITS[h].hero) || Object.keys(A.heroes)[0];
         const w = A.warriors.find(u => UNITS[u] && !UNITS[u].hero && !UNITS[u].crew);
         return { key, gen: UNITS[hero].name, warbands: [{ hero, opts: [], f: w ? [{ uid: w, n: 8 }] : [] }] };
       };
-      const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + (ENGINE.G && ENGINE.G.phase))), 100000);
+      const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + (ENGINE.G && ENGINE.G.phase) + ', turn ' + (ENGINE.G && ENGINE.G.turn) + ', prompt ' + (document.getElementById('modal').hidden ? 'none' : 'open'))), 240000);
       window.startGame({ limit: 500, scenario, sides: { good: side(g), evil: side(e) }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 3 },
         { fast: true, training: true, onOver: o => { clearTimeout(t); res(o); } });
     }), { g, e, scenario });

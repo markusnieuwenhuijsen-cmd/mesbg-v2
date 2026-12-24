@@ -45,7 +45,7 @@ test('both sides declare it: a roll decides who goes first, 1-3 Evil', async ({ 
   await setup(page);
   for (const [roll, first] of [[3, OCAP], [4, CAP]]) {
     await dice(page, roll);
-    expect(await page.evaluate(async ids => (await ENGINE.heroicOrder(ids, 'Heroic Shoot'))[0], [CAP, OCAP])).toBe(first);
+    expect(await page.evaluate(async ids => (await ENGINE.heroicOrder(ids, 'Heroic Shoot'))[0], [CAP, OCAP])).toBe(first);   // heroicOrder is async (the player picks the order of two Heroes on one side)
   }
 });
 
