@@ -39,3 +39,29 @@ test.describe('Expert Rider', () => {
     expect(await diceLeft(page)).toBe(1);                     // the 6 was not used
   });
 });
+
+/* The sample army: Éomer, Captain of Rohan on foot and Warriors of Rohan, placed on the table through the engine.
+   The army is registered (ARMY.KR) but not open: the builder does not offer it yet. */
+const KR_SAMPLE = {
+  good: { key: 'KR', gen: 'Éomer, Marshal of the Riddermark', warbands: [
+    { hero: 'eomer', opts: ['ff'], f: [{ uid: 'w_rohan', n: 4 }] },
+    { hero: 'cap_rohan', opts: [], f: [{ uid: 'w_rohan', n: 2 }] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('Kingdom of Rohan sample army', () => {
+  test('the army is registered but not open, and its sample army is on the table', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: KR_SAMPLE });
+    const r = await page.evaluate(() => ({
+      open: Object.values(OPEN_LISTS).includes('KR'),
+      key: ENGINE.G.sides.good.key,
+      good: ENGINE.G.models.filter(m => m.side === 'good').map(m => m.uid)
+    }));
+    expect(r.open).toBe(false);
+    expect(r.key).toBe('KR');
+    expect(r.good.filter(u => u === 'w_rohan').length).toBe(6);
+    expect(r.good).toContain('eomer');
+    expect(r.good).toContain('cap_rohan');
+  });
+});

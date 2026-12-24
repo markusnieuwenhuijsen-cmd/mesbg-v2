@@ -82,3 +82,19 @@ const ROHAN_WARRIORS = {
     gear: 'Armour, shield, hand weapon, bow, horse', rules: ['Expert Rider', 'Spear Mastery', 'Arise, Riders of Rohan!'],
     opts: [{ name: 'Banner', pts: 25, choose: 'a' }, { name: 'Throwing spears', pts: 2, choose: 'a' }] }
 };
+
+/* Registration (not open yet: OPEN_LISTS has no KR, so the builder does not offer the army).
+   Only units that already have a figure are registered here: Éomer, Captain of Rohan and Warrior of Rohan (Men of the West
+   units, reused). The other Rohan heroes and the Rider and Outrider warriors wait for their models (see ROHAN_UNITS). */
+Object.assign(ARMY, {
+  KR: {
+    naam: 'Kingdom of Rohan', side: 'good',
+    heroes: { eomer: 'valour', cap_rohan: 'fortitude' },
+    warriors: ['w_rohan'],
+    regels: [
+      ['“Ride for ruin and the world’s ending”', 'Friendly Rohan Cavalry gain +1 Strength on a turn in which they Charge. (Not built yet.)'],
+      ['Home of the Horse Lords', 'When rolling for their Horse Lord special rule, friendly models pass on a natural 5+ rather than a 6. (Not built yet.)'],
+      ['Composition', 'Riders of Rohan do not count towards the Bow Limit. (Not built yet.)']
+    ]
+  }
+});
