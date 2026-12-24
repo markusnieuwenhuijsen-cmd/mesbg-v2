@@ -92,9 +92,9 @@ Object.assign(ARMY, {
     heroes: { eomer: 'valour', cap_rohan: 'fortitude' },
     warriors: ['w_rohan'],
     regels: [
-      ['“Ride for ruin and the world’s ending”', 'Friendly Rohan Cavalry gain +1 Strength on a turn in which they Charge. (Not built yet.)'],
-      ['Home of the Horse Lords', 'When rolling for their Horse Lord special rule, friendly models pass on a natural 5+ rather than a 6. (Not built yet.)'],
-      ['Composition', 'Riders of Rohan do not count towards the Bow Limit. (Not built yet.)']
+      ['“Ride for ruin and the world’s ending”', 'Friendly Rohan Cavalry gain +1 Strength on a turn in which they Charge.'],
+      ['Home of the Horse Lords', 'When rolling for their Horse Lord special rule, friendly models pass on a natural 5+ rather than a 6.'],
+      ['Composition', 'Riders of Rohan do not count towards the Bow Limit.']
     ]
   }
 });

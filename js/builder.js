@@ -235,7 +235,8 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (fu.must && !o) err.push(`${fu.name} must choose an equipment option.`);
       const mis = (o && o.missile) || fu.missile;
       // Rivendell: with Elrond in the army, Rivendell Knights do not count towards the Bow Limit
-      if (mis && MISSILES[mis].bow && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond'))) bows += f.n;
+      // Kingdom of Rohan (TTA Composition): Riders of Rohan do not count towards the Bow Limit
+      if (mis && MISSILES[mis].bow && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond')) && !(key === 'KR' && f.uid === 'rider_rohan')) bows += f.n;
       if (o && o.missile && MISSILES[o.missile].thrown) throws += f.n;
       if (fu.cavalry) cav += f.n;
       if (fu.flags.eagle) eagles += f.n;
