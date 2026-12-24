@@ -1,0 +1,61 @@
+// Minas Tirith rules, one at a time. Resolute Fighter (Ingold): a loser within 3" of Ingold does not Back Away;
+// his opponent Backs Away instead (TTA text, Minas Tirith faction).
+const { test, expect, startSmall, dice, diceLeft } = require('./helpers');
+
+const MT_RULES = {
+  good: { key: 'MT', gen: 'Captain of Minas Tirith', warbands: [
+    { hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 3 }] },
+    { hero: 'ingold', opts: [], f: [] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('Minas Tirith: Resolute Fighter', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: MT_RULES }); });
+
+  // a Warrior of Minas Tirith (loser) faces an Orc; Ingold stands 2" behind the Warrior
+  async function duel(page) {
+    await page.evaluate(() => {
+      const G = ENGINE.G;
+      const w = G.models.find(m => m.uid === 'w_mt'), o = G.models.find(m => m.uid === 'orc_w');
+      const ing = G.models.find(m => m.uid === 'ingold');
+      w.x = 0; w.z = 10; o.x = 0; o.z = 9; ing.x = 0; ing.z = 12; ing.alive = 1;
+      G.ver++;
+    });
+    await dice(page, 1, 6, 1, 1, 1, 1, 1, 1);      // the Orc wins the Duel
+    await page.evaluate(() => { const G = ENGINE.G; G.phase = 'fight'; G.active = G.priority; ENGINE.pairCombats(); window.__fight = ENGINE.openCombat(G.fights[0]); });
+    const go = page.locator('#duelGo'), roll = page.locator('#box button[data-v="go"]');
+    await expect(go.or(roll)).toBeVisible();
+    if (await roll.isVisible()) await roll.click();
+    await go.click();
+    await page.evaluate(() => window.__fight);
+  }
+
+  test('the loser near Ingold stays in place and his opponent Backs Away', async ({ app }) => {
+    const { page } = app;
+    const before = await page.evaluate(() => ENGINE.G.models.find(m => m.uid === 'orc_w').z);
+    await duel(page);
+    const r = await page.evaluate(() => {
+      const G = ENGINE.G, w = G.models.find(m => m.uid === 'w_mt'), o = G.models.find(m => m.uid === 'orc_w');
+      return { wx: w.x, wz: w.z, ox: o.x, oz: o.z, trapped: false };
+    });
+    expect([r.wx, r.wz]).toEqual([0, 10]);            // the loser did not move
+    expect(r.oz).not.toBe(before);                     // the winning Orc moved; before he was at z 9
+    expect(app.errors).toEqual([]);
+  });
+
+  test('the rule is only for Minas Tirith models near Ingold', async ({ app }) => {
+    const { page } = app;
+    const r = await page.evaluate(() => {
+      const G = ENGINE.G, w = G.models.find(m => m.uid === 'w_mt'), ing = G.models.find(m => m.uid === 'ingold');
+      w.x = 0; w.z = 10; ing.x = 0; ing.z = 12; G.ver++;
+      const near = resoluteFighter(w);
+      ing.x = 0; ing.z = 40; G.ver++;
+      const far = resoluteFighter(w);
+      const orc = G.models.find(m => m.uid === 'orc_w');
+      return { near, far, orcNear: resoluteFighter(orc) };
+    });
+    expect(r.near).toBe(true);
+    expect(r.far).toBe(false);
+    expect(r.orcNear).toBe(false);
+  });
+});

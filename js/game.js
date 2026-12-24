@@ -1255,6 +1255,13 @@ async function callousLeadership() {
     G.ver++;
   }
 }
+/* Resolute Fighter (Ingold, Minas Tirith): Ingold and friendly Gondor Warriors within 3" of him do not Back Away when they lose a Duel */
+function resoluteFighter(l) {
+  if (!l.alive || G.sides[l.side].key !== 'MT') return false;
+  const ing = alive(l.side).find(o => o.uid === 'ingold');
+  if (!ing || edge(ing, l) > 3 + 1e-6) return false;
+  return l === ing || (!isHero(l) && kwHas(l, 'Gondor'));
+}
 /* Back Away (Rules Manual, Fight Phase): a model that loses a Duel moves a full 1" in a straight line, in any
    direction. It may cross enemy Control Zones, but it may not end in base contact with an enemy, nor cross
    another model, impassable terrain, an obstacle it would have to jump or climb, or the board edge.
@@ -5154,6 +5161,14 @@ async function resolveDuel() {
       // Immovable Object: he never Backs Away and is never Trapped; those fighting him Back Away instead
       notes.push(`${nm(l)} is an Immovable Object: he does not Back Away, and his opponents step back instead.`);
       for (const w of winners.filter(w => touching(w, l) && !w.prone)) { const sp = backAwaySpot(w, [l]); if (sp) doBackAway(w, sp, notes); }
+      continue;
+    }
+    // Resolute Fighter (Ingold, Minas Tirith): a loser near Ingold does not Back Away; his opponent Backs Away instead
+    if (!held && !ender && resoluteFighter(l)) {
+      const wouldTrap = !backAwaySpot(l, winners);
+      notes.push(`Resolute Fighter: ${nm(l)} does not Back Away; the enemy Backs Away instead.`);
+      for (const w of winners.filter(w => touching(w, l) && !w.prone)) { const sp = backAwaySpot(w, [l]); if (sp) doBackAway(w, sp, notes); }
+      if (wouldTrap) { trapped.add(l.id); notes.push(`${nm(l)} would be Trapped: double Strikes.`); }
       continue;
     }
     if (l.prone) { trapped.add(l.id); notes.push(`${nm(l)} is Prone and counts as Trapped.`); continue; }
