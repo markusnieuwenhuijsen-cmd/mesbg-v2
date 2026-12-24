@@ -35,6 +35,12 @@ function loadPeer() {
   return peerLoad;
 }
 const testMode = () => window.WT_TEST_TRANSPORT === 'bc';
+/* A relay (TURN) for lines that cannot be made directly, e.g. on a public wifi that keeps devices apart.
+   Left null until an account exists: fill in { urls, username, credential } from the relay's dashboard. */
+const RELAY = null;
+const peerOpts = extra => RELAY
+  ? Object.assign({ debug: 0, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, RELAY] } }, extra)
+  : Object.assign({ debug: 0 }, extra);
 /* WebRTC only promises messages up to about 16 KB, so bigger ones go in pieces */
 const PIECE = 6000; let pieceId = 0; const pieces = {};
 function send(m) {
@@ -93,7 +99,7 @@ async function openHost(again) {
   const retryHost = () => { closeAll(); setTimeout(() => { if (S.role === 'host' && S.state === 'playing' && !S.peer) openHost(true); }, 5000); };
   try { await loadPeer(); } catch (e) { return giveUp(e.message); }
   const start = () => {
-    S.peer = new Peer(PREFIX + S.code, { debug: 0 });
+    S.peer = new Peer(PREFIX + S.code, peerOpts());
     S.peer.on('open', () => draw());
     S.peer.on('connection', c => {
       const key = c.metadata && c.metadata.key, back = key && key === S.guestKey;
@@ -120,7 +126,7 @@ async function join(code) {
   S.error = ''; S.lost = !!S.again; draw();
   if (testMode()) { openBC(); send({ t: 'hello', v: 1 }); return; }
   try { await loadPeer(); } catch (e) { return fail(e.message); }
-  S.peer = new Peer({ debug: 0 });
+  S.peer = new Peer(peerOpts());
   S.peer.on('open', () => {
     const c = S.peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { key: S.key } });
     attachConn(c);
