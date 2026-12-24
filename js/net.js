@@ -20,7 +20,7 @@ const S = {
   error: '', lost: false, miss: 0
 };
 // the screen that runs the game checks now and then that the other screen shows the same table
-setInterval(() => { if (S.role === 'host' && S.state === 'playing' && window.WTGAME && WTGAME.running && (S.conn || S.bc)) send({ t: 'ping', sig: WTGAME.sig() }); }, 2500);
+setInterval(() => { if (S.role === 'host' && S.state === 'playing' && window.WTGAME && WTGAME.running && linked()) send({ t: 'ping', sig: WTGAME.sig() }); }, 2500);
 
 /* ---------- transport ---------- */
 let peerLoad = null;
@@ -35,6 +35,95 @@ function loadPeer() {
   return peerLoad;
 }
 const testMode = () => window.WT_TEST_TRANSPORT === 'bc';
+const linked = () => !!((S.conn && S.conn.open) || S.bc || (S.mq && S.mq.client.connected));
+
+/* ---------- a relay for lines that cannot be made directly ----------
+   When the direct line fails (for example on a public wifi that keeps devices apart), the messages
+   go through a public MQTT broker over a secure websocket instead. The broker only sees a hash of the
+   code and encrypted messages. The key comes from the code, so only the two players can read them. */
+const RELAY_URL = 'wss://broker.hivemq.com:8884/mqtt';
+const RELAY_LIB = 'https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js';
+const RELAY_WAIT = 20000;
+let relayLib = null;
+function loadRelay() {
+  if (window.mqtt) return Promise.resolve();
+  if (!relayLib) relayLib = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = RELAY_LIB; s.onload = res;
+    s.onerror = () => { relayLib = null; rej(new Error('The relay library could not be loaded.')); };
+    document.head.appendChild(s);
+  });
+  return relayLib;
+}
+const enc = s => new TextEncoder().encode(s);
+const b64 = u8 => btoa(String.fromCharCode(...u8));
+const unb64 = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+async function relayKeys(code) {
+  const base = await crypto.subtle.importKey('raw', enc('wartable-key-v1:' + code), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: enc('wartable-relay-v1'), iterations: 100000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc('wartable-topic-v1:' + code)));
+  return { key, topic: 'wartable/v1/' + Array.from(h.slice(0, 16), x => x.toString(16).padStart(2, '0')).join('') };
+}
+/* one connection to the broker for this game; the host listens on /h and the guest on /g */
+async function openRelay(code, role) {
+  await loadRelay();
+  const { key, topic } = await relayKeys(code);
+  const client = mqtt.connect(RELAY_URL, { clientId: 'wt' + role + Math.random().toString(36).slice(2, 10), clean: true, reconnectPeriod: 3000, connectTimeout: 15000 });
+  const out = topic + (role === 'host' ? '/g' : '/h'), inn = topic + (role === 'host' ? '/h' : '/g');
+  const R = { client, key, out, role, q: Promise.resolve(), inq: Promise.resolve(), subscribed: null };
+  R.subscribed = new Promise((res, rej) => client.on('connect', () => client.subscribe(inn, { qos: 1 }, e => e ? rej(e) : res())));
+  R.subscribed.catch(() => { });
+  client.on('error', e => console.warn('relay', e));
+  client.on('message', (t, payload) => {
+    if (t !== inn) return;
+    R.inq = R.inq.then(async () => {
+      let m; try { m = JSON.parse(await unseal(R, payload)); } catch (e) { return; }
+      if (S.mq === R) onData(m);
+    });
+  });
+  return R;
+}
+async function seal(R, m) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, R.key, enc(JSON.stringify(m))));
+  const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
+  return b64(all);
+}
+async function unseal(R, payload) {
+  const all = unb64(new TextDecoder().decode(payload));
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, R.key, all.slice(12)));
+}
+function mqSend(m) {
+  const R = S.mq; if (!R) return;
+  R.q = R.q.then(async () => { R.client.publish(R.out, await seal(R, m), { qos: 1 }); }).catch(e => console.warn('relay send', e));
+}
+/* the host opens its listening line as soon as the game has a code */
+async function openRelayHost() {
+  const code = S.code;
+  if (S.mq) { try { S.mq.client.end(true); } catch (e) { } S.mq = null; }
+  try {
+    const R = await openRelay(code, 'host');
+    if (S.code !== code || S.role !== 'host') return R.client.end(true);
+    S.mq = R;
+  } catch (e) { console.warn('relay', e); }
+}
+/* the guest's direct line failed: try the same game through the relay, once */
+async function relayJoin(code) {
+  if (S.relay || S.state !== 'joining' || S.code !== code) return;
+  S.relay = true;
+  const c = S.conn; S.conn = null; try { c && c.close(); } catch (e) { }
+  let R;
+  try {
+    R = await openRelay(code, 'guest');
+    S.mq = R;
+    await Promise.race([R.subscribed, new Promise((_, rej) => setTimeout(() => rej(new Error('relay timeout')), RELAY_WAIT))]);
+  } catch (e) { console.warn('relay', e); if (S.state === 'joining') fail(JOIN_FAILED); return; }
+  if (S.mq !== R || S.state !== 'joining') return;
+  // the host may not be listening yet, so say hello again every few seconds until the lobby answers
+  const again = setInterval(() => { if (S.mq !== R || S.state !== 'joining') return clearInterval(again); send({ t: 'hello', v: 1 }); }, 3000);
+  send({ t: 'hello', v: 1 });
+  setTimeout(() => { if (S.mq === R && S.state === 'joining') fail(JOIN_FAILED); }, RELAY_WAIT);
+}
 /* A relay (TURN) for lines that cannot be made directly, e.g. on a public wifi that keeps devices apart.
    Left null until an account exists: fill in { urls, username, credential } from the relay's dashboard. */
 const RELAY = null;
@@ -61,14 +150,16 @@ function rawSend(m) {
   try {
     if (S.bc) { const j = JSON.stringify(m); if (window.WT_TEST_MAXMSG && j.length > window.WT_TEST_MAXMSG) return; S.bc.postMessage({ from: S.role, m: JSON.parse(j) }); }
     else if (S.conn && S.conn.open) S.conn.send(m);
+    else if (S.mq) mqSend(m);
   } catch (e) { console.warn('send failed', e); }
 }
 function closeAll() {
-  const { conn, peer, bc } = S;
-  S.conn = S.peer = S.bc = null;   // first, so that closing the old line is not taken for a lost connection
+  const { conn, peer, bc, mq } = S;
+  S.conn = S.peer = S.bc = S.mq = null;   // first, so that closing the old line is not taken for a lost connection
   try { conn && conn.close(); } catch (e) { }
   try { peer && peer.destroy(); } catch (e) { }
   try { bc && bc.close(); } catch (e) { }
+  try { mq && mq.client.end(true); } catch (e) { }
 }
 function attachConn(c) {
   S.conn = c;
@@ -78,7 +169,7 @@ function attachConn(c) {
   // connection) only as an error, without a close. Without this the guest waits forever.
   c.on('error', e => {
     console.warn('connection', e);
-    if (S.conn === c && !c.open && S.role === 'guest' && S.state === 'joining') fail(JOIN_FAILED);
+    if (S.conn === c && !c.open && S.role === 'guest' && S.state === 'joining') relayJoin(S.code);
   });
 }
 const JOIN_FAILED = 'Could not set up a connection to the game. Check the code, make sure your opponent is online, and try again.';
@@ -115,13 +206,14 @@ async function openHost(again) {
     });
   };
   start();
+  if (!testMode()) openRelayHost();
 }
 /* ---------- guest ---------- */
 async function join(code) {
   code = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code.length !== 5) { S.error = 'A game code has 5 letters or digits.'; return draw(); }
   closeAll();
-  S.role = 'guest'; S.code = code; S.left = false; S.state = 'joining';
+  S.role = 'guest'; S.code = code; S.left = false; S.state = 'joining'; S.relay = false;
   const kept = seat(); S.key = kept && kept.code === code ? kept.key : newCode() + newCode();   // shows the host that it is the same player who comes back
   S.error = ''; S.lost = !!S.again; draw();
   if (testMode()) { openBC(); send({ t: 'hello', v: 1 }); return; }
@@ -131,7 +223,7 @@ async function join(code) {
     const c = S.peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { key: S.key } });
     attachConn(c);
     c.on('open', () => send({ t: 'hello', v: 1 }));
-    setTimeout(() => { if (S.conn === c && !c.open && S.role === 'guest' && S.state === 'joining') fail(JOIN_FAILED); }, JOIN_WAIT);
+    setTimeout(() => { if (S.conn === c && !c.open && S.role === 'guest' && S.state === 'joining') relayJoin(code); }, JOIN_WAIT);
   });
   S.peer.on('error', e => {
     if (e.type === 'peer-unavailable') return fail(`No open game with the code ${code}. Check the code, or ask your opponent to create the game again.`);
@@ -230,11 +322,11 @@ function refreshBuild() { if (!$('scrBuild').hidden && B().R.mode === 'online') 
 function otherHTML() {
   const os = other(S.side), key = S.oppArmy ? S.oppArmy.key : null;
   return `<h3 class="${os}">${esc(SIDE_NAME[os])} <small>· your opponent</small></h3>
-    <div class="oppwait"><p>${!S.conn && !S.bc ? 'Not connected.' : S.oppReady ? `Ready for battle${key && typeof ARMY !== 'undefined' && ARMY[key] ? ' with ' + esc(ARMY[key].naam) : ''}.` : 'Still mustering their army…'}</p>
+    <div class="oppwait"><p>${!linked() ? 'Not connected.' : S.oppReady ? `Ready for battle${key && typeof ARMY !== 'undefined' && ARMY[key] ? ' with ' + esc(ARMY[key].naam) : ''}.` : 'Still mustering their army…'}</p>
     <p class="muted">You will see their army on the table, during deployment.</p></div>`;
 }
 function status() {
-  if (!S.conn && !S.bc) return 'The connection to your opponent is lost.';
+  if (!linked()) return 'The connection to your opponent is lost.';
   if (S.ready && S.oppReady) return 'Both armies are ready…';
   if (S.ready) return 'Your army is ready. Waiting for your opponent…';
   return S.oppReady ? 'Your opponent is ready. Press Ready for battle when your army is complete.' : 'Muster your army, then press Ready for battle.';
@@ -335,7 +427,7 @@ window.WTNET = {
   seat, rejoin() { const s = seat(); if (s) join(s.code); }, over: dropSeat,
   open() { if (S.state === 'error') S.state = 'choose'; draw(); }
 };
-addEventListener('beforeunload', () => { if (S.conn || S.bc) send({ t: 'bye' }); });
+addEventListener('beforeunload', () => { if (linked()) send({ t: 'bye' }); });
 const q = new URLSearchParams(location.search).get('join');
 if (q) { S.joinCode = q.toUpperCase().slice(0, 5); setTimeout(() => { if (B()) { B().show('scrOnline'); } }, 0); }
 if (window.refreshResume) refreshResume();

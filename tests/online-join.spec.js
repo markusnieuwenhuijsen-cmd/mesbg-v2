@@ -44,3 +44,44 @@ test('online: a guest whose host never answers gets a message after a while', as
   await expect(page.locator('#onBody')).toContainText('Looking for game');
   await expect(page.locator('#onBody')).toContainText('Could not set up a connection', { timeout: 70000 });
 });
+
+// A stand-in for the public MQTT broker: every page of the test shares one BroadcastChannel.
+const FAKE_MQTT = () => {
+  const bc = new BroadcastChannel('wartable-fake-mqtt');
+  window.mqtt = {
+    connect() {
+      const h = {}, subs = new Set();
+      const client = {
+        connected: false,
+        on(e, f) { (h[e] = h[e] || []).push(f); },
+        subscribe(t, o, cb) { subs.add(t); if (cb) cb(null); return client; },
+        publish(t, p) { bc.postMessage({ t, p: new TextEncoder().encode(p) }); },
+        end() { }
+      };
+      bc.addEventListener('message', e => { if (subs.has(e.data.t)) (h.message || []).forEach(f => f(e.data.t, e.data.p)); });
+      setTimeout(() => { client.connected = true; (h.connect || []).forEach(f => f()); }, 0);
+      return client;
+    }
+  };
+};
+
+test('online: when the direct line fails, the two screens meet through the relay', async ({ page, context }) => {
+  test.setTimeout(90000);
+  await page.addInitScript(FAKE_PEER, 'host');
+  await page.addInitScript(FAKE_MQTT);
+  await openApp(page);
+  await page.evaluate(() => window.showScreen('scrOnline'));
+  await page.locator('#onHost').click();
+  const code = (await page.locator('.bigcode').innerText()).replace(/\s/g, '');
+
+  const guest = await context.newPage();
+  await guest.addInitScript(FAKE_PEER, 'negotiation');
+  await guest.addInitScript(FAKE_MQTT);
+  await openApp(guest);
+  await guest.evaluate(() => window.showScreen('scrOnline'));
+  await guest.locator('#onCode').fill(code);
+  await guest.locator('#onJoin').click();
+
+  await expect(guest.locator('#onBody')).toContainText('Connected · game ' + code, { timeout: 20000 });
+  await expect(page.locator('#onBody')).toContainText('Connected · game ' + code, { timeout: 20000 });
+});
