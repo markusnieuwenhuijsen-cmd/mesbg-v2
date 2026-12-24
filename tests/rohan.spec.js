@@ -137,7 +137,8 @@ test.describe('Kingdom of Rohan: Vanguard', () => {
   test('without Vanguard the Outrider out of range takes the Courage Test and flees', async ({ app }) => {
     const { page } = app;
     const id = await setup(page);
-    await page.evaluate(() => { UNITS.rohan_outrider.flags.vanguard = 0; });
+    // Éomer is taken off the table: otherwise Fear no enemy (Line of Sight to him) passes the Courage Test
+    await page.evaluate(() => { UNITS.rohan_outrider.flags.vanguard = 0; ENGINE.G.models.find(m => m.uid === 'eomer').alive = 0; });
     await dice(page, 1, 1);
     const r = await page.evaluate(async id => { const m = ENGINE.G.models[id]; await ENGINE.beginActivation(m, false); return { alive: !!m.alive }; }, id);
     expect(r.alive).toBe(false);
@@ -234,5 +235,26 @@ test.describe('Kingdom of Rohan: The Price of Grief', () => {
     const r = await strike(page);
     expect(r.ok).toBe(false);
     expect(await diceLeft(page)).toBe(1);                 // the 6 was not used
+  });
+});
+
+/* Fear no enemy (Kingdom of Rohan army bonus): Éomer is Fearless, and friendly Rohan models that can draw Line of Sight to him pass their Courage Tests. */
+const FNE = {
+  good: { key: 'KR', gen: 'Éomer, Marshal of the Riddermark', warbands: [
+    { hero: 'eomer', opts: ['ff'], f: [{ uid: 'w_rohan', n: 2 }] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('Kingdom of Rohan: Fear no enemy', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: FNE }); });
+
+  test('Éomer is Fearless, and a Rohan warrior with Line of Sight to him passes Courage automatically', async ({ app }) => {
+    const r = await app.page.evaluate(() => {
+      const G = ENGINE.G, eo = G.models.find(m => m.uid === 'eomer'), w = G.models.find(m => m.uid === 'w_rohan');
+      w.x = eo.x + 3; w.z = eo.z;
+      return { eoFearless: !!ENGINE.flag(eo, 'fearless'), auto: ENGINE.courageAuto(w, 'Test') };
+    });
+    expect(r.eoFearless).toBe(true);
+    expect(r.auto).toBe('Fear no enemy');
   });
 });
