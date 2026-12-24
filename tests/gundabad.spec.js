@@ -123,18 +123,30 @@ test.describe('the Army of Gundabad (draft)', () => {
     expect(app.errors).toEqual([]);
   });
 
-  test('Chittering Hordes: a Goblin Mercenary supports only another Chittering Hordes model', async ({ app }) => {
-    await startSmall(app.page, { sides: { good: LL_HALDIR, evil: { key: 'GUN', gen: 'Bolg, Spawn of Azog', warbands: [{ hero: 'bolg', opts: [], f: [{ uid: 'gundabad_orc_warrior', n: 2, opt: 'sp' }] }] } } });
-    const r = await app.page.evaluate(() => {
-      const G = ENGINE.G, cap = UNITS.goblin_merc_captain, rel = UNITS.goblin_merc;
-      // the mercenary, a plain Orc Warrior friend and a Goblin Mercenary friend, all in the Gundabad side
-      const merc = { uid: 'goblin_merc', side: 'evil', id: -1, gear: {}, alive: 1, st: {}, fx: {} };
-      return { spearLike: ENGINE.flagOf(merc, 'chittering'), canSpear: ENGINE.canSpear(merc), capFlag: !!cap.flags.chittering, relFlag: !!rel.flags.chittering };
+  test('Chittering Hordes: a Goblin supports a Goblin friend that is engaged, but not an engaged Orc Warrior', async ({ app }) => {
+    const { page } = app;
+    // a test-only army holding a Goblin Mercenary Captain, two Goblin Mercenaries and an Orc Warrior
+    await page.evaluate(() => { ARMY.GOBTEST = { naam: 'Goblin test', side: 'evil', heroes: { goblin_merc_captain: 'fortitude' }, warriors: ['goblin_merc', 'orc_w'], regels: [] }; });
+    await startSmall(page, { sides: {
+      good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] },
+      evil: { key: 'GOBTEST', gen: 'Goblin Mercenary Captain', warbands: [{ hero: 'goblin_merc_captain', opts: [], f: [{ uid: 'goblin_merc', n: 2 }, { uid: 'orc_w', n: 1 }] }] } } });
+    const ids = await page.evaluate(() => {
+      const G = ENGINE.G, ev = G.models.filter(m => m.side === 'evil');
+      return { goblins: ev.filter(m => m.uid === 'goblin_merc').map(m => m.id), orc: ev.find(m => m.uid === 'orc_w').id,
+        enemy: G.models.find(m => m.side !== 'evil').id };
     });
-    expect(r.spearLike).toBe(1);
-    expect(r.canSpear).toBe(true);
-    expect(r.capFlag).toBe(true);
-    expect(r.relFlag).toBe(true);
+    const place = (id, x, z, gear = {}) => page.evaluate(({ id, x, z, gear }) => { const m = ENGINE.G.models[id]; m.x = x; m.z = z; Object.assign(m.gear, gear); ENGINE.refigure(m); ENGINE.G.ver++; }, { id, x, z, gear });
+    const [g1, g2] = ids.goblins;
+    await page.evaluate(() => { const G = ENGINE.G; G.phase = 'move'; G.active = 'evil'; G.priority = 'evil'; G.ver++; });
+    // Goblin g1 is engaged by the enemy; g2 stands just behind it and may Support it
+    await place(g1, 0, 10); await place(ids.enemy, 0, 9); await place(g2, 0.5, 13);
+    await page.evaluate(({ S, F }) => ENGINE.doSupport(ENGINE.G.models[S], ENGINE.G.models[F], true), { S: g2, F: g1 });
+    expect(await page.evaluate(id => ENGINE.G.models[id].st.supports || null, g2)).toBe(g1);
+    // the Orc Warrior is engaged by the enemy instead; g2 may not Support it
+    await place(ids.orc, 4, 10); await place(ids.enemy, 4, 9); await place(g2, 4.5, 13);
+    await page.evaluate(id => { const G = ENGINE.G; G.models[id].st = {}; G.phase = 'move'; G.active = 'evil'; G.ver++; }, g2);
+    await page.evaluate(({ S, F }) => ENGINE.doSupport(ENGINE.G.models[S], ENGINE.G.models[F], true), { S: g2, F: ids.orc });
+    expect(await page.evaluate(id => ENGINE.G.models[id].st.supports || null, g2)).toBe(null);
     expect(app.errors).toEqual([]);
   });
 
