@@ -114,7 +114,7 @@ Object.assign(UNITS, {
     kw: ['Hero','Infantry','Unique','Man','Gondor'], stats: [6, 5, 3, 4, 6, 2, 2, 6, 6], mwf: [2, 2, 1],
     melee: { type: 'hand' }, gear: 'Armour, Shield, Hand weapon',
     heroicTier: 'Hero of Fortitude', heroics: ['Heroic Resolve','Heroic Strike'],
-    rules: ['Boldest of the Bold'], flags: {},
+    rules: ['Boldest of the Bold'], flags: { boldest: 1 },
     opts: [] },
   knight_wt: { name: 'Knight of the White Tower', side: 'good', hero: 1, unique: 0, pts: 75, base: 25, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
     kw: ['Hero','Infantry','Man','Gondor'], stats: [6, 6, 4, 4, 6, 2, 2, 6, 5], mwf: [2, 1, 1],

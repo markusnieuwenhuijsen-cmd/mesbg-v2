@@ -8,7 +8,8 @@ const MT_RULES = {
     { hero: 'ingold', opts: [], f: [] },
     { hero: 'boromir_wt', opts: [], f: [] },
     { hero: 'hurin', opts: [], f: [{ uid: 'fountain_guard', n: 1 }] },
-    { hero: 'irolas', opts: [], f: [{ uid: 'citadel_guard', n: 1 }] }] },
+    { hero: 'irolas', opts: [], f: [{ uid: 'citadel_guard', n: 1 }] },
+    { hero: 'cirion', opts: [], f: [] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
 };
 
@@ -172,5 +173,67 @@ test.describe('Minas Tirith: Leader warband rules in the builder', () => {
     const ok = await page.evaluate(() => WTB.check('good', { good: [{ hero: 'denethor', opts: [], f: [{ uid: 'fountain_guard', n: 1 }] }] }, WTB.R.lists, 1000).err);
     expect(ok.filter(e => e.includes('Fountain Court'))).toEqual([]);
     expect(app.errors).toEqual([]);
+  });
+});
+
+test.describe('Minas Tirith: Boldest of the Bold (Cirion)', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: MT_RULES }); });
+
+  // Blades of the Dead: Defence counts as 10 minus Courage. Cirion's Courage counts as 4 (not 6), so his Defence is 6 (not 4)
+  const bladesLabel = page => page.evaluate(async () => {
+    const G = ENGINE.G, c = G.models.find(m => m.uid === 'cirion'), o = G.models.find(m => m.uid === 'orc_w');
+    UNITS.orc_w.flags.blades = 1;
+    const groups = [];
+    await ENGINE.woundRoll({ src: o, str: 4, tgt: c, part: 'rider', strike: 1, noMight: true, groups, label: 'Strike' });
+    UNITS.orc_w.flags.blades = 0;
+    return groups.map(g => g.label).find(l => l.includes('Blades of the Dead')) || '';
+  });
+
+  test('against Blades of the Dead Cirion treats his Courage as 4: Defence 6', async ({ app }) => {
+    const { page } = app;
+    await dice(page, 6, 6, 6, 6);
+    expect(await bladesLabel(page)).toContain('D6');
+    expect(app.errors).toEqual([]);
+  });
+
+  test('a Terror Courage Test to Charge gets +2 for Cirion, not for a Warrior', async ({ app }) => {
+    const { page } = app;
+    const r = await page.evaluate(() => {
+      const G = ENGINE.G, c = G.models.find(m => m.uid === 'cirion'), w = G.models.find(m => m.uid === 'w_mt');
+      const before = ENGINE.courageBonus(c, 'terror'), warrior = ENGINE.courageBonus(w, 'terror');
+      UNITS.cirion.flags.boldest = 0;
+      const without = ENGINE.courageBonus(c, 'terror');
+      UNITS.cirion.flags.boldest = 1;
+      return { before, without, warrior };
+    });
+    expect(r.before - r.without).toBe(2);
+    expect(r.warrior).toBe(0);
+  });
+});
+
+
+test.describe('Minas Tirith: failed To Wound re-rolls (A Chance for Faramir, An Unlikely Friendship)', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: MT_RULES }); });
+
+  // the mechanism the two rules use: a failed To Wound roll is re-rolled once. Strength 4 vs Defence 5 needs a 5+: a first roll of 1 fails, the re-roll of 6 wounds
+  const strike = (page, failReroll) => page.evaluate(async failReroll => {
+    const G = ENGINE.G, src = G.models.find(m => m.uid === 'cirion'), orc = G.models.find(m => m.uid === 'orc_w');
+    const groups = [];
+    const ok = await ENGINE.woundRoll({ src, str: 4, tgt: orc, part: 'rider', strike: 1, noMight: true, failReroll, groups, label: 'Strike' });
+    return ok;
+  }, failReroll);
+
+  test('with the re-roll, a failed To Wound roll is taken again', async ({ app }) => {
+    const { page } = app;
+    await dice(page, 1, 6);
+    expect(await strike(page, true)).toBe(true);
+    expect(await diceLeft(page)).toBe(0);
+  });
+
+  test('without the re-roll, the failed roll stands', async ({ app }) => {
+    const { page } = app;
+    await dice(page, 1, 6);
+    expect(await strike(page, false)).toBe(false);
+    expect(await diceLeft(page)).toBe(1);
   });
 });
