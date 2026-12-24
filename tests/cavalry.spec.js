@@ -90,7 +90,7 @@ test.describe('Shooting at a Cavalry model (Rules Manual, Shooting at Cavalry)',
 
 // test.fail: these two describe the Rules Manual; the game does not do it yet (see regelcontrole-gevecht.md C9-C12)
 test.describe('A mounted rider knocked down or failing a Jump (Rules Manual, Thrown Rider and Jumping)', () => {
-  test('a rider who rolls a 1 on a Jump is Knocked Flying, but his Mount survives and stays with him', async ({ app }) => {
+  test('a rider who rolls a 1 on a Jump is Knocked Flying and his horse (Attacks 0) flees', async ({ app }) => {
     const { page } = app;
     await mountCaptain(page);
     await dice(page, 6);                                       // the Strength 3 hit, which a 6 does not stop
@@ -98,7 +98,7 @@ test.describe('A mounted rider knocked down or failing a Jump (Rules Manual, Thr
     await page.waitForTimeout(300);
     const s = await state(page);
     expect(s.knocked).toBe(true);
-    expect(s.mount).toBe(true);                                // Thrown Rider chart: "If the Mount survived, place the rider in base contact with the Mount"
+    expect(s.mount).toBe(false);                               // Separated Mounts (p.70): a horse with Attacks 0 flees as soon as it has no rider
     expect(app.errors).toEqual([]);
   });
 
