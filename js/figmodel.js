@@ -55,7 +55,9 @@
     elrond: {
       hero: { far: 'models/elrond_far_512.glb', close: 'models/elrond_close_1k.glb' },
       mounted: { far: 'models/elrond_mounted_far_512.glb', close: 'models/elrond_mounted_close_1k.glb' }
-    }
+    },
+    // Smaug, the Desolator: one model (Markus's MESBG pack, MESBG_Cleaned), used for the far and the close-up view
+    smaug: { hero: { far: 'models/smaug.glb', close: 'models/smaug.glb' } }
   };
   // a Galadhrim Knight on foot (his horse slain, or thrown) looks like the Galadhrim Warrior with the same gear
   FILES.gal_knight = Object.assign({}, FILES.gal_w, FILES.gal_knight);
