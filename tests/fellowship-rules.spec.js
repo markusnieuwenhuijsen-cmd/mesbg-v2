@@ -219,3 +219,29 @@ test.describe('The Fellowship: Second Breakfast', () => {
     expect(await diceLeft(page)).toBe(1);
   });
 });
+
+/* Official Meals: friendly Fellowship models treat Bill the Pony as a banner (3″, with Line of Sight). Other friendly models do not. */
+const OM = {
+  good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
+    { hero: 'gimli', opts: [], f: [] },
+    { hero: 'frodo', opts: [], f: [] },
+    { hero: 'bill', opts: [], f: [] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('The Fellowship: Official Meals', () => {
+  test('Frodo within 3" of Bill may re-roll as if Bill were a banner; a far Fellowship model may not', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: OM });
+    const r = await page.evaluate(() => {
+      const G = ENGINE.G, fr = G.models.find(m => m.uid === 'frodo'), bi = G.models.find(m => m.uid === 'bill'), ar = G.models.find(m => m.uid === 'gimli');
+      fr.x = bi.x + bi.r + fr.r + 1; fr.z = bi.z;
+      ar.x = bi.x - 30; ar.z = bi.z;
+      const enemy = G.models.find(m => m.side === 'evil');
+      const f = { good: [fr.id, ar.id], evil: [enemy.id], sup: { good: [], evil: [] } };
+      const out = ENGINE.bannerFor(f, 'good');
+      return { fr: !!(out && out.has(fr.id)), ar: !!(out && out.has(ar.id)) };
+    });
+    expect(r).toEqual({ fr: true, ar: false });
+  });
+});
