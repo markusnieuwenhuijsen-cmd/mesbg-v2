@@ -2068,7 +2068,7 @@ function poisonNow(o) {
 }
 const poisonMastered = m => alive(m.side).some(b => b.fx.poisons && edge(b, m) <= 6);
 async function woundRoll(o) {
-  if (window.__wounds) window.__wounds.push({ src: o.src ? o.src.id : null, str: o.str, tgt: o.tgt ? o.tgt.id : null });   // read-only test hook
+  if (window.__wounds) window.__wounds.push({ src: o.src ? o.src.id : null, str: o.str, tgt: o.tgt ? o.tgt.id : null, mod: o.mod || 0 });   // read-only test hook
   const { tgt } = o; const part = o.part || 'rider';
   if (o.src && o.src.side !== tgt.side) {
     if (poisonNow(o)) { if (poisonMastered(o.src)) o.failReroll = true; else o.natReroll = true; }
