@@ -1310,7 +1310,7 @@ function pickBackAway(l, winners, opts = {}) {
   if (!all.length) return Promise.resolve(null);
   return new Promise(res => {
     G.backPick = { id: l.id, all, res };
-    syncBackPick();
+    syncBackPick(); netSnapSoon();
     $('modal').hidden = true;   // the board must be clickable: the Duel box is shut for the move
     select(l.id);
     flash(`${nm(l)} backs away: click one of the gold marks, 1″ in a straight line.`);
@@ -5698,7 +5698,7 @@ function whoActs() {
 }
 const aiTurn = () => G && isAI(whoActs()) && G.phase !== 'over';
 /* input is closed on this screen: the NPC or the online opponent is acting */
-const blocked = () => !!G && G.phase !== 'over' && (aiTurn() || (!!NET && (G.phase === 'priority' || G.phase === 'end' || (!!whoActs() && !mine(whoActs())) || (G.phase === 'deploy' && G.depReady && G.depReady[actor || NET.side]))));
+const blocked = () => !!G && G.phase !== 'over' && (aiTurn() || (!!NET && !G.backPick && (G.phase === 'priority' || G.phase === 'end' || (!!whoActs() && !mine(whoActs())) || (G.phase === 'deploy' && G.depReady && G.depReady[actor || NET.side]))));
 
 /* ================= Display ================= */
 function renderHint() {
@@ -6043,7 +6043,7 @@ async function click(e) {
     if (isGuest()) return NET.send({ t: 'click', mid: null, pt: { x: pt.x, y: pt.y, z: pt.z }, shift: false });
     return clickAt(null, pt, false);
   }
-  if (busy) return;
+  if (busy && !G.backPick) return;
   const { model, pt } = pick(e);
   if (tool === 'measure') { if (!pt) return; if (!meas.a || meas.b) meas = { a: pt.clone(), b: null }; else meas.b = pt.clone(); drawMeasure(pt); return; }
   if (isGuest()) {
@@ -6078,7 +6078,7 @@ async function clickAt(model, pt, shift) {
     let best = null, bd = 1e9;
     for (const c of b.all) { const d = off(c); if (d < bd) { bd = d; best = c; } }
     if (!best || Math.hypot(pt.x - bm.x, pt.z - bm.z) < .3 || bd > .11) return flash(`${nm(bm)} can only Back Away 1″ in a straight line: click in the direction of a gold mark.`);
-    G.backPick = null; syncBackPick(); b.res(best); return;
+    G.backPick = null; syncBackPick(); netSnapSoon(); b.res(best); return;
   }
   if (G.phase === 'deploy' && G.dep && G.dep.stage === 'objectives') {
     if (!mine(G.dep.who)) return;
@@ -6619,7 +6619,7 @@ function netHostMsg(m) {
   if (!G || !isHost()) return;
   const busyNote = () => NET.send({ t: 'flash', text: 'One moment…' });
   switch (m.t) {
-    case 'click': { if (busy) return busyNote(); const model = m.mid != null ? G.models[m.mid] : null, pt = m.pt ? new V(m.pt.x, m.pt.y, m.pt.z) : null; return withActor(() => clickAt(model, pt, !!m.shift)); }
+    case 'click': { if (busy && !G.backPick) return busyNote(); const model = m.mid != null ? G.models[m.mid] : null, pt = m.pt ? new V(m.pt.x, m.pt.y, m.pt.z) : null; return withActor(() => clickAt(model, pt, !!m.shift)); }
     case 'card': if (busy) return busyNote(); return withActor(() => { sel = m.mid; return cardAct(m.act, G.models[m.mid]); });
     case 'next': if (busy || aiBusy) return busyNote(); return withActor(() => pressNext().finally(() => refresh()));
     case 'undo': return withActor(() => doUndo());
