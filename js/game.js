@@ -388,6 +388,9 @@ function S(m) {
   if (u.flags.pride && G.models.some(o => o.alive && o.uid === 'imrahil' && o.side === m.side && edge(o, m) <= 3)) f += 1;
   if (u.flags.twin && G.models.some(o => o.uid === u.flags.twin && o.side === m.side && !o.alive)) s += 1;
   if (m.fx.enrage) { f += 2; s += 2; a += 2; }
+  // Kingdom of Rohan: Arise, Riders of Rohan! (+1 Fight on a turn it Charges, within 12" of the army's General) and "Ride for ruin and the world's ending" (+1 Strength for Rohan Cavalry that Charge)
+  if (m.st && m.st.charged && flag(m, 'arise') && isCav(m) && G && G.sides && G.sides[m.side] && G.sides[m.side].general != null) { const gen = G.models[G.sides[m.side].general]; if (gen && gen.alive && edge(gen, m) <= 12) f += 1; }
+  if (m.st && m.st.charged && armyOf(m) === 'KR' && isCav(m)) s += 1;
   if (u.kw.includes('Moria Goblin') && G && G.sides && isDM(m.side) && G.models.some(b => b.alive && b.side === m.side && u !== U(b) && U(b).flags.goblinMastery && edge(b, m) <= 6)) f += 1;
   if (u.flags.manyTentacles && m.w <= 3) a = Math.min(a, 3);
   if (G && G.fx && G.fx.durburz === m.side && u.kw.includes('Moria Goblin')) mv += 2;
@@ -474,7 +477,7 @@ function makeModel(side, uid, wb, gearOpts, extra = {}) {
 function sizeModel(m) {
   const u = U(m);
   if (isCav(m)) { const mk = MOUNTS[m.mount.key]; m.r = mk.base / 50; m.height = mk.look === 'warg' ? 1.95 : mk.look === 'fellbeast' ? 2.9 : 2.35; }
-  else { m.r = u.base / 50; m.height = u.look.height; }
+  else { m.r = u.base / 50; m.height = u.look ? u.look.height : 1.3; }   // a unit with no model yet stands at the infantry height
 }
 function buildArmies(roster) {
   // 'random' picks one of the battlefields; an unknown or missing map is the original table
@@ -3433,7 +3436,7 @@ async function beginActivation(m, charging) {
     else if (m.fx.hresolve) pass = await courage(m, 'broken', groups, { resolve: 1 });
     else if (m.general && m.tier === 'legend' && !sd.lastStand) { sd.lastStand = 1; groups.push({ label: `Last Stand ${nm(m)}`, side: m.side, dice: [], ok: true, res: 'stands firm' }); pass = true; }
     else {
-      const sf = miasma(m) ? null : G.standFast.find(s => { const h = G.models[s.id]; return h.alive && h !== m && heroicFor(h, m) && edge(h, m) <= s.r && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); });
+      const sf = miasma(m) ? null : G.standFast.find(s => { const h = G.models[s.id]; return h.alive && h !== m && heroicFor(h, m) && (edge(h, m) <= s.r || flag(m, 'vanguard')) && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); });
       if (sf) { groups.push({ label: `Stand Fast from ${nm(G.models[sf.id])}`, side: m.side, dice: [], ok: true, res: 'stays' }); pass = true; }
       else pass = await courage(m, 'broken', groups);
     }
@@ -6869,7 +6872,7 @@ window.WTGAME = {
 
 /* Engine interface for the NPC */
 window.ENGINE = {
-  poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage, thrown,
+  poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage, thrown, canSpear,
   get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,

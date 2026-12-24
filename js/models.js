@@ -1351,6 +1351,11 @@ function buildFigure(m) {
   const u = window.WT_U ? window.WT_U(m) : UNITS[m.uid], look = u.look, team = m.side === 'good' ? 0x2a5aa8 : 0x9c2a1e;
   const g = new THREE.Group();
   const r = m.r;
+  if (!look) {   // a unit whose model is not linked yet (noModel): a plain base with the same selection ring
+    g.add(base(r, team));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r + .07, r + .2, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = .03; g.add(ring); g.userData.ring = ring; g.userData.body = g; return g;
+  }   // a unit whose model is not linked yet (noModel): a plain base
   if (window.FigModel && FigModel.applies(m)) return FigModel.build(m, r, team);   // sculpted model, when loaded
   if (m.on == null) g.add(base(r, team));   // a model riding a War Beast stands in its Howdah, not on a base
   const body = new THREE.Group(); body.position.y = .13; g.add(body);

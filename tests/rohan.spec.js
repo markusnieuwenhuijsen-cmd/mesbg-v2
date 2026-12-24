@@ -65,3 +65,114 @@ test.describe('Kingdom of Rohan sample army', () => {
     expect(r.good).toContain('cap_rohan');
   });
 });
+
+/* Kingdom of Rohan rules after Expert Rider: Arise, Riders of Rohan! (a Rider that charges within 12" of the General
+   fights at +1 Fight), and "Ride for ruin and the world's ending" (Rohan Cavalry that charge fight at +1 Strength). */
+const ROH = {
+  good: { key: 'KR', gen: 'Éomer, Marshal of the Riddermark', warbands: [
+    { hero: 'eomer', opts: ['ff'], f: [{ uid: 'rider_rohan', n: 1 }] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('Kingdom of Rohan: Arise and Ride for ruin', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: ROH }); });
+
+  const stats = page => page.evaluate(() => {
+    const G = ENGINE.G, gen = G.models.find(m => m.uid === 'eomer'), rider = G.models.find(m => m.uid === 'rider_rohan');
+    return { gen, rider, f: ENGINE.S(rider).f, s: ENGINE.S(rider).s };
+  });
+
+  test('Arise, Riders of Rohan!: a charging Rider within 12" of the General gets +1 Fight', async ({ app }) => {
+    const { page } = app;
+    await page.evaluate(() => {
+      const G = ENGINE.G, gen = G.models.find(m => m.uid === 'eomer'), rider = G.models.find(m => m.uid === 'rider_rohan');
+      gen.x = 0; gen.z = 0; rider.x = 8; rider.z = 0; rider.st.charged = 1; G.ver++;
+    });
+    const near = await stats(page);
+    await page.evaluate(() => { const G = ENGINE.G, rider = G.models.find(m => m.uid === 'rider_rohan'); rider.x = 30; G.ver++; });
+    const far = await stats(page);
+    await page.evaluate(() => { const G = ENGINE.G, rider = G.models.find(m => m.uid === 'rider_rohan'); rider.st.charged = 0; rider.x = 8; G.ver++; });
+    const notCharged = await stats(page);
+    expect(near.f).toBe(far.f + 1);                      // in range: +1 Fight; out of range: none
+    expect(notCharged.f).toBe(far.f);                    // no charge: no Fight bonus
+  });
+
+  test('Ride for ruin: a Rohan Cavalry model that charges fights at +1 Strength, a model not charging does not', async ({ app }) => {
+    const { page } = app;
+    await page.evaluate(() => { const rider = ENGINE.G.models.find(m => m.uid === 'rider_rohan'); rider.st.charged = 1; ENGINE.G.ver++; });
+    const charged = await stats(page);
+    await page.evaluate(() => { const rider = ENGINE.G.models.find(m => m.uid === 'rider_rohan'); rider.st.charged = 0; ENGINE.G.ver++; });
+    const plain = await stats(page);
+    expect(charged.s).toBe(plain.s + 1);
+  });
+});
+
+/* Vanguard: an Outrider may benefit from a friendly Hero's Stand Fast regardless of range. */
+const VAN = {
+  good: { key: 'KR', gen: 'Éomer, Marshal of the Riddermark', warbands: [
+    { hero: 'eomer', opts: ['ff'], f: [{ uid: 'rohan_outrider', n: 1 }] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('Kingdom of Rohan: Vanguard', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: VAN }); });
+
+  // The army is Broken; Éomer has called Stand Fast! and stands 20" away, far beyond his 6" range.
+  const setup = page => page.evaluate(() => {
+    const G = ENGINE.G, gen = G.models.find(m => m.uid === 'eomer'), out = G.models.find(m => m.uid === 'rohan_outrider');
+    G.sides.good.broken = 1; gen.x = 0; gen.z = 0; out.x = 20; out.z = 0;
+    G.standFast = [{ id: gen.id, r: 6, heroes: false, windlord: false }]; G.ver++;
+    return out.id;
+  });
+
+  test('Vanguard: Stand Fast from a Hero out of range still holds the Outrider', async ({ app }) => {
+    const { page } = app;
+    const id = await setup(page);
+    await dice(page, 1, 1);                                   // would fail a Courage Test: must not be rolled
+    const r = await page.evaluate(async id => { const m = ENGINE.G.models[id]; const ok = await ENGINE.beginActivation(m, false); return { ok, alive: !!m.alive }; }, id);
+    expect(r.alive).toBe(true);
+    expect(await diceLeft(page)).toBe(2);                     // no Courage Test was taken
+  });
+
+  test('without Vanguard the Outrider out of range takes the Courage Test and flees', async ({ app }) => {
+    const { page } = app;
+    const id = await setup(page);
+    await page.evaluate(() => { UNITS.rohan_outrider.flags.vanguard = 0; });
+    await dice(page, 1, 1);
+    const r = await page.evaluate(async id => { const m = ENGINE.G.models[id]; await ENGINE.beginActivation(m, false); return { alive: !!m.alive }; }, id);
+    expect(r.alive).toBe(false);
+    expect(await diceLeft(page)).toBe(0);
+  });
+});
+
+/* Spear Mastery: a Warrior of Rohan may use its throwing spears as a spear in the Fight Phase. */
+const SPEAR = {
+  good: { key: 'KR', gen: 'Éomer, Marshal of the Riddermark', warbands: [
+    { hero: 'eomer', opts: ['ff'], f: [{ uid: 'w_rohan', n: 1, opt: 'shts' }, { uid: 'w_rohan', n: 1, opt: 'bow' }] }] },
+  evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
+};
+
+test.describe('Kingdom of Rohan: Spear Mastery', () => {
+  test.beforeEach(async ({ app }) => { await startSmall(app.page, { sides: SPEAR }); });
+
+  test('Spear Mastery: throwing spears count as a spear for a Warrior of Rohan', async ({ app }) => {
+    const { page } = app;
+    const r = await page.evaluate(() => {
+      const G = ENGINE.G, ws = G.models.filter(m => m.uid === 'w_rohan');
+      const withTs = ws.find(m => m.gear.missile === 'tspear'), withBow = ws.find(m => m.gear.missile === 'bow');
+      return { withTs: !!ENGINE.canSpear(withTs), withBow: !!ENGINE.canSpear(withBow) };
+    });
+    expect(r.withTs).toBe(true);
+    expect(r.withBow).toBe(false);
+  });
+
+  test('without Spear Mastery the throwing spears are not a spear', async ({ app }) => {
+    const { page } = app;
+    await page.evaluate(() => { UNITS.w_rohan.flags.spearMastery = 0; });
+    const r = await page.evaluate(() => {
+      const G = ENGINE.G, m = G.models.find(x => x.uid === 'w_rohan' && x.gear.missile === 'tspear');
+      return !!ENGINE.canSpear(m);
+    });
+    expect(r).toBe(false);
+  });
+});
