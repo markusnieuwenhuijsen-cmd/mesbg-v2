@@ -8,7 +8,9 @@
   const nazgul = (foot, horse, fb) => ({ hero: one(foot), mounted: one(horse), beast: ge(fb) });
   FigFiles.add({
     // heroes of valour
-    golden_king: { hero: one('lom_golden_king') },
+    // the Golden King carries the Golden Throne (a banner): his sculpt has it, so the figure shows its own banner
+    golden_king: { hero: one('lom_golden_king'), own: ['banner'] },
+    // The Tainted: no model of him on foot or on a horse in the index; stays code-built (see twijfelgevallen-legions.md)
     harad_king: { hero: one('lom_haradrim_king'), mounted: one('lom_haradrim_king_horse') },
     knight_umbar: nazgul('lom_knight_umbar', 'lom_knight_umbar_horse', 'knight_umbar_fb'),
     betrayer: nazgul('lom_betrayer', 'lom_betrayer_horse', 'betrayer_fb'),
@@ -41,15 +43,18 @@
     // warriors (one model per kind; the weapon shows as the kind)
     watcher_karna: { sword: one('lom_watcher'), archer: one('lom_watcher_bow') },
     abrakhan_guard: { sword: one('lom_merchant') },
-    harad_raider: { spear: one('lom_raider_spear'), archer: one('lom_raider_bow'), banner: one('lom_raider_banner') },   // no sword base yet
+    // no plain Raider in the index: the Raider with a bow (same unit) is the standard model
+    harad_raider: { sword: one('lom_raider_bow'), spear: one('lom_raider_spear'), archer: one('lom_raider_bow'), banner: one('lom_raider_banner') },
     bn_warrior: { sword: ge('bn_warrior_sword') },
-    bn_knight: { banner: one('lom_bn_knight_banner') },                                                                // no plain knight base yet
+    // no plain Knight in the index: the Knight exchanging his lance for a banner (same unit) is the standard model
+    bn_knight: { sword: one('lom_bn_knight_banner'), banner: one('lom_bn_knight_banner') },
     east_kataphrakt: { sword: one('lom_easterling_kat'), banner: one('lom_easterling_kat_banner'), drum: one('lom_easterling_kat_drum') },
     black_dragon: { sword: one('lom_black_dragon'), banner: one('lom_black_dragon_banner'), spear: one('lom_black_dragon_halberd') },
     // the Mordor warriors and troll: same files as the Minas Morgul list, plus the banner and the drum
     morannon_orc: { sword: one('mm_morannon_warrior'), spear: one('mm_morannon_warrior'), archer: one('mm_morannon_warrior'), banner: one('lom_morannon_banner') },
     mordor_troll: { sword: one('mm_mordor_troll'), drum: one('lom_mordor_troll_drum') },
-    east_warrior: { banner: one('lom_easterling_warrior_banner'), spear: one('lom_easterling_warrior_halberd'), archer: one('lom_easterling_warrior_bow') },   // no sword base yet
+    // no plain Warrior in the index: the Warrior with halberd and shield (same unit) is the standard model
+    east_warrior: { sword: one('lom_easterling_warrior_halberd'), banner: one('lom_easterling_warrior_banner'), spear: one('lom_easterling_warrior_halberd'), archer: one('lom_easterling_warrior_bow') },
     harad_warrior: { sword: one('lom_haradrim_warrior'), banner: one('lom_haradrim_warrior_banner'), archer: one('lom_haradrim_warrior_bow'), spear: one('lom_haradrim_warrior_spear') }
   });
 })();
