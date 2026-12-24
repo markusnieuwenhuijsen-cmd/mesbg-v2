@@ -6647,6 +6647,8 @@ window.WTGAME = {
     homeCam(NET.side);
     tray('Deployment', [{ label: 'Adjust your deployment, then press Deployment done', side: 'n', dice: [] }]);
     refresh();
+    // the sculpted models for this battle's units: a guest never runs startGame, so load them here as the host does
+    if (window.FigModel) FigModel.load(G.models.map(m => m.uid)).then(() => { if (!G) return; objSig = null; G.models.forEach(m => { const o = objs[m.id]; if (o && !o.userData.lod && FigModel.applies(m)) refigure(m); }); });
   },
   hostMsg: netHostMsg, guestMsg: netGuestMsg,
   testClick(mid, pt) { const model = mid != null ? G.models[mid] : null; if (isGuest()) { if (blocked()) { sel = mid; NETX.lookSel = mid; return; } NETX.lookSel = null; return NET.send({ t: 'click', mid, pt, shift: false }); } return clickAt(model, pt ? new V(pt.x, 0, pt.z) : null, false); },
