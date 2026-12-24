@@ -57,7 +57,11 @@
       mounted: { far: 'models/elrond_mounted_far_512.glb', close: 'models/elrond_mounted_close_1k.glb' }
     },
     // Smaug, the Desolator: one model (Markus's MESBG pack, MESBG_Cleaned), used for the far and the close-up view
-    smaug: { hero: { far: 'models/smaug.glb', close: 'models/smaug.glb' } }
+    smaug: { hero: { far: 'models/smaug.glb', close: 'models/smaug.glb' } },
+    // the Dragon (Dragons of the North, Moria): one model for every combination of options; the options show as badges
+    dragon: { hero: { far: 'models/dragon.glb', close: 'models/dragon.glb' } },
+    // the Cave Drake (Moria, Dragons of the North)
+    cave_drake: { hero: { far: 'models/cave_drake.glb', close: 'models/cave_drake.glb' } }
   };
   // a Galadhrim Knight on foot (his horse slain, or thrown) looks like the Galadhrim Warrior with the same gear
   FILES.gal_knight = Object.assign({}, FILES.gal_w, FILES.gal_knight);
