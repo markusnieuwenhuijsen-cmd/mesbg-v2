@@ -42,16 +42,24 @@ h, sa, va = rgb2hsv(tex)
 from scipy.ndimage import binary_dilation
 blue0 = (h >= 190) & (h <= 250) & (sa > 0.25) & (va > 0.08) & (va < 0.85)
 near_blue = binary_dilation(blue0, iterations=14)
+# the gold flag emblem sits inside the flag, so it is kept gold: no recolour, no cloak match
+emb = (h >= 15) & (h <= 55) & (sa > 0.2) & (va > 0.25) & near_blue
 gold = (h >= 20) & (h <= 55) & (sa > 0.45) & (va > 0.35) & ~near_blue
 sa = np.where(gold, sa * 0.22, sa); va = np.where(gold, va * 0.85, va)
+# steel armour: low saturation, bright -> darker steel (skin and hair are excluded by hue)
+steel = (sa < 0.5) & (va > 0.42) & (h >= 30) & (h <= 65) & ~near_blue & ~emb
+va = np.where(steel, va * 0.6, va); sa = np.where(steel, sa * 0.5, sa)
 # 2b) red tabard -> dark green
-red = ((h < 15) | (h > 335)) & (sa > 0.35) & (va > 0.15)
+red = ((h < 15) | (h > 335)) & (sa > 0.35) & (va > 0.15) & ~emb
 h = np.where(red, 100.0, h); sa = np.where(red, 0.40, sa); va = np.where(red, va * 0.5, va)
 # 2c) the blue cloth and flag (the original colour) -> green, as the Galadhrim set
+# pale white-green tabard and skirt -> dark green
+pale = (h >= 60) & (h <= 150) & (sa < 0.35) & (va > 0.45) & ~near_blue & ~emb
+h = np.where(pale, 100.0, h); sa = np.where(pale, 0.45, sa); va = np.where(pale, va * 0.5, va)
 blue = (h >= 190) & (h <= 250) & (sa > 0.25) & (va > 0.08) & (va < 0.85)
 h = np.where(blue, 100.0, h)
 # 3) cloak and flag: match the Warriors' cloak (their median hue 100, mean saturation 0.37, mean brightness 0.30)
-cm = (h >= 80) & (h <= 175) & (sa > 0.12) & (va > 0.08) & (va < 0.8)
+cm = (h >= 80) & (h <= 175) & (sa > 0.12) & (va > 0.08) & (va < 0.8) & ~emb
 mh = np.median(h[cm]); ms = sa[cm].mean(); mv = va[cm].mean()
 print('cloak before: H %.0f S %.2f V %.2f' % (mh, ms, mv))
 h = np.where(cm, h + (100.0 - mh), h)
