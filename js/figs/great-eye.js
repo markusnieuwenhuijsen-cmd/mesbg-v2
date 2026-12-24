@@ -29,7 +29,7 @@
     enforcer: { hero: f('enforcer') }, bn_marshal: { hero: f('bn_marshal') },
     wraith_c: { hero: f('wraith_c') }, gothmog: { hero: f('gothmog') },
     // heroes on a fell beast (the rider and beast as one model, 60 mm base)
-    witchking: { mounted: f('mm_witchking_afb') }, knight_umbar: { mounted: f('knight_umbar_fb') },
+    witchking: { hero: f('mm_witchking_foot'), mounted: f('mm_witchking_afb') }, knight_umbar: { mounted: f('knight_umbar_fb') },
     betrayer: { mounted: f('betrayer_fb') }, undying: { mounted: f('undying_fb') },
     shadow_lord: { mounted: f('shadow_lord_fb') }, dark_marshal: { mounted: f('dark_marshal_fb') },
     dwimmerlaik: { mounted: f('dwimmerlaik_fb') }, tainted: { mounted: f('tainted_fb') },
