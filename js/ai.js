@@ -611,6 +611,8 @@ async function activate(m, side, allowCharge, mayWait) {
   if (m.prone) { await x.standUp(m, true); if (!m.alive) return; }
   // siege crew stay with their engine to push or fire it
   if (keepCrew(m)) { if (await x.beginActivation(m)) x.finishActivation(m); return; }
+  // Mindless Killers: the Intelligence Test comes first; a failed one ends the Activation or forces a charge
+  if (x.mindlessTest(m) && !m.st.act && !await x.beginActivation(m)) return;
   // Berserk: Beorn the Bear charges whenever he can, the best charge he has
   if (allowCharge && !m.st.moved && x.berserkTarget(m)) { const c = bestCharge(m, side); await x.doCharge(m, c ? c.e : x.berserkTarget(m), true); x.finishActivation(m); return; }
   if (m.ablaze && !m.st.moved && !x.engaged(m)) { const c = allowCharge && bestCharge(m, side); if (!c || c.v < 1.5) { await x.smother(m, true); return; } }
@@ -656,6 +658,11 @@ async function shootPhase(side) {
     for (let k = 0; k < 12; k++) {
       // Lurtz may still throw his shield when the bow cannot shoot (say, after moving more than half)
       if (x.canShoot(m) && x.shieldShootable && x.shieldShootable(m)) x.aimShield(m, true);
+      // a second missile weapon (throwing weapons beside a crossbow): used when the first cannot shoot or has nobody in range
+      if (m.gear.missile2 && !(m.st.shots > 0)) {
+        const can = () => !x.canShoot(m) && x.foesOf(side).some(e => x.edge(m, e) <= MISSILES[m.gear.missile].r && !x.shotInfo(m, e).err), swap = () => { const g = m.gear; [g.missile, g.missile2] = [g.missile2, g.missile]; };
+        if (!can()) { swap(); if (!can()) swap(); }
+      }
       if (x.canShoot(m)) break;
       let best = null;
       for (const e of x.foesOf(side)) {
