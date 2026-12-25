@@ -25,6 +25,9 @@ const PRESETS = {
     { hero: 'gandalf_grey', opts: [], f: [] },
     { hero: 'pippin_fp', opts: [], f: [] }
   ],
+  EG: [
+    { hero: 'gwaihir', opts: [], f: [['great_eagle', '', 3]] }
+  ],
   LL: [
     { hero: 'galadriel', opts: [], f: [['gal_w', 'guard', 4], ['gal_w', 'bow', 2]] },
     { hero: 'haldir', opts: ['bow'], f: [['gal_w', 'shsp', 4], ['gal_w', 'bow', 2], ['gal_w', 'banner', 1]] },
@@ -282,6 +285,10 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (!uq('Rivendell')) err.push('The Last Alliance must include a unique Rivendell Hero (Gil-galad, Elrond or Erestor).');
   }
   if (key === 'LIN' && !wbs.some(w => w.hero === 'gilgalad')) err.push('Lindon must include Gil-galad, who is always the General.');
+  if (key === 'EG') {
+    const n = uid => wbs.reduce((s, w) => s + w.f.reduce((a, f) => a + (f.uid === uid ? f.n : 0), 0), 0);
+    if (n('fledgeling') > n('great_eagle')) err.push('The Eagles may not include more Fledgeling Great Eagles than Great Eagles.');
+  }
   if (key === 'DN' && !wbs.some(w => w.hero === 'dragon')) err.push('Dragons of the North must include a Dragon as its General.');
   if (key === 'DS' && !wbs.some(w => w.hero === 'smaug')) err.push('Desolator of the North must include Smaug.');
   if (key === 'DN') { // Supreme Jealousy
