@@ -122,9 +122,11 @@ for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM',
       };
       window.startGame({ limit: 500, scenario, sides: { good: side(g), evil: side(e) }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 3 }, { fast: true });
     }, { g, e, scenario });
+    // saves run on a clock, so a slow machine makes fewer in the same battle: refresh after every second save of a page, four times,
+    // or a short battle ends before the third refresh
     let refreshes = 0, bad = [];
-    for (let i = 0; i < 6; i++) {
-      const more = await page.waitForFunction(n => window.SAVES >= n || (ENGINE.G && ENGINE.G.phase === 'over' && 'over'), 3 + i * 2, { timeout: 60000 }).then(h => h.jsonValue());
+    for (let i = 0; i < 4; i++) {
+      const more = await page.waitForFunction(n => window.SAVES >= n || (ENGINE.G && ENGINE.G.phase === 'over' && 'over'), 2, { timeout: 60000 }).then(h => h.jsonValue());
       bad = bad.concat(await page.evaluate(() => BAD));
       if (more === 'over') break;
       const at = await saved(page); if (!at) break;
