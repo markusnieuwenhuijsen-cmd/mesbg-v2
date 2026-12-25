@@ -7,7 +7,7 @@
     deorwine: { hero: one('rohan/deorwine_hero_276d82e9a121b466'), mounted: one('rohan/deorwine_mounted_bf54d0349efba80d') },
     elfhelm: { hero: one('rohan/elfhelm_hero_8f3ee11bc35d6a51'), mounted: one('rohan/elfhelm_mounted_ebc7c8dd3fb771cc') },
     gamling: { own: ['banner'], banner: one('rohan/gamling_banner_78b50381ad90e8c6'), mountedBanner: one('rohan/gamling_mounted_banner_39d2b661008748d5'), hero: one('rohan/gamling_hero_fc4857fd36f5e23e'), mounted: one('rohan/gamling_mounted_b068fe157845dcca') },
-    hama: { hero: one('rohan/hama_hero_0d0a3f9804284e67') },
+    hama: { hero: one('rohan/hama_hero_0d0a3f9804284e67'), mounted: one('rohan/hama_mounted_4be17f81') },
     grimbold: { hero: one('rohan/grimbold_hero_797f7847004838a4') },
     king_huntsman: { hero: one('rohan/king_huntsman_hero_77afae292954a181') },
     // Rider of Rohan: with a banner, throwing spears or a Westfold Redshield each its own sculpt; foot: he lost his horse, as the Warrior of Rohan

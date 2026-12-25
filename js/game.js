@@ -355,7 +355,7 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'harbinger' && armyOf(m) === 'HAR' && (m.uid === 'mumak' || m.uid === 'royal_mumak') ? 12   // War Beasts from the South (Harad): friendly Mûmakil are Harbingers of Evil (12")  : U(m).flags[f] || (isCav(m) && MOUNTS[m.mount.key].flags && MOUNTS[m.mount.key].flags[f]) || (f === 'resistMagic' && armyOf(m) && armyResist(m) ? 1
   : U(m).flags[f] || (isCav(m) && MOUNTS[m.mount.key].flags && MOUNTS[m.mount.key].flags[f]) || (f === 'resistMagic' && armyOf(m) && armyResist(m) ? 1
   : f === 'blades' && armyOf(m) === 'MM' && (m.uid === 'mordor_cap' || m.uid === 'mordor_orc') ? 1   // The Dead City (Minas Morgul)
-  : f === 'resistMagic' && passOn(m) ? 1   // Pippin or Merry rides along
+  : f === 'resistMagic' && passOn(m) && m.pass.uid !== 'gimli' ? 1   // Pippin or Merry rides along
   : f === 'fearless' && m.greatTroll ? 1   // Greatest of the Trolls (The Black Gate)
   : f === 'woodland' && scoutMarch(m) ? 1
   : f === 'fearless' && armyOf(m) === 'FP' && frodoAlive(m.side) ? 1   // You have my sword: friendly Fellowship models are Fearless while Frodo lives
@@ -396,7 +396,7 @@ function hatredOf(w, t) {
 const orcTime = w => kwHas(w, 'Mordor Orc') && G.sides[w.side] && G.sides[w.side].orcTime === G.turn && alive(w.side).some(g => flag(g, 'timeOfOrc') && edge(g, w) <= 12);
 function S(m) {
   const u = U(m); let [mv, f, sh, s, d, a, w, c, i] = u.stats;
-  if (passOn(m) && m.pass.uid === 'merry') a = 3;   // Éowyn while Merry rides with her
+  if (passOn(m) && m.pass.uid !== 'pippin') a = 3;   // Éowyn while Merry rides with her, Legolas while Gimli rides with him
   if (m.withered) s -= m.withered;   // Wither
   if (m.drained) c += m.drained;     // Drain Courage
   if (u.flags.endRace && G && G.models && G.models.some(o => o.alive && o.side !== m.side && touching(o, m) && kwHas(o, 'Man'))) f += 1;   // End the Race of Men
@@ -414,7 +414,7 @@ function S(m) {
   if (m.fx.enrage) { f += 2; s += 2; a += 2; }
   // Kingdom of Rohan: Arise, Riders of Rohan! (+1 Fight on a turn it Charges, within 12" of the army's General) and "Ride for ruin and the world's ending" (+1 Strength for Rohan Cavalry that Charge)
   if (m.st && m.st.charged && flag(m, 'arise') && isCav(m) && G && G.sides && G.sides[m.side] && G.sides[m.side].general != null) { const gen = G.models[G.sides[m.side].general]; if (gen && gen.alive && edge(gen, m) <= 12) f += 1; }
-  if (m.st && m.st.charged && ['KR', 'RE', 'RT'].includes(armyOf(m)) && isCav(m) && kwHas(m, 'Rohan')) s += 1;
+  if (m.st && m.st.charged && ['KR', 'RE', 'RT', 'RH'].includes(armyOf(m)) && isCav(m) && kwHas(m, 'Rohan')) s += 1;
   if (u.kw.includes('Moria Goblin') && G && G.sides && isDM(m.side) && G.models.some(b => b.alive && b.side === m.side && u !== U(b) && U(b).flags.goblinMastery && edge(b, m) <= 6)) f += 1;
   if (u.flags.manyTentacles && m.w <= 3) a = Math.min(a, 3);
   if (G && G.fx && G.fx.durburz === m.side && u.kw.includes('Moria Goblin')) mv += 2;
@@ -559,7 +559,9 @@ function buildArmies(roster) {
       const own = G.models.filter(m => m.side === side), cap = G.models[sd.general] || own.find(m => m.captain);
       for (const m of own) { m.wb = cap.wb; if (m !== cap) m.captain = 0; }
     }
-    sd.start = G.models.filter(m => m.side === side && !m.engine).length + G.models.filter(m => m.side === side && m.pass).length;
+    // "Legolas & Gimli" (Road to Helm's Deep): with both in the army Gimli starts as a Passenger on Legolas' horse
+    if (r.key === 'RH') { const [l, g] = ['legolas', 'gimli'].map(u => G.models.find(m => m.side === side && m.uid === u)); if (l && g && isCav(l)) seatPassenger(l, g); }
+    sd.start = G.models.filter(m => m.side === side && !m.engine).length + G.models.filter(m => m.side === side && m.pass && m.pass.mid == null).length;
   }
   setupObjectives();
   deployAuto();
@@ -1123,7 +1125,7 @@ function riseWatcher(w, x, z) {
   log(`From the Deep: ${nm(w)} rises out of the dark.`, w.side);
 }
 async function fromTheDeep() {
-  for (const w of G.models.filter(m => m.reserve)) {
+  for (const w of G.models.filter(m => m.reserve && flag(m, 'fromTheDeep'))) {
     const s = w.side;
     let call;
     if (isAI(s)) { const p = window.AI && AI.watcherSpot ? AI.watcherSpot(w) : null; call = !!p && (p.v > 1.5 || G.turn >= 3); }
@@ -1450,12 +1452,18 @@ async function marauderLoss(t) {
 /* the Warg is slain: every Goblin still riding dismounts as a Goblin Warrior and rolls on the Thrown Rider chart */
 /* the Goblins of a Warg Marauder on foot; at: where the first one is put when they dismount */
 /* ---------- Passengers (Rules Manual p.135) ----------
-   Pippin with Gandalf, Merry with Éowyn. While he rides, the Passenger is a part of the rider's model (m.pass) and the rider may spend his Might, Will
+   Pippin with Gandalf, Merry with Éowyn, Gimli with Legolas. While he rides, the Passenger is a part of the rider's model (m.pass) and the rider may spend his Might, Will
    and Fate; the points spent first are counted as the Passenger's. He counts as a model of his own. Hits on the rider strike him on a 1-3. When the
    rider Dismounts, is slain or loses his Mount, the Passenger becomes a model of his own. */
 const passOn = m => m.pass && isCav(m) ? m.pass : null;
 const passD = p => UNITS[p.uid].stats[4] + (p.uid === 'merry' ? 1 : 0);   // Merry has a shield
 const passLeft = (m, k) => Math.max(0, Math.min(m.pass[k], (m[k] || 0) - m.pass.own[k]));
+/* a model that starts the game as a Passenger (Gimli): it waits off the table (reserve) until the rider sets it down */
+function seatPassenger(m, n) {
+  m.pass = { uid: n.uid, mid: n.id, w: n.w, M: n.M, W: n.W, F: n.F, own: { M: m.M, W: m.W, F: m.F } };
+  m.M += n.M; m.W += n.W; m.F += n.F; m.F0 = m.F; n.alive = 0; n.reserve = 1; n.captain = 0; refigure(m);
+  const wb = n.wb; for (const o of G.models) if (o.side === m.side && o.wb === wb) o.wb = m.wb;   // his followers deploy round the horse he rides on
+}
 function takePassenger(m) {
   const p = m.pass, left = { M: passLeft(m, 'M'), W: passLeft(m, 'W'), F: passLeft(m, 'F') };
   for (const k of ['M', 'W', 'F']) m[k] -= left[k];
@@ -1464,8 +1472,8 @@ function takePassenger(m) {
 }
 /* the Passenger gets down (or is thrown): a model of his own, next to where the Mount stands */
 function passengerOff(m) {
-  const cx = m.x, cz = m.z, R = m.r, p = takePassenger(m), n = makeModel(m.side, p.uid, m.wb, p.uid === 'merry' ? [UNITS.merry.opts.find(o => o.id === 'sh')] : []);
-  n.w = p.w; n.M = p.M; n.W = p.W; n.F = p.F; n.tier = 'independent'; n.rot = m.rot; n.x = cx + 30; n.z = cz;
+  const cx = m.x, cz = m.z, R = m.r, p = takePassenger(m), n = p.mid != null ? G.models[p.mid] : makeModel(m.side, p.uid, m.wb, p.uid === 'merry' ? [UNITS.merry.opts.find(o => o.id === 'sh')] : []);
+  n.w = p.w; n.M = p.M; n.W = p.W; n.F = p.F; if (p.mid != null) { n.alive = 1; n.reserve = 0; n.st = {}; } else n.tier = 'independent'; n.rot = m.rot; n.x = cx + 30; n.z = cz;
   spot: for (let ring = 0; ring < 6; ring++) for (let k = 0; k < 24; k++) { const d = R + n.r + .02 + ring * .8, a = k / 24 * Math.PI * 2, x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d; if (!blockedAt(x, z, n, 1) && clearOfFoes(n, x, z)) { n.x = x; n.z = z; break spot; } }
   refigure(n); if (m.alive) refigure(m); G.ver++;
   return n;
@@ -1480,8 +1488,22 @@ async function woundPassenger(t, src, groups, opt) {
   }
   p.w = opt.slay || opt.morgul ? 0 : p.w - 1;
   if (p.w > 0) return log(`${who} is wounded (${p.w} left).`, t.side);
-  takePassenger(t); G.sides[t.side].passLost = (G.sides[t.side].passLost || 0) + 1; if (src) src.kills++;
+  takePassenger(t); if (p.mid != null) { G.models[p.mid].reserve = 0; G.models[p.mid].w = 0; } else G.sides[t.side].passLost = (G.sides[t.side].passLost || 0) + 1;
+  if (src) src.kills++;
   log(`${who} is slain in the saddle behind ${nm(t)}.`, t.side); refigure(t); G.ver++;
+}
+/* a Passenger who gets down may Move no further this phase; Gimli ("Legolas & Gimli") may Activate as normal once Legolas has finished */
+function setDown(n, m) { n.st.dismounted = 1; if (n.uid === 'gimli') n.st.after = m.id; else n.st.act = 2; }
+/* "Back on your horses" (Road to Helm's Deep): at the end of an Infantry Hero's Move (not Gimli's), a friendly Cavalry Warrior in base contact who is not
+   Engaged may give the Hero his horse. They change places; the Hero rides a standard horse. */
+const horseOffers = m => armyOf(m) !== 'RH' || !isHero(m) || !m.alive || isCav(m) || m.uid === 'gimli' || m.prone || !m.st.moved && !m.st.walked ? []
+  : alive(m.side).filter(o => o !== m && isCav(o) && !isHero(o) && !engaged(o) && touching(m, o));
+function takeHorse(m, o) {
+  const at = { x: o.x, z: o.z, rot: o.rot };
+  m.mount = { key: 'horse', w: o.mount.w, alive: 1, F: 0 }; o.mount = null; delete o.gear.lance;
+  Object.assign(o, { x: m.x, z: m.z, rot: m.rot }); Object.assign(m, at);
+  for (const q of [m, o]) { sizeModel(q); refigure(q); snap(q); }
+  undo.length = 0; G.ver++; log(`${nm(o)} gives ${nm(m)} his horse.`, m.side);
 }
 function marauderSplit(t, at) {
   const g = t.gob, kit = [], cx = t.x, cz = t.z; t.gob = null;
@@ -2082,6 +2104,11 @@ async function chooseMaster(w, t) {
 /* For the Shire! (TTA, Merry and Pippin of The Fellowship): within 3" of Boromir they may spend his Might points as if they were their own. */
 const mightDonor = m => { if (!flag(m, 'forTheShire')) return m; const b = alive(m.side).find(o => o.uid === 'boromir' && edge(o, m) <= 3); return b && might(b) > 0 ? b : m; };
 async function askMight(m, roll, need, label) {
+  // Legolas cannot use Gimli's Might for To Hit, To Wound or In The Way Tests of a shot: only his own counts
+  if (G.phase === 'shoot' && passOn(m) && m.pass.uid === 'gimli' && passLeft(m, 'M') > 0) {
+    const his = passLeft(m, 'M'), p = m.pass; m.pass = null; m.M -= his; const M = m.M;
+    try { return await askMight(m, roll, need, label); } finally { m.pass = p; p.own.M -= M - m.M; m.M += his; }
+  }
   if (!isHero(m) || roll >= need || need > 6) return roll;
   const gap = need - roll, pay = mightDonor(m); if (gap > might(pay)) return roll;
   if (isAI(m.side)) { if (window.AI && AI.might(m, roll, need, label)) { spendMight(pay, gap); log(`${nm(m)} spends ${gap} Might${pay !== m ? ` (Boromir's Might, For the Shire!)` : ''}.`, m.side); return roll + gap; } return roll; }
@@ -3760,7 +3787,7 @@ function heroicFor(h, o) {
   if (flag(o, 'berserk') && !kwHas(h, 'Bear')) return false;
   return true;
 }
-function finishActivation(m) { if (!m) return; if (m.st.walked && !m.st.moved) m.st.moved = m.st.walked; if (m.st.act === 1) { m.st.act = 2; G.lastAct = m.id; } if (G.cur === m.id) G.cur = null; secondBreakfast(m); }
+function finishActivation(m) { if (!m) return; if (isAI(m.side) && m.st.act === 1 && G.phase === 'move') { const o = horseOffers(m)[0]; if (o) takeHorse(m, o); } if (m.st.walked && !m.st.moved) m.st.moved = m.st.walked; if (m.st.act === 1) { m.st.act = 2; G.lastAct = m.id; } if (G.cur === m.id) G.cur = null; secondBreakfast(m); }
 /* Second Breakfast (TTA, Bill the Pony): a friendly Fellowship model that ends its Activation in base contact with Bill may roll a D6; on a 5+ it regains
    one Might, Will or Fate point spent earlier in the battle (the first that is spent, in that order). Only one model may use it each turn. */
 function secondBreakfast(m) {
@@ -3778,6 +3805,7 @@ const standFastOnly = m => !!(m.fx.hresolve && G.sides[m.side].broken && isHero(
 function canActivate(m, forAI) {
   if (G.phase !== 'move' || !m.alive || m.side !== G.active || (busy && !forAI)) return 'not their turn';
   if (m.st.act === 2) return 'already activated';
+  if (m.st.after != null && G.models[m.st.after].alive && G.models[m.st.after].st.act !== 2) return `may Activate once ${nm(G.models[m.st.after]).split(',')[0]} has finished`;
   if (m.paralysed) return 'is Paralysed';
   if (m.fx.transfix) return 'is Transfixed';
   if (m.st.knocked) return 'cannot act this turn';
@@ -3994,7 +4022,7 @@ async function doDismount(m, px, pz) {
     }
     const n = m.pass ? passengerOff(m) : null;   // the Passenger Dismounts too and can Move no further
     m.x = sp.x; m.z = sp.z; sizeModel(m); refigure(m);
-    if (n) { n.st.act = 2; n.st.dismounted = 1; if (Math.hypot(n.x - m.x, n.z - m.z) < n.r + m.r) { const q = dismountSpot(m, n.r, n.x + (n.x - m.x), n.z + (n.z - m.z)); if (q) { n.x = q.x; n.z = q.z; } } refigure(n); }
+    if (n) { setDown(n, m); if (Math.hypot(n.x - m.x, n.z - m.z) < n.r + m.r) { const q = dismountSpot(m, n.r, n.x + (n.x - m.x), n.z + (n.z - m.z)); if (q) { n.x = q.x; n.z = q.z; } } refigure(n); }
   }
   m.rot = sp.a; snap(m); undo.length = 0;
   for (const o of riders) { o.st.walked = rode; o.st.moved = 0; o.st.act = o === m ? 1 : 0; o.st.dismounted = 1; }
@@ -6445,7 +6473,8 @@ function renderCard() {
     if (canRing(m) && m.ringOn && !m.st.ringStuck) acts.push(`<button data-act="ringOff" title="Needs a Courage Test.">Take off the Ring</button>`);
     if (canChangeForm(m)) acts.push(`<button data-act="form" class="seal" title="Skin-changer: the ${formName(U(m).form)} is placed in base contact; Wounds, Might, Will and Fate stay the same. He then carries on with his Activation.">Change into a ${formName(U(m).form)}</button>`);
     if (fireOK(m)) acts.push(`<button data-act="fire" class="seal" title="Once per game: while Uglúk lives, friendly models within 3″ of this objective count as two (Dominant (2)).">Get a fire going</button>`);
-    if (m.pass && canDismount(m)) acts.push(`<button data-act="passoff" title="The Passenger is placed in base contact and can Move no further this phase. ${esc(nm(m).split(',')[0])} may go on.">${esc(UNITS[m.pass.uid].name.split(' ')[0])} gets down</button>`);
+    if (m.pass && canDismount(m)) acts.push(`<button data-act="passoff" title="The Passenger is placed in base contact. ${m.pass.uid === 'gimli' ? 'He may Activate once Legolas has finished.' : 'He can Move no further this phase.'} ${esc(nm(m).split(',')[0])} may go on.">${esc(UNITS[m.pass.uid].name.split(' ')[0])} gets down</button>`);
+    if (G.phase === 'move' && G.cur === m.id) for (const o of horseOffers(m)) acts.push(`<button data-act="gethorse" data-from="${o.id}" title="Back on your horses: they change places and he rides on. This ends his Move.">Take the horse of the ${esc(nm(o))}</button>`);
     if (canDismount(m)) acts.push(`<button data-act="dismount" aria-pressed="${G.dismount === m.id}" title="The rider is placed next to his mount and carries on on foot, with his own Move less what he rode. The mount leaves the battle for good.">${G.dismount === m.id ? 'Click where he steps down' : 'Dismount'}</button>`);
     if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
     if (groupable(m)) {
@@ -6494,7 +6523,8 @@ async function cardAct(act, m) {
   if (act === 'ringOff') await ringOff(m);
   if (act === 'carry') { m.st.carry = m.st.carry ? 0 : 1; G.ver++; refresh(); }
   if (act === 'done') { if (berserkTarget(m)) return flash(`${nm(m)} is Berserk: he can charge an enemy, so he must.`); finishActivation(m); afterAction(); }
-  if (act === 'passoff' && m.pass && canDismount(m)) { const n = passengerOff(m); n.st.act = 2; n.st.dismounted = 1; undo.length = 0; log(`${nm(n)} gets down from the ${MOUNTS[m.mount.key].naam}.`, m.side); refresh(); return; }
+  if (act === 'passoff' && m.pass && canDismount(m)) { const n = passengerOff(m); setDown(n, m); undo.length = 0; log(`${nm(n)} gets down from the ${MOUNTS[m.mount.key].naam}.`, m.side); refresh(); return; }
+  if (act === 'gethorse') { const o = horseOffers(m).find(o => o.id === +b.dataset.from); if (o) { takeHorse(m, o); finishActivation(m); } refresh(); return; }
   if (act === 'dismount' && canDismount(m)) { G.dismount = G.dismount === m.id ? null : m.id; G.ver++; refresh(); if (G.dismount != null) flash(`Click on which side of the ${MOUNTS[m.mount.key].naam} ${nm(m)} steps down. Press the button again to stay mounted.`); }
   if (act === 'form') await changeForm(m);
   if (act === 'formation') selectFormation(m);
@@ -7363,7 +7393,7 @@ window.ENGINE = {
   bondKiller, issueChallenge, allianceMod, mType, doomOn, doomStop,
  poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
  courageAuto, thrown, canSpear,
-  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, lookToTheSun, deathCry, passengerOff, passLeft, casualties, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, forcedCharges, hammerhandHorn, corrupted, spendMight, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
+  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, lookToTheSun, deathCry, passengerOff, passLeft, horseOffers, takeHorse, finishActivation, askMight, seatPassenger, casualties, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, forcedCharges, hammerhandHorn, corrupted, spendMight, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, seesToCharge, canSee, hatredOf, dominance, voiceStart, courageBonus, shotsAllowed, doMove, doCharge, pluck, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, dropSpot, barrierOf, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; }, get backG() { return backG; },   // Back Away, Make Way and the Heroic Combat move (tests)
