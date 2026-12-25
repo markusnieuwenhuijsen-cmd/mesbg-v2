@@ -110,7 +110,7 @@ function shotInfo(m, e) {
 const pinSpears = m => !!flag(m, 'pinpointSpears') && m.gear.missile === 'tspear';
 function shootNeed(m, e) {
   if (carriesCatapult(m)) return { need: S(m).sh + (inArc(m, e) ? 0 : 1) + (warded(e, m.side) ? 1 : 0), only6: m.st.moved > 0, movePen: false };
-  let need = flag(m, 'orcArchers') && m.howdah ? m.howdah.sh : S(m).sh;
+  let need = m.engine && engOf(m).rapid ? crewShoot(m, siegeFiring(m)) : flag(m, 'orcArchers') && m.howdah ? m.howdah.sh : S(m).sh;
   const movePen = m.st.moved > 0 && !pinSpears(m) && !(flag(m, 'deadlyShot') && !isCav(m)) && !flag(m, 'tentacles') && !flag(m, 'orcArchers');
   if (movePen) need++;
   if (e.gear.cloak && !isCav(e)) need++;
@@ -131,7 +131,7 @@ async function smokeBombed(t) {
   G.ver++;
 }
 async function doShoot(m, e, opt = {}) {
-  if (m.engine || carriesCatapult(m)) return doSiegeShot(m, e);
+  if ((m.engine && !engOf(m).rapid) || carriesCatapult(m)) return doSiegeShot(m, e);
   const why = opt.charge ? '' : canShoot(m); if (why) return flash(`${nm(m)}: ${why}.`);
   const info = shotInfo(m, e); if (info.err) return flash('Cannot shoot: ' + info.err);
   busy = true;
@@ -139,8 +139,11 @@ async function doShoot(m, e, opt = {}) {
   const aim = e.howdah && e.howdah.w > 0 ? await aimHowdah(m, e) : 'rider';
   const cavAim = isCav(e) && !e.engine && (flag(m, 'sharpshooter') || m.fx.haccuracy) ? await aimCav(m, e) : null;
   const W = MISSILES[m.gear.missile], groups = [];
-  m.st.shots = (m.st.shots || 0) + 1; m.st.shot = 1;
-  m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m);
+  // a Bolt Thrower: its crew fire it, it keeps its facing, and its Siege Veteran may use his Might To Hit and To Wound (Rules Manual, Siege Veteran)
+  const crew = m.engine ? siegeFiring(m) : [], by = m.engine ? vetOf(m, crew) || m : m;
+  if (m.engine && !m.st.rapid) rapidShots(m, groups);
+  m.st.shots = (m.st.shots || 0) + 1; m.st.shot = 1; for (const c of crew) c.st.shot = 1;
+  if (!m.engine) { m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m); }
   const { need, only6, movePen } = shootNeed(m, e);
   if (W.breath) fireFx(m, e); else arrowFx(m, e);
   let h = d6();
@@ -151,14 +154,14 @@ async function doShoot(m, e, opt = {}) {
   // “Tangado haid, leithio i philinn!” (Lindon): a Warrior within 3" of a friendly Hero that did not move re-rolls a failed To Hit roll
   if (h < 6 && (only6 || h < need) && G.sides[m.side].key === 'LIN' && !isHero(m) && !m.st.moved && alive(m.side).some(o => o !== m && isHero(o) && edge(o, m) <= 3)) { groups.push({ label: `${nm(m)}: “Tangado haid!” – re-roll the miss`, side: m.side, dice: [h] }); h = d6(); }
   const nat = h;
-  if (!only6 && h < need && h < 6) h = await askMight(m, h, Math.min(6, need), 'To Hit roll');
+  if (!only6 && h < need && h < 6) h = await askMight(by, h, Math.min(6, need), 'To Hit roll');
   const hit = nat === 6 || (!only6 && h >= need);
   // Smoke Bombs: a natural 1 To Hit means Dalamyr's supply has run out for the rest of the game
   if (W.smoke && nat === 1) { m.gear.missile = m.gear.missile2 || null; delete m.gear.missile2; m.smokeOut = 1; log(`${nm(m)} rolls a 1 with the Smoke Bombs: his supply has run out.`, m.side); }
-  groups.push({ label: `${nm(m)} shoots (${only6 ? '6 only' : need + '+'})${movePen ? ' after moving' : ''}`, side: m.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
+  groups.push({ label: `${nm(m)} shoots (${only6 ? '6 only' : need + '+'})${movePen ? ' after moving' : m.engine && m.st.rotated ? ' after turning' : ''}${m.engine ? `, shot ${m.st.shots} of ${m.st.rapid}` : ''}`, side: m.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
   let tgt = hit ? e : null;
   const wayNeed = flag(m, 'masterArcher') ? 2 : 4;   // Master Archer (King's Huntsman): only a natural 1 fails an In The Way Test
-  const accurate = m.fx.haccuracy || pinSpears(m) || alive(m.side).some(o => o.fx.haccuracy && edge(o, m) <= 6);
+  const accurate = m.fx.haccuracy || pinSpears(m) || !m.engine && alive(m.side).some(o => o.fx.haccuracy && edge(o, m) <= 6);
   const pin = info.eng && flag(m, 'pinpoint'), pointBlank = touching(m, e) && flag(m, 'deadlyShot');
   if (pin) { m.st.shots = shotsAllowed(m); groups.push({ label: 'Pinpoint Shot: no In The Way rolls, uses all his shots', side: m.side, dice: [] }); }
   const noWay = W.tentacles;
@@ -193,7 +196,7 @@ async function doShoot(m, e, opt = {}) {
     let part = 'rider';
     if (opt.howdah) part = 'howdah';
     else if (tgt === e && aim === 'howdah' && tgt.howdah.w > 0) part = 'howdah';
-    if (part === 'howdah') { await woundRoll({ src: m, str: W.s, tgt, part, shot: 1, groups, label: `Wound S${W.s} → the Howdah (D${tgt.howdah.d})` }); tgt = null; }
+    if (part === 'howdah') { await woundRoll({ src: by, str: W.s, tgt, part, shot: 1, groups, label: `Wound S${W.s} → the Howdah (D${tgt.howdah.d})` }); tgt = null; }
   }
   if (tgt) {
     let part = 'rider';
@@ -211,7 +214,7 @@ async function doShoot(m, e, opt = {}) {
     else {
       const mult = flag(tgt, 'missingScale') && tgt === e && nat === 6 ? W.s : 0;
       if (mult) groups.push({ label: `Missing Scale: a natural 6 on the shot at ${nm(tgt)}`, side: m.side, dice: [] });
-      await woundRoll({ src: m, str: W.s, tgt, part, mod, mult, shot: 1, natReroll: !!(U(m).melee.noldorin && W.thrown), failReroll: pinSpears(m) || !!flag(m, 'baneKings'), groups, label: `Wound S${W.s} → ${part === 'pass' && tgt.pass ? UNITS[tgt.pass.uid].name : part === 'mount' ? MOUNTS[tgt.mount.key].naam : nm(tgt)}` });
+      await woundRoll({ src: by, str: W.s, tgt, part, mod, mult, shot: 1, natReroll: !!(U(m).melee.noldorin && W.thrown), failReroll: pinSpears(m) || !!flag(m, 'baneKings'), groups, label: `Wound S${W.s} → ${part === 'pass' && tgt.pass ? UNITS[tgt.pass.uid].name : part === 'mount' ? MOUNTS[tgt.mount.key].naam : nm(tgt)}` });
       if (W.smoke && tgt && tgt.alive) await smokeBombed(tgt);
     }
     if (W.drag && tgt.alive && !(W.fire && flag(tgt, 'fireImmune'))) dragTo(tgt, m);

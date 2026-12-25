@@ -25,5 +25,8 @@ Each file is one unit's model from the MESBG Models pack, rebased with tools/fix
 | knight_mt.glb | Knight of Minas Tirith (knight_mt) | Knight of Minas Tirith: (469ba438) | MESBG_Cleaned | 40 mm |
 | knight_mt_banner.glb | Knight of Minas Tirith with banner (knight_mt) | Knight of Minas Tirith: Exchange lance and shield for banner (cd809547) | MESBG_Cleaned | 40 mm |
 | fountain_guard.glb | Guard of the Fountain Court (fountain_guard) | Guard of the Fountain Court (b27788ed) | esram0s | 25 mm |
+| siege_veteran.glb | Minas Tirith Siege Veteran (avenger), turned 180° about Y | Minas Tirith Siege Veteran: (730e26b5) | MESBG_Cleaned | 25 mm |
+| siege_crew.glb | Minas Tirith Siege Crew (mt_siege_crew) | Minas Tirith Siege Crew: (6602f7a8) | MESBG_Cleaned | 25 mm |
 
+The Gondor Avenger Bolt Thrower (mt_avenger) uses models/cor_ballista.glb: the pack has one sculpt (5e7d4703) for it and for the Corsair Ballista.
 The Captain and the Warrior of Minas Tirith, Pippin and Beregond use the figures in models/motw/.

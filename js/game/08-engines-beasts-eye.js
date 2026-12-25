@@ -71,9 +71,18 @@ function siegeFiring(e) {
   const rank = o => (o.siegeOf === e.id ? 0 : 10) + (engOf(e).trollLoader && o.uid === 'catapult_troll' ? -2 : 0) + (isHero(o) ? -1 : 0);
   return ok.sort((a, b) => rank(a) - rank(b)).slice(0, k);
 }
+/* its crew's Shoot value: the worst of those who fire it. Siege crew can work any engine of their army; anyone else counts as untrained, 6+ */
+const crewShoot = (e, crew) => Math.max(...crew.map(o => o.siegeOf != null ? S(o).sh : 6)) + (e.st.rotated ? 1 : 0);
+const vetOf = (e, crew) => crew.find(o => isHero(o) && o.siegeOf === e.id && flag(o, 'siegeVet'));
+/* Rapid Fire (Gondor Avenger Bolt Thrower): D6 shots a turn, each a normal shooting attack (doShoot). Swift Reload rolls two dice and takes the highest */
+function rapidShots(e, groups) {
+  const dice = e.ammo && e.ammo.swift ? [d6(), d6()] : [d6()], n = e.st.rapid = Math.max(...dice);
+  groups.push({ label: `Rapid Fire: ${nm(e)}${dice.length > 1 ? ' (Swift Reload: the highest of two)' : ''}`, side: e.side, dice, ok: true, res: `${n} shot${n > 1 ? 's' : ''}` });
+  log(`${nm(e)}: Rapid Fire, ${n} shot${n > 1 ? 's' : ''} this turn.`, e.side);
+}
 function engineCanShoot(e) {
   const k = engOf(e).large ? 2 : 1;
-  if (e.st.shots) return 'has already shot';
+  if ((e.st.shots || 0) >= (engOf(e).rapid && e.st.rapid || 1)) return 'has already shot';
   if (e.st.moved) return 'was moved this turn';
   if (alive(other(e.side)).some(o => baseTouch(o, e))) return 'an enemy is in base contact with it';
   if (siegeFiring(e).length < k) return `needs ${k} crew in base contact who are not in a fight`;
@@ -82,7 +91,13 @@ function engineCanShoot(e) {
 /* the 45° Arc of Sight straight ahead of the engine */
 function inArc(e, t) { const a = Math.atan2(t.x - e.x, t.z - e.z), d = Math.hypot(t.x - e.x, t.z - e.z) || 1, w = Math.PI / 8 + Math.atan(t.r / d); let k = a - e.rot; while (k > Math.PI) k -= Math.PI * 2; while (k < -Math.PI) k += Math.PI * 2; return Math.abs(k) <= w; }
 function siegeInfo(e, t) {
-  const E = engOf(e), r = edge(e, t), l = los(e, t);
+  const E = engOf(e);
+  if (E.rapid) {   // it shoots as a normal missile weapon does, but still only within its Arc of Sight
+    const i = shotInfoPlain(e, t);
+    if (t.side === e.side) i.err = 'choose an enemy'; else if (!i.err && !inArc(e, t)) i.err = 'outside its 45° Arc of Sight: turn it in the Move Phase';
+    return i;
+  }
+  const r = edge(e, t), l = los(e, t);
   let err = '';
   const eng = engaged(t);
   const seen = l.vis > 0 || (E.arcing && alive(e.side).some(o => o !== e && !o.engine && canSee(o, t)));
@@ -130,7 +145,7 @@ async function ballistaeAssault() {
 async function doSiegeShot(e, t) {
   const why = canShoot(e); if (why) return flash(`${nm(e)}: ${why}.`);
   const info = siegeInfo(e, t); if (info.err) return flash('Cannot shoot: ' + info.err);
-  const E = engOf(e), crew = siegeFiring(e), vet = crew.find(o => isHero(o) && o.siegeOf === e.id && flag(o, 'siegeVet')), foe = other(e.side);
+  const E = engOf(e), crew = siegeFiring(e), vet = vetOf(e, crew), foe = other(e.side);
   // the War Catapult may hurl Severed Heads instead
   let heads = false;
   if (e.ammo && e.ammo.heads) heads = isAI(e.side) ? !!(window.AI && AI.siegeHeads && AI.siegeHeads(e, t)) : (await ask(`<h3>${esc(nm(e))}: ammunition</h3><div class="btnrow col"><button class="seal" data-v="rock">Rocks (Strength ${E.s})</button><button data-v="heads">Severed Heads: the target and every enemy within 3″ take a Courage Test or flee</button></div>`, e.side)).v === 'heads';
@@ -140,7 +155,7 @@ async function doSiegeShot(e, t) {
   e.st.shots = 1; e.st.shot = 1; for (const c of crew) c.st.shot = 1;
   arrowFx(e, t);
   // the Catapult Troll shoots by itself: after any Move it only hits on a natural 6, and it turns to a target outside its arc
-  const own = carriesCatapult(e), trained = o => own || o.siegeOf === e.id, turned = e.st.rotated || (own && !inArc(e, t)), only6 = own && e.st.moved > 0;
+  const own = carriesCatapult(e), trained = o => own || o.siegeOf != null, turned = e.st.rotated || (own && !inArc(e, t)), only6 = own && e.st.moved > 0;
   if (own) { e.rot = Math.atan2(t.x - e.x, t.z - e.z); snapRot(e); }
   // To Hit with the crew's Shoot value (the worst of the firing crew; untrained crew count as 6+), 1 worse if it was turned
   let need = only6 ? 6 : Math.max(...crew.map(o => trained(o) ? S(o).sh : 6)) + (turned ? 1 : 0) + (warded(t, e.side) ? 1 : 0);
@@ -291,8 +306,13 @@ async function aiEngines(side) {
     if (engineMoveWhy(e)) continue;
     const E = engOf(e), foes = alive(other(side)).filter(o => !o.engine && o.on == null && edge(e, o) >= E.min && edge(e, o) <= E.max);
     if (!foes.length || foes.some(o => inArc(e, o) && !siegeInfo(e, o).err)) continue;
-    const t = window.AI && AI.engineAim ? AI.engineAim(e, foes) : foes.sort((a, b) => edge(e, a) - edge(e, b))[0];
-    if (t) await moveEngine(e, t.x, t.z, true);
+    // towards the target that brings the most enemies it could then shoot into its arc; the nearest enemy when it can shoot nobody
+    const rot = e.rot, face = o => { e.rot = Math.atan2(o.x - e.x, o.z - e.z); };
+    foes.sort((a, b) => edge(e, a) - edge(e, b));
+    const clear = foes.filter(o => { face(o); return !siegeInfo(e, o).err; }), n = o => { face(o); return clear.filter(q => inArc(e, q)).length; };
+    const t = clear.length ? clear.map(o => ({ o, n: n(o) })).reduce((a, b) => b.n > a.n ? b : a).o : foes[0];
+    e.rot = rot;
+    await moveEngine(e, t.x, t.z, true);
   }
 }
 /* End Phase: an enemy in base contact with a Siege Engine that did nothing but move this turn (no shooting, casting or fighting,

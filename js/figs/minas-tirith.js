@@ -25,6 +25,10 @@
       }
     },
     denethor: { hero: f('denethor') },
-    irolas: { hero: f('irolas') }
+    irolas: { hero: f('irolas') },
+    avenger: { hero: f('siege_veteran') },
+    mt_siege_crew: { sword: f('siege_crew') },
+    // the pack uses one sculpt for this engine and for the Corsair Ballista
+    mt_avenger: { sword: { far: 'models/cor_ballista.glb', close: 'models/cor_ballista.glb' } }
   });
 })();

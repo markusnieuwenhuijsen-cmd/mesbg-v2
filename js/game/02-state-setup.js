@@ -281,7 +281,7 @@ function buildArmies(roster) {
       // a Siege Engine: the engine (a model that never Activates) and its crew; the Siege Veteran is the warband's Captain
       if (u.siege) {
         const e = makeModel(side, u.siege.unit, i, [], { engine: 1, vet: cap.id }); cap.siegeOf = e.id;
-        e.ammo = { flame: opts.some(o => o && o.ammo === 'flame'), heads: opts.some(o => o && o.ammo === 'heads') };
+        e.ammo = { flame: opts.some(o => o && o.ammo === 'flame'), heads: opts.some(o => o && o.ammo === 'heads') }; if (opts.some(o => o && o.ammo === 'swift')) e.ammo.swift = true;
         const drum = opts.some(o => o && o.crewDrum);
         for (const [cu, n] of u.siege.crew) for (let k = 0; k < n; k++) makeModel(side, cu, i, cu === 'catapult_troll' && drum ? [{ id: 'drum', drum: 1 }] : [], { siegeOf: e.id });
       }
