@@ -401,6 +401,7 @@ function S(m) {
   // Kingdom of Rohan: Arise, Riders of Rohan! (+1 Fight on a turn it Charges, within 12" of the army's General) and "Ride for ruin and the world's ending" (+1 Strength for Rohan Cavalry that Charge)
   if (m.st && m.st.charged && flag(m, 'arise') && isCav(m) && G && G.sides && G.sides[m.side] && G.sides[m.side].general != null) { const gen = G.models[G.sides[m.side].general]; if (gen && gen.alive && edge(gen, m) <= 12) f += 1; }
   if (m.st && m.st.charged && armyOf(m) === 'KR' && isCav(m)) s += 1;
+  if (m.st && m.st.charged && m.st.farCharge && isCav(m)) f += 1;   // Faramir's Charge (Minas Tirith)
   if (u.kw.includes('Moria Goblin') && G && G.sides && isDM(m.side) && G.models.some(b => b.alive && b.side === m.side && u !== U(b) && U(b).flags.goblinMastery && edge(b, m) <= 6)) f += 1;
   if (u.flags.manyTentacles && m.w <= 3) a = Math.min(a, 3);
   if (G && G.fx && G.fx.durburz === m.side && u.kw.includes('Moria Goblin')) mv += 2;
@@ -460,11 +461,12 @@ function kitOf(uid, gearOpts, extra = {}) {
     if (o.noShield) extra.noShield = 1;
     if (o.missile) gear.missile = o.missile;
   }
-  if (u.missile && !gear.missile) gear.missile = u.missile;
+  if (u.missile && !gear.missile && !gearOpts.some(o => o && o.noMissile)) gear.missile = u.missile;
   if (u.spear && !gearOpts.some(o => o && o.noSpear)) gear.spear = 1;
   if (u.missile2) gear.missile2 = u.missile2;   // a second missile weapon to choose from (the Hasharin: blowpipe or throwing weapons)
   if (u.lance && !gearOpts.some(o => o.noLance)) gear.lance = 1;
   if (u.drum) gear.drum = 1;
+  if (u.horn) gear.horn = 1;   // the Horn of Gondor
   if (u.banner) gear.banner = 1;   // the Golden Throne, the Serpent Banner
   if (u.pike && !gear.noPike) { gear.spear = 1; gear.pike = 1; }
   if (u.cloak) gear.cloak = 1;
@@ -2035,6 +2037,7 @@ function courageAuto(m, why, vs) {
   const side = m.side;
   if (crownBlocks(m, vs)) return G.passed[m.id + why] ? 'already passed this turn' : '';
   if (flag(m, 'fearless') || m.fx.enrage) return 'Fearless';
+  if (m.st.farCharge) return 'Faramir’s Charge';
   // Bodyguard (Beregond): while the General he guards is alive, he passes every Courage Test (TTA: same Faction as the General)
   if (flag(m, 'bodyguard') && alive(side).some(o => o.general && o.alive && o.id !== m.id)) return 'Bodyguard';
   // Aura of Command: the caster and friends within 6"
@@ -2171,7 +2174,7 @@ async function woundRoll(o) {
   if (ok && o.mult > 1 && tgt.alive) { o.groups.push({ label: `Missing Scale: ${o.mult} Wounds in all`, side: 'n', dice: [] }); log(`The shot finds the missing scale: ${nm(tgt)} suffers ${o.mult} Wounds.`, o.src ? o.src.side : ''); for (let k = 1; k < o.mult && tgt.alive; k++) await wound(tgt, part, o.src, o.groups); }
   if (ok && o.src && G.phase === 'fight' && o.src.side !== tgt.side) { if (flag(o.src, 'deathTouch')) await deathTouch(tgt, o.groups); else if (flag(tgt, 'deathTouch')) await deathTouch(o.src, o.groups); }
   if (ok && o.strike && o.src && flag(o.src, 'murderous') && !tgt.alive) o.src.st.murder = (o.src.st.murder || 0) + 1;
-  if (ok && o.strike && o.src && flag(o.src, 'mightyBlow') && tgt.alive) { o.groups.push({ label: 'Mighty Blow: a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups); }
+  if (ok && o.strike && o.src && (o.mighty || flag(o.src, 'mightyBlow')) && tgt.alive) { o.groups.push({ label: 'Mighty Blow: a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups); }
   // Cleaving Blow: a natural 6 To Wound in a Strike does 2 Wounds; Elfbane (and other Banes): D3 Wounds on that race
   if (ok && o.cleave && a.nat === 6 && tgt.alive) { o.groups.push({ label: 'Cleaving Blow: a natural 6 – a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups); }
   if (ok && o.bane && part === 'rider' && tgt.alive) { const n = d3(); o.groups.push({ label: `${U(o.src).flags.bane}bane: ${n} Wound${n > 1 ? 's' : ''} in all`, side: o.src.side, dice: [n] }); for (let k = 1; k < n && tgt.alive; k++) await wound(tgt, part, o.src, o.groups); }
@@ -2498,7 +2501,9 @@ const HEROIC_TXT = {
 const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil') || (m.uid === 'lurtz' && armyOf(m) === 'LS'));
 /* Monstrous Rampage (Harad army bonus): a Hero atop a Mûmak may once per game declare a Heroic Combat for free */
 const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m.rampageUsed && m.on != null && !!G.models[m.on] && (G.models[m.on].uid === 'mumak' || G.models[m.on].uid === 'royal_mumak');
-function heroicCost(m, h) { if (h === 'Heroic Combat' && (freeCombat(m) || rampageFree(m, h))) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
+/* A Chance for Faramir … to show his Quality (Minas Tirith): once his army is Broken, a Heroic Resolve is free for him each turn */
+const qualityFree = (m, h) => h === 'Heroic Resolve' && m.uid === 'faramir' && !!G.sides[m.side].broken;
+function heroicCost(m, h) { if (qualityFree(m, h)) return 0; if (h === 'Heroic Combat' && (freeCombat(m) || rampageFree(m, h))) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
 function canDeclare(m, h, phase) {
   if (!m.alive || !isHero(m) || m.fx.transfix || m.st.knocked) return false;
   if (!(UNIVERSAL.includes(h) || U(m).heroics.includes(h))) return false;
@@ -3831,6 +3836,14 @@ async function doDismount(m, px, pz) {
   if (moveBudget(m) < .05) for (const o of riders) finishActivation(o);
   refresh(); return true;
 }
+/* Faramir's Charge (Minas Tirith army bonus): when a mounted Faramir Charges, friendly Gondor Cavalry Warriors within 6" of where he began
+   his Activation are Fearless until the end of the turn and have +1 Fight if they Charge. He has not moved yet when this is called. */
+function faramirCharge(m) {
+  if (m.uid !== 'faramir' || armyOf(m) !== 'MT' || !isCav(m)) return;
+  const near = alive(m.side).filter(o => o !== m && !isHero(o) && isCav(o) && kwHas(o, 'Gondor') && edge(o, m) <= 6 + 1e-6);
+  for (const o of near) o.st.farCharge = 1;
+  if (near.length) log(`Faramir’s Charge: ${near.length} Knight${near.length > 1 ? 's' : ''} within 6″ of Faramir ${near.length > 1 ? 'are' : 'is'} Fearless this turn, with +1 Fight on the Charge.`, m.side);
+}
 async function doCharge(m, e, forAI, pref) {
   if (flag(m, 'warBeast')) return doTrample(m, e.x, e.z, { forAI });
   if (e.on != null) return flash(`${nm(e)} rides a War Beast and cannot be charged.`);
@@ -3867,6 +3880,7 @@ async function doCharge(m, e, forAI, pref) {
     const ok = await courage(m, 'terror', groups, { vs: e }); tray('Terror', groups);
     if (!ok) { m.st.noMove = 1; m.st.act = 2; G.cur = null; if (flag(e, 'visage')) m.st.visage = 1; log(`${nm(m)} freezes in terror before ${nm(e)}${flag(e, 'visage') ? ' (Visage of Terror: no shooting, and no Heroic Combat move, this turn)' : ''}.`, m.side); return afterAction(); }
   }
+  faramirCharge(m);
   // a throwing weapon may be hurled at the model about to be charged (Rules Manual p.107): the thrower halts 1" away, throws
   // without the -1 for moving, then completes the charge, or goes on with the rest of his Move if the target falls
   let threw = false;
@@ -5043,6 +5057,22 @@ function focusFight(f) {
   renderMarkers(); renderBadges(); renderHint();
 }
 function unfocusFight() { focusF = null; clearG(fightG); $('modal').classList.remove('dock'); renderBadges(); }
+/* Horn of Gondor (Boromir, Captain of the White Tower): at the start of a Combat in which he is outnumbered he may blow it. One enemy in the
+   Combat, chosen by its own player, takes a Courage Test; if it fails there is no Duel Roll and Boromir wins. Returns the winning side, or null. */
+async function hornOfGondor(f) {
+  for (const side of ['good', 'evil']) for (const b of f[side].map(i => G.models[i])) {
+    if (!b.alive || !flag(b, 'hornOfGondor') || !outnumbered(b)) continue;
+    const foes = f[other(side)].map(i => G.models[i]).filter(m => m.alive); if (!foes.length) continue;
+    if (!isAI(side) && (await ask(`<h3>The Horn of Gondor</h3><p>${esc(nm(b))} is outnumbered. Blow the Horn? One enemy in this Combat, chosen by its own player, must take a Courage Test. If it fails, there is no Duel Roll and he wins the Combat.</p><div class="btnrow"><button class="seal" data-v="y">Blow the Horn</button><button data-v="n">Not now</button></div>`, side)).v !== 'y') continue;
+    // the bravest: one who passes automatically, or else the lowest Courage number
+    let t = foes.slice().sort((x, y) => (courageAuto(y, 'horn') ? 1 : 0) - (courageAuto(x, 'horn') ? 1 : 0) || S(x).c - S(y).c)[0];
+    if (!isAI(other(side)) && foes.length > 1) { const q = await ask(`<h3>The Horn of Gondor</h3><p>Choose which of your models in this Combat takes the Courage Test.</p><div class="btnrow col">${foes.map(o => `<button data-v="${o.id}">${esc(nm(o))} · Courage ${S(o).c}+</button>`).join('')}</div>`, other(side)); t = G.models[+q.v] || t; }
+    const groups = []; log(`${nm(b)} blows the Horn of Gondor.`, side);
+    const ok = await courage(t, 'horn', groups); delete G.passed[t.id + 'horn']; tray('The Horn of Gondor', groups);   // a later Combat asks for a new test
+    if (!ok) { log(`${nm(t)} loses heart: ${nm(b)} wins the Combat without a Duel Roll.`, side); return side; }
+  }
+  return null;
+}
 function openCombat(f) {
   return new Promise(async done => {
     if (busy || f.done) return done();
@@ -5053,6 +5083,7 @@ function openCombat(f) {
     if (!f.good.some(i => G.models[i].alive) || !f.evil.some(i => G.models[i].alive)) { f.done = 1; log('This fight falls away: one side is gone.'); afterAction(); return done(); }
     busy = true;
     if (['good', 'evil'].some(s => !isAI(s))) focusFight(f);
+    const hornWin = await hornOfGondor(f);
     const ms = side => f[side].map(i => G.models[i]).filter(m => m.alive);
     const optsFor = side => {
       let h = '';
@@ -5168,6 +5199,7 @@ function openCombat(f) {
       D.notes.push(`The Bladelord’s Skill: ${nm(k)} re-rolls a ${old} → ${low.v}.`); log(`The Bladelord’s Skill: ${nm(k)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
     }
     G.duel = D;
+    if (hornWin) { D.auto = hornWin; D.dice.good = []; D.dice.evil = []; return void await resolveDuel(); }
     aiDuelMight();
     if (['good', 'evil'].some(s => !isAI(s))) renderDuel();
     else await resolveDuel();
@@ -5244,9 +5276,10 @@ const doomStop = d => d.v === 1 && doomOn(G.models[d.mid]);
 async function resolveDuel() {
   const D = G.duel, f = D.f, groups = [];
   const ms = side => f[side].map(i => G.models[i]).filter(m => m.alive);
-  let win = leader(D), why = '';
+  let win = D.auto || leader(D), why = '';
   const g = best(D, 'good'), e = best(D, 'evil');
-  if (g !== e) why = `highest dice ${Math.max(g, e)}`;
+  if (D.auto) why = 'the Horn of Gondor: no Duel Roll';
+  else if (g !== e) why = `highest dice ${Math.max(g, e)}`;
   else if (win) why = `tie, higher Fight (${Math.max(topF(D, 'good'), topF(D, 'evil'))})`;
   else {
     // Bone-breaker (Razgush): an enemy Elf engaged with him, or supporting a model engaged with him, gets no Elven bonus in a drawn roll-off
@@ -5470,7 +5503,7 @@ async function resolveDuel() {
         if (w.uid === 'citadel_guard' && alive(w.side).some(o => o.uid === 'irolas' && edge(o, w) <= 3 + 1e-6)) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Captain of the Citadel Guard'))) groups.push({ label: `Captain of the Citadel Guard: Irolas is near, +1 To Wound`, side: w.side, dice: [] }); }
         // Son of Gondor (Boromir, Minas Tirith): +1 To Wound in a turn in which he Charges
         if (flag(w, 'sonOfGondor') && w.st.charged) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Son of Gondor'))) groups.push({ label: `Son of Gondor: ${nm(w)} charged, +1 To Wound`, side: w.side, dice: [] }); }
-        await woundRoll({ src: w, str, tgt: t, part, mod: m2, failReroll: (w.uid === 'faramir' && brokenNow(w.side)) || (w.uid === 'beregond' && alive(w.side).some(o => o.uid === 'pippin' && edge(o, w) <= 3 + 1e-6)), once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || hurinGuarded(w) || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || orcTime(w), strike: 1,
+        await woundRoll({ src: w, str, tgt: t, part, mod: m2, mighty: !!(flag(w, 'whiteSword') && D.use2h[w.id]), once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || hurinGuarded(w) || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || (w.uid === 'faramir' && (!!G.sides[w.side].broken || brokenNow(w.side))) || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || orcTime(w), strike: 1,
           cleave: !!flag(w, 'cleave'), bane: !!(U(w).flags.bane && kwHas(t, U(w).flags.bane)), anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
     };
     for (let i = 0; i < attacks; i++) {

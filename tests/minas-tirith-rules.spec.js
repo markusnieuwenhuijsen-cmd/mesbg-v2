@@ -153,7 +153,7 @@ test.describe('Minas Tirith rule sheet', () => {
   test('the built rules show as built, the others as not built', async ({ app }) => {
     await startSmall(app.page, { sides: MT_RULES });
     const r = await app.page.evaluate(() => Object.fromEntries(['Resolute Fighter', 'Son of Gondor', 'Line of Command', 'Protectors of the White Tree', 'Captain of the Citadel Guard', 'Boldest of the Bold', 'Leader (Citadel Guard)'].map(n => [n, RULE_TEXT[n] && RULE_TEXT[n][1]])));
-    expect(r).toEqual({ 'Resolute Fighter': 1, 'Son of Gondor': 1, 'Line of Command': 1, 'Protectors of the White Tree': 1, 'Captain of the Citadel Guard': 1, 'Boldest of the Bold': 0, 'Leader (Citadel Guard)': 1 });
+    expect(r).toEqual({ 'Resolute Fighter': 1, 'Son of Gondor': 1, 'Line of Command': 1, 'Protectors of the White Tree': 1, 'Captain of the Citadel Guard': 1, 'Boldest of the Bold': 1, 'Leader (Citadel Guard)': 1 });
   });
 });
 
@@ -212,6 +212,7 @@ test.describe('Minas Tirith: Boldest of the Bold (Cirion)', () => {
     const { page } = app;
     const r = await page.evaluate(() => {
       const G = ENGINE.G, c = G.models.find(m => m.uid === 'cirion'), w = G.models.find(m => m.uid === 'w_mt');
+      for (const m of G.models) m.gear.horn = 0;   // Boromir's Horn of Gondor is a war horn too (+1 for every friend): not what is tested here
       const before = ENGINE.courageBonus(c, 'terror'), warrior = ENGINE.courageBonus(w, 'terror');
       UNITS.cirion.flags.boldest = 0;
       const without = ENGINE.courageBonus(c, 'terror');

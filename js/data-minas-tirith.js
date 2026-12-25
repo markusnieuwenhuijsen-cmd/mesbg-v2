@@ -79,13 +79,13 @@ const MINAS_TIRITH_RULE_TEXT = {"A Chance for Faramir, Captain of Gondor to show
 
 /* Registration, group 1 (warriors and the Captain). Loaded after data.js. Heroes already in data.js (Captain of Minas Tirith,
    Peregrin, Beregond, Warrior of Minas Tirith) are reused; points and options were checked against the TTA pack.
-   The army is registered but NOT in OPEN_LISTS, so the builder does not offer it yet. */
+   The army is in OPEN_LISTS (js/data.js). */
 Object.assign(UNITS, {
-  knight_mt: { name: 'Knight of Minas Tirith', side: 'good', pts: 15, base: 25, cavalry: 'horse', shieldBase: 1,
+  knight_mt: { name: 'Knight of Minas Tirith', side: 'good', pts: 15, base: 25, cavalry: 'horse', shieldBase: 1, lance: 1,
     kw: ['Man', 'Gondor', 'Cavalry'], stats: [6, 4, 4, 3, 6, 1, 1, 7, 7], mwf: null,
-    melee: { type: 'hand' }, gear: 'Heavy armour, shield, hand weapon, lance, horse', rules: ['Shieldwall'], flags: { shieldwall: 1, lance: 1 },
-    opts: [{ id: 'banner', naam: 'Exchange lance and shield for banner', pts: 25, banner: 1 }], look: { kind: 'man', style: 'citadel', height: 1.3 } },
-  fountain_guard: { name: 'Guard of the Fountain Court', side: 'good', pts: 10, base: 25,
+    melee: { type: 'hand' }, gear: 'Heavy armour, shield, hand weapon, lance, horse', rules: ['Shieldwall'], flags: { shieldwall: 1 },
+    opts: [{ id: 'banner', naam: 'Exchange lance and shield for banner', pts: 25, banner: 1, noLance: 1, noShield: 1 }], look: { kind: 'man', style: 'citadel', height: 1.3 } },
+  fountain_guard: { name: 'Guard of the Fountain Court', side: 'good', pts: 10, base: 25, spear: 1,
     kw: ['Man', 'Gondor', 'Infantry', 'Elite'], stats: [6, 4, 4, 3, 6, 1, 1, 7, 6], mwf: null,
     melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, spear', rules: ['Bodyguard', 'Protectors of the White Tree'], flags: { bodyguard: 1, protectorsTree: 1 },
     opts: [], look: { kind: 'man', style: 'citadel', height: 1.3 } },
@@ -102,7 +102,9 @@ Object.assign(ARMY, {
     heroes: { cap_mt: 'fortitude' },
     warriors: ['w_mt', 'knight_mt', 'fountain_guard', 'citadel_guard'],
     regels: [
-      ['Shieldwall', 'Rule text to be added with the army rules (group 3).']
+      ['Faramir’s Charge', 'When a mounted Faramir Charges, friendly Gondor Cavalry Warriors within 6″ of where he began his Activation are Fearless until the end of the turn, and have +1 Fight if they Charge.'],
+      ['Warbands', 'Citadel Guard may only join the warband of Boromir, Faramir or Irolas.'],
+      ['Not in this list yet', 'Denethor and his Guard of the Fountain Court (his Broken Mind is not built), and the Gondor Avenger Bolt Thrower. The two army bonuses that need Denethor follow with him.']
     ]
   }
 });
@@ -110,42 +112,42 @@ Object.assign(ARMY, {
 /* Registration, group 2 (heroes). The eight new heroes of the list, with TTA points, stats, Heroic tiers and options. Heroes without a
    wired model are marked noModel (as in the Fellowship file) until the model table is done. */
 Object.assign(UNITS, {
-  cirion: { name: 'Cirion, Lieutenant of Amon Barad', side: 'good', hero: 1, unique: 1, pts: 65, base: 25, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
+  cirion: { name: 'Cirion, Lieutenant of Amon Barad', side: 'good', hero: 1, unique: 1, legacy: 1, pts: 65, base: 25, shieldBase: 1, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
     kw: ['Hero','Infantry','Unique','Man','Gondor'], stats: [6, 5, 3, 4, 6, 2, 2, 6, 6], mwf: [2, 2, 1],
     melee: { type: 'hand' }, gear: 'Armour, Shield, Hand weapon',
     heroicTier: 'Hero of Fortitude', heroics: ['Heroic Resolve','Heroic Strike'],
     rules: ['Boldest of the Bold'], flags: { boldest: 1 },
     opts: [] },
-  knight_wt: { name: 'Knight of the White Tower', side: 'good', hero: 1, unique: 0, pts: 75, base: 25, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
+  knight_wt: { name: 'Knight of the White Tower', side: 'good', hero: 1, unique: 0, legacy: 1, pts: 75, base: 25, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
     kw: ['Hero','Infantry','Man','Gondor'], stats: [6, 6, 4, 4, 6, 2, 2, 6, 5], mwf: [2, 1, 1],
-    melee: { type: 'hand' }, gear: 'Heavy armour, Hand weapon, White Sword of Gondor',
+    melee: { type: 'hah' }, gear: 'Heavy armour, Hand weapon, White Sword of Gondor',
     heroicTier: 'Hero of Fortitude', heroics: ['Heroic Strike'],
-    rules: ['The Bladelord\'s Skill'], flags: { bladelord: 1 },
+    rules: ['The Bladelord\'s Skill'], flags: { bladelord: 1, whiteSword: 1 },
     opts: [] },
   hurin: { name: 'Húrin the Tall, Warden of the Keys', side: 'good', hero: 1, unique: 1, pts: 80, base: 25, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
     kw: ['Hero','Infantry','Unique','Man','Gondor'], stats: [6, 5, 4, 4, 6, 2, 2, 5, 5], mwf: [3, 1, 1],
-    melee: { type: 'hand' }, gear: 'Heavy armour, The Warden\'s Sword',
+    melee: { type: 'hah', masterForged: 1 }, gear: 'Heavy armour, The Warden\'s Sword',
     heroicTier: 'Hero of Valour', heroics: ['Heroic Resolve','Heroic Strength','Heroic Strike'],
     rules: ['In Defence of the King (Hurin)','Line of Command','The Warden\'s Sword'], flags: {},
     opts: [{id: "horse",naam: "Horse",pts: 20,mount: "horse"}] },
-  ingold: { name: 'Ingold, Warden of the Rammas Echor', side: 'good', hero: 1, unique: 1, pts: 70, base: 25, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
+  ingold: { name: 'Ingold, Warden of the Rammas Echor', side: 'good', hero: 1, unique: 1, pts: 70, base: 25, shieldBase: 1, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
     kw: ['Hero','Infantry','Unique','Man','Gondor'], stats: [6, 5, 4, 4, 7, 2, 2, 6, 6], mwf: [2, 2, 2],
     melee: { type: 'hand' }, gear: 'Heavy armour, Shield, Hand weapon',
     heroicTier: 'Hero of Fortitude', heroics: ['Heroic Defence','Heroic Strike'],
-    rules: ['Shieldwall','Resolute Fighter'], flags: {},
+    rules: ['Shieldwall','Resolute Fighter'], flags: { shieldwall: 1 },
     opts: [] },
-  boromir_wt: { name: 'Boromir, Captain of the White Tower', side: 'good', hero: 1, unique: 1, pts: 160, base: 25, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
+  boromir_wt: { name: 'Boromir, Captain of the White Tower', side: 'good', hero: 1, unique: 1, pts: 160, base: 25, horn: 1, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
     kw: ['Hero','Infantry','Unique','Man','Gondor'], stats: [6, 7, 4, 4, 6, 3, 3, 4, 5], mwf: [6, 3, 3],
     melee: { type: 'hand' }, gear: 'Heavy armour, Hand weapon, Horn of Gondor',
     heroicTier: 'Hero of Valour', heroics: ['Heroic Challenge','Heroic Strength','Heroic Strike'],
-    rules: ['Leader (Citadel Guard)','Son of Gondor'], flags: { sonOfGondor: 1 },
-    opts: [{id: "banner_of_minas_tirith",naam: "Banner of Minas Tirith",pts: 40,banner: 1}, {id: "horse",naam: "Horse",pts: 20,mount: "horse"}, {id: "shield",naam: "Shield",pts: 5,shield: 1}] },
+    rules: ['Leader (Citadel Guard)','Son of Gondor'], flags: { leaderCitadel: 1, sonOfGondor: 1, hornOfGondor: 1 },
+    opts: [{id: "horse",naam: "Horse",pts: 20,mount: "horse"}, {id: "shield",naam: "Shield",pts: 5,shield: 1}] },
   faramir: { name: 'Faramir, Captain of Gondor', side: 'good', hero: 1, unique: 1, pts: 100, base: 25, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
     kw: ['Hero','Infantry','Unique','Man','Gondor'], stats: [6, 6, 3, 4, 5, 3, 2, 4, 4], mwf: [3, 3, 2],
-    melee: { type: 'hand' }, gear: 'Armour, Hand weapon, Bow',
+    melee: { type: 'hand' }, missile: 'bow', gear: 'Armour, Hand weapon, Bow',
     heroicTier: 'Hero of Valour', heroics: ['Heroic Accuracy','Heroic Defence','Heroic Resolve','Heroic Strike'],
-    rules: ['Leader (Citadel Guard)','Resistant to Magic','Sharpshooter','A Chance for Faramir, Captain of Gondor to show his Quality','Woodland Creature','Wizard\'s Pupil'], flags: { leaderCitadel: 1 },
-    opts: [{id: "horse",naam: "Horse",pts: 20,mount: "horse"}, {id: "shield_without_bow",naam: "Shield (Without Bow)",pts: 5,shield: 1}, {id: "exchange_armour_and_bow_for_heavy_armour",naam: "Exchange armour and bow for heavy armour",pts: 0}] },
+    rules: ['Leader (Citadel Guard)','Resistant to Magic','Sharpshooter','A Chance for Faramir, Captain of Gondor to show his Quality','Woodland Creature','Wizard\'s Pupil'], flags: { leaderCitadel: 1, resistMagic: 1, sharpshooter: 1, woodland: 1 },
+    opts: [{id: "horse",naam: "Horse",pts: 20,mount: "horse"}, {id: "shield_without_bow",naam: "Shield (Without Bow)",pts: 5,shield: 1,noMissile: 1}, {id: "exchange_armour_and_bow_for_heavy_armour",naam: "Exchange armour and bow for heavy armour",pts: 0,armour: 1,noMissile: 1}] },
   denethor: { name: 'Denethor, Steward of Gondor', side: 'good', hero: 1, unique: 1, pts: 50, base: 25, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
     kw: ['Hero','Infantry','Unique','Man','Gondor'], stats: [6, 5, 4, 4, 6, 2, 2, 5, 5], mwf: [2, 3, 1],
     melee: { type: 'hand' }, gear: 'Heavy armour, Hand weapon',
@@ -160,11 +162,12 @@ Object.assign(UNITS, {
     opts: [] },
 });
 
-Object.assign(ARMY.MT.heroes, {cirion: 'fortitude',knight_wt: 'fortitude',hurin: 'valour',ingold: 'fortitude',boromir_wt: 'valour',faramir: 'valour',irolas: 'fortitude'});
+Object.assign(ARMY.MT.heroes, {beregond: 'fortitude',cirion: 'fortitude',knight_wt: 'fortitude',hurin: 'valour',ingold: 'fortitude',boromir_wt: 'valour',faramir: 'valour',irolas: 'fortitude'});
 
 /* Rule texts for the sheet: [text, built]. Built means the rule's effect is in the engine and has a test. Rules that are not
    built show as "no" on the sheet. A name that another army already defines keeps its text. */
-const MINAS_TIRITH_BUILT = ['Resolute Fighter', 'Son of Gondor', 'Line of Command', 'Protectors of the White Tree', 'Captain of the Citadel Guard', 'Leader (Citadel Guard)', 'Leader (Guard of the Fountain Court)'];
+const MINAS_TIRITH_BUILT = ['Resolute Fighter', 'Son of Gondor', 'Line of Command', 'Protectors of the White Tree', 'Captain of the Citadel Guard', 'Leader (Citadel Guard)', 'Leader (Guard of the Fountain Court)',
+  'Boldest of the Bold', 'The Bladelord\'s Skill', 'In Defence of the King (Hurin)', 'Sworn Protector (Denethor)', 'Defend the White City!', 'Wizard\'s Pupil', 'A Chance for Faramir, Captain of Gondor to show his Quality'];
 for (const [name, text] of Object.entries(MINAS_TIRITH_RULE_TEXT)) {
   if (!(name in RULE_TEXT)) RULE_TEXT[name] = [text, MINAS_TIRITH_BUILT.includes(name) ? 1 : 0];
 }
