@@ -73,6 +73,8 @@
   }
   // which sculpted model a figure takes, from its gear (bow first, then spear, else sword)
   function kindOf(m) {
+    // a mounted rider with a banner in place of the lance: its own sculpt (kind 'mountedBanner'), if it has one
+    if (m.mount && m.mount.alive && m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].mountedBanner) return 'mountedBanner';
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].beast && (MOUNTS[m.mount.key] || {}).look === 'fellbeast') return 'beast';
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].mounted) return m.gear && m.gear.missile ? 'mounted' : (FILES[m.uid].mountedSh ? 'mountedSh' : 'mounted');
     if (m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].banner) return 'banner';

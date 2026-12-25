@@ -144,8 +144,8 @@ test.describe('Siege Engines', () => {
     expect(r.can).toBe(''); expect(r.err).toBe('');
     expect(r.crew[0]).toBe('catapult_troll');   // the Troll Loader fires it whenever he can
     await dice(page, 4, 6, 5, 6);   // To Hit 4+, scatter 6 Dead On, S10 vs D6 wounds and slays, Area Effect S5 wounds the Warrior beside it
-    await page.evaluate(() => ENGINE.doShoot(ENGINE.G.models[7], ENGINE.G.models[1]));
-    r = await page.evaluate(() => ({ w1: ENGINE.G.models[1].alive, w2: ENGINE.G.models[2].alive, shots: ENGINE.G.models[7].st.shots }));
+    // read the result in the same step as the shot: the NPC (ai) can end the phase between two evaluates, which clears m.st
+    r = await page.evaluate(async () => { await ENGINE.doShoot(ENGINE.G.models[7], ENGINE.G.models[1]); return { w1: ENGINE.G.models[1].alive, w2: ENGINE.G.models[2].alive, shots: ENGINE.G.models[7].st.shots }; });
     expect(r).toEqual({ w1: 0, w2: 0, shots: 1 });
     expect(app.errors).toEqual([]);
   });
