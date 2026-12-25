@@ -13,6 +13,12 @@ const PRESETS = {
     // Victory Points on the table and the NPC slew him in 34 of 36 test games.
     { hero: 'cap_rohan', opts: ['heavy', 'sh'], f: [['w_rohan', 'shts', 2]] }
   ],
+  KR: [
+    { hero: 'eomer', opts: ['ff'], f: [['w_rohan', 'sh', 4]] },
+    { hero: 'cap_rohan', opts: ['heavy', 'sh'], f: [['w_rohan', 'sh', 2]] },
+    { hero: 'theoden', opts: [], f: [['rohan_outrider', '', 4], ['rider_rohan', '', 3]] },
+    { hero: 'deorwine', opts: [], f: [['w_rohan', 'sh', 6]] }
+  ],
   LL: [
     { hero: 'galadriel', opts: [], f: [['gal_w', 'guard', 4], ['gal_w', 'bow', 2]] },
     { hero: 'haldir', opts: ['bow'], f: [['gal_w', 'shsp', 4], ['gal_w', 'bow', 2], ['gal_w', 'banner', 1]] },
@@ -27,7 +33,7 @@ const PRESETS = {
     { hero: 'glorfindel', opts: [], f: [['riv_w', 'shsp', 4], ['riv_w', 'sh', 2]] }
   ],
   LIN: [
-    { hero: 'gilgalad', opts: [], f: [['riv_w', 'kgshsp', 6], ['riv_w', 'bow', 3]] },
+    { hero: 'gilgalad', opts: [], f: [['riv_w', 'kg', 6], ['riv_w', 'sh', 1], ['riv_w', 'bow', 3]] },
     { hero: 'cirdan', opts: [], f: [['riv_w', 'shsp', 6], ['riv_w', 'bow', 2], ['riv_w', 'sh', 4]] }
   ],
   MO: [
@@ -88,6 +94,11 @@ const PRESETS = {
     { hero: 'scout_cap', opts: [], f: [['uruk_scout', 'sh', 3], ['uruk_scout', 'bow', 2], ['uruk_scout', 'banner', 1]] },
     { hero: 'chieftain', opts: [], f: [['wildman', 'lsfb', 2], ['wildman', 'sp', 2], ['wildman', '2h', 2], ['warg_rider', 'shts', 1]] },
     { hero: 'orc_cap', opts: [], f: [] }
+  ],
+  HAR: [
+    { hero: 'war_mumak', opts: [], f: [['harad_warrior', 'sp', 6]] },
+    { hero: 'harad_taskmaster', opts: [], f: [['harad_warrior', 'bow', 3], ['harad_warrior', 'sp', 3]] },
+    { hero: 'harad_chieftain', opts: [], f: [['harad_warrior', 'banner', 1], ['harad_warrior', 'sp', 5]] }
   ]
 };
 let R;
@@ -235,20 +246,23 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (fu.must && !o) err.push(`${fu.name} must choose an equipment option.`);
       const mis = (o && o.missile) || fu.missile;
       // Rivendell: with Elrond in the army, Rivendell Knights do not count towards the Bow Limit
-      if (mis && MISSILES[mis].bow && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond'))) bows += f.n;
+      // Kingdom of Rohan (TTA Composition): Riders of Rohan do not count towards the Bow Limit
+      if (mis && MISSILES[mis].bow && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond')) && !(key === 'KR' && f.uid === 'rider_rohan')) bows += f.n;
       if (o && o.missile && MISSILES[o.missile].thrown) throws += f.n;
       if (fu.cavalry) cav += f.n;
       if (fu.flags.eagle) eagles += f.n;
       if (key === 'MOTW' && f.uid === 'great_eagle' && w.hero !== 'gwaihir') err.push('Great Eagles may only join Gwaihir’s warband.');
       if (o && o.onlyWith && !o.onlyWith.includes(w.hero)) err.push(`${o.naam} is only possible in the warband of ${o.onlyWith.map(h => UNITS[h].name.split(',')[0]).join(' or ')}.`);
       if (key === 'MOTW' && w.hero === 'gwaihir' && f.uid !== 'great_eagle') err.push('Gwaihir may only take Great Eagles.');
+      if (u.flags && u.flags.dragonCult && f.uid !== 'black_dragon') err.push(`${hName(w.hero)} may only lead Black Dragon Warriors (Leader of the Dragon Cult).`);
       if (key === 'LA' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of a ${kwOf(f.uid)} Hero.`);
       if (key === 'US' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of an ${raceOf(f.uid)} Hero.`);
       if (key === 'LOM' && !unitLegal(key, w.hero, f.uid)) err.push(lomWhy(w.hero, f.uid));
     }
   });
-  const bowLimit = Math.ceil(warriors / 3), thrLimit = Math.ceil(warriors / 3);
-  if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (a third of the warriors).`);
+  // Harad: up to half of the warriors may carry bows (Tabletop Admiral adjustLimits, bow 50%)
+  const bowLimit = Math.ceil(warriors * (key === 'HAR' ? 1 / 2 : 1 / 3)), thrLimit = Math.ceil(warriors / 3);
+  if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (${key === 'HAR' ? 'half' : 'a third'} of the warriors).`);
   if (throws > thrLimit) err.push(`Too many throwing weapons: ${throws}, at most ${thrLimit}.`);
   if (pts > limit) err.push(`${pts} points is more than the limit of ${limit}.`);
   if (!wbs.length) err.push('Add at least one warband.');
@@ -360,7 +374,7 @@ const lomWhy = (hero, uid) => { const h = UNITS[hero], u = UNITS[uid];
   if (h.flags.dragonCult && uid !== 'black_dragon') return `${h.name} may only lead Black Dragon Warriors.`;
   if (u.flags.cultWarrior && !h.kw.includes('Black Dragon')) return `${u.name} may only join the warband of a Black Dragon Hero.`;
   return `${u.name} may only join the warband of a ${factionOf(uid)} Hero.`; };
-const unitLegal = (key, hero, uid) => key === 'LOM' ? lomLegal(hero, uid) : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+const unitLegal = (key, hero, uid) => UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 const meter = (v, max) => `<span class="meter ${v > max ? 'over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i></span>`;
 /* which warband cards are open, by side and position */
 const openWb = { good: new Set(), evil: new Set() };

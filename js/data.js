@@ -42,7 +42,7 @@ const LISTS = [
   ...[{"name": "The Spider Queen’s Brood", "side": "evil", "book": "legacy"}, {"name": "Far Harad", "side": "evil", "book": "legacy"}, {"name": "Ravagers of the Shire", "side": "evil", "book": "legacy"}, {"name": "Army of Dunland", "side": "evil", "book": "legacy"}, {"name": "Variags of Khand", "side": "evil", "book": "legacy"}, {"name": "Assault on Lothlorien", "side": "evil", "book": "legacy"}, {"name": "Fell Beings of Mirkwood", "side": "evil", "book": "legacy"}, {"name": "Expedition to the East", "side": "good", "book": "legacy"}, {"name": "Reclamation of Moria", "side": "good", "book": "legacy"}, {"name": "Fields of Celebrant", "side": "good", "book": "legacy"}, {"name": "Battle of Greenfields", "side": "good", "book": "legacy"}, {"name": "Grand Army of the South", "side": "evil", "book": "more"}, {"name": "Umbar", "side": "evil", "book": "more"}, {"name": "The Serpent Horde", "side": "evil", "book": "more"}, {"name": "Host of the Dragon Emperor", "side": "evil", "book": "more"}, {"name": "The Easterlings", "side": "evil", "book": "more"}, {"name": "Dragons of the North", "side": "evil", "book": "more"}, {"name": "Moria", "side": "evil", "book": "more"}, {"name": "Sharkey’s Rogues", "side": "evil", "book": "more"}, {"name": "Army of the Great Eye", "side": "evil", "book": "more"}, {"name": "Defenders of Erebor", "side": "good", "book": "more"}, {"name": "Army of Erebor", "side": "good", "book": "more"}, {"name": "Kingdom of Khazad-dum", "side": "good", "book": "more"}, {"name": "Army of Dale", "side": "good", "book": "more"}, {"name": "The Grief of Eomer", "side": "good", "book": "more"}, {"name": "The Fiefdoms", "side": "good", "book": "more"}, {"name": "Paths of the Druadan", "side": "good", "book": "more"}, {"name": "Fords of Isen", "side": "good", "book": "more"}, {"name": "The Beornings", "side": "good", "book": "more"}, {"name": "The Grey Company", "side": "good", "book": "more"}, {"name": "Battle of Bywater", "side": "good", "book": "more"}, {"name": "Arnor", "side": "good", "book": "more"}, {"name": "Battle of Fornost", "side": "good", "book": "more"}, {"name": "Arathorn’s Stand", "side": "good", "book": "more"}, {"name": "Host of the Witch-King", "side": "evil", "book": "more"}, {"name": "Shadows of Angmar", "side": "evil", "book": "more"}, {"name": "Buhrdur’s Horde", "side": "evil", "book": "more"}, {"name": "Wolf Pack of Angmar", "side": "evil", "book": "more"}, {"name": "Army of Carn Dum", "side": "evil", "book": "more"}]
 ];
 LISTS.forEach(l => { l.id = l.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); });
-const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH', lothlo_rien: 'LL', depths_of_moria: 'DM', the_last_alliance: 'LA', rivendell: 'RIV', lindon: 'LIN', moria: 'MO', dragons_of_the_north: 'DN', desolator_of_the_north: 'DS', lurtz_s_scouts: 'LS', uglu_k_s_scouts: 'US', the_beornings: 'BE' };
+const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH', lothlo_rien: 'LL', depths_of_moria: 'DM', the_last_alliance: 'LA', rivendell: 'RIV', lindon: 'LIN', moria: 'MO', dragons_of_the_north: 'DN', desolator_of_the_north: 'DS', lurtz_s_scouts: 'LS', uglu_k_s_scouts: 'US', the_beornings: 'BE', kingdom_of_rohan: 'KR' };
 // The Watcher's water rules wait until the table has water features
 
 /* Scenarios: To the Death! is playable, the rest will follow. */
@@ -662,9 +662,7 @@ const UNITS = {
            { id: 'bow', naam: 'Elf bow', pts: 2, missile: 'elfbow' },
            { id: 'shsp', naam: 'Shield and Elven spear', pts: 2, shield: 1, spear: 1 },
            { id: 'sh', naam: 'Shield', pts: 1, shield: 1 },
-           { id: 'kg', naam: 'King’s Guard', pts: 1, kingsGuard: 1, onlyWith: ['gilgalad'] },
-           { id: 'kgsh', naam: 'King’s Guard with shield', pts: 2, kingsGuard: 1, shield: 1, onlyWith: ['gilgalad'] },
-           { id: 'kgshsp', naam: 'King’s Guard with shield and Elven spear', pts: 3, kingsGuard: 1, shield: 1, spear: 1, onlyWith: ['gilgalad'] }],
+           { id: 'kg', naam: 'King’s Guard', pts: 1, kingsGuard: 1, onlyWith: ['gilgalad'] }],
     look: { kind: 'elf', style: 'rivendell', height: 1.35 }
   },
   num_w: {
@@ -695,7 +693,7 @@ const UNITS = {
     heroics: ['Heroic Channelling', 'Heroic Defence', 'Heroic Resolve'],
     rules: ['Expert Rider', 'Woodland Creature'], flags: { expertRider: 1, woodland: 1 },
     powers: [['renew', 12, 3], ['bruinen', 0, 4]],
-    opts: [{ id: 'asfaloth', naam: 'Asfaloth', pts: 20, mount: 'asfaloth' }],
+    opts: [{ id: 'asfaloth', naam: 'Asfaloth', pts: 20, mount: 'asfaloth' }, { id: 'hadh', naam: 'Hadhafang', pts: 0, hadhafang: 1, hahGear: 1 }],
     look: { kind: 'elf', style: 'arwen', height: 1.36 }
   },
   lindir: {

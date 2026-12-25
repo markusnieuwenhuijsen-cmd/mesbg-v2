@@ -25,7 +25,8 @@
   const FILES = {};
   window.FigFiles = {
     SETS, BLUE_SETS,
-    add(table) { Object.assign(FILES, table); }
+    add(table) { Object.assign(FILES, table); },
+    table: () => FILES
   };
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
   const NOT_SHOWN = ['banner', 'horn', 'drum'];
@@ -72,8 +73,13 @@
   }
   // which sculpted model a figure takes, from its gear (bow first, then spear, else sword)
   function kindOf(m) {
+    // a mounted rider with a banner in place of the lance: its own sculpt (kind 'mountedBanner'), if it has one
+    if (m.mount && m.mount.alive && m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].mountedBanner) return 'mountedBanner';
+    if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].beast && (MOUNTS[m.mount.key] || {}).look === 'fellbeast') return 'beast';
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].mounted) return m.gear && m.gear.missile ? 'mounted' : (FILES[m.uid].mountedSh ? 'mountedSh' : 'mounted');
     if (m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].banner) return 'banner';
+    // a drum on the gear: the drummer's own model carries the drum (its file is kind 'drum')
+    if (m.gear && m.gear.drum && FILES[m.uid] && FILES[m.uid].drum) return 'drum';
     if (FILES[m.uid] && FILES[m.uid].hero) return 'hero';
     const mt = m.gear && m.gear.missile && typeof MISSILES !== 'undefined' ? MISSILES[m.gear.missile] : null;
     if (mt && mt.bow) return 'archer';
@@ -85,13 +91,16 @@
   // how far the sculpted figure sinks into the table: its shared base then rests on the grass, not above it
   const SINK = 0;
   const FigModel = {
+    // another file (js/figs-*.js) adds the sculpted units of its army: spec maps kind -> {far, close}
+    register(uid, spec) { FILES[uid] = Object.assign({}, FILES[uid] || {}, spec); },
     ready(uid) { return !!cache[uid]; },
     // a figure is drawn sculpted only if its kind of model is loaded and it stands on its own base
     applies(m) {
       if (m.on != null || !cache[m.uid] || !cache[m.uid][kindOf(m)]) return false;
       // the banner bearer's model carries its own banner; every other banner figure stays code-built
       // a Galadhrim Knight with a banner, mounted, takes the sword and shield model; the banner is added on its pole
-      return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !(k === 'banner' && (kindOf(m) === 'banner' || bannedKnight(m)))));
+      const own = (FILES[m.uid] && FILES[m.uid].own) || [];
+      return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !own.includes(k) && !(k === 'banner' && (kindOf(m) === 'banner' || bannedKnight(m))) && !(k === 'drum' && kindOf(m) === 'drum')));
     },
     // resolves when the files asked for so far have loaded (or failed)
     loaded: Promise.resolve(),
@@ -102,7 +111,7 @@
       const list = [];
       for (const uid of [...new Set(uids)]) {
         if (!FILES[uid]) continue;
-        for (const [kind, k] of Object.entries(FILES[uid])) if (!(cache[uid] && cache[uid][kind])) list.push([uid, kind, k]);
+        for (const [kind, k] of Object.entries(FILES[uid])) if (kind !== 'own' && !(cache[uid] && cache[uid][kind])) list.push([uid, kind, k]);
       }
       const all = Promise.all(list.map(([uid, kind, k]) => gltf(k.far).then(far => {
         if (far) { cache[uid] = cache[uid] || {}; cache[uid][kind] = { far, base: measure(far), close: null, closeBase: null, closing: false, url: k }; }
@@ -113,7 +122,7 @@
     // true while a unit's files are not all in (the army builder asks before it draws a portrait)
     pending(uid) {
       if (!FILES[uid] || location.protocol === 'file:') return false;
-      return Object.keys(FILES[uid]).some(kind => !(cache[uid] && cache[uid][kind]));
+      return Object.keys(FILES[uid]).some(kind => kind !== 'own' && !(cache[uid] && cache[uid][kind]));
     },
     // true when a figure is drawn differently now than when it was built (a mount was lost, or a file has arrived)
     stale(m, g) {
@@ -198,5 +207,7 @@
       }
     }
   };
+  // for tests: which kind of figure a model gets, and the file table, without loading any file
+  FigModel.kindOf = kindOf;
   window.FigModel = FigModel;
 })();

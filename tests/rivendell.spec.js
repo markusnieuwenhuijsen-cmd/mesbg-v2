@@ -128,6 +128,17 @@ test.describe('army lists', () => {
     expect(riv.pts).toBe(200);
     expect(motw.err.some(e => e.includes('Horses'))).toBe(true);
   });
+
+  test('Rivendell Warriors have only King’s Guard (1) with Gil-galad, as in Tabletop Admiral', async ({ app }) => {
+    const { page } = app;
+    const ids = await page.evaluate(() => UNITS.riv_w.opts.map(o => o.id));
+    expect(ids).toEqual(['banner', 'bow', 'shsp', 'sh', 'kg']);
+    const kg = await page.evaluate(() => UNITS.riv_w.opts.find(o => o.id === 'kg'));
+    expect(kg.pts).toBe(1);
+    expect(kg.onlyWith).toEqual(['gilgalad']);
+    const lin = await check(page, 'LIN', [{ hero: 'gilgalad', opts: [], f: [{ uid: 'riv_w', n: 6, opt: 'kg' }] }]);
+    expect(lin.err).toEqual([]);
+  });
 });
 
 test.describe('Rivendell rules', () => {

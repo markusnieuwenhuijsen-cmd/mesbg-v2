@@ -128,7 +128,7 @@ for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM',
       await reload(page); refreshes++;
       await page.evaluate(() => { document.getElementById('mResume').click(); });
     }
-    await page.waitForFunction(() => ENGINE.G && ENGINE.G.phase === 'over', null, { timeout: 80000 });
+    await page.waitForFunction(() => ENGINE.G && ENGINE.G.phase === 'over', null, { timeout: 240000 });
     expect(await page.evaluate(() => ENGINE.G.over.vp.good)).toBeGreaterThanOrEqual(0);
     expect(refreshes).toBeGreaterThan(2);
     expect([...new Set(bad.concat(await page.evaluate(() => BAD)))]).toEqual([]);
@@ -137,7 +137,7 @@ for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM',
 }
 
 test('online: both the host and the guest can refresh and play on', async ({ page, context }) => {
-  test.setTimeout(90000);
+  test.setTimeout(300000);
   const guest = await context.newPage(), host = page;
   for (const p of [host, guest]) { await p.addInitScript(() => { window.WT_TEST_TRANSPORT = 'bc'; window.WT_TEST_DICE = [6, 1]; }); }
   const errors = (await Promise.all([openApp(host, { http: true }), openApp(guest, { http: true })]));

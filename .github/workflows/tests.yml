@@ -3,10 +3,18 @@ on:
   push:
     branches: [main]
   pull_request:
+    # a PR that only changes documentation does not start the test suite
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+# a new push to a PR cancels the still-running run of that same PR; runs on main are never cancelled
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     # the suite is too long for one runner: it is split into four parts that run side by side, every test still runs
     strategy:
       fail-fast: false

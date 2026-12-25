@@ -386,7 +386,7 @@ Object.assign(UNITS, {
      never Activates, has no Control Zone, is never Engaged, never counts as a model (Break Point, objectives) and counts as Strength 6. */
   mw_catapult: {
     name: 'Mordor War Catapult', side: 'evil', pts: 0, base: 106, engineOnly: 1,
-    kw: ['Siege Engine', 'Mordor'], stats: [0, 0, 0, 6, 10, 0, 4, 0, 0], mwf: null,
+    kw: ['Siege Engine', 'Mordor'], stats: [0, 0, 0, 10, 10, 0, 4, 0, 0], mwf: null,
     melee: { type: 'none', unarmed: 1 }, gear: 'Range 12"-96", Strength 10 (Large Siege Engine)',
     rules: ['Siege Engine (Large)', 'Arcing Shot', 'Troll Loader', 'Area Effect', 'Wall-breaker'],
     flags: { siegeEngine: 1, immovable: 1 },
@@ -395,7 +395,7 @@ Object.assign(UNITS, {
   },
   mw_siegebow: {
     name: 'Mordor Siege Bow', side: 'evil', pts: 0, base: 40, engineOnly: 1,
-    kw: ['Siege Engine', 'Mordor'], stats: [0, 0, 0, 6, 9, 0, 3, 0, 0], mwf: null,
+    kw: ['Siege Engine', 'Mordor'], stats: [0, 0, 0, 8, 9, 0, 3, 0, 0], mwf: null,
     melee: { type: 'none', unarmed: 1 }, gear: 'Range 6"-48", Strength 8 (Small Siege Engine)',
     rules: ['Siege Engine (Small)', 'Direct Shot', 'Accurate', 'Piercing Shot'],
     flags: { siegeEngine: 1, immovable: 1 },
