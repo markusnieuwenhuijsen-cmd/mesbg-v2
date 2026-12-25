@@ -188,3 +188,6 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | lom_haradrim_warrior_bow.glb | MESBG_Cleaned | Haradrim Warrior: Bow | 4df4c92c | 7f60c242f2f3b784 | 25 mm |
 | lom_haradrim_warrior_spear.glb | MESBG_Cleaned | Haradrim Warrior: Spear | f878d622 | 74ed2c1bb839c626 | 25 mm |
 | lom_easterling_captain.glb | MESBG_Cleaned | Easterling Captain: | 07677443 | 921f9550cfefbb78 | 25 mm |
+
+## Captain of Númenor (choice 2 of the Captain pictures, Markus's reply "doe maar gewoon voor nu")
+models/cap_num_tts.glb is now the pack's Captain of Númenor on foot, without the rock: LOTR_Good 39e4ee41, fixed with fix_model.py at 25 mm. The previous file (MESBG_Cleaned cfd14cec, with the light rock on its base) is in the git history before this commit, so it can be put back if Markus meant option 1.
