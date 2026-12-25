@@ -393,6 +393,9 @@ function S(m) {
   if (u.flags.pride && G.models.some(o => o.alive && o.uid === 'imrahil' && o.side === m.side && edge(o, m) <= 3)) f += 1;
   if (u.flags.twin && G.models.some(o => o.uid === u.flags.twin && o.side === m.side && !o.alive)) s += 1;
   if (m.fx.enrage) { f += 2; s += 2; a += 2; }
+  // Kingdom of Rohan: Arise, Riders of Rohan! (+1 Fight on a turn it Charges, within 12" of the army's General) and "Ride for ruin and the world's ending" (+1 Strength for Rohan Cavalry that Charge)
+  if (m.st && m.st.charged && flag(m, 'arise') && isCav(m) && G && G.sides && G.sides[m.side] && G.sides[m.side].general != null) { const gen = G.models[G.sides[m.side].general]; if (gen && gen.alive && edge(gen, m) <= 12) f += 1; }
+  if (m.st && m.st.charged && armyOf(m) === 'KR' && isCav(m)) s += 1;
   if (u.kw.includes('Moria Goblin') && G && G.sides && isDM(m.side) && G.models.some(b => b.alive && b.side === m.side && u !== U(b) && U(b).flags.goblinMastery && edge(b, m) <= 6)) f += 1;
   if (u.flags.manyTentacles && m.w <= 3) a = Math.min(a, 3);
   if (G && G.fx && G.fx.durburz === m.side && u.kw.includes('Moria Goblin')) mv += 2;
@@ -481,7 +484,7 @@ function makeModel(side, uid, wb, gearOpts, extra = {}) {
 function sizeModel(m) {
   const u = U(m);
   if (isCav(m)) { const mk = MOUNTS[m.mount.key]; m.r = mk.base / 50; m.height = mk.look === 'warg' ? 1.95 : mk.look === 'fellbeast' ? 2.9 : 2.35; }
-  else { m.r = u.base / 50; m.height = u.look.height; }
+  else { m.r = u.base / 50; m.height = u.look ? u.look.height : 1.3; }   // a unit with no model yet stands at the infantry height
 }
 function buildArmies(roster) {
   // 'random' picks one of the battlefields; an unknown or missing map is the original table
@@ -2100,6 +2103,7 @@ const poisonMastered = m => alive(m.side).some(b => b.fx.poisons && edge(b, m) <
 async function woundRoll(o) {
   if (window.__wounds) window.__wounds.push({ src: o.src ? o.src.id : null, str: o.str, tgt: o.tgt ? o.tgt.id : null, mod: o.mod || 0 });   // read-only test hook
   const { tgt } = o; const part = o.part || 'rider';
+  if (o.strike && o.src && o.src.st && o.src.st.priceGrief) o.failReroll = true;   // The Price of Grief: Éomer re-rolls all failed To Wound rolls in Strikes
   if (o.src && o.src.side !== tgt.side) {
     if (poisonNow(o)) { if (poisonMastered(o.src)) o.failReroll = true; else o.natReroll = true; }
     // Bring the City to its Knees (Legions of Mordor): friendly Heroes re-roll natural 1s To Wound in Strikes against enemy Heroes
@@ -2157,7 +2161,8 @@ async function wound(t, part, src, groups, opt = {}) {
     return;
   }
   if (part === 'mount' && isCav(t)) {
-    if (flag(t, 'horseLord')) { const r = d6(); groups.push({ label: 'Horse Lord', side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'ignored' : '' }); if (r === 6) return; }
+    // Home of the Horse Lords (Kingdom of Rohan army bonus): friendly models pass the Horse Lord roll on a natural 5+
+    if (flag(t, 'horseLord')) { const hl = armyOf(t) === 'KR' ? 5 : 6, r = d6(); groups.push({ label: 'Horse Lord', side: t.side, dice: [r], ok: r >= hl, res: r >= hl ? 'ignored' : '' }); if (r >= hl) return; }
     const mk = MOUNTS[t.mount.key];
     for (;;) {
       const pool = t.mount.F > 0 ? 'mount' : flag(t, 'horseLord') && t.F > 0 ? 'rider' : null; if (!pool) break;
@@ -2278,6 +2283,8 @@ async function mountLoosesRider(t, groups) {
 }
 async function thrown(t, groups) {
   if (t.gob) return marauderThrown(t, groups);
+  // Expert Rider (Rules Manual p.70 and the Cavalry rules): a Cavalry model with the rule may re-roll the dice on a Thrown Rider Test
+  const expert = isCav(t) && flag(t, 'expertRider');
   if (t.mount && t.mount.alive) await mountLoosesRider(t, groups);
   let r = d6();
   if (r < 6 && flag(t, 'expertRider')) { const r2 = d6(); groups.push({ label: `Expert Rider re-rolls the Thrown Rider Test: ${nm(t)}`, side: t.side, dice: [r, r2], ok: r2 === 6, res: 'the new roll stands' }); r = r2; }   // Expert Rider (Rules Manual p.125): re-roll any Thrown Rider Test
@@ -2292,6 +2299,8 @@ function kill(m, how) {
   if (!m.alive) return;
   goldDeath(m, null);
   m.alive = 0; G.ver++;
+  // The Price of Grief (Éomer): if Théoden or Éowyn is removed as a casualty, a friendly Éomer in the army re-rolls failed To Wound rolls in Strikes for the rest of the game
+  if (m.uid === 'theoden' || m.uid === 'eowyn') G.models.forEach(o => { if (o.alive && o.side === m.side && o.uid === 'eomer') o.st.priceGrief = 1; });
   if (sel === m.id) sel = null;
   log(`${nm(m)} ${how || 'is slain'}.`, m.side);
   if (m.fx.pippin) log('Pippin falls together with Gandalf.', m.side);
@@ -3471,7 +3480,7 @@ async function beginActivation(m, charging) {
     else if (m.fx.hresolve) pass = await courage(m, 'broken', groups, { resolve: 1 });
     else if (m.general && m.tier === 'legend' && !sd.lastStand) { sd.lastStand = 1; groups.push({ label: `Last Stand ${nm(m)}`, side: m.side, dice: [], ok: true, res: 'stands firm' }); pass = true; }
     else {
-      const sf = miasma(m) ? null : G.standFast.find(s => { const h = G.models[s.id]; return h.alive && (!s.pend || G.cur !== s.pend) && h !== m && heroicFor(h, m) && edge(h, m) <= s.r && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); });
+      const sf = miasma(m) ? null : G.standFast.find(s => { const h = G.models[s.id]; return h.alive && (!s.pend || G.cur !== s.pend) && h !== m && heroicFor(h, m) && (edge(h, m) <= s.r || flag(m, 'vanguard')) && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); });
       if (sf) { groups.push({ label: `Stand Fast from ${nm(G.models[sf.id])}`, side: m.side, dice: [], ok: true, res: 'stays' }); pass = true; }
       else pass = await courage(m, 'broken', groups);
     }
@@ -6965,7 +6974,8 @@ window.WTGAME = {
 /* Engine interface for the NPC */
 window.ENGINE = {
   bondKiller, issueChallenge, allianceMod, mType, doomOn, doomStop,
-  poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
+ poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
+ courageAuto, thrown, canSpear,
   get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, seesToCharge, canSee, hatredOf, dominance, voiceStart, courageBonus, shotsAllowed, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,

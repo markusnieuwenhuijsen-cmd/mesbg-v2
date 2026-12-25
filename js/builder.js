@@ -13,6 +13,12 @@ const PRESETS = {
     // Victory Points on the table and the NPC slew him in 34 of 36 test games.
     { hero: 'cap_rohan', opts: ['heavy', 'sh'], f: [['w_rohan', 'shts', 2]] }
   ],
+  KR: [
+    { hero: 'eomer', opts: ['ff'], f: [['w_rohan', 'sh', 4]] },
+    { hero: 'cap_rohan', opts: ['heavy', 'sh'], f: [['w_rohan', 'sh', 2]] },
+    { hero: 'theoden', opts: [], f: [['rohan_outrider', '', 4], ['rider_rohan', '', 3]] },
+    { hero: 'deorwine', opts: [], f: [['w_rohan', 'sh', 6]] }
+  ],
   LL: [
     { hero: 'galadriel', opts: [], f: [['gal_w', 'guard', 4], ['gal_w', 'bow', 2]] },
     { hero: 'haldir', opts: ['bow'], f: [['gal_w', 'shsp', 4], ['gal_w', 'bow', 2], ['gal_w', 'banner', 1]] },
@@ -240,7 +246,8 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (fu.must && !o) err.push(`${fu.name} must choose an equipment option.`);
       const mis = (o && o.missile) || fu.missile;
       // Rivendell: with Elrond in the army, Rivendell Knights do not count towards the Bow Limit
-      if (mis && MISSILES[mis].bow && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond'))) bows += f.n;
+      // Kingdom of Rohan (TTA Composition): Riders of Rohan do not count towards the Bow Limit
+      if (mis && MISSILES[mis].bow && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond')) && !(key === 'KR' && f.uid === 'rider_rohan')) bows += f.n;
       if (o && o.missile && MISSILES[o.missile].thrown) throws += f.n;
       if (fu.cavalry) cav += f.n;
       if (fu.flags.eagle) eagles += f.n;
