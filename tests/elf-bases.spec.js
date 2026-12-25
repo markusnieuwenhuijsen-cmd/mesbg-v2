@@ -59,7 +59,7 @@ test('every elf base sits under its feet, far and close', async () => {
   for (const f of files) {
     const parts = worldVerts(path.join(MODELS, f));
     const base = [], sculpt = [];
-    for (const p of parts) (/^(shared_base|grass_top)$/.test(p.name) ? base : sculpt).push(p.v);
+    for (const p of parts) (/^(shared_base|uniform_base|grass_top)$/.test(p.name) ? base : sculpt).push(p.v);
     if (!base.length) { rows.push({ name: f, error: 'no base' }); continue; }
     let baseTop = -Infinity, baseBot = Infinity, minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const v of base) for (let i = 0; i < v.length; i += 3) {

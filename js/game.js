@@ -477,6 +477,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   if (u.lance && !gearOpts.some(o => o.noLance)) gear.lance = 1;
   if (u.drum) gear.drum = 1;
   if (u.horn) gear.horn = 1;   // the Horn of Gondor
+  if (u.ring) gear.ring = 1;   // Frodo carries the One Ring as his own wargear
   if (u.banner) gear.banner = 1;   // the Golden Throne, the Serpent Banner
   if (u.pike && !gear.noPike) { gear.spear = 1; gear.pike = 1; }
   if (u.cloak) gear.cloak = 1;
@@ -539,6 +540,11 @@ function buildArmies(roster) {
         if (r.key === 'BG' && w.hero === 'troll_chief') { cap.greatTroll = 1; cap.tier = 'valour'; cap.M++; cap.W++; cap.F++; cap.F0 = cap.F; }
       }
     });
+    // "The Fellowship is always deployed as a single Warband" (TTA): everyone joins the General's warband and he is its only Captain
+    if (r.key === 'FP') {
+      const own = G.models.filter(m => m.side === side), cap = G.models[sd.general] || own.find(m => m.captain);
+      for (const m of own) { m.wb = cap.wb; if (m !== cap) m.captain = 0; }
+    }
     sd.start = G.models.filter(m => m.side === side && !m.engine).length + G.models.filter(m => m.side === side && m.fx.pippin).length;
   }
   setupObjectives();
@@ -1499,6 +1505,7 @@ async function paralyseRecover() {
 }
 function songTarget(c, k, t) {
   if (k === 'hymn' ? t.side !== c.side : t.side === c.side) return k === 'hymn' ? 'choose a friend' : 'choose an enemy';
+  if (warded(t, c.side)) return 'protected by the Valar';
   if (edge(c, t) > 12) return 'out of range (12″)';
   if (k === 'madrigal' && engaged(t)) return 'is in combat';
   if (k === 'madrigal' && flag(t, 'immovable')) return 'cannot be moved (Immovable Object)';
@@ -2436,7 +2443,7 @@ async function serpentTarget() {
 }
 async function newTurn() {
   G.turn++; G.fights = []; G.passed = {}; G.standFast = []; G.fx = {}; G.dec = {}; undo = []; G.cur = null; G.hcMove = null; G.hurlT = [];
-  for (const m of G.models) { m.st = {}; m.fx = { pippin: m.fx.pippin }; if (m.paralysed) m.fx.transfix = 1; m.freeM = 0; m.freeW = 0; }
+  for (const m of G.models) { m.st = {}; m.fx = { pippin: m.fx.pippin }; if (m.paralysed) m.fx.transfix = 1; if (m.stunT === G.turn) m.st.stunned = 1; m.freeM = 0; m.freeW = 0; }
   freePoints();
   if (G.turn === 1) await serpentTarget();
   G.powers = G.powers.filter(p => p.dur === 'e');
@@ -2497,6 +2504,7 @@ async function foresight(g, e) {
 }
 function brokenNow(s) {
   if (isDM(s)) { const b = balrogOf(s); if (b) { if (!b.alive) return true; if (b.w >= 6) return false; } }
+  if (G.sides[s].key === 'FP' && frodoAlive(s)) return false;   // You have my sword: never Broken while Frodo lives
   // "You do not know pain, you do not know fear": Lurtz's Scouts break at 66% instead of 50%
   return casualties(s) > G.sides[s].start * (G.sides[s].key === 'LS' ? .66 : .5);
 }
@@ -2504,7 +2512,7 @@ function brokenNow(s) {
 const hobbitNear = m => !!(G && G.models && G.models.some(o => o !== m && o.alive && o.side === m.side && armyOf(o) === 'FP' && U(o).kw.includes('Hobbit') && edge(o, m) <= 3));
 const frodoAlive = s => !!(G && G.models && G.models.some(o => o.alive && o.uid === 'frodo' && o.side === s));
 function unbrokenWhy(s) {
-  if (!G.sides[s].broken && !brokenNow(s) && G.sides[s].key === 'FP' && frodoAlive(s)) return 'The Fellowship is not Broken while Frodo lives: "You have my sword".';   // You have my sword
+  if (G.sides[s].key === 'FP' && !G.sides[s].broken && frodoAlive(s) && casualties(s) > G.sides[s].start * .5) return 'The Fellowship is not Broken while Frodo lives: "You have my sword".';
   if (G.sides[s].broken || brokenNow(s) || !isDM(s)) return '';
   const b = balrogOf(s); if (!b || !b.alive || b.w < 6) return '';
   if (casualties(s) <= G.sides[s].start * .5) return '';
@@ -2729,7 +2737,7 @@ async function forcedCharge(t, e, spot, groups, why) {
   log(`${why}: ${nm(t)} is made to charge ${nm(e)}.`, e.side);
   return true;
 }
-const temptTargets = s => alive(other(s)).filter(t => !t.undeployed && !engaged(t) && !t.paralysed);
+const temptTargets = s => alive(other(s)).filter(t => !t.undeployed && !engaged(t) && !t.paralysed && !warded(t, s));
 async function temptationOfSauron() {
   for (const s of ['good', 'evil']) {
     if (G.sides[s].key !== 'BG' || !alive(s).length) continue;
@@ -2979,7 +2987,7 @@ async function doSiegeShot(e, t) {
   e.st.shots = 1; e.st.shot = 1; for (const c of crew) c.st.shot = 1;
   arrowFx(e, t);
   // To Hit with the crew's Shoot value (the worst of the firing crew; untrained crew count as 6+), 1 worse if it was turned
-  let need = Math.max(...crew.map(o => o.siegeOf === e.id ? S(o).sh : 6)) + (e.st.rotated ? 1 : 0);
+  let need = Math.max(...crew.map(o => o.siegeOf === e.id ? S(o).sh : 6)) + (e.st.rotated ? 1 : 0) + (warded(t, e.side) ? 1 : 0);
   let h = d6();
   const troll = E.trollLoader && crew.some(o => o.uid === 'catapult_troll');
   if (troll && h < need && h < 6) { groups.push({ label: 'Troll Loader: re-roll the To Hit roll', side: e.side, dice: [h] }); h = d6(); }
@@ -3727,6 +3735,7 @@ function canActivate(m, forAI) {
 }
 const drumBonus = m => !!(m.gear.drum && !m.st.marched && !m.fx.hmarch && m.st.atDouble == null && G.mv && G.mv.sub !== 'heroic');
 function moveBudget(m) {
+  if (m.st.stunned) return 0;   // Sam's Frying Pan: no Move this turn
   if (G.phase === 'fight' && G.hcMove && G.hcMove.ids.includes(m.id)) return hcMv(m) - (m.st.hcWalked || 0);   // a Heroic Combat or Barge move
   let mv = S(m).mv;
   if (m.st.atDouble != null || m.fx.hmarch || drumBonus(m)) mv += isCav(m) || flag(m, 'fly') ? 5 : 3;
@@ -3967,6 +3976,7 @@ async function doCharge(m, e, forAI, pref) {
   if (e.engine) return flash(`A Siege Engine cannot be charged: move a model into base contact and, if it does nothing else this turn, it disables the engine in the End Phase.`);
   const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
   if (m.st.moved) return flash(`${nm(m)} has already moved.`);
+  if (m.st.stunned) return flash(`${nm(m)} was stunned by the Frying Pan and cannot Move this turn.`);
   if (m.prone) return flash(`${nm(m)} is Prone and cannot charge.`);
   if (m.on != null && !(await rappelDown(m, e.x, e.z))) return;   // Rappelling Lines: climb down, then charge
   if (cried(m)) return flash(`Piercing Cry: ${nm(m)} cannot charge this turn.`);
@@ -3989,8 +3999,8 @@ async function doCharge(m, e, forAI, pref) {
     tray('Charging an invisible model', groups);
     if (!ok) { m.st.ghostFail = e.id; log(`${nm(m)} cannot find the invisible ${nm(e)} and may charge someone else.`, m.side); refresh(); return afterAction(); }
   }
-  if (G.fx.thunder === m.side || G.powers.some(p => p.key === 'instill' && G.models[p.caster].alive && G.models[p.caster].side !== m.side && edge(G.models[p.caster], m) <= 6)) {
-    const ok = await courage(m, 'fearful', groups); tray(G.fx.thunder === m.side ? 'Call Thunder' : 'Instill Fear', groups);
+  if (flag(m, 'fearful') || G.fx.thunder === m.side || G.powers.some(p => p.key === 'instill' && G.models[p.caster].alive && G.models[p.caster].side !== m.side && edge(G.models[p.caster], m) <= 6)) {
+    const ok = await courage(m, 'fearful', groups); tray(flag(m, 'fearful') ? 'Fearful' : G.fx.thunder === m.side ? 'Call Thunder' : 'Instill Fear', groups);
     if (!ok) { m.st.noMove = 1; m.st.act = 2; G.cur = null; log(`${nm(m)} dares not charge.`, m.side); return afterAction(); }
   }
   if (terrorOf(e, m) && !m.st.ringDrag) {
@@ -4434,6 +4444,7 @@ async function standUp(m, forAI) {
   if (m.paralysed) return flash(`${nm(m)} is Paralysed and cannot stand up.`);
   if (canActivate(m, forAI) && G.cur !== m.id) return flash(canActivate(m, forAI));
   if (!m.prone) return;
+  if (m.st.stunned) return flash(`${nm(m)} was stunned by the Frying Pan and cannot Move this turn.`);
   if (!await beginActivation(m)) return;
   m.prone = 0; m.st.stood = 1; setProne(m); G.ver++; log(`${nm(m)} stands up.`, m.side);
   if (m.st.moved) finishActivation(m);   // after a Crawl, standing up is all the Moving he can do (p.18)
@@ -4507,10 +4518,13 @@ async function castMenu(m) {
   G.pick = { caster: m.id, key, rng, cv, nd, friend: !!P.friend };
   refresh();
 }
+/* Protection of the Valar: the enemies of the protected model cannot choose it as the target of a power or a special rule */
+const warded = (t, side) => t.side !== side && G.powers.some(p => p.key === 'protection' && p.target === t.id);
 function canTarget(c, key, t) {
   const P = POWERS[key], pw = U(c).powers.find(p => p[0] === key); if (!pw) return 'unknown power';
   if (P.self) return t === c ? '' : 'self only';
   if (t.ringOn && t.side !== c.side && !flag(c, 'willOfEvil')) return 'invisible';
+  if (warded(t, c.side)) return 'protected by the Valar';
   if (P.friend ? t.side !== c.side : t.side === c.side) return P.friend ? 'choose a friend' : 'choose an enemy';
   if (P.staff && !t.staff) return 'no Staff of Power';
   if (P.spirit && !kwHas(t, 'Spirit')) return 'not a Spirit';
@@ -4598,6 +4612,7 @@ async function applyPower(m, key, t, groups) {
     case 'blinding': G.powers.push({ caster: m.id, key, dur: 't' }); break;
     case 'terrifying': case 'dismay': G.powers.push({ caster: m.id, key, dur: 'e' }); break;
     case 'fortify': G.powers.push({ caster: m.id, key, dur: 'e', target: t.id }); break;
+    case 'protection': G.powers.push({ caster: m.id, key, dur: 't', target: t.id }); break;
     case 'transfix': t.fx.transfix = 1; if (G.cur === t.id) G.cur = null; break;
     case 'strengthen': { const wMax = (U(t).mwf || [0, 0])[1]; if (t.W < wMax) t.W++; break; }   // regains a Will point spent: never above its maximum
     case 'curse': {   // a Cavalry target: the caster chooses the rider or the Mount
@@ -4884,6 +4899,7 @@ function shootNeed(m, e) {
   const movePen = m.st.moved > 0 && !(flag(m, 'deadlyShot') && !isCav(m)) && !flag(m, 'tentacles') && !flag(m, 'orcArchers');
   if (movePen) need++;
   if (e.gear.cloak && !isCav(e)) need++;
+  if (warded(e, m.side)) need++;   // Protection of the Valar
   if (flag(e, 'shadow') && !G.sides[e.side].flameUsed) need = Math.max(need, 5);
   const only6 = flag(e, 'cloudOfBirds') || alive(e.side).some(o => o.fx.pall && edge(o, e) <= 6) || G.powers.some(p => p.key === 'blinding' && G.models[p.caster].side !== m.side && G.models[p.caster].alive && edge(G.models[p.caster], e) <= 6);
   return { need, only6, movePen };
@@ -5177,19 +5193,22 @@ function focusFight(f) {
   renderMarkers(); renderBadges(); renderHint();
 }
 function unfocusFight() { focusF = null; clearG(fightG); $('modal').classList.remove('dock'); renderBadges(); }
-/* Horn of Gondor (Boromir, Captain of the White Tower): at the start of a Combat in which he is outnumbered he may blow it. One enemy in the
-   Combat, chosen by its own player, takes a Courage Test; if it fails there is no Duel Roll and Boromir wins. Returns the winning side, or null. */
+/* Horn of Gondor (TTA): at the start of a Combat in which Boromir is outnumbered he may blow it; one enemy in the Combat, chosen by its own
+   player, takes a Courage Test. If it fails, no Duel Roll is made and Boromir wins. Returns the side that wins this way, or null. */
 async function hornOfGondor(f) {
-  for (const side of ['good', 'evil']) for (const b of f[side].map(i => G.models[i])) {
-    if (!b.alive || !flag(b, 'hornOfGondor') || !outnumbered(b)) continue;
-    const foes = f[other(side)].map(i => G.models[i]).filter(m => m.alive); if (!foes.length) continue;
-    if (!isAI(side) && (await ask(`<h3>The Horn of Gondor</h3><p>${esc(nm(b))} is outnumbered. Blow the Horn? One enemy in this Combat, chosen by its own player, must take a Courage Test. If it fails, there is no Duel Roll and he wins the Combat.</p><div class="btnrow"><button class="seal" data-v="y">Blow the Horn</button><button data-v="n">Not now</button></div>`, side)).v !== 'y') continue;
-    // the bravest: one who passes automatically, or else the lowest Courage number
-    let t = foes.slice().sort((x, y) => (courageAuto(y, 'horn') ? 1 : 0) - (courageAuto(x, 'horn') ? 1 : 0) || S(x).c - S(y).c)[0];
-    if (!isAI(other(side)) && foes.length > 1) { const q = await ask(`<h3>The Horn of Gondor</h3><p>Choose which of your models in this Combat takes the Courage Test.</p><div class="btnrow col">${foes.map(o => `<button data-v="${o.id}">${esc(nm(o))} · Courage ${S(o).c}+</button>`).join('')}</div>`, other(side)); t = G.models[+q.v] || t; }
-    const groups = []; log(`${nm(b)} blows the Horn of Gondor.`, side);
-    const ok = await courage(t, 'horn', groups); delete G.passed[t.id + 'horn']; tray('The Horn of Gondor', groups);   // a later Combat asks for a new test
-    if (!ok) { log(`${nm(t)} loses heart: ${nm(b)} wins the Combat without a Duel Roll.`, side); return side; }
+  for (const side of ['good', 'evil']) {
+    const foe = other(side), live = s => f[s].map(i => G.models[i]).filter(m => m.alive);
+    const b = live(side).find(m => flag(m, 'hornOfGondor') && !m.fx.transfix && !m.paralysed); if (!b || live(foe).length <= live(side).length) continue;
+    const pool = live(foe).concat(f.sup[foe].map(i => G.models[i]).filter(m => m.alive));
+    if (!isAI(side) && (await ask(`<h3>Horn of Gondor</h3><p>${esc(nm(b))} is outnumbered. Blow the Horn? One enemy in the Combat (its player chooses) takes a Courage Test; if it fails, there is no Duel Roll and Boromir wins.</p><div class="btnrow"><button class="seal" data-v="y">Blow the Horn</button><button data-v="n">No</button></div>`, side)).v !== 'y') continue;
+    // the bravest first: a model that passes by itself, then the best chance on 2D6 with the Might and Will a Hero can add
+    const nerve = m => courageAuto(m, 'horn') ? -99 : S(m).c - courageBonus(m, 'horn') - (isHero(m) ? will(m) + might(m) : 0);
+    pool.sort((x, y) => nerve(x) - nerve(y));
+    const t = pool.length < 2 || isAI(foe) ? pool[0] : G.models[+(await ask(`<h3>Horn of Gondor</h3><p>${esc(nm(b))} blows the Horn. Which of your models takes the Courage Test?</p><div class="btnrow col">${pool.map((m, i) => `<button ${i ? '' : 'class="seal"'} data-v="${m.id}">${esc(nm(m))} (Courage ${S(m).c}+)</button>`).join('')}</div>`, foe)).v] || pool[0];
+    log(`${nm(b)} blows the Horn of Gondor.`, side);
+    const groups = [], ok = await courage(t, 'horn', groups); tray('Horn of Gondor', groups);
+    delete G.passed[t.id + 'horn'];   // every blast of the Horn is a new test
+    if (!ok) { log(`${nm(t)} falters: ${nm(b)} wins the Combat without a Duel Roll.`, side); return side; }
   }
   return null;
 }
@@ -5203,7 +5222,7 @@ function openCombat(f) {
     if (!f.good.some(i => G.models[i].alive) || !f.evil.some(i => G.models[i].alive)) { f.done = 1; log('This fight falls away: one side is gone.'); afterAction(); return done(); }
     busy = true;
     if (['good', 'evil'].some(s => !isAI(s))) focusFight(f);
-    const hornWin = await hornOfGondor(f);
+    const horn = await hornOfGondor(f);
     const ms = side => f[side].map(i => G.models[i]).filter(m => m.alive);
     const optsFor = side => {
       let h = '';
@@ -5237,7 +5256,8 @@ function openCombat(f) {
     const twinOf = id => vals['twin' + id] || 'three';
     const shielding = { good: !!vals.shield_good, evil: !!vals.shield_evil };
     for (const side of ['good', 'evil']) { const tw = ms(side).filter(m => mType(m) === 'twin'); if (tw.length && tw.length === ms(side).length && tw.every(m => twinOf(m.id) === 'parry')) shielding[side] = true; }
-    const D = { f, dice: { good: [], evil: [] }, use2h: {}, shielding, notes: [], done, twin: {}, cno: cannotGetOut(f), unh: {} };
+    const D = { f, dice: { good: [], evil: [] }, use2h: {}, shielding, notes: [], done, twin: {}, cno: cannotGetOut(f), unh: {}, auto: horn };
+    if (horn) D.notes.push('Horn of Gondor: no Duel Roll is made, Boromir wins the Combat.');
     const wall = barrierOf(f); if (wall && wall.safe) D.notes.push(`${nm(wall.d)} defends the ${wall.what}: ${nm(wall.a)} needs a 4+ for every Strike to get past it, and is the one who Backs Away.`);
     for (const side of ['good', 'evil']) for (const m of ms(side)) if (vals['reck' + m.id] && flag(m, 'reckless') && !m.fx.transfix) { m.st.reckless = 1; D.notes.push(`Reckless Fighter: ${nm(m)} drops his guard (-1 Defence, +1 Strength) for this Combat.`); log(`${nm(m)} fights recklessly (-1 Defence, +1 Strength).`, side); }
     for (const id of D.cno) D.notes.push(`“We cannot get out, they are coming.”: ${nm(G.models[id])} has +1 Fight against a foe with nowhere to go.`);
@@ -5255,9 +5275,9 @@ function openCombat(f) {
         if (shielding[side]) a *= 2;
         const twoH = use2h(m.id); D.use2h[m.id] = twoH; if (m.gear.flail) m.st.flail = twoH ? 1 : 0;
         const pen = twoH && !U(m).melee.masterForged && mType(m) !== 'gimli' && !flag(m, 'burly') ? 1 : 0, bpen = (m.gear.banner && !flag(m, 'noBannerPen') ? 1 : 0) + (U(m).melee.unarmed ? 1 : 0) + (D.unh[m.id] ? 1 : 0);
-        for (let i = 0; i < a; i++) { const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: pen + bpen, v: nat === 6 && pen && !U(m).melee.unarmed ? 6 : Math.max(1, nat - pen - bpen) }); }
+        if (!horn) for (let i = 0; i < a; i++) { const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: pen + bpen, v: nat === 6 && pen && !U(m).melee.unarmed ? 6 : Math.max(1, nat - pen - bpen) }); }
       }
-      for (const id of f.sup[side]) { const m = G.models[id]; if (!m.alive || shielding[side]) continue; const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: m.gear.banner ? 1 : 0, v: Math.max(1, nat - (m.gear.banner ? 1 : 0)), sup: 1 }); }
+      if (!horn) for (const id of f.sup[side]) { const m = G.models[id]; if (!m.alive || shielding[side]) continue; const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: m.gear.banner ? 1 : 0, v: Math.max(1, nat - (m.gear.banner ? 1 : 0)), sup: 1 }); }
     }
     // read-only test hook: the Duel Roll dice of this Combat, per side (not part of the game state)
     window.__duelDice = { good: D.dice.good.map(d => ({ mid: d.mid, v: d.v })), evil: D.dice.evil.map(d => ({ mid: d.mid, v: d.v })) };
@@ -5319,14 +5339,13 @@ function openCombat(f) {
       D.notes.push(`The Bladelord’s Skill: ${nm(k)} re-rolls a ${old} → ${low.v}.`); log(`The Bladelord’s Skill: ${nm(k)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
     }
     G.duel = D;
-    if (hornWin) { D.auto = hornWin; D.dice.good = []; D.dice.evil = []; return void await resolveDuel(); }
     aiDuelMight();
-    if (['good', 'evil'].some(s => !isAI(s))) renderDuel();
+    if (!horn && ['good', 'evil'].some(s => !isAI(s))) renderDuel();
     else await resolveDuel();
   });
 }
 function aiDuelMight() {
-  const D = G.duel; if (!window.AI) return;
+  const D = G.duel; if (!window.AI || D.auto) return;
   for (let k = 0; k < 8; k++) {
     const ld = leader(D), lose = ld ? other(ld) : null;
     if (!lose || !isAI(lose)) break;
@@ -5342,7 +5361,7 @@ function topF(D, side) {
   const fv = m => S(m).f + (D.cno && D.cno.has(m.id) ? 1 : 0);
   return Math.max(0, ...ids.map(i => G.models[i]).filter(m => m.alive && !m.paralysed).map(m => ghost && touching(m, ghost) && !flag(m, 'willOfEvil') ? Math.ceil(fv(m) / 2) : fv(m)));
 }
-function leader(D) { const g = best(D, 'good'), e = best(D, 'evil'); if (g !== e) return g > e ? 'good' : 'evil'; const fg = topF(D, 'good'), fe = topF(D, 'evil'); if (fg !== fe) return fg > fe ? 'good' : 'evil'; return null; }
+function leader(D) { if (D.auto) return D.auto; const g = best(D, 'good'), e = best(D, 'evil'); if (g !== e) return g > e ? 'good' : 'evil'; const fg = topF(D, 'good'), fe = topF(D, 'evil'); if (fg !== fe) return fg > fe ? 'good' : 'evil'; return null; }
 function renderDuel(result) {
   const D = G.duel, f = D.f;
   animDice = !D.shown; D.shown = 1;
@@ -5403,9 +5422,9 @@ const doomStop = d => d.v === 1 && doomOn(G.models[d.mid]);
 async function resolveDuel() {
   const D = G.duel, f = D.f, groups = [];
   const ms = side => f[side].map(i => G.models[i]).filter(m => m.alive);
-  let win = D.auto || leader(D), why = '';
+  let win = leader(D), why = '';
   const g = best(D, 'good'), e = best(D, 'evil');
-  if (D.auto) why = 'the Horn of Gondor: no Duel Roll';
+  if (D.auto) why = 'the Horn of Gondor';
   else if (g !== e) why = `highest dice ${Math.max(g, e)}`;
   else if (win) why = `tie, higher Fight (${Math.max(topF(D, 'good'), topF(D, 'evil'))})`;
   else {
@@ -5543,6 +5562,19 @@ async function resolveDuel() {
   }
   if (lured.size) for (const [k, v] of contacts) contacts.set(k, v.filter(l => !lured.has(l.id)));
   const sl = losers.filter(l => !lured.has(l.id));   // the losers that may be struck
+  // Frying Pan (Sam): instead of his Strikes he may hit one enemy Infantry model in the Combat (not a Monster); on a 4+ it cannot Move next turn
+  const panned = new Set();
+  if (!D.shielding[win]) for (const w of winners) {
+    if (!flag(w, 'fryingPan') || !w.alive || w.prone || w.fx.transfix || w.st.knocked || bpa[w.id]) continue;
+    const pool = losers.concat(f.sup[lose].map(i => G.models[i])).filter(l => l.alive && !isCav(l) && !isMonster(l) && kwHas(l, 'Infantry')); if (!pool.length) continue;
+    const t = isAI(win) ? (window.AI && AI.fryingPan ? AI.fryingPan(w, pool, sl) : null)
+      : G.models[+(await ask(`<h3>Frying Pan</h3><p>${esc(nm(w))} may use his Frying Pan instead of making Strikes: on a 4+ the enemy cannot Move during the following turn.</p><div class="btnrow col"><button class="seal" data-v="-1">Make Strikes</button>${whoBtns(pool)}</div>`, win)).v] || null;
+    if (!t) continue;
+    panned.add(w.id);
+    const r = d6(), ok = r >= 4;
+    groups.push({ label: `Frying Pan: ${nm(t)} (4+)`, side: win, dice: [r], ok, res: ok ? 'stunned' : 'no effect' });
+    if (ok) { t.stunT = G.turn + 1; notes.push(`${nm(w)} stuns ${nm(t)} with his Frying Pan: it cannot Move next turn.`); log(`${nm(w)} stuns ${nm(t)} with his Frying Pan.`, win); }
+  }
   // Morgul Blade: once per game, declared before Strikes; all Strikes go to one enemy, a Wound slays it outright
   const mblade = {};
   if (!D.shielding[win]) for (const w of winners) {
@@ -5579,7 +5611,7 @@ async function resolveDuel() {
   if (!D.shielding[win]) {
     const list = [];
     for (const w of winners) {
-      if (w.prone || !w.alive || w.fx.transfix || w.st.knocked || bpa[w.id] || mblade[w.id] != null) continue;
+      if (w.prone || !w.alive || w.fx.transfix || w.st.knocked || bpa[w.id] || mblade[w.id] != null || panned.has(w.id)) continue;
       const tg = ((contacts.get(w.id) || []).length ? contacts.get(w.id) : sl).filter(x => x.alive);
       if (tg.length > 1) list.push({ m: w, tg });
     }
@@ -5590,7 +5622,7 @@ async function resolveDuel() {
   }
   for (const w of winners) {
     if (w.prone) { w.prone = 0; setProne(w); notes.push(`${nm(w)} stands up instead of striking.`); continue; }
-    if (!w.alive || w.fx.transfix || (D.shielding[win] && dwc[w.id] == null) || w.st.knocked) continue;
+    if (!w.alive || w.fx.transfix || (D.shielding[win] && dwc[w.id] == null) || w.st.knocked || panned.has(w.id)) continue;
     if (bpa[w.id]) { await doBpaStrike(w, bpa[w.id], groups, notes); continue; }
     const tg = (contacts.get(w.id) || []).length ? contacts.get(w.id) : sl;
     let str = S(w).s; const ud = U(w).melee, mb = mblade[w.id] != null ? G.models[mblade[w.id]] : null;
@@ -6329,6 +6361,7 @@ function statusText(m) {
   if (cried(m) && G.phase === 'move') bits.push('Piercing Cry: no charge this turn');
   if (m.arrived === G.turn && G.phase === 'move') bits.push('just risen: no charge this turn');
   if (m.st.knocked) bits.push('cannot act this turn');
+  if (m.st.stunned) bits.push('stunned by the Frying Pan: cannot Move this turn');
   if (m.shardsHeld) bits.push('wields the shards of Narsil: +1 To Wound');
   if (m.traitor) bits.push('A Traitor Within: the enemy takes him for a friend, until he charges, burns supplies or Saruman is wounded');
   if (m.ringOn) bits.push('wears the One Ring: Invisible');
@@ -6970,7 +7003,7 @@ function frame() {
   });
   if (G) for (const m of G.models) if (m.on != null && m.alive) {
     const g = objs[m.id], bg = objs[m.on]; if (!g || !bg) continue;
-    const [lx, lz, ly] = seatOf(m), r = bg.rotation.y, c = Math.cos(r), sn = Math.sin(r);
+    const [lx, lz, ly] = (window.FigModel && FigModel.seat(m, G.models[m.on])) || seatOf(m), r = bg.rotation.y, c = Math.cos(r), sn = Math.sin(r);
     g.position.set(bg.position.x + lz * sn + lx * c, bg.position.y + ly, bg.position.z + lz * c - lx * sn); g.rotation.y = r;
   }
   placeBadges();

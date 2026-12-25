@@ -13,7 +13,7 @@
     kardush: { hero: one('mm_kardush') },
     // the Morannon Orc Captain, Mordor Orc Captain and Taskmaster: one model per weapon, in great-eye.js
     mordor_drummer: { hero: one('mm_drummer'), own: ['drum'] },  // the drum is part of the sculpt
-    mordor_orc: warrior('mm_orc_warrior'),           // Orc Warrior (LOTR_Evil), as the Mordor Orc
+    mordor_orc: Object.assign(warrior('mm_orc_warrior'), { banner: one('mm_orc_warrior_banner') }),           // Orc Warrior (LOTR_Evil), as the Mordor Orc
     morannon_orc: warrior('mm_morannon_warrior'),
     mordor_troll: { sword: one('mm_mordor_troll') },
     spectre: { sword: one('mm_spectre') },
