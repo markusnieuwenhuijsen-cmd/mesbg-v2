@@ -43,7 +43,7 @@ Each file: the sculpt's JPEG texture restored byte for byte (hash checked by too
 | moria_bs_drum.glb | Moria Blackshield Drum Bearer (25 mm) | Moria_Blackshield_Drum__28c87559.glb | 28c87559 |
 | moria_balrog.glb | The Balrog (60 mm) | The_Balrog__dab45f94.glb | dab45f94 |
 | moria_watcher.glb | The Watcher in the Water (130 mm; water in the base) | The_Watcher_in_the_Water__06a51c11.glb | 06a51c11 |
-| moria_warg_marauder.glb | Warg Marauder (the Warg with three riders, 25 mm) | Warg_Maruader__314cad97.glb | 314cad97 |
+| moria_warg_marauder.glb | Warg Marauder (the Warg with three riders, 40 mm) | Warg_Maruader__314cad97.glb | 314cad97 |
 
 Open: the Drum object (Moria Goblin Drum, 2ce8bc91) is not used. The drum units' crews are the units 'drummer' (Goblin Drummer, moria_gob_drummer) and 'bs_drummer' (Blackshield Drum Bearer, moria_bs_drum); the game draws the crew, so the drum itself is not a figure. The captain and shaman bases still have a white rock slab that the base tool did not cut; to check.
 
@@ -147,7 +147,8 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | lom_dwimmerlaik_horse.glb | MESBG_Cleaned | The Dwimmerlaik: Horse | 33e5264e | 713089ef9b3fad1e | 40 mm |
 | lom_khamul.glb | MESBG_Cleaned | Nazgul of Dol Guldur (Khamul): | 5d95488b | 33336e94a03013a3 | 25 mm |
 | lom_khamul_horse.glb | MESBG_Cleaned | Khamûl the Easterling: Horse | 9e910209 | 3ef4d4e76e0e0417 | 40 mm |
-| lom_suladan.glb | MESBG_Cleaned | Suladan the Serpent Lord: | fde6a847 | d06486ddf34455fe | 25 mm |
+| lom_suladan.glb | MESBG_Cleaned | Suladan the Serpent Lord: (on foot) | c6b20319 | 0dd778981ba034b4 | 25 mm |
+| lom_suladan_horse.glb | MESBG_Cleaned | Suladan the Serpent Lord: | fde6a847 | d06486ddf34455fe | 40 mm |
 | lom_amdur.glb | MESBG_Cleaned | Amdur, Lord of Blades: | fbddb6f2 | d4a84b188ddcad61 | 25 mm |
 | lom_amdur_horse.glb | MESBG_Cleaned | Amdur, Lord of Blades: Armoured Horse | 9573eaec | f7ccaf93de41e38a | 40 mm |
 | lom_gothmog_warg.glb | MESBG_Cleaned | Gothmog, Lieutenant of Sauron: Warg | 6bf66a39 | d79bf26a37e38b52 | 40 mm |
@@ -160,7 +161,7 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | lom_hasharin.glb | MESBG_Cleaned | Hasharin: | 9083e4a0 | da2111f84a102a12 | 25 mm |
 | lom_war_priest.glb | MESBG_Cleaned | Easterling War Priest | 8d96c597 | 96ed4380b2488a0e | 25 mm |
 | lom_war_priest_horse.glb | MESBG_Cleaned | Easterling War Priest: Armoured Horse | 6a5b256d | 9ce147bd4c804180 | 40 mm |
-| lom_kataphrakt_captain.glb | MESBG_Cleaned | Easterling Kataphrakt Captain: | f4f156fd | 634b64ebac5e3928 | 25 mm |
+| lom_kataphrakt_captain.glb | MESBG_Cleaned | Easterling Kataphrakt Captain: | f4f156fd | 634b64ebac5e3928 | 40 mm |
 | lom_haradrim_chieftain.glb | MESBG_Cleaned | Haradrim Chieftain: | 5fab3333 | 2d96e4f328336ee4 | 25 mm |
 | lom_dragon_knight.glb | MESBG_Cleaned | Easterling Dragon Knight: | 06b99d3f | d5d361c85014d451 | 25 mm |
 | lom_dragon_knight_horse.glb | MESBG_Cleaned | Easterling Dragon Knight: Armoured Horse | 2c224ab6 | dabafe949af46bca | 40 mm |
@@ -168,13 +169,13 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | lom_watcher.glb | MESBG_Cleaned | Watcher of Karna: | ce8e19e0 | 56bdc44e07ea9fe7 | 25 mm |
 | lom_watcher_bow.glb | MESBG_Cleaned | Watcher of Kârna: Bow | 17128c73 | 1338b3e3812373f8 | 25 mm |
 | lom_merchant.glb | MESBG_Cleaned | Abrakhan Merchant Guard: | 115f257e | 796fcf5273503d67 | 25 mm |
-| lom_raider_banner.glb | MESBG_Cleaned | Haradrim Raider: Banner | 409120b4 | ce9cd50fb6f83fc5 | 25 mm |
-| lom_raider_bow.glb | MESBG_Cleaned | Haradrim Raider: Bow | e3e10765 | 5b48a8229648c4f6 | 25 mm |
-| lom_raider_spear.glb | MESBG_Cleaned | Haradrim Raider: War Spear | 80e86f09 | 86538c8f13e56b3d | 25 mm |
-| lom_bn_knight_banner.glb | MESBG_Cleaned | Black Numenorean Knight: Exchange lance for banner | 014f37c3 | cf17cd19af0d21f4 | 25 mm |
-| lom_easterling_kat.glb | MESBG_Cleaned | Easterling Kataphrakt: | f09cc17f | dfcac8987f89e682 | 25 mm |
-| lom_easterling_kat_banner.glb | MESBG_Cleaned | Easterling Kataphrakt: Banner | 7e8891b6 | 37ceaa3f2d5f56b5 | 25 mm |
-| lom_easterling_kat_drum.glb | MESBG_Cleaned | Easterling Kataphrakt: Exchange shield for war drum | c85f8149 | 7d23f7af9efe7206 | 25 mm |
+| lom_raider_banner.glb | MESBG_Cleaned | Haradrim Raider: Banner | 409120b4 | ce9cd50fb6f83fc5 | 40 mm |
+| lom_raider_bow.glb | MESBG_Cleaned | Haradrim Raider: Bow | e3e10765 | 5b48a8229648c4f6 | 40 mm |
+| lom_raider_spear.glb | MESBG_Cleaned | Haradrim Raider: War Spear | 80e86f09 | 86538c8f13e56b3d | 40 mm |
+| lom_bn_knight_banner.glb | MESBG_Cleaned | Black Numenorean Knight: Exchange lance for banner | 014f37c3 | cf17cd19af0d21f4 | 40 mm |
+| lom_easterling_kat.glb | MESBG_Cleaned | Easterling Kataphrakt: | f09cc17f | dfcac8987f89e682 | 40 mm |
+| lom_easterling_kat_banner.glb | MESBG_Cleaned | Easterling Kataphrakt: Banner | 7e8891b6 | 37ceaa3f2d5f56b5 | 40 mm |
+| lom_easterling_kat_drum.glb | MESBG_Cleaned | Easterling Kataphrakt: Exchange shield for war drum | c85f8149 | 7d23f7af9efe7206 | 40 mm |
 | lom_black_dragon.glb | MESBG_Cleaned | Black Dragon Warrior: | 13bc2406 | 4996ca7a3ceedcc3 | 25 mm |
 | lom_black_dragon_banner.glb | MESBG_Cleaned | Black Dragon Warrior: Exchange shield for banner | 0a159132 | 64e20fb2cb8dcaef | 25 mm |
 | lom_black_dragon_halberd.glb | MESBG_Cleaned | Black Dragon Warrior: Easterling Halberd | 543d4aaa | 4879e2d062f59eea | 25 mm |
@@ -215,3 +216,7 @@ models/cap_num_tts.glb is now the pack's Captain of Númenor on foot, without th
 ## Turned files (2026-12-25)
 Turned about the vertical axis with rotate_yaw.py, so that the chest faces the enemy in the game. Only the node transforms changed; mesh and texture bytes are the same.
 smaug.glb -90, moria_bs_spear.glb -90, cave_drake.glb 180, moria_balrog.glb 180, beorn.glb 180, beorn_bear.glb -120, grimbeorn_bear.glb 180, beorning.glb 180, beorning_gbow.glb 180, age/mordor_drummer.glb 180 (degrees, relative to the file before this change).
+
+Second round, after a look at every linked file from the front and the back (rotate_yaw.py, degrees relative to the file before this change):
+age/morannon_orc_spear.glb 90, age/mordor_uruk_sword.glb 180, age/mordor_warg_archer.glb 90, age/orc_tracker_archer.glb 180, age/morgul_stalker_sword.glb 180, mm_orc_tracker.glb 180, age/morannon_cap_sword.glb 180, age/morannon_cap_shield.glb 180, age/taskmaster_sword.glb 135, age/shagrat.glb 180, age/razgush.glb 180, age/gothmog.glb 135, isildur_tts.glb 180, isildur_mounted_tts.glb 180, age/tainted_fb.glb 90, age/knight_umbar_fb.glb 90, age/betrayer_fb.glb 90, age/undying_fb.glb 90, age/shadow_lord_fb.glb 90, age/dark_marshal_fb.glb 90, age/dwimmerlaik_fb.glb 90, age/khamul_fb.glb 90, cap_num_tts.glb -90, lom_golden_king.glb 180, lom_haradrim_king_horse.glb -130, lom_knight_umbar_horse.glb 180, lom_betrayer_horse.glb -90, lom_undying.glb 180, lom_undying_horse.glb 180, lom_shadow_lord_horse.glb 90, lom_dark_marshal_horse.glb 180, lom_dwimmerlaik.glb 180, lom_dwimmerlaik_horse.glb 180, lom_amdur_horse.glb 70, lom_gothmog_warg.glb -45, lom_bn_marshal_horse.glb 90, lom_haradrim_taskmaster.glb 180, lom_hasharin.glb 180, lom_war_priest_horse.glb -90, lom_easterling_captain.glb 180, lom_haradrim_chieftain.glb 180, lom_dragon_knight_horse.glb 80, lom_siege_veteran.glb 180, lom_watcher.glb 180, lom_watcher_bow.glb 180, lom_merchant.glb 180, lom_black_dragon.glb 140, lom_black_dragon_banner.glb 180, lom_morannon_banner.glb 180, lom_mordor_troll_drum.glb 180, lom_easterling_warrior_halberd.glb -90, lom_easterling_warrior_banner.glb -90, lom_haradrim_warrior.glb 145, lom_haradrim_warrior_banner.glb 180, scouts/lurtz_hero.glb 180, motw/elladan_horses.glb -90, mm_witchking_horse.glb 120, mm_ringwraith_foot.glb -30, riv_cap_horse_tts.glb 180, arwen_asfaloth_tts.glb -90, scouts/ugluk_hero.glb 180, wh/uruk_scout_archer.glb -60, wh/orc_w_spear.glb -90, wh/troll_sword.glb 180, wh/troll_spear.glb 180, wh/dun_horse_sword.glb -140, wh/frida_hero.glb -75, wh/vrasku_hero.glb -110, glorfindel_mounted_close_2k.glb 60, glorfindel_mounted_far_512.glb 60, elrond_mounted_close_1k.glb -30, elrond_mounted_far_512.glb -30.
+The cavalry that was on a 25 mm base (and so drawn 1.6 times too large) was fixed again from its source at 40 mm, and turned (degrees relative to the source): moria_warg_marauder.glb -90, lom_raider_banner.glb 180, lom_raider_spear.glb 180, lom_bn_knight_banner.glb -90, lom_easterling_kat.glb -90, lom_easterling_kat_banner.glb -90, lom_easterling_kat_drum.glb 45, lom_suladan_horse.glb -90, lom_kataphrakt_captain.glb and lom_raider_bow.glb 0.

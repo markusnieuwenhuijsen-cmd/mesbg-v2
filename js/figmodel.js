@@ -20,7 +20,9 @@
   };
   // THE TABLE is split by army: each js/figs/<army>.js adds its units with FigFiles.add(). A unit key -> its sculpted
   // files by kind ('archer', 'spear', 'sword'; 'hero' for a named hero on foot, 'mounted' for the same hero on his
-  // horse, 'banner', 'mirror', 'twohand' for a two-handed weapon). A kind without files leaves that figure code-built. To add a model: add its GLB files
+  // horse, 'banner', 'mirror', 'twohand' for a two-handed weapon; 'foot' for a rider who lost his horse, when his
+  // other kinds are on horseback). 'own' lists the gear that may be drawn without a sculpt of its own ('sculptBanner': the
+  // sculpt holds the banner), and pick(m) may name the kind when the wargear decides it. A kind without files leaves that figure code-built. To add a model: add its GLB files
   // to models/, then one entry in the army's file. The base disc is measured from each file, so no size is typed in.
   const FILES = {};
   window.FigFiles = {
@@ -31,6 +33,8 @@
   };
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
   const NOT_SHOWN = ['banner', 'horn', 'drum'];
+  const CARRIES_BANNER = ['banner', 'mountedBanner'];   // the kinds whose sculpt holds a banner itself
+  const NOT_FILES = ['own', 'pick'];                    // entries of a unit in the table that are not a kind of model
   const bannedKnight = m => m.uid === 'gal_knight' && kindOf(m).indexOf('mounted') === 0;   // his sculpt has no banner: one is added
   const NEAR = 6;                  // distance (game units) at which the close-up version takes over
   const cache = {};                // cache[uid][kind] = { far, base, close, closeBase, url }
@@ -76,6 +80,12 @@
   function kindOf(m) {
     // a War Beast whose sculpt has its Commander in the saddle, for as long as someone rides it
     if (FILES[m.uid] && FILES[m.uid].ridden) return m.ridden || (window.WT_RIDDEN && WT_RIDDEN(m)) ? 'ridden' : 'hero';
+    const F = FILES[m.uid] || {};
+    // a unit whose sculpts depend on its wargear names the kind itself (pick in its js/figs file)
+    const pk = F.pick && m.gear ? F.pick(m) : null;
+    if (pk && F[pk]) return pk;
+    // a rider who lost his horse: his model on foot (kind 'foot'), when his other kinds are sculpted on horseback
+    if (F.foot && !(m.mount && m.mount.alive)) return 'foot';
     // a mounted rider with a banner in place of the lance: its own sculpt (kind 'mountedBanner'), if it has one
     if (m.mount && m.mount.alive && m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].mountedBanner) return 'mountedBanner';
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].beast && (MOUNTS[m.mount.key] || {}).look === 'fellbeast') return 'beast';
@@ -116,10 +126,13 @@
       // the banner bearer's model carries its own banner; every other banner figure stays code-built
       // a Galadhrim Knight with a banner, mounted, takes the sword and shield model; the banner is added on its pole
       const own = FILES[m.uid].own || [];
-      return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !own.includes(k) && !(k === 'banner' && (kindOf(m) === 'banner' || bannedKnight(m))) && !(k === 'drum' && kindOf(m) === 'drum')));
+      if (kindOf(m) === 'foot') return true;   // a banner is added on its pole
+      return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !own.includes(k) && !(k === 'banner' && (CARRIES_BANNER.includes(kindOf(m)) || bannedKnight(m))) && !(k === 'drum' && kindOf(m) === 'drum')));
     },
     // true for a rider who is already part of his War Beast's sculpt: he gets no figure of his own while he is in the saddle
     aboard(m) { const b = m.on != null && window.WT_MODEL ? WT_MODEL(m.on) : null; return !!(b && FILES[b.uid] && FILES[b.uid].ridden && b.cmd === m.id && FigModel.applies(b)); },
+    // for tests: how wide the base disc of a loaded file is, in the file's own units (1 = 1 inch); null when it has not loaded
+    baseWidth(uid, kind) { const c = cache[uid] && cache[uid][kind]; return c ? c.base.diam : null; },
     // resolves when the files asked for so far have loaded (or failed)
     loaded: Promise.resolve(),
     // loads the far files of the units in a battle (uids: the unit keys of its figures)
@@ -129,7 +142,7 @@
       const list = [];
       for (const uid of new Set([...uids, ...uids.flatMap(laterUnits)])) {
         if (!FILES[uid]) continue;
-        for (const [kind, k] of Object.entries(FILES[uid])) if (kind !== 'own' && !(cache[uid] && cache[uid][kind])) list.push([uid, kind, k]);
+        for (const [kind, k] of Object.entries(FILES[uid])) if (!NOT_FILES.includes(kind) && !(cache[uid] && cache[uid][kind])) list.push([uid, kind, k]);
       }
       const all = Promise.all(list.map(([uid, kind, k]) => gltf(k.far).then(far => {
         if (far) { cache[uid] = cache[uid] || {}; cache[uid][kind] = { far, base: measure(far), close: null, closeBase: null, closing: false, url: k }; }
@@ -140,7 +153,7 @@
     // true while a unit's files are not all in (the army builder asks before it draws a portrait)
     pending(uid) {
       if (!FILES[uid] || location.protocol === 'file:') return false;
-      return Object.keys(FILES[uid]).some(kind => kind !== 'own' && !(cache[uid] && cache[uid][kind]));
+      return Object.keys(FILES[uid]).some(kind => !NOT_FILES.includes(kind) && !(cache[uid] && cache[uid][kind]));
     },
     // true when a figure is drawn differently now than when it was built (a mount was lost, or a file has arrived)
     stale(m, g) {
@@ -204,8 +217,8 @@
       else close.position.set(pf[0], pf[1], pf[2]);
       close.visible = false;
       holder.add(far); holder.add(close);
-      // the Lothlórien banner (the cloth is picked as in models.js), on the back of a sculpt that has none
-      if (m.gear && m.gear.banner && kind !== 'banner') bannerPole(holder, Object.assign({}, m.gear, { bannerKind: 'lorien' }));
+      // a banner in the cloth of its army, on the back of a sculpt that has none ('sculptBanner' in own: this sculpt has one)
+      if (m.gear && m.gear.banner && !CARRIES_BANNER.includes(kind) && !(FILES[m.uid].own || []).includes('sculptBanner')) bannerPole(holder, { bannerKind: bannerKindOf(m) });
       g.userData.lod = { far, close }; g.userData.holder = holder; g.userData.key = m.uid + '|' + kind; g.userData.r = r;
       g.userData.upgraded = !!c.close;
       live.add(g);

@@ -18,7 +18,7 @@ Object.assign(ARMY, {
       ['Harad Bows', 'Up to half of the Warriors in a Harad army may be armed with bows, instead of a third.'],
       ['The Scorpion’s Sting', 'Friendly models with Poisoned Attacks (bow) exchange it for Poisoned Attacks on all of their weapons.'],
       ['War Beasts from the South', 'Friendly Mûmak models gain Harbinger of Evil (12").'],
-      ['Monstrous Rampage', 'Each Hero commanding a Mûmak may, once per game, declare a Heroic Combat for free whilst atop a Mûmak.']
+      ['Monstrous Rampage', 'Each Hero commanding a Mûmak may, once per game, declare a Heroic Combat for free whilst atop a Mûmak. If it succeeds the Mûmak Tramples again, straight ahead without a pivot.']
     ]
   }
 });
@@ -27,5 +27,5 @@ Object.assign(RULE_TEXT, {
   'Harad Bows': ['Up to half of the Warriors in a Harad army may be armed with bows, instead of a third.', 1],
   'The Scorpion’s Sting': ['Friendly models with Poisoned Attacks (bow) exchange it for Poisoned Attacks on all of their weapons.', 1],
   'War Beasts from the South': ['Friendly Mûmak models gain Harbinger of Evil (12").', 1],
-  'Monstrous Rampage': ['Each Hero commanding a Mûmak may, once per game, declare a Heroic Combat for free whilst atop a Mûmak.', 1]
+  'Monstrous Rampage': ['Each Hero commanding a Mûmak may, once per game, declare a Heroic Combat for free whilst atop a Mûmak. If it succeeds the Mûmak Tramples again, straight ahead without a pivot.', 1]
 });
