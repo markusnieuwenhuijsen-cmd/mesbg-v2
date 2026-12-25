@@ -103,8 +103,10 @@ Object.assign(ARMY, {
     warriors: ['w_mt', 'knight_mt', 'fountain_guard', 'citadel_guard'],
     regels: [
       ['Faramir’s Charge', 'When a mounted Faramir Charges, friendly Gondor Cavalry Warriors within 6″ of where he began his Activation are Fearless until the end of the turn, and have +1 Fight if they Charge.'],
-      ['Warbands', 'Citadel Guard may only join the warband of Boromir, Faramir or Irolas.'],
-      ['Not in this list yet', 'Denethor and his Guard of the Fountain Court (his Broken Mind is not built), and the Gondor Avenger Bolt Thrower. The two army bonuses that need Denethor follow with him.']
+      ['“Do you think the eyes of the white tower are blind?”', 'Once per game, before the roll for Priority, Denethor may win that roll automatically while he is alive.'],
+      ['“Is there a captain here who still has the courage to do his lord’s will?”', 'While Denethor is alive, Faramir passes every Courage Test, and he must Charge if he is able to.'],
+      ['Warbands', 'Citadel Guard may only join the warband of Boromir, Faramir, Denethor or Irolas; a Guard of the Fountain Court only that of Denethor. If Denethor is in the army, he must be the General.'],
+      ['Not in this list yet', 'The Gondor Avenger Bolt Thrower.']
     ]
   }
 });
@@ -152,7 +154,7 @@ Object.assign(UNITS, {
     kw: ['Hero','Infantry','Unique','Man','Gondor'], stats: [6, 5, 4, 4, 6, 2, 2, 5, 5], mwf: [2, 3, 1],
     melee: { type: 'hand' }, gear: 'Heavy armour, Hand weapon',
     heroicTier: 'Hero of Valour', heroics: ['Heroic Defence'],
-    rules: ['Leader (Citadel Guard)','Leader (Guard of the Fountain Court)','Broken Mind'], flags: { leaderCitadel: 1, leaderFountain: 1 },
+    rules: ['Leader (Citadel Guard)','Leader (Guard of the Fountain Court)','Broken Mind'], flags: { leaderCitadel: 1, leaderFountain: 1, brokenMind: 1 },
     opts: [] },
   irolas: { name: 'Irolas, Captain of the Guard', side: 'good', hero: 1, unique: 1, pts: 65, base: 25, noModel: 1, look: { kind: 'man', style: 'citadel', height: 1.3 },
     kw: ['Hero','Infantry','Unique','Man','Gondor'], stats: [6, 5, 4, 4, 6, 2, 2, 6, 6], mwf: [2, 1, 2],
@@ -162,12 +164,12 @@ Object.assign(UNITS, {
     opts: [] },
 });
 
-Object.assign(ARMY.MT.heroes, {beregond: 'fortitude',cirion: 'fortitude',knight_wt: 'fortitude',hurin: 'valour',ingold: 'fortitude',boromir_wt: 'valour',faramir: 'valour',irolas: 'fortitude'});
+Object.assign(ARMY.MT.heroes, {denethor: 'valour',beregond: 'fortitude',cirion: 'fortitude',knight_wt: 'fortitude',hurin: 'valour',ingold: 'fortitude',boromir_wt: 'valour',faramir: 'valour',irolas: 'fortitude'});
 
 /* Rule texts for the sheet: [text, built]. Built means the rule's effect is in the engine and has a test. Rules that are not
    built show as "no" on the sheet. A name that another army already defines keeps its text. */
 const MINAS_TIRITH_BUILT = ['Resolute Fighter', 'Son of Gondor', 'Line of Command', 'Protectors of the White Tree', 'Captain of the Citadel Guard', 'Leader (Citadel Guard)', 'Leader (Guard of the Fountain Court)',
-  'Boldest of the Bold', 'The Bladelord\'s Skill', 'In Defence of the King (Hurin)', 'Sworn Protector (Denethor)', 'Defend the White City!', 'Wizard\'s Pupil', 'A Chance for Faramir, Captain of Gondor to show his Quality'];
+  'Broken Mind', 'Boldest of the Bold', 'The Bladelord\'s Skill', 'In Defence of the King (Hurin)', 'Sworn Protector (Denethor)', 'Defend the White City!', 'Wizard\'s Pupil', 'A Chance for Faramir, Captain of Gondor to show his Quality'];
 for (const [name, text] of Object.entries(MINAS_TIRITH_RULE_TEXT)) {
   if (!(name in RULE_TEXT)) RULE_TEXT[name] = [text, MINAS_TIRITH_BUILT.includes(name) ? 1 : 0];
 }
