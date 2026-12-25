@@ -135,7 +135,7 @@ function standingThreat(m, side) {
 }
 function bestCharge(m, side) {
   const x = E(); let best = null;
-  if (m.st.atDouble != null || m.prone || m.arrived === x.G.turn) return null;
+  if (m.st.atDouble != null || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
   for (const e of x.foesOf(side)) {
     if (x.edge(m, e) > x.moveBudget(m) + .2) continue;
     if (!x.canSee(m, e)) continue;
@@ -959,6 +959,12 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     const x = E(), G = x.G, dec = {};
     for (const { m, opts } of list) {
       let pick = null;
+      // Monstrous Rampage: the free Heroic Combat of a Mûmak's rider, when the Mûmak is likely to slay everyone it fights
+      if (phase === 'fight' && m.on != null) {
+        const b = G.models[m.on], f = G.fights.find(f => f[side].includes(m.on));
+        if (f && opts.includes('Heroic Combat') && x.heroicCost(m, 'Heroic Combat') === 0 && f[x.other(side)].reduce((s, i) => s + G.models[i].w, 0) <= x.S(b).a) dec[m.id] = 'Heroic Combat';
+        continue;
+      }
       const score = (h, v) => { if (opts.includes(h) && (!pick || v > pick.v)) pick = { h, v }; };
       const en = x.foesOf(side), dN = en.length ? Math.min(...en.map(e => x.edge(m, e))) : 99;
       if (phase === 'move') {
