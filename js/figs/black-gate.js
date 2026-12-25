@@ -5,11 +5,7 @@
   const warrior = f => ({ sword: one(f), spear: one(f), archer: one(f) });
   const BG = {
     mouth: { hero: one('bg_mouth') },
-    troll_chief: { hero: one('bg_troll_chief') },
-    // the Mordor Troll, Captains, Taskmaster and warriors are the Minas Morgul files
-    morannon_cap: { hero: one('mm_morannon_captain') },
-    mordor_cap: { hero: one('mm_orc_captain') },
-    taskmaster: { hero: one('mm_taskmaster') },
+    // the Mordor Troll and warriors are the Minas Morgul files; the Captains, Taskmaster and Troll Chieftain are in great-eye.js
     mordor_orc: warrior('mm_orc_warrior'),
     morannon_orc: warrior('mm_morannon_warrior'),
     mordor_troll: { sword: one('mm_mordor_troll') }

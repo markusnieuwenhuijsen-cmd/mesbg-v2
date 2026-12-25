@@ -964,7 +964,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       if (phase === 'move') {
         if (G.sides[side].broken) score('Heroic Resolve', 2);
         // Might wins fights: march only while the enemy is still two moves away and a Might point is left for the fighting
-        if (dN > x.S(m).mv * 2 + 2 && x.might(m) >= 2) score('Heroic March', 1.1);
+        if (dN > x.S(m).mv * 2 + 2 && (x.might(m) >= 2 || x.heroicCost(m, 'Heroic March') === 0)) score('Heroic March', 1.1);
         if (G.priority !== side && dN <= x.moveBudget(m) + 1) score('Heroic Move', 1.3);
         if (x.U(m).powers && x.will(m) >= 1 && dN <= 14) score('Heroic Channelling', .9 * W(side, 'magic'));
       } else if (phase === 'shoot') {
@@ -988,7 +988,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       }
       if (phase === 'fight' && (x.flag(m, 'demon') || x.flag(m, 'narsil')) && opts.includes('Heroic Combat')) { dec[m.id] = 'Heroic Combat'; continue; }
       if (!pick) continue;
-      const cost = 1, after = x.might(m) - cost;
+      const cost = pick.h === 'Heroic March' ? Math.min(1, x.heroicCost(m, pick.h)) : 1, after = x.might(m) - cost;
       const val = pick.v * W(side, 'heroicUse') - cost * (.35 + .25 * W(side, 'mightKeep')) - (after < 1 ? .25 : 0) + noise(side) * .2;
       if (val > .25) dec[m.id] = pick.h;
     }

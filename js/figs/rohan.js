@@ -10,8 +10,10 @@
     hama: { hero: one('rohan/hama_hero_0d0a3f9804284e67') },
     grimbold: { hero: one('rohan/grimbold_hero_797f7847004838a4') },
     king_huntsman: { hero: one('rohan/king_huntsman_hero_77afae292954a181') },
-    rider_rohan: { own: ['banner'], mounted: one('rohan/rider_rohan_mounted_76bc398c23670646'), mountedBanner: one('rohan/rider_rohan_mounted_banner_af6dab0bb1cf0e26'),
-      mountedTs: one('rohan/rider_rohan_mounted_ts_c9398c48c24def01'), pick: m => m.mount && m.mount.alive && m.gear.missile2 && !m.gear.banner ? 'mountedTs' : null },
+    // Rider of Rohan: with a banner, throwing spears or a Westfold Redshield each its own sculpt; foot: he lost his horse, as the Warrior of Rohan
+    rider_rohan: { own: ['banner', 'sculptBanner'], mounted: one('rohan/rider_rohan_mounted_76bc398c23670646'), mountedBanner: one('rohan/rider_rohan_mounted_banner_af6dab0bb1cf0e26'),
+      mountedTs: one('rohan/rider_rohan_mounted_ts_c9398c48c24def01'), mountedRedBanner: one('rohan/rider_rohan_mounted_red_banner_48ef8925'), mountedRedTs: one('rohan/rider_rohan_mounted_red_ts_f5c991f3'), mountedRed: one('rohan/rider_rohan_mounted_red_20a4f356'),
+      foot: one('motw/w_rohan'), pick: m => !(m.mount && m.mount.alive) ? null : m.gear.redshield ? (m.gear.banner ? 'mountedRedBanner' : m.gear.missile2 ? 'mountedRedTs' : 'mountedRed') : m.gear.missile2 && !m.gear.banner ? 'mountedTs' : null },
     erkenbrand: { own: ['horn'], mounted: one('rohan/erkenbrand_mounted_a9e7eb12'), hero: one('rohan/erkenbrand_hero_c50e488f') },
     // Éowyn: one sculpt without and one with shield and throwing spears, on foot and on horseback
     eowyn: { hero: one('rohan/eowyn_hero_274d9f46ed5f3c78'), armed: one('rohan/eowyn_armed_64c522a0404c8400'), mounted: one('rohan/eowyn_mounted_4fe0fa98dbdb7360'), mountedArmed: one('rohan/eowyn_mounted_armed_e017f2de5493065e'), mountedMerry: one('rohan/eowyn_mounted_merry_8f585786'),
