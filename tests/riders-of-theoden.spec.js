@@ -13,7 +13,7 @@ const start = async (page, warbands = [THEODEN, EOWYN]) => { await startSmall(pa
 test('units, Heroic tiers, options and compulsory wargear', async ({ app }) => {
   const r = await app.page.evaluate(() => {
     const units = {};
-    for (const k of Object.keys(ARMY.RT.heroes).concat(ARMY.RT.warriors)) units[k] = [UNITS[k].pts, ARMY.RT.heroes[k] || '', UNITS[k].opts.filter(x => !x.onlyIn || x.onlyIn.includes('RT')).map(x => x.id).sort().join()].join('|');
+    for (const k of Object.keys(ARMY.RT.heroes).concat(ARMY.RT.warriors)) units[k] = [UNITS[k].pts, ARMY.RT.heroes[k] || '', UNITS[k].opts.filter(x => (!x.onlyIn || x.onlyIn.includes('RT')) && !x.withHero).map(x => x.id).sort().join()].join('|');
     const w = (hero, opts, f = []) => ({ hero, opts, f }), errs = (...good) => WTB.check('good', { good }, { good: 'RT' }, 900).err.length, full = w('theoden', ['snow', 'heavy', 'sh']);
     const c = WTB.check('good', { good: [w('theoden', ['snow', 'heavy', 'sh'], [{ uid: 'rider_rohan', opt: '', n: 12 }])] }, { good: 'RT' }, 700);
     return { units, bare: errs(w('theoden', [])), none: errs(w('elfhelm', [])), short: errs(full, w('eowyn', []), w('gamling', []), w('cap_rohan', []), w('eomer', [])),
@@ -21,9 +21,18 @@ test('units, Heroic tiers, options and compulsory wargear', async ({ app }) => {
   });
   expect(r).toEqual({
     units: { theoden: '75|legend|heavy,sh,snow', eomer: '110|valour|ffa,sh,ts', eowyn: '60|fortitude|arm,horse,merry,sh,ts', deorwine: expect.stringContaining('|fortitude|'), elfhelm: expect.stringContaining('|fortitude|'),
-      gamling: expect.stringContaining('55|fortitude|'), cap_rohan: '45|fortitude|heavy,horse,sh', rider_rohan: '14||banner,ts' },
+      gamling: expect.stringContaining('55|fortitude|'), cap_rohan: '45|fortitude|heavy,horse,sh', rider_rohan: '14||banner,ts', rohan_guard: '11||horse,hts' },
     bare: 3, none: 1, short: 7, good: 0, bows: 0
   });
+});
+
+test('the Rohan Royal Guard are always mounted and only join four of the Heroes', async ({ app }) => {
+  const r = await app.page.evaluate(() => {
+    const base = { theoden: ['snow', 'heavy', 'sh'], eomer: ['ffa', 'sh'], eowyn: ['horse', 'arm', 'merry'], gamling: ['horse'], cap_rohan: ['horse'] };
+    const ok = (h, opt) => { const wbs = [{ hero: 'theoden', opts: base.theoden, f: [] }]; if (h !== 'theoden') wbs.push({ hero: h, opts: base[h] || [], f: [] }); wbs[wbs.length - 1].f = [{ uid: 'rohan_guard', opt, n: 1 }]; return !WTB.check('good', { good: wbs }, { good: 'RT' }, 900).err.length; };
+    return { heroes: Object.keys(ARMY.RT.heroes).filter(h => ok(h, 'horse')).sort(), gear: ['', 'ts', 'horse', 'hts'].filter(o => ok('theoden', o)) };
+  });
+  expect(r).toEqual({ heroes: ['deorwine', 'eomer', 'gamling', 'theoden'], gear: ['horse', 'hts'] });
 });
 
 test('while Merry rides along, Éowyn has 3 Attacks, is Resistant to Magic and may spend his Might, Will and Fate', async ({ app }) => {

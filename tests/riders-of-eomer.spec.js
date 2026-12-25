@@ -18,7 +18,7 @@ test('units, Heroic tiers, options and compulsory wargear', async ({ app }) => {
       riders: WTB.check('good', { good: [w('eomer', ['ffa', 'sh'], [{ uid: 'rider_rohan', opt: '', n: 12 }])] }, { good: 'RE' }, 700).bows };
   });
   expect(r).toEqual({
-    units: { eomer: '110|legend|ffa,sh,ts', gandalf_white: '200|valour|sfax', erkenbrand: '90|fortitude|', cap_rohan: '45|fortitude|heavy,horse,sh', rider_rohan: '14||banner,ts' },
+    units: { eomer: '110|legend|ffa,sh,ts', gandalf_white: '200|valour|sfax', erkenbrand: '90|fortitude|', cap_rohan: '45|fortitude|heavy,horse,sh', rider_rohan: '14||banner,bannerred,red,ts,tsred' },
     bareEomer: 2, noEomer: 1, onFoot: 2, good: 0, riders: 0
   });
 });
