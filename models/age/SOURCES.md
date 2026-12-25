@@ -57,7 +57,7 @@ Twijfelgeval: the fell-beast riders exist only in LOTR_Evil, so the Witch-king (
 | zagdush.glb | Zagdush, Orc Captain | 5553057b | 25 mm |
 | goroth.glb | Goroth, Captain of the Morannon | f74d195b | 25 mm |
 | mouth.glb | The Mouth of Sauron | 84cc3e62 | 25 mm |
-| great_beast.glb | Great Beast of Gorgoroth | d545e438 | 25 mm |
+| orc_commander.glb | Orc Commander (rides the Great Beast of Gorgoroth) | MESBG_Cleaned 941, Orc_Commander | 25 mm |
 | shelob.glb | Shelob | 56c9e800 | 80 mm |
 | kardush.glb | Kardûsh the Firecaller | 9a7a70c0 | 25 mm |
 | razgush.glb | Razgûsh, War Leader of the North | a530ac05 | 25 mm |
