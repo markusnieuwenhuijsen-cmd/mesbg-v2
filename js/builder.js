@@ -113,6 +113,9 @@ const PRESETS = {
     { hero: 'irolas', opts: [], f: [['citadel_guard', '', 4]] },
     { hero: 'ingold', opts: [], f: [['w_mt', 'bow', 5]] },
     { hero: 'hurin', opts: [], f: [['knight_mt', '', 3]] }
+  ],
+  GUN: [
+    { hero: 'azog', opts: ['harm'], f: [['gundabad_troll', 'club', 1], ['gundabad_war_bat', null, 2], ['gundabad_berserker', '2h', 4], ['gundabad_orc_warrior', 'sh', 4], ['gundabad_orc_warrior', 'bsh', 1]] }
   ]
 };
 let R;

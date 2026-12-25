@@ -3,7 +3,7 @@
 (() => {
   const f = name => ({ far: 'models/mt/' + name + '.glb', close: 'models/mt/' + name + '.glb' });
   window.FigFiles.add({
-    knight_mt: { mounted: f('knight_mt') },
+    knight_mt: { mounted: f('knight_mt'), mountedBanner: f('knight_mt_banner') },
     fountain_guard: { spear: f('fountain_guard') },
     // without an option he carries a sword only; no sculpt has just that, so he takes the longbow one
     citadel_guard: { sword: f('citadel_guard'), archer: f('citadel_guard'), spear: f('citadel_guard_spear') },

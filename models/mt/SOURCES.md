@@ -19,6 +19,7 @@ Each file is one unit's model from the MESBG Models pack, rebased with tools/fix
 | faramir_horse_shield.glb | Faramir on horse, bow exchanged (faramir) | Faramir, Captain of Gondor: Horse, Shield Without Bow (f02f1108) | MESBG_Cleaned | 40 mm |
 | citadel_guard_spear.glb | Citadel Guard with spear (citadel_guard) | Citadel Guard: Spear (a855d1c1) | MESBG_Cleaned | 25 mm |
 | knight_mt.glb | Knight of Minas Tirith (knight_mt) | Knight of Minas Tirith: (469ba438) | MESBG_Cleaned | 40 mm |
+| knight_mt_banner.glb | Knight of Minas Tirith with banner (knight_mt) | Knight of Minas Tirith: Exchange lance and shield for banner (cd809547) | MESBG_Cleaned | 40 mm |
 | fountain_guard.glb | Guard of the Fountain Court (fountain_guard) | Guard of the Fountain Court (b27788ed) | esram0s | 25 mm |
 
 The Captain and the Warrior of Minas Tirith, Pippin and Beregond use the figures in models/motw/.

@@ -46,7 +46,7 @@ test.describe('with the 3D table drawn', () => {
 });
 
 // Every playable army against every playable army of the other side, NPC against NPC, a few turns long.
-// The armies are read from js/data.js, js/data-mordor.js, js/data-harad.js and js/data-harad-army.js, so a newly unlocked army is tested without changing this file.
+// The armies are read from js/data.js, js/data-mordor.js, js/data-harad.js and js/data-harad-army.js, js/data-rohan.js and js/data-gundabad.js, so a newly unlocked army is tested without changing this file.
 const { ARMY, OPEN_LISTS } = playableArmies();
 const open = Object.values(OPEN_LISTS);
 const GOOD = open.filter(k => ARMY[k].side === 'good'), EVIL = open.filter(k => ARMY[k].side === 'evil');
