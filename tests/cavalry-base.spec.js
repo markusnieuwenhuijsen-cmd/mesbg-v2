@@ -6,7 +6,9 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 function dataUnits() {
   const ctx = { window: {} };
   vm.createContext(ctx);
-  for (const f of ['data.js', 'data-mordor.js', 'data-harad.js', 'data-rohan.js']) {
+  // every data file, in the order index.html loads them, so a new army file (Minas Tirith's knights, say) is checked too
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  for (const f of [...html.matchAll(/<script[^>]*src="js\/(data[^"]*\.js)"/g)].map(m => m[1])) {
     const p = path.join(__dirname, '..', 'js', f);
     if (fs.existsSync(p)) vm.runInContext(fs.readFileSync(p, 'utf8'), ctx, { filename: f });
   }
