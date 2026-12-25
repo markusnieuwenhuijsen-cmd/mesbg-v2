@@ -103,6 +103,13 @@ const PRESETS = {
   DS: [
     { hero: 'smaug', opts: [], f: [] }
   ],
+  // Corsair Fleets: spears behind shields, crossbows with Pavises, Reavers near a Bo'sun, and a Ballista that opens the battle
+  COR: [
+    { hero: 'corsair_captain', opts: [], f: [['corsair_of_umbar', 'lstw', 5], ['corsair_of_umbar', 'sp', 5]] },
+    { hero: 'corsair_bosun', opts: [], f: [['corsair_reaver', null, 6], ['corsair_crossbowman', null, 6]] },
+    { hero: 'delgamar', opts: [], f: [['corsair_of_umbar', 'bow', 2], ['corsair_of_umbar', 'sp', 2]] },
+    { hero: 'corsair_ballista', opts: [], f: [] }
+  ],
   DM: [
     { hero: 'balrog', opts: [], f: [['gob_w', 'sh', 6], ['gob_w', 'sp', 4], ['gob_w', null, 3]] },
     { hero: 'gob_shaman', opts: [], f: [['gob_w', 'bow', 2], ['gob_w', 'sh', 1], ['gob_w', null, 3]] }
@@ -350,6 +357,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (!uq('Rivendell')) err.push('The Last Alliance must include a unique Rivendell Hero (Gil-galad, Elrond or Erestor).');
   }
   if (key === 'LIN' && !wbs.some(w => w.hero === 'gilgalad')) err.push('Lindon must include Gil-galad, who is always the General.');
+  if (key === 'COR' && !['dalamyr', 'corsair_captain'].some(h => wbs.some(w => w.hero === h))) err.push('A Corsair Fleets army must include a Corsair Captain, who is always the General (unless Dalamyr is taken).');
   if (['RT', 'RH', 'RO'].includes(key) && !wbs.some(w => w.hero === 'theoden')) err.push(A.naam + ' must include Théoden, who is always the General.');
   if (key === 'RE' && !wbs.some(w => w.hero === 'eomer')) err.push('Riders of Éomer must include Éomer, who is always the General.');
   if (key === 'FI' && !wbs.some(w => w.hero === 'theodred')) err.push('Fords of Isen must include Théodred, who is always the General.');
@@ -385,6 +393,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let gen = null;
   if (key === 'MOTW') gen = wbs.find(w => w.hero === 'aragorn');
   if (key === 'LIN') gen = wbs.find(w => w.hero === 'gilgalad');
+  if (key === 'COR' && !wbs.some(w => w.hero === 'dalamyr')) gen = wbs.find(w => w.hero === 'corsair_captain') || null;
   if (['RT', 'RH', 'RO'].includes(key)) gen = wbs.find(w => w.hero === 'theoden');
   if (key === 'RE') gen = wbs.find(w => w.hero === 'eomer');
   if (key === 'FI') gen = wbs.find(w => w.hero === 'theodred');
