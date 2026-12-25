@@ -1,0 +1,365 @@
+/* War Table – rules engine, part 2 of 16: the state of the battle and setting up the armies. The parts share their names and load in this order (index.html). */
+/* ================= State ================= */
+let G = null;
+let sel = null, hov = null, tool = null, meas = { a: null, b: null }, busy = false, undo = [];
+let NET = null, actor = null, rsel = null, askOwner = 'any', netOverShown = false;
+let logHist = [], rollHist = [];
+const rgroup = new Set();
+const objs = {}, hitMeshes = [];
+/* A model whose options change its profile (a Dragon's Fly, Tough Hide, Wyrm Magic...) reads a merged copy of its unit */
+const UXC = new Map();
+function unitWith(uid, ids) {
+  const key = uid + ':' + ids.join(','); if (UXC.has(key)) return UXC.get(key);
+  const b = UNITS[uid], u = Object.assign({}, b, { stats: b.stats.slice(), flags: Object.assign({}, b.flags), rules: b.rules.slice(), powers: b.powers ? b.powers.slice() : null });
+  for (const id of ids) {
+    const up = (b.opts.find(o => o.id === id) || {}).up; if (!up) continue;
+    if (up.flags) Object.assign(u.flags, up.flags);
+    if (up.rules) for (const r of up.rules) if (!u.rules.includes(r)) u.rules.push(r);
+    if (up.powers) u.powers = (u.powers || []).concat(up.powers);
+    if (up.mv) u.stats[0] = up.mv; if (up.d) u.stats[4] = up.d; if (up.w) u.stats[6] = up.w;
+    // a whole new profile (the Mahud Beastmaster Chieftain in place of the Haradrim Commander, Twin Blades)
+    if (up.stats) u.stats = up.stats.slice(); for (const k of ['name', 'mwf', 'look', 'gear', 'melee']) if (up[k]) u[k] = up[k]; if (up.spear === 0) u.spear = 0;
+  }
+  UXC.set(key, u); return u;
+}
+const U = m => m.ux && m.ux.length ? unitWith(m.uid, m.ux) : UNITS[m.uid];
+window.WT_U = U;   // the upgraded profile of a model, for the figures (models.js)
+const alive = s => G.models.filter(m => m.alive && (!s || m.side === s));
+/* models still in the fight, counting the Watcher waiting below */
+const standing = s => G.models.filter(m => armySide(m) === s && !m.engine && (m.alive || m.reserve)).length;
+const isDM = s => G && G.sides && G.sides[s] && G.sides[s].key === 'DM';
+/* Drums in the Deep (army bonus): declared once per game at the start of a Move Phase, it lasts until that turn's End Phase */
+/* The Army of Gundabad: The Horn of Gorgoroth (this turn) and the banner raised on the signal tower (until the End Phase) */
+const gundabadHorn = s => !!(G.sides[s] && G.sides[s].key === 'GUN' && G.sides[s].hornG === G.turn);
+const raisedBanner = (s, k) => !!(G.sides[s] && G.sides[s].key === 'GUN' && G.sides[s].raised && G.sides[s].raised.turn === G.turn && G.sides[s].raised.k === k && G.phase !== 'end');
+const drumsDeep = s => isDM(s) && G.sides[s].drumsDeep === G.turn;
+const balrogOf = s => G.models.find(m => m.side === s && flag(m, 'goblinMastery'));
+const mGoblin = m => kwHas(m, 'Moria Goblin');
+const cdist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const edge = (a, b) => cdist(a, b) - a.r - b.r;
+const touching = (a, b) => a.on == null && b.on == null && !a.engine && !b.engine && !kin(a, b) && !atPeace(a, b) && ((edge(a, b) <= .06 && sameLevel(a, b)) || linked(a, b));   // nor is a Siege Engine (it is never Engaged)   // a model riding a War Beast is never in base contact
+/* A Traitor Within (Gríma): while m.traitor is set the enemy treats him as a friend and he ignores them in turn. kin: such a pair */
+const kin = (a, b) => a.side !== b.side && !!(a.traitor || b.traitor);
+/* Broken Mind (Denethor): for one turn the opponent controls him. m.mad is that opponent. While he acts for the enemy m.side changes and m.lent
+   holds the army he belongs to. armySide says whose army a model counts for: casualties, army rules and "friendly" for his own army. */
+const armySide = m => m.lent || m.side;
+const ownFriend = (side, m) => !!m.lent && m.lent === side;   // to his own army he is still a friend, though the enemy moves him
+/* he does not fight the friends he happens to touch: only once he has Charged is he Engaged with them */
+const atPeace = (a, b) => a.side !== b.side && !!((a.lent === b.side && !a.st.charged) || (b.lent === a.side && !b.st.charged));
+const foesOf = side => alive(other(side)).filter(o => !o.traitor && !ownFriend(side, o));   // the enemies an army may pick a fight with
+function unmask(m, why) {
+  if (!m || !m.traitor) return;
+  m.traitor = 0; G.ver++;
+  log(`${nm(m)} ${why}: the enemy no longer treats him as a friend.`, m.side); flash(`${nm(m)} is unmasked!`);
+}
+const sameLevel = (a, b) => !LEDGES.length || Math.abs(levelAt(a.x, a.z) - levelAt(b.x, b.z)) < .3;
+/* Defended positions: an attacker who charged over a Barrier (or up at a ledge) counts as being in base contact with the defender.
+   G.links holds { a: attacker, d: defender, ax, az, dx, dz } and a link lasts for as long as both stand where they stood;
+   with door: 1 he stands in a Doorway: the two touch as usual, and the link says from which side he was charged. */
+const linkOn = L => { const a = G.models[L.a], d = G.models[L.d]; return a.alive && d.alive && a.x === L.ax && a.z === L.az && d.x === L.dx && d.z === L.dz; };
+const linked = (a, b) => !!(G && G.links && G.links.length && G.links.some(L => !L.door && ((L.a === a.id && L.d === b.id) || (L.a === b.id && L.d === a.id)) && linkOn(L)));
+const engaged = m => m.alive && G.models.some(o => o.alive && o.side !== m.side && touching(m, o));
+const hasCZ = m => m.alive && !m.traitor && !(m.lent && !m.st.charged) && !m.prone && !engaged(m) && !m.ringOn && m.on == null && !m.engine;
+const selM = () => sel == null ? null : G.models[sel];
+const nm = m => U(m).name;
+const isHero = m => !!U(m).hero;
+const isCav = m => !!(m.mount && m.mount.alive);
+const footBase = m => isCav(m) ? MOUNTS[m.mount.key].base : U(m).base;   // the size on the table: a mounted rider stands on his Mount's base (40 mm), a rider on foot on his own (25 mm)
+const isMonster = m => !!(U(m).flags.monster || (isCav(m) && MOUNTS[m.mount.key].monster));
+const armyOf = m => G && G.sides && G.sides[m.side] ? G.sides[armySide(m)].key : null;
+const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0) >= 8) ? 1   // The Bringer of Death: Mighty Hero after eight kills
+  : (f === 'masterBattle' && armyOf(m) === 'GUN' && m.general && (m.uid === 'azog' || m.uid === 'bolg')) ? 5   // Commander of Legions (Army of Gundabad): a General who is Azog or Bolg has Master of Battle (5+)
+  : (f === 'terror' && m.uid === 'bolg' && (m.deathN || 0) >= 2) ? 1   // The Bringer of Death: Terror after two kills in Combat
+  : (f === 'harbinger' && m.uid === 'bolg' && (m.deathN || 0) >= 5) ? 12   // The Bringer of Death: Harbinger of Evil (12") after five kills
+  : f === 'poisoned' && armyOf(m) === 'HAR' && U(m).flags.poisoned === 'bow' ? 'all'   // The Scorpion's Sting (Harad): Poisoned Attacks (bow) become Poisoned Attacks on all weapons
+  : f === 'harbinger' && armyOf(m) === 'HAR' && (m.uid === 'mumak' || m.uid === 'royal_mumak') ? 12   // War Beasts from the South (Harad): friendly Mûmakil are Harbingers of Evil (12")  : U(m).flags[f] || (isCav(m) && MOUNTS[m.mount.key].flags && MOUNTS[m.mount.key].flags[f]) || (f === 'resistMagic' && armyOf(m) && armyResist(m) ? 1
+  : U(m).flags[f] || (isCav(m) && MOUNTS[m.mount.key].flags && MOUNTS[m.mount.key].flags[f]) || (f === 'resistMagic' && armyOf(m) && armyResist(m) ? 1
+  : f === 'blades' && armyOf(m) === 'MM' && (m.uid === 'mordor_cap' || m.uid === 'mordor_orc') ? 1   // The Dead City (Minas Morgul)
+  : f === 'resistMagic' && passOn(m) && m.pass.uid !== 'gimli' ? 1   // Pippin or Merry rides along
+  : f === 'fearless' && armyOf(m) === 'RO' ? 1   // "For Death and Glory" (Ride Out)
+  : f === 'terror' && armyOf(m) === 'RO' && isCav(m) && G.sides[m.side].deepHorn === G.turn ? 1   // the horn of Helm Hammerhand (Ride Out): Cavalry, until the end of the turn
+  : f === 'fearless' && m.greatTroll ? 1   // Greatest of the Trolls (The Black Gate)
+  : f === 'woodland' && scoutMarch(m) ? 1
+  : f === 'backstab' && armyOf(m) === 'COR' && kwHas(m, 'Corsair') ? 1   // The Last Stroke of Doom (Corsair Fleets): friendly Corsairs have Backstabbers
+  : (f === 'fearless' || f === 'sharpshooter') && armyOf(m) === 'COR' && m.general && m.uid === 'corsair_captain' ? 1   // The Fleetmaster: the General Captain is Fearless and Sharpshooter
+  : f === 'fearless' && (armyOf(m) === 'FP' || (armyOf(m) === 'BF' && kwHas(m, 'Fellowship'))) && frodoAlive(m.side) ? 1   // You have my sword: friendly Fellowship models are Fearless while Frodo lives
+  : f === 'woodland' && m.uid === 'boromir' && armyOf(m) === 'BF' ? 1   // the golden belt (Gifts of Galadriel)
+  : f === 'fearless' && U(m).flags.touchHim && slainTheoden(m.side) ? 1   // I shall kill you if you touch him (Éowyn)
+  : f === 'fearless' && m.uid === 'boromir' && hobbitNear(m) ? 1   // Protect the little ones!: Fearless within 3" of a friendly Fellowship Hobbit
+  : (f === 'woodland' || f === 'mountain') && armyOf(m) === 'FP' ? 1   // Traverse the Wilderness: Woodland Creature and Mountain Dweller
+  : f === 'generalHunter' && m.uid === 'lurtz' && armyOf(m) === 'LS' ? 1
+  : f === 'generalHunter' && m.general && (U(m).flags.tribalKing || (armyOf(m) === 'NUM' && U(m).unique)) ? 1   // The Line of Kings (Numenor): the Unique General gains General Hunter
+  : f === 'resistMagic' && m.on != null && G.models[m.on] && sigilsOn(G.models[m.on]) ? 1 : undefined);
+const eaglesComing = m => ['EG', 'RA'].includes(armyOf(m));   // the armies with "The Eagles are Coming!"
+/* Gifts of Galadriel (Breaking of the Fellowship): is this one of the named members, in that army? */
+const gifted = (m, ...uids) => uids.includes(m.uid) && armyOf(m) === 'BF';
+const nearLorien = m => alive(m.side).some(o => o !== m && kwHas(o, 'Lothlórien') && edge(o, m) <= 3);
+/* an Elven weapon in hand: his own, Sting, the Daggers of the Noldorin, or Aragorn's Elven dagger when he does not fight two-handed */
+const elvenArms = (m, twoHanded) => !!(U(m).melee.elven || m.gear.sting || gifted(m, 'merry_fp', 'pippin_fp') || (gifted(m, 'aragorn_strider') && !twoHanded));
+/* the race that suffers D3 Wounds from his Strikes, if any (Elfbane; Uruk-haibane on Aragorn's Elven dagger) */
+const baneOf = (m, twoHanded) => U(m).flags.bane || (gifted(m, 'aragorn_strider') && !twoHanded ? 'Uruk-hai' : null);
+/* Resistant to Magic from the army or a friend: Lothlórien models in their own army, models within 6" of Gil-galad in Lindon
+   (The Power of the Noldor) and Rivendell models within 3" of Lindir (Songs of Elbereth) */
+function armyResist(m) {
+  const key = armyOf(m), near = (o, r) => o.alive && o !== m && o.side === m.side && edge(o, m) <= r;
+  if (key === 'LL' && U(m).kw.includes('Lothlórien')) return true;
+  if (key === 'BE') return true; // Natural Resistance (The Beornings)
+  if (U(m).kw.includes('Eagle') && G.models.some(o => U(o).flags.masterOfBirds && near(o, 12))) return true;   // Master of Birds (Radagast)
+  // Blood of Numenor (Numenor): Numenor models within 6" of a friendly Unique Numenor Hero have Resistant to Magic
+  if (key === 'NUM' && kwHas(m, 'Númenor') && alive(m.side).some(o => o !== m && U(o).unique && kwHas(o, 'Númenor') && edge(o, m) <= 6)) return true;
+  if (key === 'LIN' && G.models.some(o => o.uid === 'gilgalad' && near(o, 6))) return true;
+  return U(m).kw.includes('Rivendell') && G.models.some(o => U(o).flags.songs && near(o, 3));
+}
+/* Relentless March (Lurtz's Scouts: every model) and "Their pace has quickened" (Uglúk's Scouts: Uruk-hai): Move 8" and Woodland Creature */
+const scoutMarch = m => armyOf(m) === 'LS' || (armyOf(m) === 'US' && U(m).kw.includes('Uruk-hai'));
+const kwHas = (m, k) => U(m).kw.includes(k);
+
+/* outnumbered in its Combat (Rules Manual: Supporting models never count) */
+const slainTheoden = side => G && G.models ? G.models.find(o => o.side === side && o.uid === 'theoden' && !o.alive && o.slain) : null;
+function outnumbered(m) {
+  if (!G || G.phase !== 'fight' || !G.fights) return false;
+  const f = G.fights.find(x => x[m.side] && x[m.side].includes(m.id)); if (!f) return false;
+  const n = side => f[side].filter(i => G.models[i].alive).length;
+  return n(other(m.side)) > n(m.side);
+}
+/* Hatred (X): +1 To Wound in Strikes against X. The Age of Men is Over: Mordor Orcs within 3" of Gothmog have Hatred (Man) */
+function hatredOf(w, t) {
+  if (U(w).flags.hatred && kwHas(t, U(w).flags.hatred)) return 1;
+  if (kwHas(t, 'Man') && kwHas(w, 'Mordor Orc') && alive(w.side).some(g => flag(g, 'ageOfMen') && edge(g, w) <= 3)) return 1;
+  return 0;
+}
+/* The time of the Orc has come: until the end of the turn, friendly Mordor Orcs within 12" of Gothmog re-roll failed To Wound rolls in Strikes */
+const orcTime = w => kwHas(w, 'Mordor Orc') && G.sides[w.side] && G.sides[w.side].orcTime === G.turn && alive(w.side).some(g => flag(g, 'timeOfOrc') && edge(g, w) <= 12);
+function S(m) {
+  const u = U(m); let [mv, f, sh, s, d, a, w, c, i] = u.stats;
+  if (m.fx && m.fx.smoked) f = Math.ceil(f / 2);   // Smoke Bombs: Fight halved until the End Phase (rounded up, as for the invisible halving in topF)
+  if (armyOf(m) === 'COR' && m.general && m.uid === 'corsair_captain') { a = 3; w = 3; }   // The Fleetmaster (Corsair Fleets): Attacks and Wounds 3
+  if (passOn(m) && m.pass.uid !== 'pippin') a = 3;   // Éowyn while Merry rides with her, Legolas while Gimli rides with him
+  if (m.withered) s -= m.withered;   // Wither
+  if (m.drained) c += m.drained;     // Drain Courage
+  if (u.flags.endRace && G && G.models && G.models.some(o => o.alive && o.side !== m.side && touching(o, m) && kwHas(o, 'Man'))) f += 1;   // End the Race of Men
+  // a shield gives +1 Defence, but not to a model that also carries a bow, crossbow, two-handed weapon or pike (Rules Manual p.111)
+  const wpMis = MISSILES[m.gear.missile || m.gear.missileKeep];
+  if (u.flags.pavise && !engaged(m)) d += 3;   // Pavise (Tabletop Admiral): +3 Defence rather than +1, not while Engaged in Combat; the shield rule below is unchanged
+  // Expert Rider: a mounted model with a bow and a shield keeps that +1
+  const bowOnly = wpMis && wpMis.bow && !(u.flags.expertRider && isCav(m));
+  if (u.flags.shieldBow && bowOnly) d -= 1;   // the Rider of Rohan on foot: his Defence of 5 counts the shield
+  if ((m.gear.shield || m.gear.shieldThrown) && !u.shieldBase && !bowOnly && !m.gear.twoH && !m.gear.pike) d += 1;
+  else if ((m.gear.shield || m.gear.shieldThrown) && flag(m, 'shieldThrow')) d += 1;   // Lurtz: the Shield Throw text says he keeps the +1 Defence of his shield (data.js)
+  if (u.shieldBase && m.noShield) d -= 1;
+  if (m.gear.armour) d += m.gear.armour;
+  if (u.flags.pride && G.models.some(o => o.alive && o.uid === 'imrahil' && o.side === m.side && edge(o, m) <= 3)) f += 1;
+  if (u.flags.ridersOfEorl && G.models.some(o => o.alive && o.uid === 'eorl' && o.side === m.side && edge(o, m) <= 6)) f += 1;   // Riders of Eorl
+  if (m.uid === 'eomer' && m.st && m.st.charged && armyOf(m) === 'GE') f += 1;   // Éomer's Wrath (The Grief of Éomer)
+  if (u.flags.twin && G.models.some(o => o.uid === u.flags.twin && o.side === m.side && !o.alive)) s += 1;
+  if (m.fx.enrage) { f += 2; s += 2; a += 2; }
+  // Kingdom of Rohan: Arise, Riders of Rohan! (+1 Fight on a turn it Charges, within 12" of the army's General) and "Ride for ruin and the world's ending" (+1 Strength for Rohan Cavalry that Charge)
+  if (m.st && m.st.charged && flag(m, 'arise') && isCav(m) && G && G.sides && G.sides[m.side] && G.sides[m.side].general != null) { const gen = G.models[G.sides[m.side].general]; if (gen && gen.alive && edge(gen, m) <= 12) f += 1; }
+  if (m.st && m.st.charged && isCav(m) && (armyOf(m) === 'RO' || (['KR', 'RE', 'RT', 'RH'].includes(armyOf(m)) && kwHas(m, 'Rohan')))) s += 1;
+  if (m.st && m.st.charged && eaglesComing(m) && u.kw.includes('Eagle')) s += 1;   // The Eagles are Coming!
+  if (m.st && m.st.charged && m.st.farCharge && isCav(m)) f += 1;   // Faramir's Charge (Minas Tirith)
+  if (u.kw.includes('Moria Goblin') && G && G.sides && isDM(m.side) && G.models.some(b => b.alive && b.side === m.side && u !== U(b) && U(b).flags.goblinMastery && edge(b, m) <= 6)) f += 1;
+  if (u.flags.manyTentacles && m.w <= 3) a = Math.min(a, 3);
+  if (G && G.fx && G.fx.durburz === m.side && u.kw.includes('Moria Goblin')) mv += 2;
+  if (G && G.models && u.kw.includes('Beast')) { const dz = G.models.find(o => o.alive && o.side === m.side && o !== m && U(o).flags.darkWild && edge(o, m) <= 12); if (dz) { c = Math.min(c, U(dz).stats[7]); i = Math.min(i, U(dz).stats[8]); } }
+  if (scoutMarch(m)) mv = Math.max(mv, 8);
+  if (isCav(m)) { const mk = MOUNTS[m.mount.key]; mv = mk.mv; f = Math.max(f, mk.f); s = Math.max(s, mk.s - (m.mount.withered || 0) + (mk.eagle && m.st && m.st.charged && eaglesComing(m) ? 1 : 0)); a = Math.max(a, mk.a); }
+  if (m.gob && isCav(m)) { if (m.gob.sh) d += 1; if (!m.st.shot) a += Math.max(0, m.gob.sh + m.gob.bows - 1); }
+  if (m.fx.forFrodo) f += 1;
+  if (m.gear.kingsGuard) f = Math.max(f, 6);
+  if (m.gear.scythe) a += 1;   // Scythe Gauntlets (Gundabad Troll): 4 Attacks
+  // Army of the Great Eye heroes
+  if (u.flags.darkLord && G && G.models && G.models.some(o => o.alive && o.side === m.side && kwHas(o, 'Ringwraith'))) c = Math.min(c, 4);   // "For the Dark Lord!"
+  if (m.st.reckless) { d -= 1; s += 1; }   // Reckless Fighter
+  if (m.fx.mimic) { f = Math.max(f, m.fx.mimic.f); a = Math.max(a, m.fx.mimic.a); s = Math.max(s, m.fx.mimic.s); }   // Combat Mimicry
+  if (m.fx.essence) { if (m.fx.essence === 'f') f += 1; if (m.fx.essence === 's') s += 1; if (m.fx.essence === 'a') a += 1; }   // Essence Leech
+  if (u.flags.brawler && outnumbered(m)) a = Math.max(a, 3);   // Orcish Brawler
+  if (u.flags.sweeterMeats && G && G.models && G.models.some(o => o.alive && o.side !== m.side && touching(o, m) && ['Man', 'Elf', 'Dwarf', 'Hobbit'].some(k => kwHas(o, k)))) a += 1;
+  // Legions of Mordor
+  if (u.flags.tribalKing && m.general) a = Math.max(a, 3);   // Tribal King
+  if (u.flags.cultWarrior && G && G.models && G.models.some(o => o.alive && o.side === m.side && o !== m && isHero(o) && kwHas(o, 'Black Dragon') && edge(o, m) <= 3)) f += 1;   // Warrior of the Dragon Cult
+  if (u.flags.serpentWeapon && G && G.sides && G.sides[m.side] && G.sides[m.side].razaT != null) { const t = G.models[G.sides[m.side].razaT]; if (t && t.alive && touching(t, m)) f += 2; }   // The Serpent's Weapon
+  if (m.fx.hstrike) f = Math.min(10, f + m.fx.hstrike);   // Heroic Strike section: applied after every other effect on Fight Value, max 10
+  if (u.flags.corrupted && corrupted(m)) f = Math.min(f, 3);   // The will of men is easily corrupted (Théoden)
+  if (m.gear.flail && m.st && m.st.flail) f = Math.min(f, 6);   // Stone Flail (Azog): Fight 6 for the Combat, even after a Heroic Strike
+  if (m.bup) { if (m.bup.gnarled) d = Math.max(d, 8); if (m.bup.foul) a = Math.max(a, 4); }   // War Mûmak upgrades: Gnarled Hide, Foul Temperament
+  if (G.fx.gale === m.side) mv = Math.ceil(mv / 2);
+  return { mv, f, sh, s, d, a, w, c, i };
+}
+const might = m => (m.M || 0) + (m.freeM || 0);
+const mightTxt = m => `${m.M || 0} Might${m.freeM ? ` + ${m.freeM} free this turn` : ''}`;
+/* The will of men is easily corrupted (Théoden): within 6" of Gríma his Fight is 3, he declares no Heroic Actions and spends no Will */
+const corrupted = m => !!(U(m).flags.corrupted && G && G.models && G.models.some(g => g.alive && !g.undeployed && g.uid === 'grima' && edge(g, m) <= 6));
+const will = m => corrupted(m) ? 0 : (m.W || 0) + (m.freeW || 0);
+function spendMight(m, n) {
+  while (n-- > 0) {
+    if (m.freeM > 0) { m.freeM--; continue; }
+    // Royal Standard of Rohan (Gamling): a Might Point of a friendly Rohan Hero within 6" is free on a natural 6
+    if (isHero(m) && kwHas(m, 'Rohan') && alive(m.side).some(b => b.gear.banner && flag(b, 'standard') && edge(b, m) <= 6)) {
+      const r = d6(); log(`Royal Standard of Rohan: ${nm(m)} rolls ${r}${r === 6 ? '; the Might point is free' : ''}.`, m.side); if (r === 6) continue;
+    }
+    // Legendary Hero (Eorl): the first Might Point he spends each turn is free on a 4+
+    if (flag(m, 'legendaryHero') && m.legend !== G.turn) { m.legend = G.turn; const r = d6(); log(`Legendary Hero: ${nm(m)} rolls ${r}${r >= 4 ? '; the Might point is free' : ''}.`, m.side); if (r >= 4) continue; }
+    m.M--;
+    // Superior Intellect: each Might point spent comes back on a 4+
+    if (flag(m, 'intellect')) { const r = d6(); if (r >= 4) { m.M++; log(`Superior Intellect: ${nm(m)} rolls ${r} and keeps the Might point.`, m.side); } else log(`Superior Intellect: ${nm(m)} rolls ${r}; the Might point is spent.`, m.side); }
+  }
+}
+function spendWill(m, n) { while (n-- > 0) { if (m.freeW > 0) m.freeW--; else m.W--; } checkExhaust(m); if (m.W <= 0) banishWill(m); }
+/* Will of Evil: a Ringwraith reduced to 0 Will points is banished */
+function banishWill(m) { if (m.alive && flag(m, 'willOfEvil') && m.W <= 0) kill(m, 'is banished: its Will is spent (Will of Evil)'); }
+/* Will of Evil: a Ringwraith cannot use its last Will point to cast; this is the Will it may spend on a power */
+const castWill = m => Math.max(0, will(m) - (flag(m, 'willOfEvil') ? 1 : 0));
+
+/* ================= Setup ================= */
+/* the wargear a model of unit uid carries with the chosen options */
+function kitOf(uid, gearOpts, extra = {}) {
+  const u = UNITS[uid], gear = {};
+  let mount = null;
+  for (const o of gearOpts) {
+    if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
+    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'merry', 'redshield', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd', 'flail', 'club', 'scythe']) if (o[k]) gear[k] = 1;
+    if (o.pike) gear.spear = 1;   // an Easterling halberd is a pike (it Supports as a spear) or a two-handed weapon
+    if (o.armour) gear.armour = o.armour;
+    if (o.noPike) gear.noPike = 1;
+    if (o.noHah) gear.noHah = 1;
+    if (o.hadhafang) gear.hadhafang = 1;   // Arwen's option: Hadhafang, an Elven hand-and-a-half weapon
+    if (o.hahGear) gear.hahGear = 1;
+    if (o.noShield) extra.noShield = 1;
+    if (o.missile) gear.missile = o.missile;
+    if (o.missile2) gear.missile2 = o.missile2;
+  }
+  if (u.missile && !gear.missile && !gearOpts.some(o => o && o.noMissile)) gear.missile = u.missile;
+  if (u.spear && !gearOpts.some(o => o && o.noSpear)) gear.spear = 1;
+  if (u.missile2 && !gear.missile2) gear.missile2 = u.missile2;   // a second missile weapon to choose from (the Hasharin: blowpipe or throwing weapons)
+  if (u.lance && !gearOpts.some(o => o.noLance)) gear.lance = 1;
+  if (u.drum) gear.drum = 1;
+  if (u.horn) gear.horn = 1;   // the Horn of Gondor
+  if (u.ring) gear.ring = 1;   // Frodo carries the One Ring as his own wargear
+  if (u.banner) gear.banner = 1;   // the Golden Throne, the Serpent Banner
+  if (u.pike && !gear.noPike) { gear.spear = 1; gear.pike = 1; }
+  if (u.cloak) gear.cloak = 1;
+  if (u.cavalry) mount = { key: u.cavalry, w: 1, alive: 1, F: 0 };
+  return { gear, mount };
+}
+function makeModel(side, uid, wb, gearOpts, extra = {}) {
+  const u = UNITS[uid], id = G.models.length, { gear, mount } = kitOf(uid, gearOpts, extra);
+  const ux = gearOpts.filter(o => o && o.up).map(o => o.id);
+  const uu = ux.length ? unitWith(uid, ux) : u, w = uu.stats[6];
+  const m = Object.assign({
+    id, side, uid, wb, x: 0, z: 0, rot: side === 'good' ? Math.PI : 0, alive: 1, prone: 0,
+    w, wMax: w, M: uu.mwf ? uu.mwf[0] : 0, W: uu.mwf ? uu.mwf[1] : 0, F: uu.mwf ? uu.mwf[2] : 0,
+    freeM: 0, freeW: 0, gear, mount, staff: u.flags.staffOfPower || (uid === 'gandalf_white' && G.sides && G.sides[side] && G.sides[side].key !== 'MOTW') ? 1 : 0, kills: 0, lost: 0, st: {}, fx: {}
+  }, extra);
+  if (ux.length) m.ux = ux;
+  if (gearOpts.some(o => o && o.noStaff)) m.staff = 0;
+  if (u.hero && armyOf(m) === 'BF') { gear.cloak = 1; if (uid === 'gimli') m.locks = 3; }   // Shielded from Unfriendly Eyes; Galadriel's locks: three re-rolls
+  if (u.flags.marauder) { m.w = m.wMax = 3; m.gob = { sh: 1, bows: 2 }; }
+  const pk = gear.pippin ? 'pippin' : gear.merry ? 'merry' : null;
+  if (pk) { const [M, W, F] = UNITS[pk].mwf; m.pass = { uid: pk, w: UNITS[pk].stats[6], M, W, F, own: { M: m.M, W: m.W, F: m.F } }; m.M += M; m.W += W; m.F += F; }   // a Passenger: the rider may spend his points
+  m.F0 = m.F;
+  sizeModel(m); G.models.push(m); return m;
+}
+function sizeModel(m) {
+  const u = U(m);
+  if (isCav(m)) { const mk = MOUNTS[m.mount.key]; m.r = mk.base / 50; m.height = mk.look === 'warg' ? 1.95 : mk.look === 'fellbeast' ? 2.9 : mk.look === 'eagle' ? 2.6 : 2.35; }
+  else { m.r = u.base / 50; m.height = u.look ? u.look.height : 1.3; }   // a unit with no model yet stands at the infantry height
+}
+function buildArmies(roster) {
+  // 'random' picks one of the battlefields; an unknown or missing map is the original table
+  setMap(roster.map === 'random' ? MAP_ORDER[Math.floor(Math.random() * MAP_ORDER.length)] : roster.map);
+  G = { v: 3, map: MAP.id, turn: 0, phase: 'deploy', priority: null, chooser: null, active: 'good', roster, scen: roster.scenario, ctrl: Object.assign({ good: 'human', evil: 'human' }, roster.ctrl),
+    maxTurns: roster.maxTurns || 0, guide: 1, models: [], sides: {}, fights: [], mv: null, cur: null, standFast: [], powers: [], fx: {}, log: [], over: null, passed: {}, dec: {}, ver: 1 };
+  for (const side of ['good', 'evil']) {
+    const r = roster.sides[side], A = ARMY[r.key];
+    const sd = G.sides[side] = { key: r.key, naam: A.naam, start: 0, broken: 0, general: null, lastStand: 0, palantir: 0, forFrodo: 0, voice: { lightning: 0, gale: 0, thunder: 0 }, deceit: null };
+    r.warbands.forEach((w, i) => {
+      const u = UNITS[w.hero], opts = w.opts.map(id => u.opts.find(o => o.id === id));
+      const cap = makeModel(side, w.hero, i, opts, { captain: 1, tier: A.heroes[w.hero] });
+      // a War Beast: its Commander (the Hero of the entry) rides it; the Beast is a model of its own, outside the warband count
+      if (u.warBeast) { const bu = UNITS[u.warBeast], b = makeModel(side, u.warBeast, i, [], { cmd: cap.id }); cap.on = b.id; cap.seat = 0; if (bu.howdah) b.howdah = Object.assign({ wMax: bu.howdah.w }, bu.howdah); if (bu.flags.orcArchers) b.gear.missile = 'orcbow'; const up = opts.filter(o => o && o.beastUp); if (up.length) b.bup = Object.fromEntries(up.map(o => [o.beastUp, 1])); }
+      // a Siege Engine: the engine (a model that never Activates) and its crew; the Siege Veteran is the warband's Captain
+      if (u.siege) {
+        const e = makeModel(side, u.siege.unit, i, [], { engine: 1, vet: cap.id }); cap.siegeOf = e.id;
+        e.ammo = { flame: opts.some(o => o && o.ammo === 'flame'), heads: opts.some(o => o && o.ammo === 'heads') }; if (opts.some(o => o && o.ammo === 'swift')) e.ammo.swift = true;
+        const drum = opts.some(o => o && o.crewDrum);
+        for (const [cu, n] of u.siege.crew) for (let k = 0; k < n; k++) makeModel(side, cu, i, cu === 'catapult_troll' && drum ? [{ id: 'drum', drum: 1 }] : [], { siegeOf: e.id });
+      }
+      if (u.companion) makeModel(side, u.companion, i, opts.filter(o => o && o.both), { tier: A.heroes[w.hero] });
+      for (const f of w.f) for (let k = 0; k < f.n; k++) {
+        const fu = UNITS[f.uid];
+        if (fu.crew) {
+          const drum = { id: 200 + G.models.length, kind: 'drum', drumKind: fu.drumKind, owner: side, x: 0, z: 0, r: fu.drumKind === 'blackshield' ? .3 : .55, w: 3, d: 10, carried: fu.drumKind === 'blackshield' ? 1 : 0 };
+          for (let c = 0; c < fu.crew[1]; c++) { const cm = makeModel(side, fu.crew[0], i, [], { drumOf: drum.id, crewRole: c ? 'bearer' : 'drummer' }); if (!c) cm.drumHolder = drum; }
+        } else makeModel(side, f.uid, i, f.opt ? [UNITS[f.uid].opts.find(o => o.id === f.opt)] : [], A.tiers && A.tiers[f.uid] ? { tier: A.tiers[f.uid] } : {});
+      }
+      // the crew of a War Mûmak's Howdah: up to 12 Haradrim Warriors ride in it (the Mûmak War Leader's other followers deploy outside)
+      if (u.warBeast && u.howdahCrew) G.models.filter(m => m.side === side && m.wb === i && u.howdahCrew.includes(m.uid)).slice(0, 12).forEach((m, k) => { m.on = cap.on; m.seat = k + 1; });
+      if (u.name === r.gen && sd.general == null) {
+        cap.general = 1; sd.general = cap.id;
+        if (r.key === 'GE' && w.hero === 'eomer') cap.priceGrief = 1;   // Éomer's Wrath: always under The Price of Grief
+        // The Fleetmaster (Corsair Fleets): the General Captain has 3 Wounds (his 3 Attacks are in S())
+        if (r.key === 'COR' && w.hero === 'corsair_captain') cap.w = cap.wMax = 3;
+        // Greatest of the Trolls (The Black Gate): a Mordor Troll Chieftain General is a Hero of Valour, Fearless, +1 Might, Will and Fate
+        if (r.key === 'BG' && w.hero === 'troll_chief') { cap.greatTroll = 1; cap.tier = 'valour'; cap.M++; cap.W++; cap.F++; cap.F0 = cap.F; }
+      }
+    });
+    // "The Fellowship is always deployed as a single Warband" (TTA): everyone joins the General's warband and he is its only Captain
+    if (r.key === 'FP') {
+      const own = G.models.filter(m => m.side === side), cap = G.models[sd.general] || own.find(m => m.captain);
+      for (const m of own) { m.wb = cap.wb; if (m !== cap) m.captain = 0; }
+    }
+    // "Legolas & Gimli" (Road to Helm's Deep): with both in the army Gimli starts as a Passenger on Legolas' horse
+    if (r.key === 'RH') { const [l, g] = ['legolas', 'gimli'].map(u => G.models.find(m => m.side === side && m.uid === u)); if (l && g && isCav(l)) seatPassenger(l, g); }
+    sd.start = G.models.filter(m => m.side === side && !m.engine).length + G.models.filter(m => m.side === side && m.pass && m.pass.mid == null).length;
+  }
+  setupObjectives();
+  deployAuto();
+  G.props = []; placeMirror(); placeDrums(); placeNests(); placeGreatEye();
+  for (const m of G.models.filter(m => flag(m, 'fromTheDeep'))) { m.alive = 0; m.reserve = 1; }
+}
+function deployAuto() {
+  for (const side of ['good', 'evil']) {
+    const wbs = [...new Set(G.models.filter(m => m.side === side).map(m => m.wb))];
+    wbs.forEach(wb => deployWarband(side, wb));
+  }
+}
+/* the default spot of one warband: its share of the zone's width, the Captain first and his warband round him */
+function deployWarband(side, wb) {
+    const sg = edgeSg(side), wbs = [...new Set(G.models.filter(m => m.side === side).map(m => m.wb))], i = wbs.indexOf(wb);
+    {
+      const ms = G.models.filter(m => m.side === side && m.wb === wb && m.on == null);
+      const cx = Math.max(-19, Math.min(19, -24 + (i + .5) * 48 / wbs.length)), cz = sg * (HALF - zoneDepth() / 2 - 1);
+      const eng = ms.find(m => m.engine);
+      const cap = eng || ms.find(m => m.captain) || ms.find(m => m.cmd != null);   // a War Beast stands in for its Commander, a Siege Engine for its crew
+      // A Captain on a big base (the Balrog) stands at the front of the zone with its warband behind it:
+      // in the middle of a ring of its own warriors it would be boxed in and could not move at all.
+      const big = cap.r >= 1 || !!eng;
+      let ccx = cx, ccz = cz;
+      // a Siege Engine is deployed wholly within 6" of its table edge, facing the enemy, with room behind it for its crew
+      if (eng) { cap.rot = sg > 0 ? Math.PI : 0; for (let t = 0; t < 40; t++) { const x = cx + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * .8, z = sg * (HALF - eng.r - 1.3); if (!blockedAt(x, z, eng, 1)) { ccx = x; ccz = z; break; } } }
+      else if (big) search: for (let row = 0; row < 4; row++) for (let t = 0; t < 15; t++) {
+        // the front edge first, straight ahead of the warband's spot, then a little to either side or further back, clear of terrain
+        const x = cx + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * .8, z = sg * (HALF - zoneDepth() + cap.r + .3 + row * 1.5);
+        if (inZone(side, x, z, cap.r) && !blockedAt(x, z, cap, 1)) { ccx = x; ccz = z; break search; }
+      }
+      // a Captain whose spot is taken by a tree, rock or wall stands at the nearest clear spot instead (a big one too, when the front row had no room)
+      if (!eng && (!inZone(side, ccx, ccz, cap.r) || blockedAt(ccx, ccz, cap, 1))) for (let t = 1; t < 400; t++) {
+        const rr = .45 * Math.sqrt(t), a = t * 2.39996, x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
+        if (inZone(side, x, z, cap.r) && !blockedAt(x, z, cap, 1)) { ccx = x; ccz = z; break; }
+      }
+      place(cap, ccx, ccz);
+      // the crew of a Siege Engine stand in base contact with it, beside it and behind it, ready to fire
+      const atGun = new Set();
+      if (eng) for (const m of ms.filter(m => m.siegeOf === eng.id)) for (const deg of [90, -90, 135, -135, 180, 60, -60, 110, -110, 155, -155]) {
+        const a = eng.rot + deg * Math.PI / 180, x = ccx + Math.sin(a) * (eng.r + m.r + .02), z = ccz + Math.cos(a) * (eng.r + m.r + .02);
+        if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); atGun.add(m); break; }
+      }
+      let k = 0;
+      for (const m of ms) if (m !== cap && !atGun.has(m)) for (let t = 0; t < 200; t++, k++) {
+        const ring = Math.floor(Math.sqrt(k / 2)) + 1, ang = k * 2.39996, rr = big ? Math.min(cap.r + 4.5, cap.r + .3 + ring * 1.05) : Math.min(5.2, .9 + ring * 1.05);
+        const x = ccx + Math.cos(ang) * rr, z = ccz + Math.sin(ang) * rr * (big ? 1 : .8);
+        if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); k++; break; }
+      }
+    }
+}

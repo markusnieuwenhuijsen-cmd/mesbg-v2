@@ -24,7 +24,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/figmodel.js` | Loads the sculpted GLB figures from `models/`. `FigFiles` lists which files a unit set uses. `FigModel.load(ids)` loads only the units in the battle. Until a file has loaded, the code-made figure from `models.js` is used. |
 | `js/figs/lothlorien.js`, `js/figs/rivendell.js` | Declare which sculpted files belong to the Lothlórien/Galadhrim and Rivendell/Lindon units (`SETS`, `BLUE_SETS`). |
 | `js/models-mordor.js`, `js/models-eye.js`, `js/models-harad.js` | Figure builders for the Mordor, Great Eye and Harad units. They share helpers through `window.MORDOR3D`. |
-| `js/game.js` | The rules engine and the table: state, terrain, movement, shooting, combat, heroic actions, scenarios, the turn sequence, the input, the render loop, saving and the online glue. About 6,800 lines. Details below. |
+| `js/game/01-…` to `16-…` | The rules engine and the table, in sixteen parts that share their names (see below). |
 | `js/ai.js` | The NPC. `window.AI`: scores moves, shots, charges, priority and heroics with the real rule odds, weighted by a "temperament" (`GENES`) that it learns (see below). |
 | `js/builder.js` | Menus and the army builder: `PRESETS` (a starting army per list), army and option choice, the NPC journal, training games. Exposes `window.WTB`. |
 | `js/net.js` | Online play (PeerJS). `window.WTNET`: lobby, seats, sending and receiving messages. |
@@ -39,10 +39,32 @@ How War Table is put together, file by file. Everything here was checked against
 | `img/` | `tree.png` and `vista.png` (used by the terrain). |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. Keep it. |
 
+## The parts of the rules engine
+They were one file, `js/game.js`. Where a comment or the text below says game.js, it means these parts.
+
+| File | Content |
+|---|---|
+| `js/game/01-terrain-scene.js` | Helpers, the dice, the battlefield and the Three.js scene. |
+| `js/game/02-state-setup.js` | The state of the battle and setting up the armies. |
+| `js/game/03-deployment-scenarios.js` | Deployment, objectives, supplies and scoring helpers. |
+| `js/game/04-army-specials.js` | The Mirror, Moria, Gundabad, Enchanting Song, Dragons and the Desolator. |
+| `js/game/05-movement.js` | Back Away, Make Way, passengers, line of sight, path finding, defended positions. |
+| `js/game/06-dice-courage-wounds.js` | The log, dialogs, Courage, wounds and animation. |
+| `js/game/07-turn-sequence.js` | The turn, heroic actions and the start of each phase. |
+| `js/game/08-engines-beasts-eye.js` | The Great Eye, Siege Engines and War Beasts. |
+| `js/game/09-hero-rules.js` | Special rules of Heroes, Activation, charging and dismounting. |
+| `js/game/10-group-move-magic.js` | Moving a group, and magic. |
+| `js/game/11-shooting.js` | The Shoot Phase and breath. |
+| `js/game/12-fighting.js` | The Fight Phase, Strikes, Brutal Power Attacks and the end of the game. |
+| `js/game/13-flow-display.js` | The step-by-step flow, the HUD, cards and markers. |
+| `js/game/14-input-render.js` | Mouse, touch and keys, and the render loop. |
+| `js/game/15-session.js` | Starting, saving and resuming a battle, and the full log. |
+| `js/game/16-online.js` | Online play, window.WTGAME and window.ENGINE. |
+
 ## Window objects (the way files talk)
 | Object | Set in | Used by |
 |---|---|---|
-| `window.ENGINE` | game.js (end of file) | ai.js (rules queries), the tests (many functions, see the comment in game.js) |
+| `window.ENGINE` | js/game/16-online.js (end of file) | ai.js (rules queries), the tests (many functions, see the comment in game.js) |
 | `window.AI` | ai.js | game.js (`isAI(...)` branches), builder.js (levels, journal) |
 | `window.startGame(roster, opts)`, `window.stopGame()` | game.js | builder.js, net.js, ai.js (training), tests |
 | `window.WTSAVE` | game.js | builder.js (resume a saved battle) |
@@ -55,7 +77,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `window.WT_RENDERER`, `window.WT_U`, `window.WT_PORTRAIT`, `window.showScreen` | game.js, builder.js | tests, models.js, menus |
 | `window.WT_TEST_DICE`, `WT_TEST_FATE`, `WT_TEST_BACKAWAY`, `WT_TEST_MAXMSG`, `WT_TEST_TRANSPORT` | set by tests | game.js, net.js |
 
-## Main state in `js/game.js`
+## Main state in `js/game/`
 The battle is one object, `G` (read it with `ENGINE.G` from tests or from the console). Its main fields:
 - `G.models`: every figure. Each has `side`, `uid` (unit id in `UNITS`), `x`, `z`, `r` (base radius), `alive`, `prone`, `st` (per-turn state: `act`, `moved`, `shot`, `cast`…), `fx` (effects that last), `gear`, `M`/`W` (Might and Will), `ux` (upgrades), `mount`, `on` (the model it rides), `wb` (warband index).
 - `G.sides[good|evil]`: army code `key`, name, `broken`, and flags for armies with special rules.
