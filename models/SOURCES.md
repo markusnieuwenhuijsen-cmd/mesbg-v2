@@ -188,3 +188,13 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | lom_haradrim_warrior_bow.glb | MESBG_Cleaned | Haradrim Warrior: Bow | 4df4c92c | 7f60c242f2f3b784 | 25 mm |
 | lom_haradrim_warrior_spear.glb | MESBG_Cleaned | Haradrim Warrior: Spear | f878d622 | 74ed2c1bb839c626 | 25 mm |
 | lom_easterling_captain.glb | MESBG_Cleaned | Easterling Captain: | 07677443 | 921f9550cfefbb78 | 25 mm |
+
+## Army of Gundabad (linked 2026-12-25, Markus said yes to linking; see the Gundabad PR)
+Not linked, on purpose: the Gundabad Orc Warrior (facing unclear in the close-up), the Gundabad Troll (close-up framed only its legs), the War Bat (the sculpt is a bat on a rock).
+| File | Model | Source (Markus's MESBG pack) | Collection | Model id |
+|---|---|---|---|---|
+| gund_azog.glb | Azog, the Defiler: Heavy Armour | models/MESBG_Cleaned/Azog_the_Defiler_Heavy_Armour__788c6821.glb | MESBG_Cleaned | 788c6821 |
+| gund_bolg.glb | Bolg, Spawn of Azog | models/MESBG_Cleaned/Bolg_Spawn_of_Azog__1ebd6b07.glb | MESBG_Cleaned | 1ebd6b07 |
+| gund_bolg_warg.glb | Bolg, Spawn of Azog: Fell Warg | models/MESBG_Cleaned/Bolg_Spawn_of_Azog_Fell_Warg__0e65f49c.glb | MESBG_Cleaned | 0e65f49c |
+| gund_orc_captain.glb | Gundabad Orc Captain | models/Hobbit_Evil/Gundabad_Orc_Captain__64bc4f42.glb | Hobbit_Evil | 64bc4f42 |
+| gund_berserker.glb | Gundabad Berserker | models/MESBG_Cleaned/Gundabad_Berserker__8305d2fc.glb | MESBG_Cleaned | 8305d2fc |
