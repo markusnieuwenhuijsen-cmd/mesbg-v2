@@ -19,7 +19,7 @@ An army is a set of units (profiles and points), a list entry, a builder preset 
    ```
    - Copy a unit of the same kind and change its values. Take the numbers from Tabletop Admiral, not from memory.
    - `LISTS` (in `data.js`) already names every list, locked or open. Make sure the name there matches the key in `OPEN_LISTS`: the key is the list's id, lowercased with underscores.
-   - Add `<script src="js/data-<army>.js"></script>` to `index.html` after the last data file.
+   - Add `<script>freshFile('js/data-<army>.js')</script>` to `index.html` after the last data file.
 2. **Builder preset.** In `js/builder.js`, add `<CODE>: [ { hero: '…', opts: [], f: [['unit', 'option', count]] }, … ]` to `PRESETS`. This is the army that the builder starts with.
 3. **Composition rules.** Put them in the army's `regels` text and, where the builder must enforce them, in the builder's check (search for `check` in `js/builder.js`). Use the existing armies as examples.
 4. **Special rules in the engine.** A unit flag in `UNITS` (for example `flags: { someRule: 1 }`) is read with `flag(m, 'someRule')`. Add the behaviour where that flag is used in `js/game.js` (search for an existing similar flag). Do not invent a rule that is not in the Rules Manual or Tabletop Admiral.
