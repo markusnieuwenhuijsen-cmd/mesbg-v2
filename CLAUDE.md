@@ -15,7 +15,7 @@ The only npm packages (`package.json`) are the test tools: Playwright and three.
 ```
 npm ci
 npx playwright install --with-deps chromium
-npm test                        # the whole suite (about 10 minutes split over four shards on CI)
+npm test                        # the whole suite (about 10 minutes split over ten shards on CI)
 npm test -- --shard=1/4         # one part
 npx playwright test tests/rivendell.spec.js --trace off   # one file
 ```
@@ -26,7 +26,7 @@ npx playwright test tests/rivendell.spec.js --trace off   # one file
 - A human-controlled Hero whose roll fails opens a Might prompt that blocks the test. Use warriors, or fix the dice.
 
 ## CI
-- `.github/workflows/tests.yml` runs the suite in four matrix shards on every pull request and on pushes to `main`.
+- `.github/workflows/tests.yml` runs the suite in ten matrix shards on every pull request and on pushes to `main`.
 - A new push to a pull request cancels the still-running run of that same pull request. Runs on `main` are never cancelled.
 - A pull request that changes only `*.md` or `docs/**` does not start the suite. Such a PR has no Tests check.
 - Do not skip, disable or weaken tests to get a green check.
