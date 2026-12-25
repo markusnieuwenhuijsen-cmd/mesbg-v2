@@ -22,7 +22,7 @@ Object.assign(UNITS, {
     melee: { type: 'hand' }, missile: 'stones', gear: 'Hand weapon, frying pan',
     heroicTier: 'Hero of Fortitude', heroics: ['Heroic Strength', 'Heroic Strike'],
     rules: ['Resistant to Magic', 'Throw Stones (range 8", Strength 1)', "Let him go or I'll have you, Longshanks!"],
-    pending: "Volgt nog: Let him go or I'll have you. TTA laat niet duidelijk of Sam zonder eigen Combat een Heroic Combat kan doen en wat succes dan is; de zet naar Frodo's Combat is een grote ingreep in de Fight-fase", flags: {}, opts: [] },
+    flags: { letgo: 1 }, opts: [] },
   bill: { name: 'Bill the Pony', side: 'good', hero: 1, unique: 1, pts: 25, base: 40, noModel: 1,
     kw: ['Pony', 'Beast', 'Infantry', 'Unique'], stats: [8, 2, 6, 3, 4, 1, 2, 6, 7], mwf: [0, 1, 2],
     melee: { type: 'hand' }, gear: 'Iron-shod hooves (hand weapon)',

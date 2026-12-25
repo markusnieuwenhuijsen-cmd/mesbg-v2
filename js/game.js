@@ -4877,6 +4877,7 @@ async function startFightPhase() {
     if (h === 'Heroic Defence') m.fx.hdefence = 1;
     if (h === 'Heroic Combat') { const fm = m.on != null && G.models[m.on] ? G.models[m.on] : m; /* a rider fights through his War Beast */ const f = G.fights.find(f => !f.done && (f.good.includes(fm.id) || f.evil.includes(fm.id))); if (f) f.hc = (f.hc || []).concat(m.id); }
   }
+  await letHimGoDeclare(dec);
   for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Challenge') await issueChallenge(G.models[id]);
   for (const m of alive()) { const bk = bondKiller(m); if (bk) await issueChallenge(m, bk); }   // Unbreakable Bond: a free Challenge against the slayer of the brother
   for (const m of alive()) if (flag(m, 'ironskin') && !m.fx.hdefence && G.fights.some(f => f[m.side].includes(m.id) && f[other(m.side)].some(i => isHero(G.models[i])))) { m.fx.hdefence = 1; log(`${nm(m)}: Ironskin – a free Heroic Defence.`, m.side); }
@@ -5468,6 +5469,8 @@ async function resolveDuel() {
     if (!hcWin.length) hcWin = null;   // every winner already had a Heroic Combat move this turn: nobody moves
     if (hcWin) { notes.push('Heroic Combat succeeds: the winners may move or charge again.');
       for (const id of hcWin) { const o = G.models[id]; o.st.hcMoved = G.turn; if (flag(o, 'cunningMind') && id !== hcHero.id) { o.st.cunning = 0; await cunningMind(o, 'gains from a friend’s Heroic Combat'); } } } }
+  // Sam's Let him go (Fellowship): a successful Heroic Combat sends him to Frodo's Combat instead of the usual Heroic Combat move
+  if (hcWin && hcHero.uid === 'sam' && f.letGo) { hcWin = null; notes.push('Let him go or I\'ll have you, Longshanks!: Sam makes his Move to join Frodo\'s Combat.'); await letHimGo(hcHero, f.letGo); }
   D.hcWin = hcWin;
   log(`${SIDE[win].naam} wins the Duel (${why}).`, win);
   tray('Duel', groups);
@@ -5813,6 +5816,47 @@ async function hcMoveTo(m, x, z, e) {
   if (e && G.hcMove.what === 'Barge') m.st.charged = 1;
   animPath(m, p.pts); goldPickup(m, p.pts); log(`${nm(m)} ${e ? 'charges ' + nm(e) : 'moves'} after the ${G.hcMove.what === 'Barge' ? 'Barge' : 'Heroic Combat'}.`, m.side);
   hcMoveDone(m);
+}
+/* Let him go or I'll have you, Longshanks! (Samwise Gamgee, Fellowship): if Frodo is Engaged and within 6" of Sam, and Sam is not in his Combat,
+   Sam may declare a free Heroic Combat in his own Combat. If he wins it and kills every enemy in it, he makes the following Move to join Frodo's
+   Combat, or if that is not possible, moves as close as possible to Frodo. The Move is the Heroic Combat Move (his Move value). */
+const letGoOn = m => m.uid === 'sam' && m.alive && flag(m, 'letgo');
+async function letHimGoDeclare(dec) {
+  const sam = alive('good').find(letGoOn), fro = alive('good').find(m => m.uid === 'frodo');
+  if (!sam || !fro || dec[sam.id] || !engaged(fro) || edge(fro, sam) > 6) return;
+  const f = G.fights.find(x => !x.done && (x.good.includes(sam.id) || x.evil.includes(sam.id)));
+  if (!f || f.good.includes(fro.id) || f.evil.includes(fro.id) || f.hc && f.hc.length && f.hc.includes(sam.id)) return;
+  const use = isAI('good') ? true : (await ask(`<h3>Let him go or I'll have you, Longshanks!</h3><p>Samwise may declare a free Heroic Combat in his own Combat. If he wins it and kills every enemy in it, he makes his Move to join Frodo's Combat, or moves as close to Frodo as he can.</p><div class="btnrow"><button class="seal" data-v="y">Declare it</button><button data-v="n">Not now</button></div>`, 'good')).v === 'y';
+  if (!use) return;
+  f.hc = (f.hc || []).concat(sam.id); f.letGo = fro.id;
+  log(`${nm(sam)} declares a free Heroic Combat: "Let him go or I'll have you, Longshanks!"`, 'good');
+}
+/* The place Sam moves to: the first enemy in Frodo's Combat he can charge, else the spot within his Move that is closest to Frodo */
+function letGoTarget(sam, fro) {
+  const F = G.fights.find(x => !x.done && (x.good.includes(fro.id) || x.evil.includes(fro.id))), budget = moveBudget(sam) + 1e-6;
+  if (F) for (const e of fightMembers(F)[other(sam.side)].slice().sort((a, b) => cdist(a, sam) - cdist(b, sam))) {
+    const p = chargeSpot(sam, e);
+    if (p && !p.err && p.cost <= budget && canSee(sam, e)) return { e };
+  }
+  const r = S(sam).mv, here = cdist(sam, fro);
+  let best = null, bd = here;
+  for (let dx = -r; dx <= r; dx += 1) for (let dz = -r; dz <= r; dz += 1) {
+    const x = sam.x + dx, z = sam.z + dz;
+    if (Math.hypot(dx, dz) > r) continue;
+    const d = Math.hypot(x - fro.x, z - fro.z);
+    if (d >= bd) continue;
+    const p = findPath(sam, x, z, 'move');
+    if (!p || p.err || p.cost > budget) continue;
+    best = { x, z }; bd = d;
+  }
+  return best;
+}
+async function letHimGo(sam, froId) {
+  const fro = G.models[froId], tgt = letGoTarget(sam, fro);
+  if (!tgt) { log(`${nm(sam)} cannot get closer to ${nm(fro)}.`, sam.side); return; }
+  G.hcMove = { ids: [sam.id], all: [sam.id], mv: 0, what: 'Let him go' };
+  await hcMoveTo(sam, tgt.x, tgt.z, tgt.e ? G.models[tgt.e.id] : null);
+  if (G.hcMove) endHcMove();
 }
 function hcMoveDone(m) {
   G.hcMove.ids = G.hcMove.ids.filter(i => i !== m.id);
@@ -7004,7 +7048,7 @@ window.ENGINE = {
   bondKiller, issueChallenge, allianceMod, mType, doomOn, doomStop,
  poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
  courageAuto, thrown, canSpear,
-  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
+  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, letGoOn, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, seesToCharge, canSee, hatredOf, dominance, voiceStart, courageBonus, shotsAllowed, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, dropSpot, barrierOf, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
