@@ -9,7 +9,8 @@ const TTA = {
   corsair_of_umbar: { pts: 8, stats: [6, 4, 4, 3, 3, 1, 1, 7, 7] },
   corsair_crossbowman: { pts: 10, stats: [6, 4, 4, 3, 3, 1, 1, 7, 7] },
   corsair_bosun: { pts: 50, stats: [6, 4, 3, 4, 4, 2, 2, 6, 6] },
-  delgamar: { pts: 75, stats: [6, 5, 3, 4, 5, 3, 2, 6, 6] }
+  delgamar: { pts: 75, stats: [6, 5, 3, 4, 5, 3, 2, 6, 6] },
+  dalamyr: { pts: 100, stats: [6, 6, 3, 4, 4, 3, 2, 6, 4] }
 };
 
 test.describe('the Corsair Fleets (draft)', () => {
@@ -126,6 +127,59 @@ test.describe('Delgamar: Ruthless Commander', () => {
     const r = await page.evaluate(() => { const D = ENGINE.G.duel; return { notes: D.notes.filter(n => n.includes('Ruthless')), rr: D.ruthless ? D.ruthless.side : null }; });
     expect(r.rr).toBe('evil');
     expect(r.notes.join(' | ')).toMatch(/Ruthless Commander: Corsair Crossbowman re-rolls a 2 → 5/);
+    // the Corsairs lose the Duel, so the Crossbowman suffers the Strength 2 hit (recorded by the wound hook)
+    await page.evaluate(() => { window.__wounds = []; ENGINE.resolveDuel(); });
+    await expect.poll(() => page.evaluate(() => (window.__wounds || []).some(w => w.str === 2 && w.tgt === 3 && w.src === 2))).toBe(true);
+    expect(app.errors).toEqual([]);
+  });
+});
+
+test.describe('Dalamyr: Smoke Bombs', () => {
+  test('Dalamyr has the Tabletop Admiral profile; Smoke Bombs: an NPC target spends a Will Point if it has one, else is Transfixed with Fight halved; a natural 1 ends his supply', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: {
+      good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 2 }] }] },
+      evil: { key: 'COR', gen: 'Dalamyr, Fleetmaster of Umbar', warbands: [{ hero: 'dalamyr', opts: [], f: [{ uid: 'corsair_of_umbar', n: 2, opt: 'sp' }] }] } } });
+    const ids = await page.evaluate(() => {
+      const G = ENGINE.G;
+      return { dal: G.models.find(m => m.side === 'evil' && m.uid === 'dalamyr').id, cap: G.models.find(m => m.side === 'good' && m.uid === 'cap_mt').id,
+        war: G.models.find(m => m.side === 'good' && m.uid === 'w_mt').id };
+    });
+    const r = await page.evaluate(async ({ dal, cap, war }) => {
+      const G = ENGINE.G, d = G.models[dal], c = G.models[cap], w = G.models[war];
+      const out = { backstab: !!ENGINE.flagOf(d, 'backstab'), stalk: !!ENGINE.flagOf(d, 'stalk'), fight: ENGINE.S(d).f, smokeMissile: UNITS.dalamyr.missile };
+      d.fx.smoked = 1; out.halved = ENGINE.S(d).f; d.fx.smoked = 0;
+      G.ctrl.good = 'ai';   // the NPC decides for its own models
+      c.W = 2; c.freeW = 0; c.fx.transfix = 0; c.fx.smoked = 0;
+      await ENGINE.smokeBombed(c);
+      out.willBefore = 2; out.willAfter = c.W; out.willTransfix = !!c.fx.transfix; out.willSmoked = !!c.fx.smoked;
+      w.W = 0; w.freeW = 0; w.fx.transfix = 0; w.fx.smoked = 0;
+      await ENGINE.smokeBombed(w);
+      out.noWillTransfix = !!w.fx.transfix; out.noWillSmoked = !!w.fx.smoked;
+      G.ctrl.good = 'human';
+      // a natural 1 To Hit with the Smoke Bombs: the supply runs out
+      d.x = 0; d.z = 10; c.x = 0; c.z = 14; ENGINE.refigure(d); ENGINE.refigure(c); G.ver++;
+      G.phase = 'shoot'; G.active = 'evil'; d.st = {}; d.gear.missile = 'smoke'; d.smokeOut = 0;
+      window.WT_TEST_DICE = [1];
+      out.shotInfo = ENGINE.shotInfo(d, c).err || null;
+      G.ctrl.evil = 'ai';   // the shot resolves without a prompt
+      await ENGINE.doShoot(d, c);
+      G.ctrl.evil = 'human';
+      out.supplyOut = !!d.smokeOut; out.missileAfter = d.gear.missile;
+      return out;
+    }, ids);
+    expect(r.backstab).toBe(true);
+    expect(r.stalk).toBe(true);
+    expect(r.fight).toBe(6);
+    expect(r.halved).toBe(3);
+    expect(r.smokeMissile).toBe('smoke');
+    expect(r.willAfter).toBe(1);          // the Will Point was spent instead
+    expect(r.willTransfix).toBe(false);
+    expect(r.willSmoked).toBe(false);
+    expect(r.noWillTransfix).toBe(true);  // no Will Point: Transfix and Fight halved
+    expect(r.noWillSmoked).toBe(true);
+    expect(r.supplyOut).toBe(true);
+    expect(r.missileAfter).toBe(null);
     expect(app.errors).toEqual([]);
   });
 });
