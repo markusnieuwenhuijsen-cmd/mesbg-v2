@@ -31,8 +31,8 @@ npx playwright test tests/rivendell.spec.js --trace off   # one file
 - A pull request that changes only `*.md` or `docs/**` does not start the suite. Such a PR has no Tests check.
 - Do not skip, disable or weaken tests to get a green check.
 
-## Rules work: Markus's standing rules
-These come from the project owner (Markus). They override anything else in this file.
+## Rules work: the project owner's standing rules
+These come from the project owner. They override anything else in this file.
 1. Never change official MESBG rules, unit profiles or points. Balance work may only fix rules bugs, NPC play or the sample army lists.
 2. For army rules, profiles and points, Tabletop Admiral (https://modular.tabletopadmiral.com/mesbg) is the reference. It has the latest FAQs. The data files say which source each list used.
 3. For core game mechanics that Tabletop Admiral does not cover, the 2024 Rules Manual is the source. The Rules Manual PDF is not in this repository.
@@ -49,6 +49,7 @@ These come from the project owner (Markus). They override anything else in this 
 - **Saved battles.** A battle is kept in `localStorage` under `wartable-battle`. If you change the shape of `G`, the save format changes too (see `saveBattle` and `readSave` in js/game.js).
 
 ## Conventions
+- This repository is public. Do not write the owner's name, private words or PC paths in files; write "the project owner".
 - Comments and rule texts are in English. The UI is in English.
 - Keep the `window.*` names listed above stable. The tests and the other files depend on them.
 - Models in `models/` are referenced by name from `js/figmodel.js` and `js/figs/*.js`. Check those files before you rename or delete one.

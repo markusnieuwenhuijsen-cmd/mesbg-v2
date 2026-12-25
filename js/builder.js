@@ -118,6 +118,14 @@ const PRESETS = {
     { hero: 'harad_taskmaster', opts: [], f: [['harad_warrior', 'bow', 3], ['harad_warrior', 'sp', 3]] },
     { hero: 'harad_chieftain', opts: [], f: [['harad_warrior', 'banner', 1], ['harad_warrior', 'sp', 5]] }
   ],
+  // Minas Tirith sample list (Tabletop Admiral profiles and points): the Captain's warband, Irolas with the Citadel Guard,
+  // Ingold with bowmen, and Hurin with Knights of Minas Tirith. Denethor is not in the list yet (his Broken Mind is not built).
+  MT: [
+    { hero: 'cap_mt', opts: [], f: [['w_mt', 'sh', 8], ['w_mt', 'shsp', 2]] },
+    { hero: 'irolas', opts: [], f: [['citadel_guard', '', 4]] },
+    { hero: 'ingold', opts: [], f: [['w_mt', 'bow', 5]] },
+    { hero: 'hurin', opts: [], f: [['knight_mt', '', 3]] }
+  ],
   GUN: [
     { hero: 'azog', opts: ['harm'], f: [['gundabad_troll', 'club', 1], ['gundabad_war_bat', null, 2], ['gundabad_berserker', '2h', 4], ['gundabad_orc_warrior', 'sh', 4], ['gundabad_orc_warrior', 'bsh', 1]] }
   ]
@@ -281,6 +289,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (key === 'LA' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of a ${kwOf(f.uid)} Hero.`);
       if (key === 'US' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of an ${raceOf(f.uid)} Hero.`);
       if (key === 'LOM' && !unitLegal(key, w.hero, f.uid)) err.push(lomWhy(w.hero, f.uid));
+      if (key === 'MT' && !unitLegal(key, w.hero, f.uid)) err.push(mtWhy(w.hero, f.uid));
     }
   });
   // Harad: up to half of the warriors may carry bows (Tabletop Admiral adjustLimits, bow 50%)
@@ -403,7 +412,10 @@ const lomWhy = (hero, uid) => { const h = UNITS[hero], u = UNITS[uid];
   if (h.flags.dragonCult && uid !== 'black_dragon') return `${h.name} may only lead Black Dragon Warriors.`;
   if (u.flags.cultWarrior && !h.kw.includes('Black Dragon')) return `${u.name} may only join the warband of a Black Dragon Hero.`;
   return `${u.name} may only join the warband of a ${factionOf(uid)} Hero.`; };
-const unitLegal = (key, hero, uid) => UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+/* Minas Tirith: Leader (Citadel Guard) and Leader (Guard of the Fountain Court) heroes may include those Warriors; other Warriors are free */
+const mtLegal = (hero, uid) => uid === 'citadel_guard' ? !!UNITS[hero].flags.leaderCitadel : uid === 'fountain_guard' ? !!UNITS[hero].flags.leaderFountain : true;
+const mtWhy = (hero, uid) => uid === 'citadel_guard' ? `${UNITS[uid].name} may only join the warband of a Leader (Citadel Guard) Hero.` : `${UNITS[uid].name} may only join the warband of a Leader (Guard of the Fountain Court) Hero.`;
+const unitLegal = (key, hero, uid) => UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 const meter = (v, max) => `<span class="meter ${v > max ? 'over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i></span>`;
 /* which warband cards are open, by side and position */
 const openWb = { good: new Set(), evil: new Set() };
