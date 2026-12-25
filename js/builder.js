@@ -20,9 +20,11 @@ const PRESETS = {
     { hero: 'deorwine', opts: [], f: [['w_rohan', 'sh', 6]] }
   ],
   FP: [
-    { hero: 'aragorn', opts: [], f: [] },
-    { hero: 'boromir', opts: [], f: [] },
+    { hero: 'aragorn_strider', opts: [], f: [] },
     { hero: 'gandalf_grey', opts: [], f: [] },
+    { hero: 'boromir', opts: [], f: [] },
+    { hero: 'frodo', opts: [], f: [] },
+    { hero: 'merry_fp', opts: [], f: [] },
     { hero: 'pippin_fp', opts: [], f: [] }
   ],
   EG: [
@@ -126,6 +128,8 @@ try { R = JSON.parse(localStorage.getItem('wartable-roster')); } catch (e) { }
 if (!R || !R.sides) R = fresh();
 R.mode = R.mode || 'npc'; R.you = R.you || 'good'; if (!R.map || (R.map !== 'random' && !MAPS[R.map])) R.map = 'classic'; if (R.legacy == null) R.legacy = true;
 const optHere = (o, key) => !o.onlyIn || o.onlyIn.includes(key); // some options only exist in some army lists
+// The Fellowship once listed King Elessar in place of Aragorn (Strider): put a saved army right
+for (const side of ['good', 'evil']) if (R.lists[side] === 'FP') for (const w of R.sides[side] || []) if (w.hero === 'aragorn') w.hero = 'aragorn_strider';
 // drop options that are no longer in the lists (e.g. after a rules correction)
 for (const side of ['good', 'evil']) R.sides[side] = (R.sides[side] || []).filter(w => UNITS[w.hero]).map(w => {
   w.opts = (w.opts || []).filter(id => UNITS[w.hero].opts.some(o => o.id === id && optHere(o, R.lists[side])));
