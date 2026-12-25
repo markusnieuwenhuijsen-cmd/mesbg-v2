@@ -52,4 +52,4 @@ Each step is one PR: move the lines, add the `<script>` tag, run the suite. The 
 - `js/ai.js` (75 KB) and `js/builder.js` (55 KB): these are already one block each. They can be split later, if needed, with the same rule.
 
 ## Branches and PRs that are not ours to remove
-Not deleted, listed for Markus. Merged into main (safe to delete later): 29 remote branches, for example `origin/claude/elf-bases-fix`. Not merged: 27 remote branches, among them `origin/claude/balrog-tiebreak`, `origin/claude/split-figs-table` and `origin/fix-barrier-prone`. `origin/claude/ci-concurrency-docs-skip` is a leftover of this session; it points to the same commit as PR 54.
+Not deleted, listed for the project owner. Merged into main (safe to delete later): 29 remote branches, for example `origin/claude/elf-bases-fix`. Not merged: 27 remote branches, among them `origin/claude/balrog-tiebreak`, `origin/claude/split-figs-table` and `origin/fix-barrier-prone`. `origin/claude/ci-concurrency-docs-skip` is a leftover of this session; it points to the same commit as PR 54.

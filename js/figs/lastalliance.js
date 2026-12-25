@@ -1,5 +1,5 @@
 /* The Last Alliance (Númenor) sculpted figures: the heroes of the Last Alliance list. See figmodel.js.
-   Each file is a TTS Workshop model (Markus's supplied pack, see SOURCES.md), one file per hero used for both far and close. */
+   Each file is a TTS Workshop model (the project owner's supplied pack, see SOURCES.md), one file per hero used for both far and close. */
 (function () {
   FigFiles.add({
     elendil: { hero: { far: 'models/elendil_tts.glb', close: 'models/elendil_tts.glb' } },

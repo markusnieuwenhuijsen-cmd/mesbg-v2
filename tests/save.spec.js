@@ -120,7 +120,7 @@ for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM',
       };
     });
     await reload(page);
-    // Last Alliance against Minas Morgul sometimes ended after two refreshes: seed 1037 plays the full game (three turns) and passes in repeated runs
+    // Last Alliance against Moria: seed 1037 plays the full three turns
     await seedNpc(page, g === 'LA' && e === 'MO' ? 1037 : seedOf(test.info().title));
     await page.evaluate(({ g, e, scenario }) => {
       sessionStorage.setItem('WT_LEFT', 4);
