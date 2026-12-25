@@ -423,7 +423,7 @@ function blockedAt(x, z, m, lowBlocks, ignore, through) {
   if (!through && m.height) { const e = onEdge(m, x, z); if (e) return e; }
   if (G.obj) for (const o of G.obj) if (o.kind === 'supply' && !o.gone && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return 'supplies';
   if (G.props) for (const o of G.props) if (!o.gone && !o.carried && !FLATPROP.includes(o.kind) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02) return propName(o);
-  for (const o of G.models) if (o.alive && o !== m && o !== ignore && o.on == null && !hiddenM(o) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02 && !(through && passes(m, o)) && !(relent && relent.land && relent.id === m.id && relentFriend(m, o))) return 'another model';
+  for (const o of G.models) if (o.alive && o !== m && o !== ignore && o.on == null && Math.abs(x - o.x) < o.r + m.r && Math.abs(z - o.z) < o.r + m.r && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02 && !hiddenM(o) && !(through && passes(m, o)) && !(relent && relent.land && relent.id === m.id && relentFriend(m, o))) return 'another model';
   return '';
 }
 const losRay = new THREE.Raycaster();
@@ -456,7 +456,7 @@ const seesToCharge = (a, b) => canSee(a, b) || !!flag(a, 'expertRider') || !!fla
 
 /* ================= Path finding ================= */
 const GS = .5, GN = BOARD / GS;
-let gridCache = null;
+let gridCache = null, gridBase = null;
 setMap('classic');   // the table shown behind the menus, until a game picks its own battlefield
 /* Obstacles (Rules Manual p.31-34): a model steps over anything up to half its own height, takes a Jump Test for anything up to its
    height and a Climb Test for anything higher (Cavalry cannot climb). Low walls, hedges and barricades are crossed; ledges have a top. */
@@ -591,29 +591,37 @@ function costMul(m, x, z) {
   if (area.kind === 'wood' && (isCav(m) ? MOUNTS[m.mount.key].woodland : flag(m, 'woodland'))) return vine ? 2 : 1;
   if (isCav(m)) return MOUNTS[m.mount.key].mearas ? 2 : 4; return 2;
 }
+/* The half-inch grid a route is searched on. A cell is worked out when the search first asks for it, and what blocks it apart from the
+   Control Zones (terrain, models, Barriers) is kept for the next target of the same model: the NPC looks at every enemy in reach in turn. */
 function buildGrid(m, mode, target) {
-  const key = m.id + mode + (target ? target.id : '') + (relent ? 'r' + (relent.land || 0) : '') + '.' + G.ver;
+  let sig = G.ver; for (const o of G.models) sig = Math.imul(sig, 31) + (o.alive ? o.x * 1009 + o.z * 9176 + o.id : 7) | 0;   // a model that moved without a new G.ver
+  const bkey = [m.id, m.r, G.ver, sig, relent ? 'r' + (relent.land || 0) : ''].join('.'), key = bkey + mode + (target ? target.id : '');
   if (gridCache && gridCache.key === key) return gridCache;
-  const blk = new Uint8Array(GN * GN), en = alive(other(m.side)).filter(e => e !== m);
-  const czs = en.filter(e => hasCZ(e) && !unseen(m, e)), startIn = czs.filter(e => edge(m, e) < 1 && !czStops(e, m.x, m.z, m));   // Control Zones do not change while the grid is built
-  for (let gx = 0; gx < GN; gx++) for (let gz = 0; gz < GN; gz++) {
-    const x = -HALF + (gx + .5) * GS, z = -HALF + (gz + .5) * GS;
-    let b = blockedAt(x, z, m, 0, null, 1) ? 1 : 0;
-    if (!b && heldAt(m, x, z, ledgeAt(x, z))) b = 1;
+  if (!gridBase || gridBase.key !== bkey) gridBase = { key: bkey, blk: new Uint8Array(GN * GN) };
+  const base = gridBase.blk, blk = new Uint8Array(GN * GN), en = alive(other(m.side)).filter(e => e !== m);   // 0: not looked at yet, 1: free, 2: blocked
+  const czs = mode === 'move' || target ? en.filter(e => hasCZ(e) && !unseen(m, e)) : [], startIn = czs.filter(e => edge(m, e) < 1 && !czStops(e, m.x, m.z, m));   // Control Zones do not change while the grid is used
+  const at = i => {
+    if (blk[i]) return blk[i] === 2;
+    const x = -HALF + (Math.floor(i / GN) + .5) * GS, z = -HALF + (i % GN + .5) * GS;
+    if (!base[i]) base[i] = blockedAt(x, z, m, 0, null, 1) || heldAt(m, x, z, ledgeAt(x, z)) ? 2 : 1;
+    let b = base[i] === 2;
     // a charge that is inside its target's Control Zone may ignore the other enemies' zones (p.27-28, Examples 6-9)
     const inTarget = !!target && Math.hypot(x - target.x, z - target.z) - target.r - m.r < 1 - 1e-3;
-    if (!b && (mode === 'move' || target) && !inTarget) for (const e of czs) {
+    if (!b && !inTarget) for (const e of czs) {
       if (e === target) continue;
       const ed = Math.hypot(x - e.x, z - e.z) - e.r - m.r;
-      if (ed < 1 && !czStops(e, x, z, m)) { if (startIn.includes(e)) { if (ed < edge(m, e) - .05) { b = 1; break; } } else { b = 1; break; } }
+      if (ed < 1 && !czStops(e, x, z, m) && (!startIn.includes(e) || ed < edge(m, e) - .05)) { b = true; break; }
     }
-    blk[gx * GN + gz] = b;
-  }
-  return (gridCache = { key, blk });
+    blk[i] = b ? 2 : 1;
+    return b;
+  };
+  return (gridCache = { key, at, dead: null });
 }
 function segClear(m, x0, z0, x1, z1, mode, target) {
-  const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1)), en = alive(other(m.side)).filter(e => !unseen(m, e));
-  const startIn = en.filter(e => hasCZ(e) && edge(m, e) < 1 && !czStops(e, m.x, m.z, m));
+  const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1));
+  // only enemies whose Control Zone this segment can reach
+  const en = alive(other(m.side)).filter(e => Math.min(Math.hypot(x0 - e.x, z0 - e.z), Math.hypot(x1 - e.x, z1 - e.z)) <= d + e.r + m.r + 1.1 && !unseen(m, e));
+  const startIn = en.filter(e => edge(m, e) < 1 && hasCZ(e) && !czStops(e, m.x, m.z, m));
   let lv = levelAt(x0, z0), rim = LEDGES.length && ledgeEdge(x0, z0, m.r) ? -1 : null, inT = false;
   // a charge that Jumps, Leaps or Climbs is forced over the terrain: where it lands is handled by landedFoe (the Jump landing rule)
   // the zones that count here, worked out once: hasCZ is slow, and this runs at every step of the path
@@ -659,9 +667,11 @@ function findPath(m, tx, tz, mode, target) {
     return { pts: [[m.x, m.z], [tx, tz]], cost: Math.hypot(tx - m.x, tz - m.z) };
   }
   if (!segClear(m, m.x, m.z, tx, tz, mode, target)) { const pts = [[m.x, m.z], [tx, tz]]; return { pts, cost: pathCost(m, pts) }; }
-  const grid = buildGrid(m, mode, mode === 'charge' ? target : null).blk;
+  const grid = buildGrid(m, mode, mode === 'charge' ? target : null);
   const ci = (x, z) => [Math.max(0, Math.min(GN - 1, Math.floor((x + HALF) / GS))), Math.max(0, Math.min(GN - 1, Math.floor((z + HALF) / GS)))];
   const [sx, sz] = ci(m.x, m.z), [ex, ez] = ci(tx, tz);
+  // an earlier search from here with this grid ran dry: a cell next to nothing it reached has no route either
+  if (grid.dead) { let hope = false; for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const nx = ex + dx, nz = ez + dz; if (nx >= 0 && nz >= 0 && nx < GN && nz < GN && grid.dead[nx * GN + nz]) hope = true; } if (!hope) return { err: 'no route' }; }
   const gscore = new Float32Array(GN * GN).fill(Infinity), from = new Int32Array(GN * GN).fill(-1), closed = new Uint8Array(GN * GN);
   const hf = [], hi = [];
   const push = (f, i) => { let k = hf.length; hf.push(f); hi.push(i); while (k) { const pa = (k - 1) >> 1; if (hf[pa] <= hf[k]) break; [hf[pa], hf[k]] = [hf[k], hf[pa]]; [hi[pa], hi[k]] = [hi[k], hi[pa]]; k = pa; } };
@@ -678,7 +688,7 @@ function findPath(m, tx, tz, mode, target) {
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
       if (!dx && !dz) continue;
       const nx = cx + dx, nz = cz + dz; if (nx < 0 || nz < 0 || nx >= GN || nz >= GN) continue;
-      const ni = nx * GN + nz; if (closed[ni] || (grid[ni] && ni !== ex * GN + ez)) continue;
+      const ni = nx * GN + nz; if (closed[ni] || (ni !== ex * GN + ez && grid.at(ni))) continue;
       const wx = -HALF + (nx + .5) * GS, wz = -HALF + (nz + .5) * GS;
       let g2 = gscore[cur] + Math.hypot(dx, dz) * GS * costMul(m, wx, wz);
       if (LEDGES.length) {   // climbing costs its height; hugging the rim is to be avoided
@@ -690,7 +700,7 @@ function findPath(m, tx, tz, mode, target) {
       if (g2 < gscore[ni]) { gscore[ni] = g2; from[ni] = cur; push(g2 + h(ni), ni); }
     }
   }
-  if (found < 0) return { err: 'no route' };
+  if (found < 0) { grid.dead = closed; return { err: 'no route' }; }
   const cells = []; for (let c = found; c >= 0; c = from[c]) cells.push(c); cells.reverse();
   const pts = [[m.x, m.z], ...cells.slice(1, -1).map(c => [-HALF + (Math.floor(c / GN) + .5) * GS, -HALF + (c % GN + .5) * GS]), [tx, tz]];
   const out = [pts[0]]; let i = 0;
