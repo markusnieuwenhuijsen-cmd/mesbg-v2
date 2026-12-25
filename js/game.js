@@ -408,6 +408,7 @@ function S(m) {
   // Kingdom of Rohan: Arise, Riders of Rohan! (+1 Fight on a turn it Charges, within 12" of the army's General) and "Ride for ruin and the world's ending" (+1 Strength for Rohan Cavalry that Charge)
   if (m.st && m.st.charged && flag(m, 'arise') && isCav(m) && G && G.sides && G.sides[m.side] && G.sides[m.side].general != null) { const gen = G.models[G.sides[m.side].general]; if (gen && gen.alive && edge(gen, m) <= 12) f += 1; }
   if (m.st && m.st.charged && armyOf(m) === 'KR' && isCav(m)) s += 1;
+  if (m.st && m.st.charged && armyOf(m) === 'EG' && u.kw.includes('Eagle')) s += 1;   // The Eagles are Coming! (The Eagles)
   if (u.kw.includes('Moria Goblin') && G && G.sides && isDM(m.side) && G.models.some(b => b.alive && b.side === m.side && u !== U(b) && U(b).flags.goblinMastery && edge(b, m) <= 6)) f += 1;
   if (u.flags.manyTentacles && m.w <= 3) a = Math.min(a, 3);
   if (G && G.fx && G.fx.durburz === m.side && u.kw.includes('Moria Goblin')) mv += 2;
@@ -1238,6 +1239,7 @@ function goldPickup(m, pts) {
 }
 /* Lust for Gold: when Smaug moves he must charge a model carrying gold if he can */
 function lustTargets(m) {
+  if (cried(m)) return [];
   if (!flag(m, 'smaug') || G.sides[m.side].key !== 'DS') return [];
   return liveProps().filter(o => o.kind === 'gold' && o.carrier != null).map(o => G.models[o.carrier])
     .filter(e => e && e.alive && e.side !== m.side && !touching(m, e) && !e.ringOn && canSee(m, e) && chargeSpot(m, e));
@@ -3445,6 +3447,19 @@ function adaptiveSpot(l, g) {
   }
   return best;
 }
+/* Piercing Cry (The Eagles): once per game at the start of a Move Phase, while Gwaihir lives. Enemies within 6" of him then cannot Charge this turn */
+const cried = m => m.noCharge === G.turn;
+async function piercingCry() {
+  for (const s of ['good', 'evil']) {
+    const sd = G.sides[s], g = alive(s).find(m => m.uid === 'gwaihir' && !hiddenM(m)); if (sd.key !== 'EG' || sd.cry || !g) continue;
+    const near = alive(other(s)).filter(o => !hiddenM(o) && !o.engine && !engaged(o) && edge(o, g) <= 6); if (!near.length) continue;
+    const go = isAI(s) ? near.reduce((a, o) => a + (U(o).hero ? 60 : U(o).pts), 0) >= 60
+      : (await ask(`<h3>Piercing Cry</h3><p>Once per game: enemies within 6″ of ${esc(nm(g))} cannot Charge this turn (${near.length} free enem${near.length === 1 ? 'y' : 'ies'} now in range). Use it this turn?</p><div class="btnrow"><button data-v="y">Piercing Cry</button><button class="seal" data-v="n">Not now</button></div>`, s)).v === 'y';
+    if (!go) continue;
+    sd.cry = G.turn; for (const o of alive(other(s))) if (!hiddenM(o) && edge(o, g) <= 6) o.noCharge = G.turn;
+    log(`Piercing Cry: enemies within 6″ of ${nm(g)} cannot Charge this turn.`, s);
+  }
+}
 async function invokeBruinen() {
   for (const s of ['good', 'evil']) {
     const sd = G.sides[s];
@@ -3491,6 +3506,7 @@ async function startMovePhase() {
   await ursineFury();
   await drumsInTheDeep();
   await invokeBruinen();
+  await piercingCry();
   await kardushRites();
   await temptationOfSauron();
   await wraithWills('move');
@@ -3902,6 +3918,7 @@ async function doCharge(m, e, forAI, pref) {
   if (m.st.moved) return flash(`${nm(m)} has already moved.`);
   if (m.prone) return flash(`${nm(m)} is Prone and cannot charge.`);
   if (m.on != null && !(await rappelDown(m, e.x, e.z))) return;   // Rappelling Lines: climb down, then charge
+  if (cried(m)) return flash(`Piercing Cry: ${nm(m)} cannot charge this turn.`);
   if (m.arrived === G.turn) return flash(`${nm(m)} has just risen From the Deep and cannot charge this turn.`);
   if (m.st.atDouble != null && m.st.atDouble !== m.id && flag(m, 'cunningMind') && !m.st.act) { m.st.atDouble = null; log(`Cunning Mind: ${nm(m)} ignores the Heroic March and acts as normal.`, m.side); }
   if (m.st.atDouble != null) return flash('No charging while At the Double.');
@@ -4036,6 +4053,7 @@ async function issueChallenge(m, only) {
 }
 /* an accepted Challenge: when either Hero Activates he must charge the other if he can */
 function mustCharge(m) {
+  if (cried(m)) return null;
   if (!G.chal || m.st.ringDrag) return null;
   const c = G.chal.find(c => c.acc && chalLive(c) && (c.by === m.id || c.tgt === m.id)); if (!c) return null;
   const f = G.models[c.by === m.id ? c.tgt : c.by];
@@ -4088,7 +4106,7 @@ function berserkTarget(m) {
   // Unbreakable Bond (Elladan / Elrohir): once the brother is slain, the model must Charge an enemy if it can, and prefers the model that slew him
   const brother = flag(m, 'twin') ? G.models.find(o => o.uid === flag(m, 'twin') && o.side === m.side && !o.alive) : null;
   const bond = !!brother;
-  if (!(flag(m, 'berserk') || bond) || !m.alive || m.st.formed || m.st.moved || m.prone || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || m.st.noMove) return null;
+  if (!(flag(m, 'berserk') || bond) || !m.alive || m.st.formed || m.st.moved || m.prone || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || cried(m) || m.st.noMove) return null;
   let best = null, killer = null;
   for (const e of foesOf(m.side)) {
     if (e.ringOn || edge(m, e) > moveBudget(m) + .2 || !seesToCharge(m, e)) continue;
@@ -6188,6 +6206,7 @@ function statusText(m) {
   if (m.gob && isCav(m)) bits.push(`${m.gob.bows} Goblin${m.gob.bows === 1 ? '' : 's'} with a bow${m.gob.sh ? ' and the shield Goblin' : ''} on the Warg`);
   if (m.ablaze) bits.push('Set Ablaze – a Strength 5 hit each End Phase until it lies down');
   if (isDrummer(m)) { const o = G.props.find(p => p.id === m.drumOf); if (o && !o.gone) bits.push(drumPlaying(o) ? 'the Drum is playing' : 'the Drum is silent'); }
+  if (cried(m) && G.phase === 'move') bits.push('Piercing Cry: no charge this turn');
   if (m.arrived === G.turn && G.phase === 'move') bits.push('just risen: no charge this turn');
   if (m.st.knocked) bits.push('cannot act this turn');
   if (m.shardsHeld) bits.push('wields the shards of Narsil: +1 To Wound');
@@ -7153,7 +7172,7 @@ window.ENGINE = {
   bondKiller, issueChallenge, allianceMod, mType, doomOn, doomStop,
  poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
  courageAuto, thrown, canSpear,
-  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, letGoOn, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
+  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, piercingCry, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, letGoOn, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, seesToCharge, canSee, hatredOf, dominance, voiceStart, courageBonus, shotsAllowed, doMove, doCharge, pluck, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, dropSpot, barrierOf, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; }, get backG() { return backG; },   // Back Away, Make Way and the Heroic Combat move (tests)
