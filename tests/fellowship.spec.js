@@ -3,7 +3,7 @@ const { test, expect, startSmall } = require('./helpers');
 
 const FP = {
   good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
-    { hero: 'aragorn', opts: [], f: [] },
+    { hero: 'aragorn_strider', opts: [], f: [] },
     { hero: 'gimli', opts: [], f: [] },
     { hero: 'legolas', opts: [], f: [] },
     { hero: 'boromir', opts: ['horse'], f: [{ uid: 'bill', n: 1 }] }] },
@@ -21,6 +21,6 @@ test.describe('The Fellowship', () => {
     }));
     expect(r.open).toBe(true);
     expect(r.key).toBe('FP');
-    for (const u of ['aragorn', 'gimli', 'legolas', 'boromir', 'bill']) expect(r.uids).toContain(u);
+    for (const u of ['aragorn_strider', 'gimli', 'legolas', 'boromir', 'bill']) expect(r.uids).toContain(u);
   });
 });

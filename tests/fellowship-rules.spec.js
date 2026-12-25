@@ -3,7 +3,7 @@ const { test, expect, startSmall, dice, diceLeft } = require('./helpers');
 
 const FP = {
   good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
-    { hero: 'aragorn', opts: [], f: [] },
+    { hero: 'aragorn_strider', opts: [], f: [] },
     { hero: 'frodo', opts: [], f: [] },
     { hero: 'gimli', opts: [], f: [] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
@@ -16,7 +16,7 @@ test.describe('The Fellowship: army rules', () => {
   test('"You have my sword": Fellowship models are Fearless and the army is not Broken while Frodo lives', async ({ app }) => {
     const { page } = app;
     const r = await page.evaluate(() => {
-      const G = ENGINE.G, ar = G.models.find(m => m.uid === 'aragorn');
+      const G = ENGINE.G, ar = G.models.find(m => m.uid === 'aragorn_strider');
       const withFrodo = { fear: ENGINE.courageAuto(ar, 'test'), unbroken: ENGINE.unbrokenWhy('good') };
       G.models.find(m => m.uid === 'frodo').alive = 0; G.ver++;
       return { withFrodo, withoutFrodo: { fear: ENGINE.courageAuto(ar, 'test'), unbroken: ENGINE.unbrokenWhy('good') } };
@@ -39,7 +39,7 @@ test.describe('The Fellowship: army rules', () => {
 
   // Aragorn Strikes at Strength 4 into a Defence 5 model: a 5+ wounds. A first roll of 2 fails.
   const strike = page => page.evaluate(async () => {
-    const G = ENGINE.G, ar = G.models.find(m => m.uid === 'aragorn'), orc = G.models.find(m => m.uid === 'orc_w');
+    const G = ENGINE.G, ar = G.models.find(m => m.uid === 'aragorn_strider'), orc = G.models.find(m => m.uid === 'orc_w');
     const groups = [];
     const ok = await ENGINE.woundRoll({ src: ar, str: 4, tgt: orc, part: 'rider', strike: 1, noMight: true, groups, label: 'Strike' });
     return { ok };
@@ -48,7 +48,7 @@ test.describe('The Fellowship: army rules', () => {
   test('The Bond of Fellowship: a Fellowship model within 3" of another re-rolls a failed To Wound once', async ({ app }) => {
     const { page } = app;
     await page.evaluate(() => {
-      const G = ENGINE.G, ar = G.models.find(m => m.uid === 'aragorn'), gi = G.models.find(m => m.uid === 'gimli'), orc = G.models.find(m => m.uid === 'orc_w');
+      const G = ENGINE.G, ar = G.models.find(m => m.uid === 'aragorn_strider'), gi = G.models.find(m => m.uid === 'gimli'), orc = G.models.find(m => m.uid === 'orc_w');
       ar.x = 0; ar.z = 0; gi.x = 2; gi.z = 0; orc.x = 0; orc.z = 1.5; G.ver++;
     });
     await dice(page, 2, 6);
@@ -60,7 +60,7 @@ test.describe('The Fellowship: army rules', () => {
   test('without a friend within 3" Aragorn does not re-roll', async ({ app }) => {
     const { page } = app;
     await page.evaluate(() => {
-      const G = ENGINE.G, ar = G.models.find(m => m.uid === 'aragorn'), gi = G.models.find(m => m.uid === 'gimli'), orc = G.models.find(m => m.uid === 'orc_w');
+      const G = ENGINE.G, ar = G.models.find(m => m.uid === 'aragorn_strider'), gi = G.models.find(m => m.uid === 'gimli'), orc = G.models.find(m => m.uid === 'orc_w');
       ar.x = 0; ar.z = 0; gi.x = 20; gi.z = 0; orc.x = 0; orc.z = 1.5; G.ver++;
     });
     await dice(page, 2, 6);
@@ -73,7 +73,7 @@ test.describe('The Fellowship: army rules', () => {
 /* Boromir: "Protect the little ones!" Within 3" of a friendly Fellowship Hobbit he is Fearless and re-rolls failed To Wound rolls in Strikes. */
 const BOR = {
   good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
-    { hero: 'aragorn', opts: [], f: [] },
+    { hero: 'aragorn_strider', opts: [], f: [] },
     { hero: 'boromir', opts: [], f: [] },
     { hero: 'frodo', opts: [], f: [] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
@@ -115,8 +115,8 @@ test.describe('The Fellowship: Boromir', () => {
 /* Frodo: The One Ring option. He carries the ring from deployment; he is only Invisible once he puts it on in his Activation. */
 const FRO = {
   good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
-    { hero: 'aragorn', opts: [], f: [] },
-    { hero: 'frodo', opts: ['ring'], f: [] }] },
+    { hero: 'aragorn_strider', opts: [], f: [] },
+    { hero: 'frodo', opts: [], f: [] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
 };
 
@@ -135,7 +135,7 @@ test.describe('The Fellowship: Frodo and The One Ring', () => {
 /* The Fellowship versions of Merry and Pippin use the TTA profile (10 pts, Defence 3, Wounds 1, Courage 6). */
 const FPM = {
   good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
-    { hero: 'aragorn', opts: [], f: [] },
+    { hero: 'aragorn_strider', opts: [], f: [] },
     { hero: 'merry_fp', opts: [], f: [] },
     { hero: 'pippin_fp', opts: [], f: [] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
@@ -157,7 +157,7 @@ test.describe('The Fellowship: Merry and Pippin profiles', () => {
 /* Only a Pony: Bill the Pony never provides a Stand Fast, though he is a Hero. */
 const BILL = {
   good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
-    { hero: 'aragorn', opts: [], f: [] },
+    { hero: 'aragorn_strider', opts: [], f: [] },
     { hero: 'bill', opts: [], f: [] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
 };
@@ -176,7 +176,7 @@ test.describe('The Fellowship: Only a Pony', () => {
 /* Second Breakfast: a Fellowship model that ends its Activation in base contact with Bill rolls a D6; on a 5+ it regains a spent point. */
 const SB = {
   good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
-    { hero: 'aragorn', opts: [], f: [] },
+    { hero: 'aragorn_strider', opts: [], f: [] },
     { hero: 'frodo', opts: [], f: [] },
     { hero: 'bill', opts: [], f: [] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
