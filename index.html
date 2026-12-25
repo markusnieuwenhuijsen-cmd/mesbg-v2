@@ -8,10 +8,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
 <script>
 /* GitHub Pages lets a browser keep a file for 10 minutes, so a refresh could still run the old code. Over the web each page
-   load asks for our own files under a new address (?v=…), so it always gets the newest. freshFile() writes a normal tag at its own
-   spot, so the files still load in the order below. A folder opened from disk (file://) needs no stamp. */
+   load asks for our own files under a new address (?v=…), so it always gets the newest. The scripts download side by side
+   and run in the order below; written one by one with document.write they made a page load 5 seconds slower. A folder opened
+   from disk (file://) needs no stamp. */
 const STAMP = location.protocol === 'file:' ? '' : '?v=' + Date.now().toString(36);
-function freshFile(f) { document.write(f.endsWith('.css') ? `<link rel="stylesheet" href="${f}${STAMP}">` : `<script src="${f}${STAMP}"><\/script>`); }
+function freshFile(f) {
+  if (f.endsWith('.css')) return document.write(`<link rel="stylesheet" href="${f}${STAMP}">`);   // the page waits for its style
+  const s = document.createElement('script'); s.src = f + STAMP; s.async = false; document.body.append(s);   // side by side, run in order
+}
 </script>
 <script>freshFile('css/style.css')</script>
 </head>

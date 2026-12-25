@@ -11,6 +11,7 @@ test.describe('over the web', () => {
   test('a normal refresh asks for every script and the style sheet again', async ({ app }) => {
     const { page } = app;
     expect(html).not.toMatch(/<(script|link)[^>]+(src|href)="(js|css)\//);   // no file slips past freshFile()
+    expect(html).not.toMatch(/document\.write\(`<script/);   // that loads the scripts one by one: seconds slower
     const loaded = () => page.evaluate(() => [...document.querySelectorAll('script[src], link[rel=stylesheet]')].map(e => e.src || e.href).filter(u => u.startsWith(location.origin)));
     const first = await loaded();
     expect(first.map(u => new URL(u).pathname.slice(1))).toEqual(files);
