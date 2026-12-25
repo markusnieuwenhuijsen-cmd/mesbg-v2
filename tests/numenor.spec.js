@@ -1,5 +1,5 @@
 // Numenor: the three army bonuses (TTA text). Blood of Numenor, The Resolve of Men and The Line of Kings. Units are the Last Alliance ones.
-const { test, expect, startSmall } = require('./helpers');
+const { test, expect, startSmall, dice } = require('./helpers');
 
 const NUM = {
   good: { key: 'NUM', gen: 'Elendil, High King of Gondor and Arnor', warbands: [
@@ -53,4 +53,19 @@ test.describe('Numenor: army bonuses', () => {
     });
     expect(r).toContain('accepts');
   });
+
+  for (const [gap, stays] of [[11.5, true], [12.5, false]])
+    test(`High King of Gondor and Arnor: Elendil's Stand Fast ${stays ? 'holds' : 'does not hold'} a Warrior ${gap}" away`, async ({ app }) => {
+      const { page } = app;
+      await dice(page, 1, 1);   // Elendil, a Legend and the General, passes without dice (Last Stand); the Warrior would fail his own test
+      const r = await page.evaluate(async gap => {
+        const G = ENGINE.G, el = G.models.find(m => m.uid === 'elendil'), w = G.models.find(m => m.uid === 'num_w');
+        G.models.filter(m => m.uid === 'num_w' && m !== w).forEach((m, i) => { m.x = 20; m.z = 30 + i * 2; });
+        G.sides.good.broken = 1; el.x = -10; el.z = 40; w.x = el.x + el.r + w.r + gap; w.z = 40; G.ver++;
+        await ENGINE.beginActivation(el); el.st.act = 2; G.cur = null;
+        await ENGINE.beginActivation(w);
+        return { sees: ENGINE.canSee(w, el), alive: !!w.alive };
+      }, gap);
+      expect(r).toEqual({ sees: true, alive: stays });
+    });
 });
