@@ -1,4 +1,4 @@
-// Heroic Combat (Rules Manual p.64): after a successful Heroic Combat the winners may move or charge again. The Heroic Combat
+// Heroic Combat (Rules Manual, Heroic Combat section): after a successful Heroic Combat the winners may move or charge again. The Heroic Combat
 // must be declared by a Hero on the winning side (when both sides declared one, either counts), and a model gets that move only once a turn.
 const { test, expect, startSmall, dice } = require('./helpers');
 
