@@ -3836,7 +3836,7 @@ function canDismount(m) {
   return G.cur === m.id || !canActivate(m);
 }
 function dismountSpot(m, r, px, pz) {
-  const a0 = Math.atan2(px - m.x, pz - m.z), R = m.r + r + .01, probe = { r, id: m.id, side: m.side, height: U(m).look.height, st: {}, fx: {}, uid: m.uid };
+  const a0 = Math.atan2(px - m.x, pz - m.z), R = m.r + r + .01, probe = { r, id: m.id, side: m.side, height: U(m).look ? U(m).look.height : 1.3, st: {}, fx: {}, uid: m.uid };
   for (let k = 0; k < 36; k++) {
     const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 18, x = m.x + Math.sin(a) * R, z = m.z + Math.cos(a) * R;
     if (terrainBlock(x, z, r, 1) || Math.abs(x) > HALF - r || Math.abs(z) > HALF - r || levelAt(x, z) !== levelAt(m.x, m.z) || onEdge(probe, x, z)) continue;
@@ -7177,7 +7177,7 @@ window.ENGINE = {
  courageAuto, thrown, canSpear,
   get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, forcedCharges, hammerhandHorn, corrupted, spendMight, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, seesToCharge, canSee, hatredOf, dominance, voiceStart, courageBonus, shotsAllowed, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
-  woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
+  doDismount, woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, dropSpot, barrierOf, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, doBarge, doHurl, doRend, stampedeTest, allianceMod, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
