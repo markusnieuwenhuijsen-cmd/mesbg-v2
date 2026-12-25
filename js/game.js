@@ -563,7 +563,7 @@ function buildArmies(roster) {
       // a Siege Engine: the engine (a model that never Activates) and its crew; the Siege Veteran is the warband's Captain
       if (u.siege) {
         const e = makeModel(side, u.siege.unit, i, [], { engine: 1, vet: cap.id }); cap.siegeOf = e.id;
-        e.ammo = { flame: opts.some(o => o && o.ammo === 'flame'), heads: opts.some(o => o && o.ammo === 'heads') };
+        e.ammo = { flame: opts.some(o => o && o.ammo === 'flame'), heads: opts.some(o => o && o.ammo === 'heads') }; if (opts.some(o => o && o.ammo === 'swift')) e.ammo.swift = true;
         const drum = opts.some(o => o && o.crewDrum);
         for (const [cu, n] of u.siege.crew) for (let k = 0; k < n; k++) makeModel(side, cu, i, cu === 'catapult_troll' && drum ? [{ id: 'drum', drum: 1 }] : [], { siegeOf: e.id });
       }
@@ -3154,9 +3154,18 @@ function siegeFiring(e) {
   const rank = o => (o.siegeOf === e.id ? 0 : 10) + (engOf(e).trollLoader && o.uid === 'catapult_troll' ? -2 : 0) + (isHero(o) ? -1 : 0);
   return ok.sort((a, b) => rank(a) - rank(b)).slice(0, k);
 }
+/* its crew's Shoot value: the worst of those who fire it. Siege crew can work any engine of their army; anyone else counts as untrained, 6+ */
+const crewShoot = (e, crew) => Math.max(...crew.map(o => o.siegeOf != null ? S(o).sh : 6)) + (e.st.rotated ? 1 : 0);
+const vetOf = (e, crew) => crew.find(o => isHero(o) && o.siegeOf === e.id && flag(o, 'siegeVet'));
+/* Rapid Fire (Gondor Avenger Bolt Thrower): D6 shots a turn, each a normal shooting attack (doShoot). Swift Reload rolls two dice and takes the highest */
+function rapidShots(e, groups) {
+  const dice = e.ammo && e.ammo.swift ? [d6(), d6()] : [d6()], n = e.st.rapid = Math.max(...dice);
+  groups.push({ label: `Rapid Fire: ${nm(e)}${dice.length > 1 ? ' (Swift Reload: the highest of two)' : ''}`, side: e.side, dice, ok: true, res: `${n} shot${n > 1 ? 's' : ''}` });
+  log(`${nm(e)}: Rapid Fire, ${n} shot${n > 1 ? 's' : ''} this turn.`, e.side);
+}
 function engineCanShoot(e) {
   const k = engOf(e).large ? 2 : 1;
-  if (e.st.shots) return 'has already shot';
+  if ((e.st.shots || 0) >= (engOf(e).rapid && e.st.rapid || 1)) return 'has already shot';
   if (e.st.moved) return 'was moved this turn';
   if (alive(other(e.side)).some(o => baseTouch(o, e))) return 'an enemy is in base contact with it';
   if (siegeFiring(e).length < k) return `needs ${k} crew in base contact who are not in a fight`;
@@ -3165,7 +3174,13 @@ function engineCanShoot(e) {
 /* the 45° Arc of Sight straight ahead of the engine */
 function inArc(e, t) { const a = Math.atan2(t.x - e.x, t.z - e.z), d = Math.hypot(t.x - e.x, t.z - e.z) || 1, w = Math.PI / 8 + Math.atan(t.r / d); let k = a - e.rot; while (k > Math.PI) k -= Math.PI * 2; while (k < -Math.PI) k += Math.PI * 2; return Math.abs(k) <= w; }
 function siegeInfo(e, t) {
-  const E = engOf(e), r = edge(e, t), l = los(e, t);
+  const E = engOf(e);
+  if (E.rapid) {   // it shoots as a normal missile weapon does, but still only within its Arc of Sight
+    const i = shotInfoPlain(e, t);
+    if (t.side === e.side) i.err = 'choose an enemy'; else if (!i.err && !inArc(e, t)) i.err = 'outside its 45° Arc of Sight: turn it in the Move Phase';
+    return i;
+  }
+  const r = edge(e, t), l = los(e, t);
   let err = '';
   const eng = engaged(t);
   const seen = l.vis > 0 || (E.arcing && alive(e.side).some(o => o !== e && !o.engine && canSee(o, t)));
@@ -3213,7 +3228,7 @@ async function ballistaeAssault() {
 async function doSiegeShot(e, t) {
   const why = canShoot(e); if (why) return flash(`${nm(e)}: ${why}.`);
   const info = siegeInfo(e, t); if (info.err) return flash('Cannot shoot: ' + info.err);
-  const E = engOf(e), crew = siegeFiring(e), vet = crew.find(o => isHero(o) && o.siegeOf === e.id && flag(o, 'siegeVet')), foe = other(e.side);
+  const E = engOf(e), crew = siegeFiring(e), vet = vetOf(e, crew), foe = other(e.side);
   // the War Catapult may hurl Severed Heads instead
   let heads = false;
   if (e.ammo && e.ammo.heads) heads = isAI(e.side) ? !!(window.AI && AI.siegeHeads && AI.siegeHeads(e, t)) : (await ask(`<h3>${esc(nm(e))}: ammunition</h3><div class="btnrow col"><button class="seal" data-v="rock">Rocks (Strength ${E.s})</button><button data-v="heads">Severed Heads: the target and every enemy within 3″ take a Courage Test or flee</button></div>`, e.side)).v === 'heads';
@@ -3223,14 +3238,14 @@ async function doSiegeShot(e, t) {
   e.st.shots = 1; e.st.shot = 1; for (const c of crew) c.st.shot = 1;
   arrowFx(e, t);
   // To Hit with the crew's Shoot value (the worst of the firing crew; untrained crew count as 6+), 1 worse if it was turned
-  let need = Math.max(...crew.map(o => o.siegeOf === e.id ? S(o).sh : 6)) + (e.st.rotated ? 1 : 0) + (warded(t, e.side) ? 1 : 0);
+  let need = crewShoot(e, crew) + (warded(t, e.side) ? 1 : 0);
   let h = d6();
   const troll = E.trollLoader && crew.some(o => o.uid === 'catapult_troll');
   if (troll && h < need && h < 6) { groups.push({ label: 'Troll Loader: re-roll the To Hit roll', side: e.side, dice: [h] }); h = d6(); }
   const nat = h;
   if (vet && h < need && h < 6) h = await askMight(vet, h, Math.min(6, need), 'To Hit roll');
   const hit = nat === 6 || h >= need;
-  const crewTxt = crew.map(o => o.siegeOf === e.id ? nm(o) : nm(o) + ' (untrained, 6+)').join(', ');
+  const crewTxt = crew.map(o => o.siegeOf != null ? nm(o) : nm(o) + ' (untrained, 6+)').join(', ');
   groups.push({ label: `${nm(e)} shoots (${Math.min(6, need)}+${e.st.rotated ? ', turned this turn' : ''}) · ${crewTxt}`, side: e.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
   if (!hit) { log(`${nm(e)}'s shot goes wide.`, e.side); tray('Siege Engine', groups); busy = false; afterAction(); return true; }
   // a Battlefield Target: roll on the Scatter Table
@@ -5241,7 +5256,7 @@ function shotInfo(m, e) {
 /* Pinpoint Accuracy (Elfhelm): with his throwing spears no -1 for Moving, and he re-rolls failed To Hit, In The Way and To Wound rolls */
 const pinSpears = m => !!flag(m, 'pinpointSpears') && m.gear.missile === 'tspear';
 function shootNeed(m, e) {
-  let need = flag(m, 'orcArchers') && m.howdah ? m.howdah.sh : S(m).sh;
+  let need = m.engine && engOf(m).rapid ? crewShoot(m, siegeFiring(m)) : flag(m, 'orcArchers') && m.howdah ? m.howdah.sh : S(m).sh;
   const movePen = m.st.moved > 0 && !pinSpears(m) && !(flag(m, 'deadlyShot') && !isCav(m)) && !flag(m, 'tentacles') && !flag(m, 'orcArchers');
   if (movePen) need++;
   if (e.gear.cloak && !isCav(e)) need++;
@@ -5262,7 +5277,7 @@ async function smokeBombed(t) {
   G.ver++;
 }
 async function doShoot(m, e, opt = {}) {
-  if (m.engine) return doSiegeShot(m, e);
+  if (m.engine && !engOf(m).rapid) return doSiegeShot(m, e);
   const why = opt.charge ? '' : canShoot(m); if (why) return flash(`${nm(m)}: ${why}.`);
   const info = shotInfo(m, e); if (info.err) return flash('Cannot shoot: ' + info.err);
   busy = true;
@@ -5270,8 +5285,11 @@ async function doShoot(m, e, opt = {}) {
   const aim = e.howdah && e.howdah.w > 0 ? await aimHowdah(m, e) : 'rider';
   const cavAim = isCav(e) && !e.engine && (flag(m, 'sharpshooter') || m.fx.haccuracy) ? await aimCav(m, e) : null;
   const W = MISSILES[m.gear.missile], groups = [];
-  m.st.shots = (m.st.shots || 0) + 1; m.st.shot = 1;
-  m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m);
+  // a Bolt Thrower: its crew fire it, it keeps its facing, and its Siege Veteran may use his Might To Hit and To Wound (Rules Manual, Siege Veteran)
+  const crew = m.engine ? siegeFiring(m) : [], by = m.engine ? vetOf(m, crew) || m : m;
+  if (m.engine && !m.st.rapid) rapidShots(m, groups);
+  m.st.shots = (m.st.shots || 0) + 1; m.st.shot = 1; for (const c of crew) c.st.shot = 1;
+  if (!m.engine) { m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m); }
   const { need, only6, movePen } = shootNeed(m, e);
   if (W.breath) fireFx(m, e); else arrowFx(m, e);
   let h = d6();
@@ -5282,14 +5300,14 @@ async function doShoot(m, e, opt = {}) {
   // “Tangado haid, leithio i philinn!” (Lindon): a Warrior within 3" of a friendly Hero that did not move re-rolls a failed To Hit roll
   if (h < 6 && (only6 || h < need) && G.sides[m.side].key === 'LIN' && !isHero(m) && !m.st.moved && alive(m.side).some(o => o !== m && isHero(o) && edge(o, m) <= 3)) { groups.push({ label: `${nm(m)}: “Tangado haid!” – re-roll the miss`, side: m.side, dice: [h] }); h = d6(); }
   const nat = h;
-  if (!only6 && h < need && h < 6) h = await askMight(m, h, Math.min(6, need), 'To Hit roll');
+  if (!only6 && h < need && h < 6) h = await askMight(by, h, Math.min(6, need), 'To Hit roll');
   const hit = nat === 6 || (!only6 && h >= need);
   // Smoke Bombs: a natural 1 To Hit means Dalamyr's supply has run out for the rest of the game
   if (W.smoke && nat === 1) { m.gear.missile = m.gear.missile2 || null; delete m.gear.missile2; m.smokeOut = 1; log(`${nm(m)} rolls a 1 with the Smoke Bombs: his supply has run out.`, m.side); }
-  groups.push({ label: `${nm(m)} shoots (${only6 ? '6 only' : need + '+'})${movePen ? ' after moving' : ''}`, side: m.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
+  groups.push({ label: `${nm(m)} shoots (${only6 ? '6 only' : need + '+'})${movePen ? ' after moving' : m.engine && m.st.rotated ? ' after turning' : ''}${m.engine ? `, shot ${m.st.shots} of ${m.st.rapid}` : ''}`, side: m.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
   let tgt = hit ? e : null;
   const wayNeed = flag(m, 'masterArcher') ? 2 : 4;   // Master Archer (King's Huntsman): only a natural 1 fails an In The Way Test
-  const accurate = m.fx.haccuracy || pinSpears(m) || alive(m.side).some(o => o.fx.haccuracy && edge(o, m) <= 6);
+  const accurate = m.fx.haccuracy || pinSpears(m) || !m.engine && alive(m.side).some(o => o.fx.haccuracy && edge(o, m) <= 6);
   const pin = info.eng && flag(m, 'pinpoint'), pointBlank = touching(m, e) && flag(m, 'deadlyShot');
   if (pin) { m.st.shots = shotsAllowed(m); groups.push({ label: 'Pinpoint Shot: no In The Way rolls, uses all his shots', side: m.side, dice: [] }); }
   const noWay = W.tentacles;
@@ -5324,7 +5342,7 @@ async function doShoot(m, e, opt = {}) {
     let part = 'rider';
     if (opt.howdah) part = 'howdah';
     else if (tgt === e && aim === 'howdah' && tgt.howdah.w > 0) part = 'howdah';
-    if (part === 'howdah') { await woundRoll({ src: m, str: W.s, tgt, part, shot: 1, groups, label: `Wound S${W.s} → the Howdah (D${tgt.howdah.d})` }); tgt = null; }
+    if (part === 'howdah') { await woundRoll({ src: by, str: W.s, tgt, part, shot: 1, groups, label: `Wound S${W.s} → the Howdah (D${tgt.howdah.d})` }); tgt = null; }
   }
   if (tgt) {
     let part = 'rider';
@@ -5342,7 +5360,7 @@ async function doShoot(m, e, opt = {}) {
     else {
       const mult = flag(tgt, 'missingScale') && tgt === e && nat === 6 ? W.s : 0;
       if (mult) groups.push({ label: `Missing Scale: a natural 6 on the shot at ${nm(tgt)}`, side: m.side, dice: [] });
-      await woundRoll({ src: m, str: W.s, tgt, part, mod, mult, shot: 1, natReroll: !!(U(m).melee.noldorin && W.thrown), failReroll: pinSpears(m) || !!flag(m, 'baneKings'), groups, label: `Wound S${W.s} → ${part === 'pass' && tgt.pass ? UNITS[tgt.pass.uid].name : part === 'mount' ? MOUNTS[tgt.mount.key].naam : nm(tgt)}` });
+      await woundRoll({ src: by, str: W.s, tgt, part, mod, mult, shot: 1, natReroll: !!(U(m).melee.noldorin && W.thrown), failReroll: pinSpears(m) || !!flag(m, 'baneKings'), groups, label: `Wound S${W.s} → ${part === 'pass' && tgt.pass ? UNITS[tgt.pass.uid].name : part === 'mount' ? MOUNTS[tgt.mount.key].naam : nm(tgt)}` });
       if (W.smoke && tgt && tgt.alive) await smokeBombed(tgt);
     }
     if (W.drag && tgt.alive && !(W.fire && flag(tgt, 'fireImmune'))) dragTo(tgt, m);

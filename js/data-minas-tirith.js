@@ -99,14 +99,13 @@ Object.assign(UNITS, {
 Object.assign(ARMY, {
   MT: {
     naam: 'Minas Tirith', side: 'good',
-    heroes: { cap_mt: 'fortitude' },
+    heroes: { cap_mt: 'fortitude', avenger: 'minor' },
     warriors: ['w_mt', 'knight_mt', 'fountain_guard', 'citadel_guard'],
     regels: [
       ['Faramir’s Charge', 'When a mounted Faramir Charges, friendly Gondor Cavalry Warriors within 6″ of where he began his Activation are Fearless until the end of the turn, and have +1 Fight if they Charge.'],
       ['“Do you think the eyes of the white tower are blind?”', 'Once per game, before the roll for Priority, Denethor may win that roll automatically while he is alive.'],
       ['“Is there a captain here who still has the courage to do his lord’s will?”', 'While Denethor is alive, Faramir passes every Courage Test, and he must Charge if he is able to.'],
-      ['Warbands', 'Citadel Guard may only join the warband of Boromir, Faramir, Denethor or Irolas; a Guard of the Fountain Court only that of Denethor. If Denethor is in the army, he must be the General.'],
-      ['Not in this list yet', 'The Gondor Avenger Bolt Thrower.']
+      ['Warbands', 'Citadel Guard may only join the warband of Boromir, Faramir, Denethor or Irolas; a Guard of the Fountain Court only that of Denethor. If Denethor is in the army, he must be the General.']
     ]
   }
 });
@@ -166,9 +165,36 @@ Object.assign(UNITS, {
 
 Object.assign(ARMY.MT.heroes, {denethor: 'valour',beregond: 'fortitude',cirion: 'fortitude',knight_wt: 'fortitude',hurin: 'valour',ingold: 'fortitude',boromir_wt: 'valour',faramir: 'valour',irolas: 'fortitude'});
 
+/* The Gondor Avenger Bolt Thrower: the builder entry is the Siege Veteran, whose warband holds only the engine and its crew (as in
+   js/data-mordor.js and js/data-corsair.js). `rapid` in its engine: it shoots with doShoot, not with the Scatter Table (js/game.js). */
+Object.assign(MISSILES, { avenger: { naam: 'Avenger Bolt Thrower', r: 36, s: 7, siege: 1 } });
+Object.assign(UNITS, {
+  avenger: {
+    name: 'Minas Tirith Siege Veteran (Avenger Bolt Thrower)', side: 'good', hero: 1, pts: 60, base: 25,
+    entry: 'Gondor Avenger Bolt Thrower', siege: { engine: 'bolt thrower', unit: 'mt_avenger', crew: [['mt_siege_crew', 2]] },
+    kw: ['Man', 'Gondor', 'Infantry'], stats: [6, 3, 4, 3, 5, 1, 1, 7, 7], mwf: [1, 1, 1],
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon', heroics: [], rules: ['Siege Veteran'], flags: { siegeVet: 1 },
+    opts: [{ id: 'swift', naam: 'Swift Reload', pts: 20, ammo: 'swift' }], look: { kind: 'man', style: 'citadel', height: 1.3 }
+  },
+  mt_avenger: {
+    name: 'Gondor Avenger Bolt Thrower', side: 'good', pts: 0, base: 40, engineOnly: 1,
+    kw: ['Siege Engine', 'Gondor'], stats: [0, 0, 0, 7, 9, 0, 3, 0, 0], mwf: null,
+    melee: { type: 'none', unarmed: 1 }, gear: 'Range 0"-36", Strength 7 (Small Siege Engine)',
+    rules: ['Siege Engine (Small)', 'Rapid Fire (Bolt Thrower)'], flags: { siegeEngine: 1, immovable: 1 },
+    engine: { s: 7, min: 0, max: 36, large: 0, direct: 1, rapid: 1 },
+    missile: 'avenger', opts: [], look: { kind: 'siegeBow', height: 1.2 }
+  },
+  mt_siege_crew: {
+    name: 'Minas Tirith Siege Crew', side: 'good', pts: 0, base: 25, crewOnly: 1,
+    kw: ['Man', 'Gondor', 'Infantry'], stats: [6, 3, 4, 3, 5, 1, 1, 7, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon', rules: ['Shieldwall'], flags: { shieldwall: 1 },
+    opts: [], look: { kind: 'man', style: 'citadel', height: 1.3 }
+  }
+});
+
 /* Rule texts for the sheet: [text, built]. Built means the rule's effect is in the engine and has a test. Rules that are not
    built show as "no" on the sheet. A name that another army already defines keeps its text. */
-const MINAS_TIRITH_BUILT = ['Resolute Fighter', 'Son of Gondor', 'Line of Command', 'Protectors of the White Tree', 'Captain of the Citadel Guard', 'Leader (Citadel Guard)', 'Leader (Guard of the Fountain Court)',
+const MINAS_TIRITH_BUILT = ['Rapid Fire (Bolt Thrower)', 'Resolute Fighter', 'Son of Gondor', 'Line of Command', 'Protectors of the White Tree', 'Captain of the Citadel Guard', 'Leader (Citadel Guard)', 'Leader (Guard of the Fountain Court)',
   'Broken Mind', 'Boldest of the Bold', 'The Bladelord\'s Skill', 'In Defence of the King (Hurin)', 'Sworn Protector (Denethor)', 'Defend the White City!', 'Wizard\'s Pupil', 'A Chance for Faramir, Captain of Gondor to show his Quality'];
 for (const [name, text] of Object.entries(MINAS_TIRITH_RULE_TEXT)) {
   if (!(name in RULE_TEXT)) RULE_TEXT[name] = [text, MINAS_TIRITH_BUILT.includes(name) ? 1 : 0];
