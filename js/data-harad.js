@@ -291,6 +291,6 @@ Object.assign(RULE_TEXT, {
   'The Lord of Blades': ['Whenever an enemy Hero in a fight with Amdûr declares a Heroic Strike, Amdûr may declare a Heroic Strike for free.', 1],
   'Durtuz, the Silver Falchion': ['A unique Elven hand-and-a-half weapon. In Strikes against a Hero a natural 5+ always wounds.', 1],
   'Hatred (Spirit)': ['+1 To Wound in Strikes against Spirit models.', 1],
-  'Steely Nerve': ['+2 on the Courage Test to charge a model with Terror.', 1],
+  'Steely Nerve': ['+2 on the Courage Test to charge a model with Terror. Blades of the Dead treat his Courage as 5+.', 1],
   'Twin Blades': ['A Watcher of Kârna with Twin Blades has 2 Attacks.', 1]
 });
