@@ -163,7 +163,7 @@ const PRESETS = {
     { hero: 'harad_chieftain', opts: [], f: [['harad_warrior', 'banner', 1], ['harad_warrior', 'sp', 5]] }
   ],
   // Minas Tirith sample list (Tabletop Admiral profiles and points): the Captain's warband, Irolas with the Citadel Guard,
-  // Ingold with bowmen, and Hurin with Knights of Minas Tirith. Denethor is not in the list yet (his Broken Mind is not built).
+  // Ingold with bowmen, and Hurin with Knights of Minas Tirith.
   MT: [
     { hero: 'cap_mt', opts: [], f: [['w_mt', 'sh', 8], ['w_mt', 'shsp', 2]] },
     { hero: 'irolas', opts: [], f: [['citadel_guard', '', 4]] },
@@ -392,6 +392,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   if (key === 'WH' && wbs.some(w => w.hero === 'grima') && !wbs.some(w => w.hero === 'saruman')) warn.push('Without Saruman, Gríma deploys among the enemy (A Traitor Within).');
   let gen = null;
   if (key === 'MOTW') gen = wbs.find(w => w.hero === 'aragorn');
+  if (key === 'MT' && wbs.some(w => w.hero === 'denethor')) gen = wbs.find(w => w.hero === 'denethor');   // he must be the General
   if (key === 'LIN') gen = wbs.find(w => w.hero === 'gilgalad');
   if (key === 'COR' && !wbs.some(w => w.hero === 'dalamyr')) gen = wbs.find(w => w.hero === 'corsair_captain') || null;
   if (['RT', 'RH', 'RO'].includes(key)) gen = wbs.find(w => w.hero === 'theoden');
