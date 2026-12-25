@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { test, expect } = require('./helpers');
+const { test, expect, seedOf, seedNpc } = require('./helpers');
 
 function playableArmies() {
   // data-mordor.js, data-harad.js, data-harad-army.js and data-rohan.js add their armies to the lists of data.js
@@ -55,7 +55,9 @@ for (const g of GOOD) for (const e of EVIL) for (const scenario of ['to_the_deat
     // NPC games: CI runners are about 5x slower than a local run (a game takes 50-75 s under load locally), so the caps are per game and generous; the timer still ends a stuck game
     test.setTimeout(300000);
     const { page, errors } = app;
-    const over =await page.evaluate(({ g, e, scenario }) => new Promise((res, rej) => {
+    // the same game in every run, so a failure can be played again; the seed comes from the test's title
+    await seedNpc(page, seedOf(test.info().title));
+    const over = await page.evaluate(({ g, e, scenario }) => new Promise((res, rej) => {
       // the first Hero of each army that is allowed, with up to 8 warriors of its first warrior type
       const side = key => {
         const A = ARMY[key], hero = Object.keys(A.heroes).find(h => UNITS[h] && !UNITS[h].unique && UNITS[h].hero) || Object.keys(A.heroes)[0];
