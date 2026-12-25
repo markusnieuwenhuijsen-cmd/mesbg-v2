@@ -1084,7 +1084,7 @@ const ARMY = {
     ]
   },
   LS: {
-    naam: 'Lurtz’s Scouts', side: 'evil',
+    naam: 'Lurtz’s Scouts', side: 'evil', newModels: 1,
     heroes: { lurtz: 'valour', ugluk: 'fortitude', mauhur: 'fortitude', scout_cap: 'fortitude', uruk_shaman: 'minor', uruk_drummer: 'independent' },
     warriors: ['uruk_scout'],
     regels: [
@@ -1095,7 +1095,7 @@ const ARMY = {
     ]
   },
   US: {
-    naam: 'Uglúk’s Scouts', side: 'evil',
+    naam: 'Uglúk’s Scouts', side: 'evil', newModels: 1,
     heroes: { ugluk: 'valour', mauhur: 'fortitude', scout_cap: 'fortitude', grishnakh: 'fortitude', snaga: 'fortitude', orc_cap: 'fortitude', uruk_shaman: 'minor', orc_shaman: 'minor', uruk_drummer: 'independent' },
     warriors: ['uruk_scout', 'orc_w'],
     regels: [
