@@ -435,6 +435,8 @@ function S(m) {
   if (u.shieldBase && m.noShield) d -= 1;
   if (m.gear.armour) d += m.gear.armour;
   if (u.flags.pride && G.models.some(o => o.alive && o.uid === 'imrahil' && o.side === m.side && edge(o, m) <= 3)) f += 1;
+  if (u.flags.ridersOfEorl && G.models.some(o => o.alive && o.uid === 'eorl' && o.side === m.side && edge(o, m) <= 6)) f += 1;   // Riders of Eorl
+  if (m.uid === 'eomer' && m.st && m.st.charged && armyOf(m) === 'GE') f += 1;   // Éomer's Wrath (The Grief of Éomer)
   if (u.flags.twin && G.models.some(o => o.uid === u.flags.twin && o.side === m.side && !o.alive)) s += 1;
   if (m.fx.enrage) { f += 2; s += 2; a += 2; }
   // Kingdom of Rohan: Arise, Riders of Rohan! (+1 Fight on a turn it Charges, within 12" of the army's General) and "Ride for ruin and the world's ending" (+1 Strength for Rohan Cavalry that Charge)
@@ -482,6 +484,8 @@ function spendMight(m, n) {
     if (isHero(m) && kwHas(m, 'Rohan') && alive(m.side).some(b => b.gear.banner && flag(b, 'standard') && edge(b, m) <= 6)) {
       const r = d6(); log(`Royal Standard of Rohan: ${nm(m)} rolls ${r}${r === 6 ? '; the Might point is free' : ''}.`, m.side); if (r === 6) continue;
     }
+    // Legendary Hero (Eorl): the first Might Point he spends each turn is free on a 4+
+    if (flag(m, 'legendaryHero') && m.legend !== G.turn) { m.legend = G.turn; const r = d6(); log(`Legendary Hero: ${nm(m)} rolls ${r}${r >= 4 ? '; the Might point is free' : ''}.`, m.side); if (r >= 4) continue; }
     m.M--;
     // Superior Intellect: each Might point spent comes back on a 4+
     if (flag(m, 'intellect')) { const r = d6(); if (r >= 4) { m.M++; log(`Superior Intellect: ${nm(m)} rolls ${r} and keeps the Might point.`, m.side); } else log(`Superior Intellect: ${nm(m)} rolls ${r}; the Might point is spent.`, m.side); }
@@ -579,6 +583,7 @@ function buildArmies(roster) {
       if (u.warBeast && u.howdahCrew) G.models.filter(m => m.side === side && m.wb === i && u.howdahCrew.includes(m.uid)).slice(0, 12).forEach((m, k) => { m.on = cap.on; m.seat = k + 1; });
       if (u.name === r.gen && sd.general == null) {
         cap.general = 1; sd.general = cap.id;
+        if (r.key === 'GE' && w.hero === 'eomer') cap.priceGrief = 1;   // Éomer's Wrath: always under The Price of Grief
         // The Fleetmaster (Corsair Fleets): the General Captain has 3 Wounds (his 3 Attacks are in S())
         if (r.key === 'COR' && w.hero === 'corsair_captain') cap.w = cap.wMax = 3;
         // Greatest of the Trolls (The Black Gate): a Mordor Troll Chieftain General is a Hero of Valour, Fearless, +1 Might, Will and Fate
@@ -925,6 +930,8 @@ async function getFire(m) {
 /* Sheer Dominance: while Smaug is in range of an objective the enemy counts as having no models there */
 const sheer = (o, side, dist) => G.sides[side] && G.sides[side].key === 'DS' && nearObj(o, side, dist).some(m => flag(m, 'smaug'));
 const objCount = (o, side, dist) => sheer(o, other(side), dist) ? 0 : nearObj(o, side, dist).reduce((n, m) => n + dominance(m), 0);
+/* within range of an Objective or Supply Marker: the 3" of the scenarios */
+const byObjective = m => objLive().some(o => (o.kind === 'obj' || o.kind === 'supply') && Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= 3 + 1e-6);
 const onObj = (m, o) => Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= .12;
 function objPoints(f, e) { if (!f) return 0; if (!e) return 3; if (f >= 2 * e) return 2; return f > e ? 1 : 0; }
 function objHolder(o) { const g = objCount(o, 'good', 3), e = objCount(o, 'evil', 3); return g > e ? 'good' : e > g ? 'evil' : null; }
@@ -1629,9 +1636,9 @@ function intAuto(t, groups) { if (!flag(t, 'intellect')) return false; groups.pu
 function intTest(t, groups) {
   if (intAuto(t, groups)) return true;
   const fog = G.powers.some(p => p.key === 'fog' && G.models[p.caster].alive && G.models[p.caster].side !== t.side && edge(G.models[p.caster], t) <= 6) ? 1 : 0;
-  const eye = eyeNear(t) ? 1 : 0;
-  const r = [d6(), d6()], need = S(t).i, ok = r[0] + r[1] - fog - eye >= need;
-  groups.push({ label: `Intelligence ${nm(t)} ${need}+${fog ? ' -1 Fog' : ''}${eye ? ' -1 the Great Eye' : ''}`, side: t.side, dice: r, ok, res: ok ? 'passed' : 'failed' });
+  const eye = eyeNear(t) ? 1 : 0, ally = alliance(t);
+  const r = [d6(), d6()], need = S(t).i, ok = r[0] + r[1] - fog - eye + ally >= need;
+  groups.push({ label: `Intelligence ${nm(t)} ${need}+${fog ? ' -1 Fog' : ''}${eye ? ' -1 the Great Eye' : ''}${ally ? ' +1 Birth of an Alliance' : ''}`, side: t.side, dice: r, ok, res: ok ? 'passed' : 'failed' });
   return ok;
 }
 async function singSong(m, k, t) {
@@ -2176,6 +2183,13 @@ async function askMight(m, roll, need, label) {
 function sarumanSees(m) { const s = alive('evil').find(o => o.uid === 'saruman'); return s && s !== m && canSee(m, s); }
 /* Crown of Morgul: an enemy within 6" of the Witch-king wearing it, or charging him, cannot pass Courage Tests automatically */
 const crownBlocks = (m, vs) => alive(other(m.side)).some(w => flag(w, 'crown') && (edge(w, m) <= 6 || vs === w));
+/* Bodyguard: the Hero this model guards is the General, or, if he is of another people (Eorl, for the Citadel Guard in Fields of Celebrant), the Hero of
+   the highest Heroic Tier who shares its Faction keyword */
+const guardedHero = m => {
+  const gen = G.models[G.sides[m.side].general], shares = o => ['Gondor', 'Rohan'].some(k => kwHas(m, k) && kwHas(o, k));
+  if (!gen || armyOf(m) !== 'FC' || shares(gen)) return gen;
+  return G.models.filter(o => o.side === m.side && isHero(o) && shares(o)).sort((a, b) => TIERS[b.tier].rank - TIERS[a.tier].rank)[0] || null;
+};
 function courageAuto(m, why, vs) {
   const side = m.side;
   if (crownBlocks(m, vs)) return G.passed[m.id + why] ? 'already passed this turn' : '';
@@ -2183,7 +2197,7 @@ function courageAuto(m, why, vs) {
   if (m.st.farCharge) return 'Faramir’s Charge';
   if (lordsWill(m)) return 'His lord’s will';
   // Bodyguard (Beregond): while the General he guards is alive, he passes every Courage Test (TTA: same Faction as the General)
-  if (flag(m, 'bodyguard') && alive(side).some(o => o.general && o.alive && o.id !== m.id)) return 'Bodyguard';
+  const guarded = flag(m, 'bodyguard') ? guardedHero(m) : null; if (guarded && guarded.alive && !hiddenM(guarded) && guarded !== m) return 'Bodyguard';
   // Aura of Command: the caster and friends within 6"
   const aura = G.powers.find(p => p.key === 'aura' && G.models[p.caster].alive && G.models[p.caster].side === side && edge(G.models[p.caster], m) <= 6);
   if (aura) return 'Aura of Command';
@@ -2203,11 +2217,14 @@ function courageAuto(m, why, vs) {
   if (G.sides[side].key === 'FI' && alive(side).some(o => o.uid === 'theodred' && !hiddenM(o))) return 'Protect the Prince';   // Fords of Isen: everyone is his Sworn Protector
   if (flag(m, 'sworn') && alive().some(o => armySide(o) === side && o.uid === flag(m, 'sworn') && !hiddenM(o))) return 'Sworn Protector';   // Raza, while Suladân lives
   if (hurinGuarded(m)) return 'In Defence of the King';
+  if (armyOf(m) === 'GE' && kwHas(m, 'Rohan')) { if (m.uid === 'eomer') return 'Fear no enemy'; const eo = alive(side).find(o => o.uid === 'eomer' && !hiddenM(o)); if (eo && canSee(m, eo)) return 'Fear no enemy'; }
   if (G.passed[m.id + why]) return 'already passed this turn';
   return '';
 }
+/* Birth of an Alliance (Fields of Celebrant): +1 to Courage and Intelligence Tests within 6" of both a friendly Rohan Hero and a friendly Gondor Hero */
+const alliance = m => armyOf(m) === 'FC' && ['Rohan', 'Gondor'].every(k => alive(m.side).some(o => isHero(o) && kwHas(o, k) && !hiddenM(o) && edge(o, m) <= 6)) ? 1 : 0;
 function courageBonus(m, why) {
-  const side = m.side; let bonus = 0;
+  const side = m.side; let bonus = alliance(m);
   if (m.gob && isCav(m)) bonus++;   // Lethal Union
   if (side === 'good' && G.sides[side].key === 'NUM' && kwHas(m, 'Númenor')) bonus++;   // The Resolve of Men (Numenor): +1 to Courage Tests
   // Ursine Fury: this turn a charge on a Terror model costs -1 on the Courage Test
@@ -2285,6 +2302,9 @@ async function woundRoll(o) {
   if (window.__wounds) window.__wounds.push({ src: o.src ? o.src.id : null, str: o.str, tgt: o.tgt ? o.tgt.id : null, mod: o.mod || 0 });   // read-only test hook
   const { tgt } = o; const part = o.part || 'rider';
   if (o.strike && o.src && o.src.priceGrief) o.failReroll = true;   // The Price of Grief (Éomer)
+  if (o.strike && o.src && o.src.st.charged && isCav(o.src) && G.sides[o.src.side].eorl === G.turn) o.failReroll = true;   // The Charge of Eorl (Fields of Celebrant)
+  if (o.strike && o.src && o.src.st.charged && armyOf(o.src) === 'GE' && kwHas(o.src, 'Gondor')) o.natReroll = true;   // Ride of Dol Amroth (The Grief of Éomer)
+  if (o.strike && o.src && armyOf(o.src) === 'FC' && kwHas(o.src, 'Gondor') && byObjective(o.src)) o.natReroll = true;   // Gondor's Last Defence (Fields of Celebrant)
   if (o.strike && o.src && flag(o.src, 'recklessCharge') && o.src.st.charged) o.failReroll = true;   // Reckless Charge (Théodred)
   // I shall kill you if you touch him (Éowyn): re-roll 1s near Théoden, and every failed roll against the model that slew him
   if (o.strike && o.src && flag(o.src, 'touchHim')) {
@@ -3768,12 +3788,23 @@ async function deathCry() {
 /* Look to the Sun (Riders of Éomer): once per game, when his side starts to Activate in the Move Phase, while Gandalf is alive. Until the end of the
    turn enemies in or Supporting a Combat with friendly Cavalry that Charged this turn have -1 to their Duel Rolls (sunInEyes, in openCombat) */
 async function lookToTheSun(side) {
+  await chargeOfEorl(side);
   const sd = G.sides[side], gandalf = alive(side).find(m => m.uid === 'gandalf_white' && !hiddenM(m));
   if (sd.key !== 'RE' || sd.sun || !gandalf) return;
   const riders = alive(side).filter(m => isCav(m) && !hiddenM(m)), ready = riders.filter(m => !engaged(m) && alive(other(side)).some(o => edge(o, m) <= S(m).mv));
   const go = isAI(side) ? ready.length >= Math.min(4, Math.ceil(riders.length / 2)) && ready.length > 0
     : (await ask(`<h3>Look to the Sun</h3><p>Once per game: until the end of the turn, enemies in Combat with your Cavalry that Charges this turn suffer -1 to their Duel Rolls (${ready.length} rider${ready.length === 1 ? '' : 's'} within reach of an enemy now). Use it this turn?</p><div class="btnrow"><button data-v="y">Look to the Sun</button><button class="seal" data-v="n">Not now</button></div>`, side)).v === 'y';
   if (go) { sd.sun = G.turn; log('Look to the Sun: until the end of the turn, enemies facing Cavalry that Charged have -1 to their Duel Rolls.', side); }
+}
+/* The Charge of Eorl (Fields of Celebrant): once per game at the same moment, while Eorl is alive and mounted. Until the end of the turn his Cavalry must
+   Charge when they Move, if able (forcedCharges), and re-roll failed To Wound rolls in Strikes if they Charged (woundRoll) */
+async function chargeOfEorl(side) {
+  const sd = G.sides[side], eorl = alive(side).find(m => m.uid === 'eorl' && !hiddenM(m) && isCav(m));
+  if (sd.key !== 'FC' || sd.eorl || !eorl) return;
+  const riders = alive(side).filter(m => isCav(m) && !hiddenM(m)), ready = riders.filter(m => !engaged(m) && alive(other(side)).some(o => edge(o, m) <= S(m).mv));
+  const go = isAI(side) ? ready.length >= Math.min(4, Math.ceil(riders.length / 2)) && ready.length > 0
+    : (await ask(`<h3>The Charge of Eorl</h3><p>Once per game: until the end of the turn your Cavalry must Charge when they Move, if able, and re-roll failed To Wound rolls in Strikes if they Charged (${ready.length} rider${ready.length === 1 ? '' : 's'} within reach of an enemy now). Use it this turn?</p><div class="btnrow"><button data-v="y">The Charge of Eorl</button><button class="seal" data-v="n">Not now</button></div>`, side)).v === 'y';
+  if (go) { sd.eorl = G.turn; log('The Charge of Eorl: until the end of the turn his Cavalry must Charge if able, and re-roll failed To Wound rolls if they Charged.', side); }
 }
 const sunInEyes = (m, foes) => { const o = other(m.side); return G.sides[o].sun === G.turn && foes.some(c => isCav(c) && c.st.charged) ? 1 : 0; };
 /* Piercing Cry (The Eagles): once per game at the start of a Move Phase, while Gwaihir lives. Enemies within 6" of him then cannot Charge this turn */
@@ -4164,7 +4195,7 @@ async function doMove(m, x, z, forAI, quiet) {
   if (lust.length) { if (forAI || isAI(m.side)) return doCharge(m, lust[0], forAI); return flash(`Lust for Gold: ${nm(m)} must charge ${lust.map(nm).join(' or ')}, who carr${lust.length > 1 ? 'y' : 'ies'} his gold.`); }
   const bz = berserkTarget(m);
   const fc = bz ? [] : forcedCharges(m);
-  if (fc.length) { if (forAI || isAI(m.side)) return doCharge(m, fc[0], forAI); return flash(`${flag(m, 'recklessCharge') ? 'Reckless Charge' : m.priceGrief ? 'The Price of Grief' : 'Now for wrath, now for ruin'}: ${nm(m)} can charge an enemy, so he must.`); }
+  if (fc.length) { if (forAI || isAI(m.side)) return doCharge(m, fc[0], forAI); return flash(`${flag(m, 'recklessCharge') ? 'Reckless Charge' : m.priceGrief ? 'The Price of Grief' : G.sides[m.side].eorl === G.turn ? 'The Charge of Eorl' : 'Now for wrath, now for ruin'}: ${nm(m)} can charge an enemy, so he must.`); }
   if (bz) { if (forAI || isAI(m.side)) return doCharge(m, bz, forAI); return flash(`${nm(m)} ${bzWhy(m)}: he can charge an enemy, so he must.`); }
   const p = findPath(m, x, z, 'move');
   if (p.err) return flash('Cannot go there: ' + p.err);
@@ -4499,7 +4530,7 @@ const bzWhy = m => lordsWill(m) ? 'must do his lord’s will' : m.st.mindless ? 
 /* Reckless Charge (Théodred), all Cavalry of Ride Out ("Now for wrath, now for ruin, and the red dawn") and, once Théoden or Éowyn has fallen, The Price of Grief (Éomer): when he Moves he must Charge if possible.
    Returns the enemies he can charge, the nearest first. */
 function forcedCharges(m) {
-  if (!(flag(m, 'recklessCharge') || m.priceGrief || (armyOf(m) === 'RO' && isCav(m))) || !m.alive || m.st.moved || m.prone || m.fx.hmarch || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || m.st.noMove || m.st.stunned) return [];
+  if (!(flag(m, 'recklessCharge') || m.priceGrief || (armyOf(m) === 'RO' && isCav(m)) || (isCav(m) && G.sides[m.side].eorl === G.turn)) || !m.alive || m.st.moved || m.prone || m.fx.hmarch || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || m.st.noMove || m.st.stunned) return [];
   const list = [];
   for (const e of foesOf(m.side)) {
     if (e.ringOn || e.traitor || e.on != null || e.engine || edge(m, e) > moveBudget(m) + .2 || !seesToCharge(m, e)) continue;
@@ -7788,7 +7819,7 @@ window.ENGINE = {
   brokenMind, madden, sane, canTake, lend, giveBack, armySide, standing, bondKiller, issueChallenge, allianceMod, mType, doomOn, doomStop,
  poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
  courageAuto, thrown, canSpear,
-  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, piercingCry, corrupted, forcedCharges, hammerhandHorn, elvenArms, baneOf, galadrielsLocks, mountLoosesRider, lookToTheSun, deathCry, deepHorn, passengerOff, passLeft, horseOffers, takeHorse, finishActivation, askMight, seatPassenger, casualties, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
+  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, piercingCry, chargeOfEorl, intTest, corrupted, forcedCharges, hammerhandHorn, elvenArms, baneOf, galadrielsLocks, mountLoosesRider, lookToTheSun, deathCry, deepHorn, passengerOff, passLeft, horseOffers, takeHorse, finishActivation, askMight, seatPassenger, casualties, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, seesToCharge, canSee, hatredOf, dominance, voiceStart, courageBonus, shotsAllowed, doMove, doCharge, pluck, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, dropSpot, barrierOf, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; }, get backG() { return backG; },   // Back Away, Make Way and the Heroic Combat move (tests)
