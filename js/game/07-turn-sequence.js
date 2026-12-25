@@ -73,20 +73,21 @@ async function newTurn() {
     if (use) { G.sides[m.side].eyes = 1; auto = auto ? null : m.side; log('“Do you think the eyes of the White Tower are blind?” Denethor looks into the Palantír.', m.side); }
   }
   if (G.turn === 1) for (const s of ['good', 'evil']) { const el = alive(s).find(m => flag(m, 'foresight')); if (el) { G.sides[s].foresight = d6(); log(`Foresight of the Eldar: ${nm(el)} has ${G.sides[s].foresight} Foresight point${G.sides[s].foresight > 1 ? 's' : ''} to spend on Priority rolls.`, s); } }
-  let winner;
+  let winner, rolled = null;
   for (;;) {
     let g = d6(), e = d6();
     const mb = mirrorPrio(); if (mb === 'good') g++; else if (mb === 'evil') e++;
     if (mb && !auto) log(`The Mirror of Galadriel: ${SIDE[mb].naam} adds 1 to the Priority roll.`, mb);
     if (!auto) { const add = await foresight(g, e); if (add.good) g += add.good; if (add.evil) e += add.evil; }
     if (auto) { winner = auto; tray(`Turn ${G.turn} · priority`, [{ label: 'Palantír', side: auto, dice: [], ok: true, res: `${SIDE[auto].naam} chooses` }]); break; }
+    rolled = [{ label: 'Good', side: 'good', dice: [g] }, { label: 'Evil', side: 'evil', dice: [e] }];
     if (g !== e) { winner = g > e ? 'good' : 'evil'; tray(`Turn ${G.turn} · priority`, [{ label: mb === 'good' ? 'Good (+1 Mirror)' : 'Good', side: 'good', dice: [g] }, { label: mb === 'evil' ? 'Evil (+1 Mirror)' : 'Evil', side: 'evil', dice: [e] }, { label: 'Chooses priority', side: 'n', dice: [], ok: true, res: SIDE[winner].naam }]); break; }
     if (G.turn > 1) { winner = other(G.chooser); tray(`Turn ${G.turn} · priority`, [{ label: 'Good', side: 'good', dice: [g] }, { label: 'Evil', side: 'evil', dice: [e] }, { label: 'Tie: the other player chooses', side: 'n', dice: [], ok: true, res: SIDE[winner].naam }]); break; }
   }
   G.chooser = winner; G.prioWho = winner;
   if (isAI(winner)) { G.priority = window.AI ? AI.choosePriority(winner) : winner; }
   else {
-    const r = await ask(`<h3>Priority – turn ${G.turn}</h3><p><b>${SIDE[winner].naam}</b> chooses who has Priority this turn.</p>
+    const r = await ask(`<h3>Priority – turn ${G.turn}</h3>${rolled ? versusHTML(...rolled) : ''}<p><b>${SIDE[winner].naam}</b> chooses who has Priority this turn.</p>
       <div class="btnrow"><button class="seal" data-v="${winner}">${SIDE[winner].naam} takes Priority</button><button data-v="${other(winner)}">Give it to ${SIDE[other(winner)].naam}</button></div>`, winner);
     G.priority = r.v;
   }

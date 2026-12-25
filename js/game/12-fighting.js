@@ -381,26 +381,26 @@ function renderDuel(result) {
   const D = G.duel, f = D.f;
   animDice = !D.shown; D.shown = 1;
   const all = ['good', 'evil'].flatMap(s => f[s].concat(f.sup[s]).map(i => G.models[i])), names = shortNames(all);
+  const lead = leader(D), g = best(D, 'good'), e = best(D, 'evil');
   const col = side => {
     const list = f[side].map(i => G.models[i]).concat(f.sup[side].map(i => G.models[i])), mx = best(D, side);
     const heroes = !isAI(side) ? list.filter(m => m.alive && isHero(m) && might(m) > 0) : [];
-    return `<div class="col ${side}"><h4>${SIDE[side].naam}${D.shielding[side] ? ' <small>shielding</small>' : ''}</h4>
+    return `<div class="col ${side}"><h4>${SIDE[side].naam}${D.shielding[side] ? ' <small>shielding</small>' : ''}${D.dice[side].length ? `<b class="score ${lead === side ? 'won' : ''}" title="Highest dice">${mx}</b>` : ''}</h4>
       <div class="big">${D.dice[side].map(d => die(d.v, side, d.v === mx)).join('')}</div>
       <ul class="fighters">${list.map(m => `<li${m.alive ? '' : ' class="dead"'}><span class="who" data-mid="${m.id}">${esc(names[m.id])}</span>${f.sup[side].includes(m.id) ? ' <small>support</small>' : ''}</li>`).join('')}</ul>
       ${result ? '' : heroes.map(m => { const own = D.dice[side].filter(d => d.mid === m.id && !d.seb), top = own.length ? Math.max(...own.map(d => d.v)) : 6;
         return `<button data-might="${m.id}" ${top >= 6 ? 'disabled' : ''} title="${esc(nm(m))}: ${esc(mightTxt(m))}">+1 Might${heroes.length > 1 ? ' · ' + esc(names[m.id]) : ''} <small>(${might(m)} left)</small></button>`; }).join('')}</div>`;
   };
-  const lead = leader(D), g = best(D, 'good'), e = best(D, 'evil');
   askOwner = 'any';
   const state = lead ? `<b class="${lead}">${SIDE[lead].naam} leads</b> ${g} – ${e}${g === e ? ' (higher Fight)' : ''}` : `Tie ${g} – ${e}: a roll decides`;
   $('box').innerHTML = `<h3>Duel</h3>
-    <div class="cols">${col('good')}<div class="vs">vs</div>${col('evil')}</div>
+    <div class="cols duel${result ? ' settled' : ''}${animDice && !reduce && !FAST ? ' rolling' : ''}">${col('good')}<div class="vs">vs</div>${col('evil')}</div>
     ${D.notes.length ? `<ul class="dnotes">${D.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     ${result ? `<div class="res">${result}</div><button id="duelClose" class="seal">Continue</button>`
       : `<p class="state">${state}</p>${['good', 'evil'].some(s => !isAI(s) && s !== lead && f[s].concat(f.sup[s]).some(i => G.models[i].alive && isHero(G.models[i]) && might(G.models[i]) > 0)) ? '<p class="sub">The losing side may still add Might.</p>' : ''}<button id="duelGo" class="seal">Resolve the Duel</button>`}`;
   const wasAnim = animDice; animDice = true;
-  $('modal').hidden = false; applyOwner(); ($('duelClose') || $('duelGo')).focus();
-  if ((wasAnim || result) && !reduce && !FAST) { const go = $('duelGo') || $('duelClose'); go.disabled = true; setTimeout(() => { go.disabled = false; go.focus(); }, 1100); }
+  $('modal').hidden = false; applyOwner(); ($('duelClose') || $('duelGo')).focus({ preventScroll: true }); $('box').scrollTop = 0;
+  if ((wasAnim || result) && !reduce && !FAST) { const go = $('duelGo') || $('duelClose'); go.disabled = true; setTimeout(() => { go.disabled = false; go.focus({ preventScroll: true }); }, 1100); }
 }
 $('box').addEventListener('mouseover', e => { const w = e.target.closest('.who'); const id = w ? +w.dataset.mid : null; if (id !== hov) { hov = id; updateRings(); } });
 $('box').addEventListener('mouseleave', () => { if (hov != null) { hov = null; updateRings(); } });
@@ -951,7 +951,7 @@ async function finishDuel(win, why, notes, groups) {
   const html = `<p class="verdict"><b class="${win}">${SIDE[win].naam} wins</b> <small>${esc(why)}</small></p>
     ${hit.length ? `<ul class="outcome">${hit.map(m => `<li><span class="who" data-mid="${m.id}">${esc(names[m.id])}</span> ${fate(m)}</li>`).join('')}</ul>` : ''}
     ${notes.length ? `<ul class="dnotes">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-    ${groups.length ? `<details class="dice"><summary>Show the dice</summary><div class="fresh">${compact(groups).map(rollHTML).join('')}</div></details>` : ''}`;
+    ${groups.length ? `<details class="dice" open><summary>The dice</summary><div class="fresh">${compact(groups).map(rollHTML).join('')}</div></details>` : ''}`;
   if (['good', 'evil'].some(s => !isAI(s)) && !FAST) renderDuel(html);
   else { await sleep(350); closeDuel(); }
 }

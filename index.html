@@ -54,19 +54,23 @@ function freshFile(f) {
 </section>
 
 <!-- Choose army lists -->
-<section id="scrArmies" class="screen" hidden>
-  <div class="page">
+<section id="scrArmies" class="screen" data-aside="good" hidden>
+  <div class="page wide">
     <header class="pagehead"><button class="back" data-go="scrMenu">Back</button><h2 id="armiesTitle">Choose the armies</h2><span></span></header>
     <div class="settings">
       <label>Points per army <select id="ptsLimit"><option>300</option><option>400</option><option selected>500</option><option>600</option><option>700</option><option>800</option><option>1000</option></select></label>
-      <label>Scenario <select id="scenario"></select></label>
-      <label>Battlefield <select id="battlefield"></select></label>
+      <label class="wide">Scenario <select id="scenario"></select></label>
+      <label class="wide">Battlefield <select id="battlefield"></select></label>
       <p id="scenAbout" class="muted scen-about"></p>
       <p id="mapAbout" class="muted scen-about"></p>
       <span id="npcRow" class="npcrow">
         <label>You lead <select id="youSide"><option value="good">Good</option><option value="evil">Evil</option></select></label>
         <label>NPC <select id="npcLevel"><option value="squire">Squire</option><option value="veteran">Veteran</option><option value="warlord">Warlord</option></select></label>
       </span>
+    </div>
+    <div class="armybar">
+      <input type="text" id="armyFind" placeholder="Find an army or a Hero" aria-label="Find an army or a Hero" autocomplete="off" spellcheck="false">
+      <div class="sides"><button data-aside="good"><b>The Free Peoples</b><small></small></button><button data-aside="evil"><b>The Shadow</b><small></small></button></div>
     </div>
     <div class="lists">
       <div class="listcol"><h3 class="good">The Free Peoples</h3><div id="listsGood"></div></div>

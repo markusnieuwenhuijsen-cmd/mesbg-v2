@@ -246,7 +246,7 @@ function drawLists() {
   $('armiesTitle').textContent = R.mode === 'npc' ? 'Choose the armies – against the NPC' : 'Choose the armies – two players';
   for (const side of ['good', 'evil']) {
     const open = LISTS.filter(l => l.side === side && OPEN_LISTS[l.id]);
-    $(side === 'good' ? 'listsGood' : 'listsEvil').innerHTML = `<div class="armies">${open.map(l => armyCard(side, l)).join('')}</div>`;
+    $(side === 'good' ? 'listsGood' : 'listsEvil').innerHTML = armyThemes(side, open);
     $(side === 'good' ? 'futureGood' : 'futureEvil').innerHTML = Object.entries(BOOKS).map(([bk, bn]) => {
       const ls = LISTS.filter(l => l.side === side && l.book === bk && !OPEN_LISTS[l.id]);
       return ls.length ? `<p class="book">${esc(bn)}</p><div class="tiles">${ls.map(l => `<span class="tile locked" title="Not yet worked out"><span>${esc(l.name)}${l.book === 'legacy' ? ' <em class="lg">Legacy</em>' : ''}</span>${LOCK}</span>`).join('')}</div>` : '';
@@ -257,19 +257,42 @@ function drawLists() {
   $('futureTog').setAttribute('aria-expanded', String(showFuture));
   $('futureTog').textContent = showFuture ? 'Hide future armies' : `Show future armies (${nFuture})`;
   document.querySelectorAll('.tile.open').forEach(b => b.onclick = () => { const sd = b.dataset.side; if (R.lists[sd] !== b.dataset.list) { R.lists[sd] = b.dataset.list; R.sides[sd] = preset(b.dataset.list); if (b.dataset.list === 'DS' && R.limit < 700) R.limit = 700; } save(); drawLists(); });
-  $('armyPick').textContent = `${ARMY[R.lists.good].naam} against ${ARMY[R.lists.evil].naam} · ${R.limit} points${R.mode === 'npc' ? ` · you play ${R.you === 'good' ? 'Good' : 'Evil'}` : ''}`;
+const pick = side => { const look = armyLook(R.lists[side]); return `<span class="apick" style="--ac:${look.color}"><span class="crest">${look.svg}</span>${esc(ARMY[R.lists[side]].naam)}</span>`; };
+  $('armyPick').innerHTML = `${pick('good')}<span class="muted">against</span>${pick('evil')}<span class="muted">${R.limit} points${R.mode === 'npc' ? ` · you play ${R.you === 'good' ? 'Good' : 'Evil'}` : ''}</span>`;
+  document.querySelectorAll('.armybar [data-aside]').forEach(b => { b.lastElementChild.textContent = ARMY[R.lists[b.dataset.aside]].naam; });
+  showArmySide($('scrArmies').dataset.aside); findArmies();
 }
-/* a big card for an army that can be played: emblem, name, book and its best-known Heroes */
+/* the playable armies of one side, grouped by people (ARMY_LOOK in look.js) */
+function armyThemes(side, lists) {
+  const by = {}; for (const l of lists) (by[armyLook(OPEN_LISTS[l.id]).group] = by[armyLook(OPEN_LISTS[l.id]).group] || []).push(l);
+  return ARMY_GROUPS.filter(g => by[g]).map(g => `<section class="theme"><h4>${esc(g)}</h4><div class="armies">${by[g].map(l => armyCard(side, l)).join('')}</div></section>`).join('');
+}
+/* a card for an army that can be played: emblem, name and its best-known Heroes */
+const plain = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/’/g, "'");
 function armyCard(side, l) {
   const k = OPEN_LISTS[l.id], A = ARMY[k], pk = R.lists[side] === k, look = armyLook(k);
-  const heroes = Object.entries(A.heroes).filter(([h]) => !UNITS[h].companionOnly).sort((a, b) => TIERS[b[1]].rank - TIERS[a[1]].rank);
-  const names = heroes.slice(0, 3).map(([h]) => hName(h).split(',')[0]);
-  return `<button class="tile open army ${pk ? 'pick' : ''}" data-act="pickarmy" data-list="${k}" data-side="${side}" aria-pressed="${pk}" style="--ac:${look.color}">
+  const heroes = Object.entries(A.heroes).filter(([h]) => !UNITS[h].companionOnly).sort((a, b) => TIERS[b[1]].rank - TIERS[a[1]].rank).map(([h]) => hName(h));
+  const names = heroes.slice(0, 3).map(n => n.split(',')[0]);
+  return `<button class="tile open army ${pk ? 'pick' : ''}" data-act="pickarmy" data-list="${k}" data-side="${side}" data-find="${esc(plain([A.naam, look.group, ...heroes].join(' ')))}" aria-pressed="${pk}" title="${esc(heroes.join(', '))}" style="--ac:${look.color}">
     <span class="crest">${look.svg}</span>
-    <span class="ai"><b>${esc(A.naam)}</b>${A.newModels ? '<span class="nm">(updated models)</span>' : ''}<small>${esc(BOOKS[l.book] || '')}</small>
-      <span class="heroes">${esc(names.join(', '))}${heroes.length > 3 ? ` and ${heroes.length - 3} more` : ''}</span></span>
-    <span class="check" aria-hidden="true">${pk ? 'Chosen' : 'Choose'}</span></button>`;
+    <span class="ai"><b>${esc(A.naam)}${l.book === 'legacy' ? ' <em class="lg">Legacy</em>' : ''}</b>
+      <span class="heroes">${esc(names.join(', '))}</span>${A.newModels ? '<span class="nm">(updated models)</span>' : ''}</span>
+    <span class="check" aria-hidden="true">✓</span></button>`;
 }
+/* the search box: shows only the armies whose name, people or Heroes match */
+function findArmies() {
+  const words = plain($('armyFind').value).split(/\s+/).filter(Boolean);
+  for (const id of ['listsGood', 'listsEvil']) {
+    let n = 0;
+    $(id).querySelectorAll('.theme').forEach(t => { let some = 0; t.querySelectorAll('.army').forEach(b => { b.hidden = !words.every(w => b.dataset.find.includes(w)); if (!b.hidden) some++; }); t.hidden = !some; n += some; });
+    let none = $(id).querySelector('.noarmy'); if (!none) { none = document.createElement('p'); none.className = 'muted noarmy'; none.textContent = 'No army of this side matches.'; $(id).append(none); }
+    none.hidden = n > 0;
+  }
+}
+$('armyFind').oninput = findArmies;
+/* on a phone one side shows at a time */
+function showArmySide(side) { $('scrArmies').dataset.aside = side; document.querySelectorAll('.armybar [data-aside]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.aside === side))); }
+document.querySelectorAll('.armybar [data-aside]').forEach(b => b.onclick = () => showArmySide(b.dataset.aside));
 let showFuture = false;
 $('futureTog').onclick = () => { showFuture = !showFuture; drawLists(); };
 $('ptsLimit').onchange = e => { R.limit = +e.target.value; save(); drawLists(); };
@@ -444,7 +467,7 @@ function drawSide(side) {
     .map(([h, t]) => `<option value="${h}">${esc(hName(h))}${UNITS[h].companion ? ' & ' + esc(UNITS[UNITS[h].companion].name) : ''} – ${UNITS[h].pts} pts (${TIERS[t].naam})${UNITS[h].legacy ? ' · Legacy' : ''}</option>`).join('');
   const who = online() ? 'You' : R.mode === 'npc' ? (R.you === side ? 'You' : 'The NPC') : side === 'good' ? 'Player 1' : 'Player 2';
   const look = armyLook(key);
-  const chooser = online() && !WTNET.ready ? `<section class="onarmies"><h3 class="${side}">Choose your army</h3><div class="armies">${LISTS.filter(l => l.side === side && OPEN_LISTS[l.id]).map(l => armyCard(side, l)).join('')}</div></section>` : '';
+  const chooser = online() && !WTNET.ready ? `<section class="onarmies"><h3 class="${side}">Choose your army</h3>${armyThemes(side, LISTS.filter(l => l.side === side && OPEN_LISTS[l.id]))}</section>` : '';
   box.innerHTML = chooser + `
     <div class="colhead" style="--ac:${look.color}"><span class="crest">${look.svg}</span>
       <div class="cht"><h3 class="${side}">${esc(A.naam)} <small>· ${who}</small></h3>
