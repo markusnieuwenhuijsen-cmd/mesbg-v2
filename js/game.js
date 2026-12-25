@@ -1777,7 +1777,7 @@ function overSpot(m, e) {
     const off = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .15, x = s.x + (s.ax === 'x' ? off : 0), z = s.z + (s.ax === 'z' ? off : 0), p0 = s.ax === 'x' ? x : z;
     if (p0 < s.lo - .2 || p0 > s.hi + .2 || Math.hypot(x - m.x, z - m.z) > budget + 1e-6 || blockedAt(x, z, m, 0) || endTether(m, x, z)) continue;
     if (alive(e.side).some(o => o !== e && o.on == null && Math.hypot(x - o.x, z - o.z) - o.r - m.r <= .06 && Math.abs(levelAt(x, z) - levelAt(o.x, o.z)) < .3)) continue;
-    const p = Math.hypot(x - m.x, z - m.z) < .02 ? { pts: [[m.x, m.z], [x, z]], cost: 0 } : findPath(m, x, z, 'charge'); if (p.err || p.cost > budget + 1e-6) continue;
+    const p = Math.hypot(x - m.x, z - m.z) < .02 ? { pts: [[m.x, m.z], [x, z]], cost: 0 } : findPath(m, x, z, 'charge', e); if (p.err || p.cost > budget + 1e-6) continue;
     if (!best || p.cost < best.cost) best = { x, z, cost: p.cost, pts: p.pts, also: [], over: 1 };
     break;
   }
@@ -1797,8 +1797,8 @@ function costMul(m, x, z) {
   if (area.kind === 'wood' && (isCav(m) ? MOUNTS[m.mount.key].woodland : flag(m, 'woodland'))) return vine ? 2 : 1;
   if (isCav(m)) return MOUNTS[m.mount.key].mearas ? 2 : 4; return 2;
 }
-function buildGrid(m, mode) {
-  const key = m.id + mode + G.ver;
+function buildGrid(m, mode, target) {
+  const key = m.id + mode + (target ? target.id : '') + G.ver;
   if (gridCache && gridCache.key === key) return gridCache;
   const blk = new Uint8Array(GN * GN), en = alive(other(m.side)).filter(e => e !== m);
   const czs = en.filter(e => hasCZ(e) && !unseen(m, e)), startIn = czs.filter(e => edge(m, e) < 1 && !czStops(e, m.x, m.z, m));   // Control Zones do not change while the grid is built
@@ -1806,7 +1806,10 @@ function buildGrid(m, mode) {
     const x = -HALF + (gx + .5) * GS, z = -HALF + (gz + .5) * GS;
     let b = blockedAt(x, z, m, 0, null, 1) ? 1 : 0;
     if (!b && heldAt(m, x, z, ledgeAt(x, z))) b = 1;
-    if (!b && mode === 'move') for (const e of czs) {
+    // a charge that is inside its target's Control Zone may ignore the other enemies' zones (p.27-28, Examples 6-9)
+    const inTarget = !!target && Math.hypot(x - target.x, z - target.z) - target.r - m.r < 1 - 1e-3;
+    if (!b && (mode === 'move' || target) && !inTarget) for (const e of czs) {
+      if (e === target) continue;
       const ed = Math.hypot(x - e.x, z - e.z) - e.r - m.r;
       if (ed < 1 && !czStops(e, x, z, m)) { if (startIn.includes(e)) { if (ed < edge(m, e) - .05) { b = 1; break; } } else { b = 1; break; } }
     }
@@ -1817,7 +1820,12 @@ function buildGrid(m, mode) {
 function segClear(m, x0, z0, x1, z1, mode, target) {
   const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / .1)), en = alive(other(m.side)).filter(e => !unseen(m, e));
   const startIn = en.filter(e => hasCZ(e) && edge(m, e) < 1 && !czStops(e, m.x, m.z, m));
-  let lv = levelAt(x0, z0), rim = LEDGES.length && ledgeEdge(x0, z0, m.r) ? -1 : null;
+  let lv = levelAt(x0, z0), rim = LEDGES.length && ledgeEdge(x0, z0, m.r) ? -1 : null, inT = false;
+  // a charge that Jumps, Leaps or Climbs is forced over the terrain: where it lands is handled by landedFoe (the Jump landing rule)
+  // the zones that count here, worked out once: hasCZ is slow, and this runs at every step of the path
+  const czs = mode === 'move' || (mode === 'charge' && target) ? en.filter(e => hasCZ(e)) : [];
+  let forced = null, skipCZ = false;   // forced: a Jump or Climb in this segment, worked out only when a zone is in the way (cheap, so asked late)
+  const isForced = () => forced == null ? (forced = crossings(m, [[x0, z0], [x1, z1]]).length > 0) : forced;
   for (let i = 1; i <= n; i++) {
     const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
     const r = blockedAt(x, z, m, 0, target, 1); if (r) return r;
@@ -1830,10 +1838,12 @@ function segClear(m, x0, z0, x1, z1, mode, target) {
       lv = l;
     }
     const held = heldAt(m, x, z, up); if (held) return `${nm(held)} defends the ${up ? 'ledge' : 'barrier'}`;
-    if (mode === 'move') for (const e of en) {
-      if (!hasCZ(e)) continue;
+    // a charge: the first Control Zone it enters must be its target's; once inside that, it may ignore the others (p.27-28)
+    if (mode === 'charge' && target && !inT && Math.hypot(x - target.x, z - target.z) - target.r - m.r < 1 - 1e-3) inT = true;
+    if (mode === 'move' || (mode === 'charge' && target && !inT && !skipCZ)) for (const e of czs) {
+      if (e === target) continue;
       const ed = Math.hypot(x - e.x, z - e.z) - e.r - m.r;
-      if (ed < 1 - 1e-3 && !czStops(e, x, z, m)) { if (!startIn.includes(e)) return 'Control Zone of ' + nm(e); if (ed < edge(m, e) - .05) return 'closer to ' + nm(e); }
+      if (ed < 1 - 1e-3 && !czStops(e, x, z, m)) { if (mode === 'charge' && isForced()) { skipCZ = true; break; } if (!startIn.includes(e)) return 'Control Zone of ' + nm(e); if (ed < edge(m, e) - .05) return 'closer to ' + nm(e); }
     }
   }
   return '';
@@ -1855,7 +1865,7 @@ function findPath(m, tx, tz, mode, target) {
     return { pts: [[m.x, m.z], [tx, tz]], cost: Math.hypot(tx - m.x, tz - m.z) };
   }
   if (!segClear(m, m.x, m.z, tx, tz, mode, target)) { const pts = [[m.x, m.z], [tx, tz]]; return { pts, cost: pathCost(m, pts) }; }
-  const grid = buildGrid(m, mode).blk;
+  const grid = buildGrid(m, mode, mode === 'charge' ? target : null).blk;
   const ci = (x, z) => [Math.max(0, Math.min(GN - 1, Math.floor((x + HALF) / GS))), Math.max(0, Math.min(GN - 1, Math.floor((z + HALF) / GS)))];
   const [sx, sz] = ci(m.x, m.z), [ex, ez] = ci(tx, tz);
   const gscore = new Float32Array(GN * GN).fill(Infinity), from = new Int32Array(GN * GN).fill(-1), closed = new Uint8Array(GN * GN);
