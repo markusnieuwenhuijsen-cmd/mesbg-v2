@@ -5622,7 +5622,7 @@ async function resolveDuel() {
     if (flag(w, 'whirl') && D.dice[win].some(d => d.mid === w.id && d.nat === 6)) { attacks *= 2; notes.push(`Whirl of Blades: ${nm(w)} rolled a natural 6 and strikes twice as often.`); log(`Whirl of Blades: ${nm(w)} strikes twice as often.`, w.side); }
     const pick = () => { if (mb) return mb.alive ? mb : null; const a = aim[w.id] != null ? tg.find(x => x.id === aim[w.id] && x.alive) : null; return a || autoPick(tg); };
     const first = pick();
-    if (first && trapped.size) notes.push(`${nm(w)}: ${attacks} Attack${attacks > 1 ? 's' : ''} – each one against a Prone or Trapped model counts as two Strikes.`);
+    if (first && trapped.size) notes.push(`${nm(w)}: ${attacks} Attack${attacks > 1 ? 's' : ''} – each one is aimed at one model, with two To Wound rolls if it is Prone or Trapped.`);
     const strikeAt = async (t, free) => {
         if (!await pastBarrier(w, t)) return;
         const part = isCav(t) ? easier(str, t) : 'rider';
@@ -5640,10 +5640,11 @@ async function resolveDuel() {
         if (t.alive && (w.gear.club || (w.gear.flail && D.use2h[w.id]))) (w.st.struck = w.st.struck || []).push(t.id);
     };
     for (let i = 0; i < attacks; i++) {
-      let t = pick(); if (!t) break;
+      const t = pick(); if (!t) break;
       const n = trapped.has(t.id) ? 2 : 1;
-      for (let k = 0; k < n; k++) {
-        if (!t.alive) { t = pick(); if (!t) break; }   // a Strike left over goes to the next model
+      // Rules Manual p.52: a Strike against a Trapped model is two To Wound rolls against that same model. If the first
+      // roll slays it, the second is lost: it never goes to another model, so a model slays at most one enemy per Attack.
+      for (let k = 0; k < n && t.alive; k++) {
         await strikeAt(t);
         // Monsters in Combat (Rules Manual p.89): a Strike that slays gives one free Strike against each model that was Supporting the slain one
         if (t.alive || !w.alive || !isMonster(w) || flag(w, 'warBeast')) continue;
@@ -5912,7 +5913,7 @@ async function askStrikes(list, trapped, autoPick, side) {
   const rows = list.map(({ m, tg, sup }) => { const def = autoPick(tg);
     return `<div class="hrow"><p class="hn"><span class="who" data-mid="${m.id}">${esc(names[m.id])}</span>${sup ? ' <small>supporting</small>' : ''} strikes</p>
       <div class="pills" role="radiogroup" aria-label="Target for ${esc(names[m.id])}">${tg.map(t => `<label class="who" data-mid="${t.id}"><input type="radio" name="s${m.id}" value="${t.id}"${t === def ? ' checked' : ''}><span>${esc(names[t.id])}${trapped.has(t.id) ? ' · ×2' : ''}${t.wMax > 1 ? ` · ${t.w}W` : ''}</span></label>`).join('')}</div></div>`; }).join('');
-  const r = await ask(`<h3>Choose your targets</h3><p class="sub">Point at a name to find the model on the table. ×2: Trapped, each Strike counts double.</p>${rows}<div class="btnrow"><button class="seal" data-v="ok">Strike</button></div>`, side);
+  const r = await ask(`<h3>Choose your targets</h3><p class="sub">Point at a name to find the model on the table. ×2: Trapped, each Strike makes two To Wound rolls against that model.</p>${rows}<div class="btnrow"><button class="seal" data-v="ok">Strike</button></div>`, side);
   const out = {};
   for (const { m } of list) if (r.vals && r.vals['s' + m.id] != null && r.vals['s' + m.id] !== '') out[m.id] = +r.vals['s' + m.id];
   return out;
