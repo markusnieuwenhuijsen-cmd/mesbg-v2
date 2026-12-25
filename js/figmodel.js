@@ -20,7 +20,7 @@
   };
   // THE TABLE is split by army: each js/figs/<army>.js adds its units with FigFiles.add(). A unit key -> its sculpted
   // files by kind ('archer', 'spear', 'sword'; 'hero' for a named hero on foot, 'mounted' for the same hero on his
-  // horse, 'banner', 'mirror'). A kind without files leaves that figure code-built. To add a model: add its GLB files
+  // horse, 'banner', 'mirror', 'twohand' for a two-handed weapon). A kind without files leaves that figure code-built. To add a model: add its GLB files
   // to models/, then one entry in the army's file. The base disc is measured from each file, so no size is typed in.
   const FILES = {};
   window.FigFiles = {
@@ -84,6 +84,8 @@
     const mt = m.gear && m.gear.missile && typeof MISSILES !== 'undefined' ? MISSILES[m.gear.missile] : null;
     if (mt && mt.bow) return 'archer';
     if (m.gear && (m.gear.spear || m.gear.woodSpear)) return 'spear';
+    // a two-handed weapon takes its own model, when the unit has one (its sword kind stays one-handed)
+    if (m.gear && m.gear.twoH && FILES[m.uid] && FILES[m.uid].twohand) return 'twohand';
     if (m.gear && m.gear.shield && FILES[m.uid] && FILES[m.uid].shield) return 'shield';
     return 'sword';
   }
