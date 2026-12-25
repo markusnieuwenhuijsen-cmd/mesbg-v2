@@ -6,7 +6,14 @@
 <title>War Table</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css">
+<script>
+/* GitHub Pages lets a browser keep a file for 10 minutes, so a refresh could still run the old code. Over the web each page
+   load asks for our own files under a new address (?v=…), so it always gets the newest. freshFile() writes a normal tag at its own
+   spot, so the files still load in the order below. A folder opened from disk (file://) needs no stamp. */
+const STAMP = location.protocol === 'file:' ? '' : '?v=' + Date.now().toString(36);
+function freshFile(f) { document.write(f.endsWith('.css') ? `<link rel="stylesheet" href="${f}${STAMP}">` : `<script src="${f}${STAMP}"><\/script>`); }
+</script>
+<script>freshFile('css/style.css')</script>
 </head>
 <body>
 <div id="view"></div>
@@ -197,44 +204,44 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="js/data.js"></script>
-<script src="js/data-mordor.js"></script>
-<script src="js/data-harad.js"></script>
-<script src="js/data-gundabad.js"></script>
-<script src="js/data-harad-army.js"></script>
-<script src="js/data-rohan.js"></script>
-<script src="js/data-fellowship.js"></script>
-<script src="js/models.js"></script>
-<script src="js/figmodel.js"></script>
-<script src="js/figs/lothlorien.js"></script>
-<script src="js/figs/rivendell.js"></script>
-<script src="js/figs/white-hand.js"></script>
-<script src="js/figs/lastalliance.js"></script>
-<script src="js/figs/men-of-the-west.js"></script>
-<script src="js/figs/lurtz-scouts.js"></script>
-<script src="js/figs/ugluk-scouts.js"></script>
-<script src="js/figs/desolator.js"></script>
-<script src="js/figs/dragons.js"></script>
-<script src="js/figs/moria.js"></script>
-<script src="js/figs/beornings.js"></script>
-<script src="js/figs/minas-morgul.js"></script>
-<script src="js/figs/black-gate.js"></script>
-<script src="js/figs/legions-of-mordor.js"></script>
-<script src="js/figs/gundabad.js"></script>
-<script src="js/figs/fellowship.js"></script>
-<script src="js/figs/rohan.js"></script>
-<script src="js/figs/great-eye.js"></script>
+<script>freshFile('js/data.js')</script>
+<script>freshFile('js/data-mordor.js')</script>
+<script>freshFile('js/data-harad.js')</script>
+<script>freshFile('js/data-gundabad.js')</script>
+<script>freshFile('js/data-harad-army.js')</script>
+<script>freshFile('js/data-rohan.js')</script>
+<script>freshFile('js/data-fellowship.js')</script>
+<script>freshFile('js/models.js')</script>
+<script>freshFile('js/figmodel.js')</script>
+<script>freshFile('js/figs/lothlorien.js')</script>
+<script>freshFile('js/figs/rivendell.js')</script>
+<script>freshFile('js/figs/white-hand.js')</script>
+<script>freshFile('js/figs/lastalliance.js')</script>
+<script>freshFile('js/figs/men-of-the-west.js')</script>
+<script>freshFile('js/figs/lurtz-scouts.js')</script>
+<script>freshFile('js/figs/ugluk-scouts.js')</script>
+<script>freshFile('js/figs/desolator.js')</script>
+<script>freshFile('js/figs/dragons.js')</script>
+<script>freshFile('js/figs/moria.js')</script>
+<script>freshFile('js/figs/beornings.js')</script>
+<script>freshFile('js/figs/minas-morgul.js')</script>
+<script>freshFile('js/figs/black-gate.js')</script>
+<script>freshFile('js/figs/legions-of-mordor.js')</script>
+<script>freshFile('js/figs/gundabad.js')</script>
+<script>freshFile('js/figs/fellowship.js')</script>
+<script>freshFile('js/figs/rohan.js')</script>
+<script>freshFile('js/figs/great-eye.js')</script>
 
-<script src="js/models-mordor.js"></script>
-<script src="js/models-eye.js"></script>
-  <script src="js/models-harad.js"></script>
-<script src="js/maps.js"></script>
-<script src="js/game.js"></script>
-<script src="js/ai.js"></script>
-<script src="js/usage.js"></script>
-<script src="js/record.js"></script>
-<script src="js/look.js"></script>
-<script src="js/builder.js"></script>
-<script src="js/net.js"></script>
+<script>freshFile('js/models-mordor.js')</script>
+<script>freshFile('js/models-eye.js')</script>
+  <script>freshFile('js/models-harad.js')</script>
+<script>freshFile('js/maps.js')</script>
+<script>freshFile('js/game.js')</script>
+<script>freshFile('js/ai.js')</script>
+<script>freshFile('js/usage.js')</script>
+<script>freshFile('js/record.js')</script>
+<script>freshFile('js/look.js')</script>
+<script>freshFile('js/builder.js')</script>
+<script>freshFile('js/net.js')</script>
 </body>
 </html>
