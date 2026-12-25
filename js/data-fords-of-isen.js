@@ -9,7 +9,8 @@ Object.assign(ARMY, {
       ['Protect the Prince', 'Friendly models gain Sworn Protector (Théodred): while Théodred is alive and on the battlefield, they pass every Courage Test.'],
       ['Resolute Rohirrim', 'If your Army is Broken, friendly models gain Dominant (2).'],
       ['The Courage of Elfhelm', 'If Théodred is Engaged in Combat within 6" of Elfhelm, enemy models may not make Strikes against Théodred if there is another model they could make Strikes against instead.'],
-      ['Composition', 'Théodred is compulsory and always the General. Up to half of the warriors may carry throwing spears.']
+      ['Composition', 'Théodred is compulsory and always the General. He always has his shield. Up to half of the warriors may carry throwing spears.']
     ]
   }
 });
+UNITS.theodred.mustMount = { FI: ['sh'] };   // compulsory wargear in this list

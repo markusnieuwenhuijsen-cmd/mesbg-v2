@@ -22,15 +22,16 @@ test('units, Heroic tiers and options', async ({ app }) => {
 
 test('Théodred is compulsory and the General; half of the warriors may carry throwing spears; Riders count as bows', async ({ app }) => {
   const r = await app.page.evaluate(() => {
-    const c = (h, f, key = 'FI') => WTB.check('good', { good: [{ hero: h, opts: [], f }] }, { good: key }, 500);
+    const c = (h, f, key = 'FI') => WTB.check('good', { good: [{ hero: h, opts: h === 'theodred' ? ['sh'] : [], f }] }, { good: key }, 500);
     const spears = n => [{ uid: 'w_rohan', opt: 'shts', n }, { uid: 'w_rohan', opt: 'sh', n: 10 - n }];
     return {
-      without: c('elfhelm', []).err.length, gen: WTB.check('good', { good: [{ hero: 'elfhelm', opts: [], f: [] }, { hero: 'theodred', opts: [], f: [] }] }, { good: 'FI' }, 500).gen,
+      without: c('elfhelm', []).err.length, gen: WTB.check('good', { good: [{ hero: 'elfhelm', opts: [], f: [] }, { hero: 'theodred', opts: ['sh'], f: [] }] }, { good: 'FI' }, 500).gen,
+      bare: WTB.check('good', { good: [{ hero: 'theodred', opts: [], f: [] }] }, { good: 'FI' }, 500).err.length,
       five: c('theodred', spears(5)).err.length, six: c('theodred', spears(6)).err.length, rohan: c('theodred', spears(5), 'KR').err.length,
       riders: c('theodred', [{ uid: 'rider_rohan', opt: '', n: 3 }]).bows, riderSpears: c('theodred', [{ uid: 'rider_rohan', opt: 'ts', n: 3 }]).throws
     };
   });
-  expect(r).toEqual({ without: 1, gen: 'Théodred, Prince of Rohan', five: 0, six: 1, rohan: 1, riders: 3, riderSpears: 3 });
+  expect(r).toEqual({ without: 1, gen: 'Théodred, Prince of Rohan', bare: 1, five: 0, six: 1, rohan: 1, riders: 3, riderSpears: 3 });
 });
 
 test('Protect the Prince and Resolute Rohirrim', async ({ app }) => {
