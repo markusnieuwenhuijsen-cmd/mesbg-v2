@@ -13,6 +13,21 @@ const PRESETS = {
     // Victory Points on the table and the NPC slew him in 34 of 36 test games.
     { hero: 'cap_rohan', opts: ['heavy', 'sh'], f: [['w_rohan', 'shts', 2]] }
   ],
+  KR: [
+    { hero: 'eomer', opts: ['ff'], f: [['w_rohan', 'sh', 4]] },
+    { hero: 'cap_rohan', opts: ['heavy', 'sh'], f: [['w_rohan', 'sh', 2]] },
+    { hero: 'theoden', opts: [], f: [['rohan_outrider', '', 4], ['rider_rohan', '', 3]] },
+    { hero: 'deorwine', opts: [], f: [['w_rohan', 'sh', 6]] }
+  ],
+  FP: [
+    { hero: 'aragorn', opts: [], f: [] },
+    { hero: 'boromir', opts: [], f: [] },
+    { hero: 'gandalf_grey', opts: [], f: [] },
+    { hero: 'pippin_fp', opts: [], f: [] }
+  ],
+  EG: [
+    { hero: 'gwaihir', opts: [], f: [['great_eagle', '', 3]] }
+  ],
   LL: [
     { hero: 'galadriel', opts: [], f: [['gal_w', 'guard', 4], ['gal_w', 'bow', 2]] },
     { hero: 'haldir', opts: ['bow'], f: [['gal_w', 'shsp', 4], ['gal_w', 'bow', 2], ['gal_w', 'banner', 1]] },
@@ -88,6 +103,14 @@ const PRESETS = {
     { hero: 'scout_cap', opts: [], f: [['uruk_scout', 'sh', 3], ['uruk_scout', 'bow', 2], ['uruk_scout', 'banner', 1]] },
     { hero: 'chieftain', opts: [], f: [['wildman', 'lsfb', 2], ['wildman', 'sp', 2], ['wildman', '2h', 2], ['warg_rider', 'shts', 1]] },
     { hero: 'orc_cap', opts: [], f: [] }
+  ],
+  HAR: [
+    { hero: 'war_mumak', opts: [], f: [['harad_warrior', 'sp', 6]] },
+    { hero: 'harad_taskmaster', opts: [], f: [['harad_warrior', 'bow', 3], ['harad_warrior', 'sp', 3]] },
+    { hero: 'harad_chieftain', opts: [], f: [['harad_warrior', 'banner', 1], ['harad_warrior', 'sp', 5]] }
+  ],
+  GUN: [
+    { hero: 'azog', opts: ['harm'], f: [['gundabad_troll', 'club', 1], ['gundabad_war_bat', null, 2], ['gundabad_berserker', '2h', 4], ['gundabad_orc_warrior', 'sh', 4], ['gundabad_orc_warrior', 'bsh', 1]] }
   ]
 };
 let R;
@@ -235,7 +258,8 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (fu.must && !o) err.push(`${fu.name} must choose an equipment option.`);
       const mis = (o && o.missile) || fu.missile;
       // Rivendell: with Elrond in the army, Rivendell Knights do not count towards the Bow Limit
-      if (mis && MISSILES[mis].bow && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond'))) bows += f.n;
+      // Kingdom of Rohan (TTA Composition): Riders of Rohan do not count towards the Bow Limit
+      if (mis && MISSILES[mis].bow && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond')) && !(key === 'KR' && f.uid === 'rider_rohan')) bows += f.n;
       if (o && o.missile && MISSILES[o.missile].thrown) throws += f.n;
       if (fu.cavalry) cav += f.n;
       if (fu.flags.eagle) eagles += f.n;
@@ -248,8 +272,9 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (key === 'LOM' && !unitLegal(key, w.hero, f.uid)) err.push(lomWhy(w.hero, f.uid));
     }
   });
-  const bowLimit = Math.ceil(warriors / 3), thrLimit = Math.ceil(warriors / 3);
-  if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (a third of the warriors).`);
+  // Harad: up to half of the warriors may carry bows (Tabletop Admiral adjustLimits, bow 50%)
+  const bowLimit = Math.ceil(warriors * (key === 'HAR' ? 1 / 2 : 1 / 3)), thrLimit = Math.ceil(warriors / 3);
+  if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (${key === 'HAR' ? 'half' : 'a third'} of the warriors).`);
   if (throws > thrLimit) err.push(`Too many throwing weapons: ${throws}, at most ${thrLimit}.`);
   if (pts > limit) err.push(`${pts} points is more than the limit of ${limit}.`);
   if (!wbs.length) err.push('Add at least one warband.');
@@ -264,6 +289,10 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     const hasC = h => wbs.some(w => w.hero === h);
     if (hasC('dalamyr') && hasC('corsair_captain_leader')) err.push('Dalamyr cannot be taken with a Corsair Captain Leader.');
     if (!hasC('dalamyr') && !hasC('corsair_captain')) err.push('A Corsair Fleets army must include a Corsair Captain, who is always the General (unless Dalamyr is taken).');
+  }
+  if (key === 'EG') {
+    const n = uid => wbs.reduce((s, w) => s + w.f.reduce((a, f) => a + (f.uid === uid ? f.n : 0), 0), 0);
+    if (n('fledgeling') > n('great_eagle')) err.push('The Eagles may not include more Fledgeling Great Eagles than Great Eagles.');
   }
   if (key === 'DN' && !wbs.some(w => w.hero === 'dragon')) err.push('Dragons of the North must include a Dragon as its General.');
   if (key === 'DS' && !wbs.some(w => w.hero === 'smaug')) err.push('Desolator of the North must include Smaug.');

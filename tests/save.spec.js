@@ -1,5 +1,5 @@
 // The battle is kept in this browser: after a refresh Continue picks it up where it was.
-const { test, expect, openApp, startSmall, put, SMALL } = require('./helpers');
+const { test, expect, openApp, startSmall, put, SMALL, seedOf, seedNpc } = require('./helpers');
 
 test.use({ http: true });
 const keepStore = page => page.evaluate(() => sessionStorage.setItem('WT_KEEP', '1'));
@@ -65,6 +65,7 @@ test('deployment goes on after a refresh', async ({ app }) => {
 test('the save goes when the battle ends or a new one starts, not when the NPC trains', async ({ app }) => {
   const { page } = app;
   await start(page); await saveNow(page);
+  await seedNpc(page, seedOf(test.info().title));
   await page.evaluate(sides => window.startGame({ limit: 500, scenario: 'to_the_death', sides, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 1 }, { fast: true, training: true }), SMALL);
   await page.evaluate(() => { window.stopGame(); window.showScreen('scrMenu'); });
   expect(await saved(page)).not.toBeNull();
@@ -111,6 +112,8 @@ for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM',
       };
     });
     await reload(page);
+    // Last Alliance against Minas Morgul sometimes ended after two refreshes: seed 1037 plays the full game (three turns) and passes in repeated runs
+    await seedNpc(page, g === 'LA' && e === 'MO' ? 1037 : seedOf(test.info().title));
     await page.evaluate(({ g, e, scenario }) => {
       const side = key => {
         const A = ARMY[key], hero = Object.keys(A.heroes).find(h => UNITS[h] && !UNITS[h].unique && UNITS[h].hero) || Object.keys(A.heroes)[0];

@@ -7,7 +7,8 @@ const { test, expect, startSmall, put } = require('./helpers');
 function load() {
   const ctx = { window: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'maps.js'), 'utf8'), ctx);
-  const data = vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8') + '\n;({ ARMY, OPEN_LISTS })', {});
+  const src = ['data.js', 'data-mordor.js', 'data-harad.js', 'data-harad-army.js', 'data-eagles.js', 'data-rohan.js', 'data-fellowship.js', 'data-gundabad.js'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
+  const data = vm.runInNewContext(src + '\n;({ ARMY, OPEN_LISTS })', {});
   return { MAPS: ctx.window.MAPS, ORDER: ctx.window.MAP_ORDER, ...data };
 }
 const { MAPS, ORDER, ARMY, OPEN_LISTS } = load();
@@ -213,7 +214,10 @@ NEW.forEach((k, i) => {
     test(`NPC game on ${k}, ${g} vs ${e}, ${scenario}: the armies close in and fight to the end`, async ({ app }) => {
       test.setTimeout(300000);
       const { page, errors } = app;
-      const r = await page.evaluate(({ g, e, scenario, k }) => new Promise((res, rej) => {
+      // The NPC's random choices come from Math.random, so the game is seeded from the test name: a failing game can be replayed exactly with the same seed.
+      const seed = [...test.info().title].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
+      const r = await page.evaluate(({ g, e, scenario, k, seed }) => new Promise((res, rej) => {
+        let s = seed; Math.random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
         const side = key => {
           const A = ARMY[key], hero = Object.keys(A.heroes).find(h => UNITS[h] && !UNITS[h].unique && UNITS[h].hero) || Object.keys(A.heroes)[0];
           const w = A.warriors.find(u => UNITS[u] && !UNITS[u].hero && !UNITS[u].crew);
@@ -223,15 +227,17 @@ NEW.forEach((k, i) => {
         const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + (ENGINE.G && ENGINE.G.phase) + ', turn ' + (ENGINE.G && ENGINE.G.turn) + ', prompt ' + (document.getElementById('modal').hidden ? 'none' : 'open'))), 240000);
         window.startGame({ limit: 500, scenario, map: k, sides: { good: side(g), evil: side(e) }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 5 },
           { fast: true, training: true, onOver: o => { clearTimeout(t); const G = ENGINE.G;
-            const moved = G.models.filter(m => start[m.id] && Math.hypot(m.x - start[m.id][0], m.z - start[m.id][1]) > 3).length;
-            res({ o, moved, n: G.models.length, dead: G.models.filter(m => !m.alive).length, map: G.map }); } });
+            const moved = G.models.filter(m => start[m.id] && (!m.alive || Math.hypot(m.x - start[m.id][0], m.z - start[m.id][1]) > 3)).length; // a model slain in the fight took part, it counts as moved
+            const still = G.models.filter(m => m.alive && start[m.id] && Math.hypot(m.x - start[m.id][0], m.z - start[m.id][1]) <= 3).map(m => `${m.side} ${m.uid} at ${m.x.toFixed(1)},${m.z.toFixed(1)}${m.st && m.st.noMove ? ' (no move)' : ''}`);
+            res({ o, moved, n: G.models.length, dead: G.models.filter(m => !m.alive).length, map: G.map, turn: G.turn, still }); } });
         start = ENGINE.G.models.map(m => [m.x, m.z]);
-      }), { g, e, scenario, k });
+      }), { g, e, scenario, k, seed });
       expect(r.map).toBe(k);
       expect(['good', 'evil', null]).toContain(r.o.win);
-      // most of the models leave their deployment spot, and the fighting costs lives: nobody is stuck behind the scenery
-      expect(r.moved).toBeGreaterThan(r.n / 2);
-      expect(r.dead).toBeGreaterThan(0);
+      // most of the models leave their deployment spot or take part in the fight: nobody is stuck behind the scenery
+      expect(r.moved, `seed ${seed}, turn ${r.turn}, still in place: ${r.still.join('; ')}`).toBeGreaterThan(r.n / 2);
+      // the armies engaged: somebody was slain, or every model moved (a domination game can be won with no casualties)
+      expect(r.dead > 0 || r.moved === r.n, `seed ${seed}, turn ${r.turn}, no casualties and not every model moved`).toBe(true);
       expect(errors).toEqual([]);
     });
   }

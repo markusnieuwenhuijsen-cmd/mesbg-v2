@@ -1347,10 +1347,23 @@ function dweller() {
 }
 const RIV = /rivendell|gilgalad|elrond|erestor|glorfindel|arwen|lindir|cirdan|rivStormcaller/i;
 /* Bouwt een figuur voor een model in het spel. */
+// the cloth of a unit's banner: its own (look.banner, per army where there is one), else that of its people
+function bannerKindOf(m) {
+  const look = (window.WT_U ? window.WT_U(m) : UNITS[m.uid]).look || {}, style = look.style || '';
+  if (look.banner) return BANNERS[look.banner + armyKeyOf(m)] ? look.banner + armyKeyOf(m) : look.banner;
+  if (m.side === 'good') return look.kind === 'elf' ? (RIV.test(style) ? 'rivendell' : 'lorien') : /rohan/.test(style) ? 'rohan' : /dolAmroth/.test(style) ? 'dolamroth' : 'gondor';
+  return look.kind === 'uruk' ? 'uruk' : /dun/.test(style) ? 'dunland' : look.kind === 'goblin' ? 'moria' : 'orc';
+}
 function buildFigure(m) {
   const u = window.WT_U ? window.WT_U(m) : UNITS[m.uid], look = u.look, team = m.side === 'good' ? 0x2a5aa8 : 0x9c2a1e;
   const g = new THREE.Group();
   const r = m.r;
+  // a unit with a sculpted file (figs/*.js) uses it even without a code look (noModel units with a GLB)
+  if (!look && !(window.FigModel && FigModel.applies(m))) {   // a unit whose model is not linked yet (noModel): a plain base with the same selection ring
+    g.add(base(r, team));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r + .07, r + .2, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = .03; g.add(ring); g.userData.ring = ring; g.userData.body = g; return g;
+  }   // a unit whose model is not linked yet (noModel): a plain base
   if (window.FigModel && FigModel.applies(m)) return FigModel.build(m, r, team);   // sculpted model, when loaded
   if (m.on == null) g.add(base(r, team));   // a model riding a War Beast stands in its Howdah, not on a base
   const body = new THREE.Group(); body.position.y = .13; g.add(body);
@@ -1399,7 +1412,7 @@ function buildFigure(m) {
   if (og.missile === 'whip') gear.whip = 1;
   if (og.banner) {
     gear.banner = 1;
-    gear.bannerKind = (look.banner && (BANNERS[look.banner + armyKeyOf(m)] ? look.banner + armyKeyOf(m) : look.banner)) || (m.side === 'good' ? (look.kind === 'elf' ? (RIV.test(look.style || '') ? 'rivendell' : 'lorien') : /rohan/.test(look.style || '') ? 'rohan' : /dolAmroth/.test(look.style || '') ? 'dolamroth' : 'gondor') : look.kind === 'uruk' ? 'uruk' : /dun/.test(look.style || '') ? 'dunland' : look.kind === 'goblin' ? 'moria' : 'orc');
+    gear.bannerKind = bannerKindOf(m);
   }
   if (og.shield || (u.shieldBase && !m.noShield)) gear.shield = look.shield || { gondor: 'gondor', gondorCaptain: 'gondor', rohan: 'rohan', rohanCaptain: 'rohan', rohanLord: 'rohan', dolAmroth: 'dolamroth', dolAmrothCaptain: 'dolamroth', dolAmrothLord: 'dolamroth', frida: 'round', numenor: 'gondor', numenorCaptain: 'gondor', elendil: 'gondor', isildur: 'gondor' }[look.style]
     || (look.kind === 'elf' ? (RIV.test(look.style || '') ? 'rivendell' : 'lorien') : look.kind === 'goblin' ? (/blackshield/.test(look.style || '') ? 'blackshield' : 'moria') : look.kind === 'orc' ? 'orc' : look.kind === 'uruk' ? 'uruk' : look.kind === 'hobbit' ? (look.style === 'rohan' ? 'rohan' : 'gondor') : 'plain');

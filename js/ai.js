@@ -135,7 +135,7 @@ function standingThreat(m, side) {
 }
 function bestCharge(m, side) {
   const x = E(); let best = null;
-  if (m.st.atDouble != null || m.prone || m.arrived === x.G.turn) return null;
+  if (m.st.atDouble != null || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
   for (const e of x.foesOf(side)) {
     if (x.edge(m, e) > x.moveBudget(m) + .2) continue;
     if (!x.canSee(m, e)) continue;
@@ -952,12 +952,18 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     const x = E(), G = x.G, dec = {};
     for (const { m, opts } of list) {
       let pick = null;
+      // Monstrous Rampage: the free Heroic Combat of a Mûmak's rider, when the Mûmak is likely to slay everyone it fights
+      if (phase === 'fight' && m.on != null) {
+        const b = G.models[m.on], f = G.fights.find(f => f[side].includes(m.on));
+        if (f && opts.includes('Heroic Combat') && x.heroicCost(m, 'Heroic Combat') === 0 && f[x.other(side)].reduce((s, i) => s + G.models[i].w, 0) <= x.S(b).a) dec[m.id] = 'Heroic Combat';
+        continue;
+      }
       const score = (h, v) => { if (opts.includes(h) && (!pick || v > pick.v)) pick = { h, v }; };
       const en = x.foesOf(side), dN = en.length ? Math.min(...en.map(e => x.edge(m, e))) : 99;
       if (phase === 'move') {
         if (G.sides[side].broken) score('Heroic Resolve', 2);
         // Might wins fights: march only while the enemy is still two moves away and a Might point is left for the fighting
-        if (dN > x.S(m).mv * 2 + 2 && x.might(m) >= 2) score('Heroic March', 1.1);
+        if (dN > x.S(m).mv * 2 + 2 && (x.might(m) >= 2 || x.heroicCost(m, 'Heroic March') === 0)) score('Heroic March', 1.1);
         if (G.priority !== side && dN <= x.moveBudget(m) + 1) score('Heroic Move', 1.3);
         if (x.U(m).powers && x.will(m) >= 1 && dN <= 14) score('Heroic Channelling', .9 * W(side, 'magic'));
       } else if (phase === 'shoot') {
@@ -981,7 +987,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       }
       if (phase === 'fight' && (x.flag(m, 'demon') || x.flag(m, 'narsil')) && opts.includes('Heroic Combat')) { dec[m.id] = 'Heroic Combat'; continue; }
       if (!pick) continue;
-      const cost = 1, after = x.might(m) - cost;
+      const cost = pick.h === 'Heroic March' ? Math.min(1, x.heroicCost(m, pick.h)) : 1, after = x.might(m) - cost;
       const val = pick.v * W(side, 'heroicUse') - cost * (.35 + .25 * W(side, 'mightKeep')) - (after < 1 ? .25 : 0) + noise(side) * .2;
       if (val > .25) dec[m.id] = pick.h;
     }
