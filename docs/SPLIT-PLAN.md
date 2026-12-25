@@ -14,7 +14,7 @@ Both are handled by the rule below: the files are the old file cut into pieces, 
 ## The rule for every step
 - Move code only. No renames, no rewrites, no fixes in the same PR.
 - The concatenation of the new files, in `index.html` order, equals the old `game.js` (check with a diff script before the PR).
-- The full test suite runs (`npm test`, all four shards) before the PR is merged.
+- The full test suite runs (`npm test`, all shards) before the PR is merged.
 - Global names stay the same, so `window.ENGINE`, `window.startGame` and the other `window.*` names keep working.
 
 ## Steps

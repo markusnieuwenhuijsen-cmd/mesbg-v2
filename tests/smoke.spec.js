@@ -10,12 +10,17 @@ function playableArmies() {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const files = [...new Set([...html.matchAll(/js\/(data[\w-]*\.js)/g)].map(m => m[1]))];
   const src = files.map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
-  return vm.runInNewContext(src + '\n;({ ARMY, OPEN_LISTS })', {});
+  return vm.runInNewContext(src + '\n;({ ARMY, OPEN_LISTS, LISTS })', {});
 }
 
 test('every unlocked army list has an army', () => {
   const { ARMY, OPEN_LISTS } = playableArmies();
   for (const key of Object.values(OPEN_LISTS)) expect(ARMY[key], key).toBeTruthy();
+});
+
+test('every unlocked army list can be picked: its key is the id of a list on the start screen', () => {
+  const { LISTS, OPEN_LISTS } = playableArmies(), ids = LISTS.map(l => l.id);
+  expect(Object.keys(OPEN_LISTS).filter(k => !ids.includes(k))).toEqual([]);
 });
 
 test.describe('with the 3D table drawn', () => {
