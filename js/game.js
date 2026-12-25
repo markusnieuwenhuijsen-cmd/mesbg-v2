@@ -3405,8 +3405,13 @@ async function aiEngines(side) {
     if (engineMoveWhy(e)) continue;
     const E = engOf(e), foes = alive(other(side)).filter(o => !o.engine && o.on == null && edge(e, o) >= E.min && edge(e, o) <= E.max);
     if (!foes.length || foes.some(o => inArc(e, o) && !siegeInfo(e, o).err)) continue;
-    const t = window.AI && AI.engineAim ? AI.engineAim(e, foes) : foes.sort((a, b) => edge(e, a) - edge(e, b))[0];
-    if (t) await moveEngine(e, t.x, t.z, true);
+    // towards the target that brings the most enemies it could then shoot into its arc; the nearest enemy when it can shoot nobody
+    const rot = e.rot, face = o => { e.rot = Math.atan2(o.x - e.x, o.z - e.z); };
+    foes.sort((a, b) => edge(e, a) - edge(e, b));
+    const clear = foes.filter(o => { face(o); return !siegeInfo(e, o).err; }), n = o => { face(o); return clear.filter(q => inArc(e, q)).length; };
+    const t = clear.length ? clear.map(o => ({ o, n: n(o) })).reduce((a, b) => b.n > a.n ? b : a).o : foes[0];
+    e.rot = rot;
+    await moveEngine(e, t.x, t.z, true);
   }
 }
 /* End Phase: an enemy in base contact with a Siege Engine that did nothing but move this turn (no shooting, casting or fighting,
@@ -7826,7 +7831,7 @@ window.ENGINE = {
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, doBarge, doHurl, doRend, stampedeTest, allianceMod, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
   canShoot, poisonNow, costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, d6, newTurn, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
-  moveGreatEye, greatEyeRing, eyeNear, eyeSpots, eyeScore, doSiegeShot, moveEngine, engineMoveWhy, siegeInfo, siegeFiring, disableEngines, inArc, flingBack, ballistaeAssault, mindlessTest, smokeBombed,
+  moveGreatEye, greatEyeRing, eyeNear, eyeSpots, eyeScore, doSiegeShot, aiEngines, moveEngine, engineMoveWhy, siegeInfo, siegeFiring, disableEngines, inArc, flingBack, ballistaeAssault, mindlessTest, smokeBombed,
   doTrample, runStampede, stampedes, stampedeTest, tramplePath, syncAboard, ridersOf, seatOf, chargedStr, howdahGone, beastSlain, fallFrom, aimHowdah, startMovePhase,
   unitWith, wound, knockDown, flushThrown, mountLoosesRider, doSupport, supportSpot, canSpear, supportingNow, outnumbered, engaged, thrown, afterObstacle, obstacleTests, breathFire, placeNests, moveNest, goldSetup, goldPickup, goldDeath, reclaimGold, lustTargets, goldVP, hoardGold, hoardRoll, cannotGetOut, backAwaySpot, canWill, durburzWill, callousLeadership, survivalInstinct, afterStrikes, doMaw, doMomentum, makeModel, marauderLoss, marauderThrown, deathTouch, paralyse, paralyseRecover, sizeModel, select, figure: id => objs[id], canChangeForm, changeForm, formSpot, berserkTarget, heroicFor, heroicOrder, startFightPhase, nextShoot, looseList, shootBar, ursineFury, greatResilience, doCrush, bannerFor, kitOf, passBanner, nextMove, heroIcon
 };

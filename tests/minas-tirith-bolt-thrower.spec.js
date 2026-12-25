@@ -114,17 +114,32 @@ test('it cannot shoot outside its arc, beyond 36", into a fight, past a friend, 
   expect(r.moved).toContain('was moved');
 });
 
+test('the NPC turns an engine towards enemies it can shoot, not towards the nearest one behind a friend', async ({ app }) => {
+  const id = await setUp(app.page);
+  const r = await app.page.evaluate(async id => {
+    const G = ENGINE.G, M = i => G.models[i], e = M(id.e), at = (i, x, z) => { M(i).x = x; M(i).z = z; };
+    // the nearest Orc stands behind a friend, two others to the left at 90 degrees: turned to those, the engine can shoot
+    at(id.orcs[1], 9, -16); at(id.w, 6, -16); at(id.orcs[0], -12, -15); at(id.orcs[2], -12, -17); at(id.cap, 20, 20);
+    G.phase = 'move'; G.active = 'good'; G.ctrl.good = 'ai'; for (const m of G.models) m.st = {}; e.st.pushers = [id.vet, ...id.crew]; G.ver++;
+    await ENGINE.aiEngines('good'); G.ctrl.good = 'human';
+    G.phase = 'shoot'; const err = ENGINE.shotInfo(e, M(id.orcs[0])).err;
+    return { turned: e.st.rotated, left: Math.sin(e.rot) < -.9, err };
+  }, id);
+  expect(r).toEqual({ turned: 1, left: true, err: '' });
+});
+
 for (const scenario of ['to_the_death', 'domination']) {
   test(`NPC game with two Bolt Throwers, ${scenario}: they shoot and the game ends without errors`, async ({ app }) => {
     test.setTimeout(150000);
     const r = await app.page.evaluate(scenario => new Promise((res, rej) => {
       const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + (ENGINE.G && ENGINE.G.phase))), 130000);
       const good = { key: 'MT', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', opt: 'sh', n: 8 }] }, { hero: 'avenger', opts: ['swift'], f: [] }, { hero: 'avenger', opts: [], f: [] }] };
+      let shots = 0; const shoot = ENGINE.doShoot; ENGINE.doShoot = (m, e, o) => { if (m.uid === 'mt_avenger') shots++; return shoot(m, e, o); };   // counted here: the log keeps only its last lines
       window.startGame({ limit: 500, scenario, sides: { good, evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: WTB.preset('WH') } }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 4 },
-        { fast: true, training: true, onOver: o => { clearTimeout(t); res({ win: o.win, log: document.body.textContent.includes('Rapid Fire') || JSON.stringify(ENGINE.G.log || '').includes('Rapid Fire') }); } });
+        { fast: true, training: true, onOver: o => { clearTimeout(t); res({ win: o.win, shots }); } });
     }), scenario);
     expect(['good', 'evil', null]).toContain(r.win);
-    expect(r.log).toBe(true);
+    expect(r.shots).toBeGreaterThan(0);
     expect(app.errors).toEqual([]);
   });
 }
