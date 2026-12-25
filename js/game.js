@@ -6214,7 +6214,7 @@ const blocked = () => !!G && G.phase !== 'over' && (aiTurn() || (!!NET && !G.bac
 function renderHint() {
   const h = $('hint'); if (h.classList.contains('bad') || !G) return;
   const side = SIDE[G.active] && SIDE[G.active].naam; let t = '';
-  if (G.backPick) t = `${G.backPick.name || 'The model'} loses: tap where it backs away (1″ in a straight line).`;
+  if (G.backPick) t = `${G.backPick.name || 'The model'} loses: tap on the gold band where it backs away (1″ in a straight line).`;
   else if (tool === 'measure') t = 'Measuring tape: click a start point and an end point. Esc stops.';
   else if (tool === 'eye') t = 'Model’s eye view: drag to look around. Esc or the button returns.';
   else if (focusF) { const F = fightMembers(focusF); t = `Fight: ${F.good.map(nm).join(', ')} against ${F.evil.map(nm).join(', ')}${F.sg.length + F.se.length ? ' (with spear support)' : ''}. Hover a name in the panel to find the model.`; }
@@ -6489,21 +6489,23 @@ function placeBadges() {
 function afterAction() { clearPrev(); refresh(); }
 
 const selG = new THREE.Group(), prevG = new THREE.Group(), measG = new THREE.Group(), backG = new THREE.Group(); scene.add(selG, prevG, measG, backG);
-/* the legal Back Away marks for a model that the losing player moves by hand: a gold dot and ring on each line's end */
+/* the legal Back Away directions for a model that the losing player moves by hand: a gold band just outside its base,
+   one 10° piece for each legal line, so no direction goes unmarked and a wide base never hides the marks */
+const BACKTAP = Math.PI / 3;   // a tap up to 60° beside a legal line still picks it
 function syncBackPick() {
   clearG(backG);
   if (!G || !G.backPick || !G.models[G.backPick.id]) return;
-  const m = G.models[G.backPick.id], base = G.backPick.base || 0, step = Math.PI / 18;
-  const ringM = new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: .95, side: THREE.DoubleSide, depthWrite: false });
-  const discM = new THREE.MeshBasicMaterial({ color: 0xfff1c2, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false });
+  const m = G.models[G.backPick.id], half = Math.PI / 36, r0 = m.r + .1, r1 = m.r + .5;
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: .85, side: THREE.DoubleSide, depthWrite: false });
   for (const c of G.backPick.all) {
-    // every 30° is drawn, so the marks do not overlap; a tap anywhere near a 10° line still picks it
-    const k = Math.round((Math.atan2(c.x - m.x, c.z - m.z) - base) / step);
-    if (((k % 3) + 3) % 3 !== 0) continue;
-    const y = heightAt(c.x, c.z) + .08;
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(.15, 32), discM), ring = new THREE.Mesh(new THREE.RingGeometry(.15, .23, 40), ringM);
-    disc.rotation.x = ring.rotation.x = -Math.PI / 2; disc.position.set(c.x, y, c.z); ring.position.set(c.x, y + .002, c.z);
-    backG.add(disc, ring);
+    const a = Math.atan2(c.x - m.x, c.z - m.z), v = [];
+    const at = (t, r) => { const x = m.x + Math.sin(t) * r, z = m.z + Math.cos(t) * r; return [x, heightAt(x, z) + .08, z]; };
+    for (let i = 0; i < 4; i++) {
+      const t0 = a - half + i * half / 2, t1 = t0 + half / 2;
+      v.push(...at(t0, r0), ...at(t0, r1), ...at(t1, r1), ...at(t0, r0), ...at(t1, r1), ...at(t1, r0));
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    const piece = new THREE.Mesh(g, mat); piece.renderOrder = 2; backG.add(piece);
   }
 }
 const clearG = g => { while (g.children.length) { const c = g.children.pop(); c.traverse && c.traverse(o => { o.geometry && o.geometry.dispose(); }); } };
@@ -6593,12 +6595,13 @@ async function clickAt(model, pt, shift) {
     // priority in the Fight Phase, which closes the board for every other click, but not this one
     const b = G.backPick, bm = G.models[b.id];
     if (!bm || !mine(bm.side) || !pt) return;
-    // the player points the way: the legal line nearest to the direction of the tap is taken (within 30°)
+    // the player points the way: the legal line nearest to the direction of the tap is taken (within 60°)
     const ang = (x, z) => Math.atan2(x - bm.x, z - bm.z), a0 = ang(pt.x, pt.z);
     const off = c => { let d = Math.abs(ang(c.x, c.z) - a0) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
     let best = null, bd = 1e9;
     for (const c of b.all) { const d = off(c); if (d < bd) { bd = d; best = c; } }
-    if (!best || Math.hypot(pt.x - bm.x, pt.z - bm.z) < .25 || bd > Math.PI / 6) return flash(`${nm(bm)} can only Back Away 1″ in a straight line: tap in the direction you want it to go.`);
+    if (!best || Math.hypot(pt.x - bm.x, pt.z - bm.z) < .25) return flash(`Tap beside ${nm(bm)}, on the gold band, to choose where it backs away.`);
+    if (bd > BACKTAP) return flash(`${nm(bm)} cannot Back Away in that direction: tap on the gold band.`);
     G.backPick = null; syncBackPick(); netSnapSoon(); b.res(best); return;
   }
   if (G.phase === 'over' || blocked()) { if (model) select(model.id); return; }
@@ -7242,7 +7245,7 @@ window.ENGINE = {
   get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, letGoOn, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, seesToCharge, canSee, hatredOf, dominance, voiceStart, courageBonus, shotsAllowed, doMove, doCharge, pluck, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
-  doBackAway, dropSpot, barrierOf, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
+  doBackAway, dropSpot, barrierOf, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; }, get backG() { return backG; },   // Back Away, Make Way and the Heroic Combat move (tests)
   cavCharging, best, leader, topF, spendMight, hcMoveTo, hcMv, pushOut, doCompel, doBarge, doHurl, doRend, stampedeTest, allianceMod, sleep, refresh, get FAST() { return FAST; }, LOWWALLS, WALLS, HALF, AREAS, TREES, ROCKS, HILLS, areaAt, inDifficult, setMap, get MAP() { return MAP; }, get dbg() { return { busy, aiBusy, modal: !$('modal').hidden, sel, cur: G && G.cur }; }, snap, get cam() { return { camera, controls }; }, supportSpot, doSupport, snapTarget, badgesOf, supportReach, contactSpots, spotCache, tray, die, get UI() { return UI; }, applyView,
   /* used by the automated tests */
   canShoot, poisonNow, costMul, pathCost, objPoints, objHolder, objCount, casualties, pairCombats, openCombat, hasShield, setupObjectives, courage, foresight, drumsDeep, drumsInTheDeep, allianceMod, allianceRe, takeShards, endPhase, figureOpacity: id => { let o = 1; const g = objs[id]; if (g && g.userData.body) g.userData.body.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) o = Math.min(o, mt.transparent ? mt.opacity : 1); }); return o; }, d6, newTurn, challengeTargets, issueChallenge, chalFoe, fireOK, getFire, fireObj, shieldReady, shieldShootable, aimShield, animosity, scoutsMod, uglukStart, cunningMind, resolveDuel, flagOf: flag, invokeBruinen, bruinenSpots, stanceRe, armyResist, freePoints, resist, mType, mustCharge, ringPut, ringOff, sauronsWill, setGhost, canRing,
