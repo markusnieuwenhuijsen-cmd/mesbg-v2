@@ -11,9 +11,7 @@
     // Ringwraith (Minas Morgul): his foot model and his horse
     wraith_b: { hero: one('mm_ringwraith_foot'), mounted: one('mm_ringwraith_horse') },
     kardush: { hero: one('mm_kardush') },
-    morannon_cap: { hero: one('mm_morannon_captain') },
-    mordor_cap: { hero: one('mm_orc_captain') },           // Orc Commander (proposal, see models-check/twijfelgevallen-mordor.md)
-    taskmaster: { hero: one('mm_taskmaster') },
+    // the Morannon Orc Captain, Mordor Orc Captain and Taskmaster: one model per weapon, in great-eye.js
     mordor_drummer: { hero: one('mm_drummer'), own: ['drum'] },  // the drum is part of the sculpt
     mordor_orc: warrior('mm_orc_warrior'),           // Orc Warrior (LOTR_Evil), as the Mordor Orc
     morannon_orc: warrior('mm_morannon_warrior'),

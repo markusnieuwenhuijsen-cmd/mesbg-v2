@@ -116,6 +116,9 @@ const PRESETS = {
     { hero: 'war_mumak', opts: [], f: [['harad_warrior', 'sp', 6]] },
     { hero: 'harad_taskmaster', opts: [], f: [['harad_warrior', 'bow', 3], ['harad_warrior', 'sp', 3]] },
     { hero: 'harad_chieftain', opts: [], f: [['harad_warrior', 'banner', 1], ['harad_warrior', 'sp', 5]] }
+  ],
+  GUN: [
+    { hero: 'azog', opts: ['harm'], f: [['gundabad_troll', 'club', 1], ['gundabad_war_bat', null, 2], ['gundabad_berserker', '2h', 4], ['gundabad_orc_warrior', 'sh', 4], ['gundabad_orc_warrior', 'bsh', 1]] }
   ]
 };
 let R;
