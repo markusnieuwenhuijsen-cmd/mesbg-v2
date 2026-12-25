@@ -824,6 +824,7 @@ function dominance(m) {
   if (m.engine) return 0;   // a Siege Engine never holds an objective
   let d = 1;
   for (const r of U(m).rules || []) { const k = /^Dominant \((\d+)\)/.exec(r); if (k) d = Math.max(d, +k[1]); }
+  if (m.gear.horn) d = Math.max(d, 2);   // War Horn: Dominant (2)
   if (isCav(m) && MOUNTS[m.mount.key].dominant) d = Math.max(d, MOUNTS[m.mount.key].dominant);
   const tw = flag(m, 'twin'); if (tw && alive(m.side).some(o => o.uid === tw && edge(o, m) <= 3)) d = Math.max(d, 2);
   if (mGoblin(m) && alive(m.side).some(o => o !== m && flag(o, 'mithrilCrown') && edge(o, m) <= 3)) d = Math.max(d, 2);
@@ -2148,7 +2149,7 @@ async function woundRoll(o) {
   const durtuz = !!(o.strike && o.src && flag(o.src, 'durtuz') && isHero(tgt));   // Durtuz: a natural 5+ always wounds a Hero
   const blades = !o.useStr && o.strike && o.src && flag(o.src, 'blades');   // Blades of the Dead: Defence counts as 10 minus Courage
   const D = o.useStr ? (part === 'mount' ? MOUNTS[tgt.mount.key].s : isCav(tgt) ? U(tgt).stats[3] + (tgt.fx.enrage ? 2 : 0) : S(tgt).s)
-    : blades ? Math.max(1, 10 - (part === 'mount' ? MOUNTS[tgt.mount.key].c + (tgt.mount.drained || 0) : S(tgt).c)) : partD(tgt, part);
+    : blades ? Math.max(1, 10 - (part === 'mount' ? MOUNTS[tgt.mount.key].c + (tgt.mount.drained || 0) : flag(tgt, 'steely') ? Math.min(5, S(tgt).c) : S(tgt).c)) : partD(tgt, part);   // Steely Nerve: Blades of the Dead treat a Watcher's Courage as 5+
   let need = woundNeed(o.str, D);
   if (need && o.iAmTheMaster) need = [3];   // I am the Master (Azog): a natural 3+ always wounds a Hero
   if (need && o.anduril) need = need.length > 1 || need[0] > 4 ? [4] : need;
@@ -2508,7 +2509,7 @@ const HEROIC_TXT = {
 };
 const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil') || (m.uid === 'lurtz' && armyOf(m) === 'LS'));
 /* Monstrous Rampage (Harad army bonus): a Hero atop a Mûmak may once per game declare a Heroic Combat for free */
-const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m.rampageUsed && m.on != null && !!G.models[m.on] && (G.models[m.on].uid === 'mumak' || G.models[m.on].uid === 'royal_mumak');
+const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m.rampageUsed && m.on != null && !!G.models[m.on] && G.models[m.on].cmd === m.id && (G.models[m.on].uid === 'mumak' || G.models[m.on].uid === 'royal_mumak');
 function heroicCost(m, h) { if (h === 'Heroic March' && raisedBanner(m.side, 'gundabad') && kwHas(m, 'Gundabad')) return 0;   // Raise the Banners: the Banner of Gundabad
   if (h === 'Heroic Combat' && (freeCombat(m) || rampageFree(m, h))) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
 function canDeclare(m, h, phase) {
@@ -2519,6 +2520,7 @@ function canDeclare(m, h, phase) {
   if (h === 'Heroic Shoot') return phase === 'shoot' && !engaged(m) && (!shootBar(m) || (!m.ringOn && looseList(m).length > 0));   // only offered when it lets somebody shoot
   if (phase === 'shoot' && engaged(m)) return false;   // Heroic Accuracy: never while Engaged (Rules Manual, Heroic Accuracy section); Deadly Shot only lets him shoot
   if (h === 'Heroic Challenge') return phase === 'fight' && challengeTargets(m).length > 0;
+  if (phase === 'fight' && rampageFree(m, h)) { const b = G.models[m.on]; return b.alive && !b.stampede && engaged(b); }   // Monstrous Rampage: he fights through his Mûmak
   if (phase === 'fight' && !engaged(m) && !G.fights.some(f => f.sup.good.includes(m.id) || f.sup.evil.includes(m.id))) return false;
   if (h === 'Heroic Channelling' && !U(m).powers) return false;
   return true;
@@ -2615,7 +2617,7 @@ async function declareHeroics(phase) {
     const m = G.models[id];
     if (free.has(+id)) continue;
     if (whipsFree(m, h, whips)) { log(`${nm(m)} declares ${h}; the Taskmaster's whip makes it free.`, m.side); continue; }
-    if (rampageFree(m, h)) { m.rampageUsed = 1; log(`${nm(m)} declares ${h} from atop the Mûmak: Monstrous Rampage makes it free (once per game).`, m.side); continue; }
+    if (rampageFree(m, h)) { m.rampageUsed = 1; m.st.rampage = 1; log(`${nm(m)} declares ${h} from atop the Mûmak: Monstrous Rampage makes it free (once per game).`, m.side); continue; }
     if (await rightHand(m, h)) continue;
     spendMight(m, heroicCost(m, h)); log(`${nm(m)} declares ${h}.`, m.side);
   }
@@ -3155,8 +3157,8 @@ async function beastClash(b, o, groups) {   // two War Beasts meet: three Streng
    a survivor stops the Beast in base contact (a charge, if it is an enemy). Two War Beasts suffer three S8 hits each.
    opt.stampede: the opponent has turned it; off the board it is lost with its riders, uncrossable terrain hits it three times at S8. */
 async function doTrample(b, tx, tz, opt = {}) {
-  const stampede = !!opt.stampede;
-  if (!stampede) {
+  const stampede = !!opt.stampede, rampage = !!opt.rampage;   // rampage: after a Heroic Combat (Monstrous Rampage), without a pivot
+  if (!stampede && !rampage) {
     const why = canActivate(b, opt.forAI); if (why) return flash(`${nm(b)}: ${why}.`);
     if (b.st.moved) return flash(`${nm(b)} has already moved.`);
     if (b.stampede) return runStampede(b);
@@ -3175,7 +3177,7 @@ async function doTrample(b, tx, tz, opt = {}) {
   if (chargers.length) { log(`${nm(b)} tramples the models that charged it.`, b.side); for (const o of chargers) await impactHits(b, o, groups); }
   // pivot: not if its Commander is Transfixed (or otherwise cannot Activate)
   const fixed = !stampede && cmd && cmd.alive && cmd.on === b.id && (cmd.fx.transfix || cmd.paralysed);
-  const ang = fixed ? b.rot : Math.atan2(tx - b.x, tz - b.z);
+  const ang = fixed || rampage ? b.rot : Math.atan2(tx - b.x, tz - b.z);
   if (fixed) log(`${nm(cmd)} cannot steer: ${nm(b)} lumbers straight ahead.`, b.side);
   b.rot = ang;
   const dist = stampede ? S(b).mv : trampleMv(b), path = tramplePath(b, ang, dist, chargers.map(o => o.id)), pts = [[x0, z0]];
@@ -3204,7 +3206,7 @@ async function doTrample(b, tx, tz, opt = {}) {
     b.stampede = 0;
   }
   if (groups.length) tray(stampede ? 'Stampede' : 'Trample', groups);
-  if (!stampede) finishActivation(b); else b.st.act = 2;
+  if (rampage) b.st.act = 2; else if (!stampede) finishActivation(b); else b.st.act = 2;
   busy = false;
   if (!opt.quiet) afterAction();
   return true;
@@ -3554,6 +3556,22 @@ async function shoutOK(m, phrase, what) {
     <div class="btnrow"><button class="seal" data-v="y">Shout ${esc(phrase)}</button><button data-v="n">Keep quiet</button></div>`, m.side);
   return r.v === 'y';
 }
+/* War Horn: once per game its bearer, in range of a friendly Hero's Stand Fast (or that Hero himself), makes that Stand Fast reach 3″ further.
+   Asked when the first model that needs those 3″ is about to take its Courage Test. */
+async function blowHorn(m, calls) {
+  for (const s of calls) {
+    const h = G.models[s.id], b = s.horned ? null : alive(m.side).find(o => o.gear.horn && !o.hornUsed && !o.fx.transfix && !o.st.compelled && (o === h || edge(o, h) <= s.r));
+    if (!b) continue;
+    if (!isAI(m.side) && window.WT_TEST_SHOUT !== 'auto') {
+      const r = await ask(`<h3>Sound the War Horn?</h3><p>Once per game ${esc(nm(b))} may make the Stand Fast! of ${esc(nm(h))} reach 3″ further, to ${s.r + 3}″ this turn. ${esc(nm(m))} would then be in range and needs no Courage Test.</p>
+    <div class="btnrow"><button class="seal" data-v="y">Sound the horn</button><button data-v="n">Take the Courage Test</button></div>`, m.side);
+      if (r.v !== 'y') return null;
+    }
+    b.hornUsed = 1; s.horned = 1; s.r += 3; log(`${nm(b)} sounds the War Horn: the Stand Fast! of ${nm(h)} reaches ${s.r}″ this turn.`, m.side);
+    return s;
+  }
+  return null;
+}
 async function beginActivation(m, charging) {
   await flushThrown();
   if (G.cur === m.id) return true;
@@ -3568,7 +3586,9 @@ async function beginActivation(m, charging) {
     else if (m.fx.hresolve) pass = await courage(m, 'broken', groups, { resolve: 1 });
     else if (m.general && m.tier === 'legend' && !sd.lastStand) { sd.lastStand = 1; groups.push({ label: `Last Stand ${nm(m)}`, side: m.side, dice: [], ok: true, res: 'stands firm' }); pass = true; }
     else {
-      const sf = miasma(m) ? null : G.standFast.find(s => { const h = G.models[s.id]; return h.alive && (!s.pend || G.cur !== s.pend) && h !== m && heroicFor(h, m) && (edge(h, m) <= s.r || flag(m, 'vanguard')) && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); });
+      const holds = extra => s => { const h = G.models[s.id]; return h.alive && (!s.pend || G.cur !== s.pend) && h !== m && heroicFor(h, m) && (edge(h, m) <= s.r + extra || flag(m, 'vanguard')) && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); };
+      let sf = miasma(m) ? null : G.standFast.find(holds(0));
+      if (!sf && !miasma(m)) sf = await blowHorn(m, G.standFast.filter(holds(3)));
       if (sf) { groups.push({ label: `Stand Fast from ${nm(G.models[sf.id])}`, side: m.side, dice: [], ok: true, res: 'stays' }); pass = true; }
       else pass = await courage(m, 'broken', groups);
     }
@@ -5305,9 +5325,16 @@ $('box').addEventListener('click', async e => {
     await resolveDuel();
   } else if (t.id === 'duelClose') closeDuel();
 });
+/* Monstrous Rampage: the Mûmak Tramples again; whoever stops it is a new Combat, and the other winners make their Heroic Combat move */
+async function rampageTrample(b, hc) {
+  await doTrample(b, 0, 0, { rampage: true, quiet: true });
+  const left = (hc || []).filter(id => G.models[id].alive);
+  if (left.length) startHcMove(left); else endHcMove();
+}
 function closeDuel() {
   unfocusFight();
   $('modal').hidden = true; const D = G.duel, hc = D.hcWin; G.duel = null; busy = false;
+  if (D.rampage != null && G.models[D.rampage].alive) { rampageTrample(G.models[D.rampage], hc).then(() => { afterAction(); D.done && D.done(); }); return; }
   if (hc) startHcMove(hc);
   else if (D.barge && G.models[D.barge.id].alive) startHcMove([D.barge.id], D.barge.mv, 'Barge');
   afterAction(); D.done && D.done();
@@ -5577,6 +5604,9 @@ async function resolveDuel() {
   // Sam's Let him go (Fellowship): a successful Heroic Combat sends him to Frodo's Combat instead of the usual Heroic Combat move
   if (hcWin && hcHero.uid === 'sam' && f.letGo) { notes.push('Let him go or I\'ll have you, Longshanks!: Sam makes his Move to join Frodo\'s Combat.'); await letHimGo(hcHero, f.letGo); hcWin = hcWin.filter(id => id !== hcHero.id); if (!hcWin.length) hcWin = null; }   // the other winners move as in any Heroic Combat
   D.hcWin = hcWin;
+  // Monstrous Rampage (Harad): the Mûmak itself is affected by the Heroic Combat its rider declared, so it Tramples again
+  const ramp = f.hc ? f.hc.map(id => G.models[id]).find(h => h.alive && h.side === win && h.st.rampage && h.on != null && G.models[h.on].alive && winners.includes(G.models[h.on])) : null;
+  if (ramp && losers.every(l => !l.alive)) { D.rampage = ramp.on; notes.push(`Monstrous Rampage: ${nm(G.models[ramp.on])} Tramples on, straight ahead.`); }
   log(`${SIDE[win].naam} wins the Duel (${why}).`, win);
   tray('Duel', groups);
   return finishDuel(win, why, notes, groups);

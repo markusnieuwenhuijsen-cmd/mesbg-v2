@@ -62,6 +62,46 @@ test.describe('the Harad army', () => {
     expect(r.marchCost).toBeGreaterThan(0);
   });
 
+  test('Monstrous Rampage in a fight: the Commander may declare it, the Mûmak slays its foe, Tramples straight on, and a new Combat starts', async ({ app }) => {
+    const { page, errors } = app;
+    await startSmall(page, { sides: { good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] },
+      evil: { key: 'HAR', gen: 'Haradrim Commander (War Mûmak)', warbands: [{ hero: 'war_mumak', opts: [], f: [{ uid: 'harad_warrior', n: 3, opt: 'sp' }] }] } } });
+    const r = await page.evaluate(async () => {
+      const G = ENGINE.G, h = G.models.find(m => m.uid === 'war_mumak'), b = G.models[h.on], man = G.models.find(m => m.uid === 'w_mt'), cap = G.models.find(m => m.uid === 'cap_mt');
+      for (const m of G.models) if (m.side === 'good') { m.x = 500 + m.id * 9; m.z = 500; }
+      b.x = 0; b.z = -14; b.rot = 0; man.x = 0; man.z = b.z + b.r + man.r + .01; cap.x = 0; cap.z = man.z + 3; cap.w = 60; cap.F = 0; cap.M = 0;
+      G.phase = 'fight'; G.priority = 'evil'; G.ctrl = { good: 'ai', evil: 'human' }; G.ver++;
+      ENGINE.pairCombats(); const f = G.fights.find(f => f.evil.includes(b.id)), out = { can: ENGINE.canDeclare(h, 'Heroic Combat', 'fight'), strike: ENGINE.canDeclare(h, 'Heroic March', 'move') };
+      b.fx.hstrike = 2; /* wins the tied Duel */ f.hc = [h.id]; h.rampageUsed = 1; h.st.rampage = 1; out.again = ENGINE.canDeclare(h, 'Heroic Combat', 'fight');
+      const z0 = b.z; window.WT_TEST_DICE = Array(200).fill(6);
+      const p = ENGINE.openCombat(f), box = setInterval(() => { const q = document.querySelector('#modal:not([hidden]) button.seal'); if (q) q.click(); }, 50);
+      out.ended = await Promise.race([p.then(() => true), new Promise(r => setTimeout(() => r(false), 9000))]); clearInterval(box); window.WT_TEST_DICE = null;
+      return Object.assign(out, { man: man.alive, moved: b.z - z0 > 1, straight: Math.abs(b.x) < .01, capHit: 60 - cap.w, open: G.fights.some(q => !q.done && q.evil.includes(b.id) && q.good.includes(cap.id)) });
+    });
+    expect(r.can).toBe(true);
+    expect(r.again).toBe(false);
+    expect(r.ended).toBe(true);
+    expect(r.man).toBeFalsy();
+    expect(r.moved).toBe(true);
+    expect(r.straight).toBe(true);
+    expect(r.capHit).toBe(3);   // three Strength 9 Impact Hits
+    expect(r.open).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('Steely Nerve: the Blades of the Dead wound a Watcher of Kârna as Defence 5, a Haradrim Warrior as Defence 3', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: { good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 2 }] }] },
+      evil: { key: 'HAR', gen: 'Haradrim Chieftain', warbands: [{ hero: 'harad_chieftain', opts: [], f: [{ uid: 'watcher_karna', n: 1 }, { uid: 'harad_warrior', n: 2 }] }] } } });
+    const r = await page.evaluate(async () => {
+      const G = ENGINE.G, src = G.models.find(m => m.uid === 'w_mt'), out = {};
+      UNITS.w_mt.flags = Object.assign({}, UNITS.w_mt.flags, { blades: 1 }); G.ver++;
+      for (const uid of ['watcher_karna', 'harad_warrior']) { const groups = []; window.WT_TEST_DICE = [1, 1]; await ENGINE.woundRoll({ tgt: G.models.find(m => m.uid === uid), str: 3, src, strike: 1, groups, label: 'Strike' }); out[uid] = (/D(\d+)/.exec(groups[0].label) || [])[1]; }
+      window.WT_TEST_DICE = null; return out;
+    });
+    expect(r).toEqual({ watcher_karna: '5', harad_warrior: '3' });
+  });
+
   test('The Scorpion’s Sting: Poisoned Attacks (bow) become Poisoned Attacks on all weapons', async ({ app }) => {
     await startSmall(app.page, { sides: { good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] }, evil: HARAD } });
     const r = await app.page.evaluate(() => {
