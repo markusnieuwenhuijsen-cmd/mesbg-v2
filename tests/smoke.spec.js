@@ -5,8 +5,8 @@ const vm = require('vm');
 const { test, expect } = require('./helpers');
 
 function playableArmies() {
-  // data-mordor.js, data-harad.js, data-harad-army.js and data-rohan.js add their armies to the lists of data.js
-  const src = ['data.js', 'data-mordor.js', 'data-harad.js', 'data-harad-army.js', 'data-rohan.js', 'data-fords-of-isen.js', 'data-fellowship.js'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
+  // data-mordor.js, data-harad.js, data-harad-army.js, data-rohan.js, data-fellowship.js and data-gundabad.js add their armies to the lists of data.js
+  const src = ['data.js', 'data-mordor.js', 'data-harad.js', 'data-harad-army.js', 'data-rohan.js', 'data-fords-of-isen.js', 'data-fellowship.js', 'data-gundabad.js'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
   return vm.runInNewContext(src + '\n;({ ARMY, OPEN_LISTS })', {});
 }
 
@@ -43,7 +43,7 @@ test.describe('with the 3D table drawn', () => {
 });
 
 // Every playable army against every playable army of the other side, NPC against NPC, a few turns long.
-// The armies are read from js/data.js, js/data-mordor.js, js/data-harad.js and js/data-harad-army.js, so a newly unlocked army is tested without changing this file.
+// The armies are read from js/data.js, js/data-mordor.js, js/data-harad.js and js/data-harad-army.js, js/data-rohan.js and js/data-gundabad.js, so a newly unlocked army is tested without changing this file.
 const { ARMY, OPEN_LISTS } = playableArmies();
 const open = Object.values(OPEN_LISTS);
 const GOOD = open.filter(k => ARMY[k].side === 'good'), EVIL = open.filter(k => ARMY[k].side === 'evil');
