@@ -6413,9 +6413,10 @@ async function clickAt(model, pt, shift) {
     if (!best || Math.hypot(pt.x - bm.x, pt.z - bm.z) < .25 || bd > Math.PI / 6) return flash(`${nm(bm)} can only Back Away 1″ in a straight line: tap in the direction you want it to go.`);
     G.backPick = null; syncBackPick(); netSnapSoon(); b.res(best); return;
   }
+  // the placements the caster's player makes on the table: read before the lock, as for the Back Away above
+  if (G.lightning && pt && mine('evil')) return doLightning(pt);
+  if (G.compel && pt && mine(G.models[G.compel.caster].side)) return doCompel(pt.x, pt.z);
   if (G.phase === 'over' || blocked()) { if (model) select(model.id); return; }
-  if (G.lightning && pt) { if (!mine('evil')) return; return doLightning(pt); }
-  if (G.compel && pt) { if (!mine(G.models[G.compel.caster].side)) return; return doCompel(pt.x, pt.z); }
   if (G.pick && !mine(G.models[G.pick.caster].side)) return;
   if (G.pick && G.pick.key.startsWith('song_') && model) { const c = G.models[G.pick.caster], k = G.pick.key.slice(5), why = songTarget(c, k, model); if (why) return flash(why); return singSong(c, k, model); }
   if (G.pick) {
