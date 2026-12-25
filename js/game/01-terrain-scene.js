@@ -272,7 +272,7 @@ function setMap(key) {
   MAP = mp;
   const fill = (arr, src) => { arr.length = 0; for (const s of src || []) arr.push(Array.isArray(s) ? s.slice() : Object.assign({}, s)); };
   fill(HILLS, mp.hills); fill(WALLS, mp.walls); fill(LOWWALLS, mp.lowWalls); fill(AREAS, mp.areas); fill(TREES, mp.trees); fill(ROCKS, mp.rocks); fill(LEDGES, mp.ledges); fill(DOORS, mp.doors);
-  bucketAreas(); gridCache = null;
+  bucketAreas(); gridCache = gridBase = null;
   buildTerrain();
 }
 function terrainBlock(x, z, r, lowToo) {

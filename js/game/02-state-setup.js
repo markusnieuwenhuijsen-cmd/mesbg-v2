@@ -37,7 +37,7 @@ const balrogOf = s => G.models.find(m => m.side === s && flag(m, 'goblinMastery'
 const mGoblin = m => kwHas(m, 'Moria Goblin');
 const cdist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const edge = (a, b) => cdist(a, b) - a.r - b.r;
-const touching = (a, b) => a.on == null && b.on == null && !a.engine && !b.engine && !kin(a, b) && !atPeace(a, b) && ((edge(a, b) <= .06 && sameLevel(a, b)) || linked(a, b));   // nor is a Siege Engine (it is never Engaged)   // a model riding a War Beast is never in base contact
+const touching = (a, b) => (edge(a, b) <= .06 || !!(G && G.links && G.links.length)) && a.on == null && b.on == null && !a.engine && !b.engine && !kin(a, b) && !atPeace(a, b) && ((edge(a, b) <= .06 && sameLevel(a, b)) || linked(a, b));   // nor is a Siege Engine (it is never Engaged)   // a model riding a War Beast is never in base contact
 /* A Traitor Within (Gríma): while m.traitor is set the enemy treats him as a friend and he ignores them in turn. kin: such a pair */
 const kin = (a, b) => a.side !== b.side && !!(a.traitor || b.traitor);
 /* Broken Mind (Denethor): for one turn the opponent controls him. m.mad is that opponent. While he acts for the enemy m.side changes and m.lent

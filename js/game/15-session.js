@@ -3,6 +3,7 @@
 window.startGame = (roster, opts = {}) => {
   FAST = !!opts.fast; NET = opts.net || null; logHist = []; rollHist = []; actor = null; rsel = null; rgroup.clear(); netOverShown = false;
   if (!opts.training) dropSave();
+  spotCache.clear(); gridCache = gridBase = null;   // model numbers and G.ver start again: nothing remembered from the last battle may be used
   buildArmies(roster); sel = null; undo = []; pending = null; G.training = !!opts.training; G.onOver = opts.onOver || null;
   G.gid = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); G.started = Date.now(); G.rng = Math.floor(Math.random() * 2 ** 32) | 0;
   if (window.WTUSE && !G.training && !(isAI('good') && isAI('evil'))) {
