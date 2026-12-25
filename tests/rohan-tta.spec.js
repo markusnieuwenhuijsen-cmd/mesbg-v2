@@ -198,6 +198,14 @@ test.describe('Shots, horses and the Horn', () => {
     await dice(page, 5, 6); expect((await knock()).rides).toBe(false);
   });
 
+  test('a Rohan rider can Dismount: he stands next to his horse', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: sides([wb('elfhelm', [], [{ uid: 'rider_rohan', opt: '', n: 1 }])], 'Elfhelm, Captain of Rohan') });
+    await clear(page); const id = await at(page, 'rider_rohan', 0, 15);
+    const r = await page.evaluate(async id => { const m = ENGINE.G.models[id]; await ENGINE.doDismount(m, m.x + 3, m.z); return { rides: ENGINE.isCav(m), far: Math.round(Math.hypot(m.x, m.z - 15) * 100) / 100, r: m.r }; }, id);
+    expect(r).toEqual({ rides: false, far: 1.31, r: .5 });
+  });
+
   test('Horn of the Hammerhand: once per game, -1 Courage within 24"', async ({ app }) => {
     const { page } = app;
     await startSmall(page, { sides: sides([wb('erkenbrand')], 'Erkenbrand, Captain of Rohan') });
