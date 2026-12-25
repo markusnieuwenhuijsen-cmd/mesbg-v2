@@ -190,7 +190,6 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | lom_easterling_captain.glb | MESBG_Cleaned | Easterling Captain: | 07677443 | 921f9550cfefbb78 | 25 mm |
 
 ## Army of Gundabad (linked 2026-12-25, Markus said yes to linking; see the Gundabad PR)
-Not linked, on purpose: the Gundabad Orc Warrior (facing unclear in the close-up), the Gundabad Troll (close-up framed only its legs), the War Bat (the sculpt is a bat on a rock).
 | File | Model | Source (Markus's MESBG pack) | Collection | Model id |
 |---|---|---|---|---|
 | gund_azog.glb | Azog, the Defiler: Heavy Armour | models/MESBG_Cleaned/Azog_the_Defiler_Heavy_Armour__788c6821.glb | MESBG_Cleaned | 788c6821 |
@@ -198,3 +197,7 @@ Not linked, on purpose: the Gundabad Orc Warrior (facing unclear in the close-up
 | gund_bolg_warg.glb | Bolg, Spawn of Azog: Fell Warg | models/MESBG_Cleaned/Bolg_Spawn_of_Azog_Fell_Warg__0e65f49c.glb | MESBG_Cleaned | 0e65f49c |
 | gund_orc_captain.glb | Gundabad Orc Captain | models/Hobbit_Evil/Gundabad_Orc_Captain__64bc4f42.glb | Hobbit_Evil | 64bc4f42 |
 | gund_berserker.glb | Gundabad Berserker | models/MESBG_Cleaned/Gundabad_Berserker__8305d2fc.glb | MESBG_Cleaned | 8305d2fc |
+| gund_orc_sword.glb | Gundabad Orc w/ Sword (turned 270° about Y; facing not certain) | models/Hobbit_Evil/Gundabad_Orc_w_Sword__518a812b.glb | Hobbit_Evil | 518a812b |
+| gund_orc_spear.glb | Gundabad Orc w/ Spear (turned 270° about Y; facing not certain) | models/Hobbit_Evil/Gundabad_Orc_w_Spear__12d77cf2.glb | Hobbit_Evil | 12d77cf2 |
+| gund_troll.glb | Gundabad Troll: Crushing Club (as the sculpt stands; the close-up could not frame it whole) | models/MESBG_Cleaned/Gundabad_Troll_Crushing_Club__d46e865b.glb | MESBG_Cleaned | d46e865b |
+| gund_war_bat.glb | War Bat (a bat on a rock; base checked against the red ring) | models/MESBG_Cleaned/War_Bat__04162380.glb | MESBG_Cleaned | 04162380 |
