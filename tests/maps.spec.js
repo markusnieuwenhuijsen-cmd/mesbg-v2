@@ -9,7 +9,7 @@ function load() {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'maps.js'), 'utf8'), ctx);
   // every data file, in the order index.html loads them, so a new army file is read here without editing this test
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const files = [...html.matchAll(/<script[^>]*src="js\/(data[^"]*\.js)"/g)].map(m => m[1]);
+  const files = [...new Set([...html.matchAll(/js\/(data[\w-]*\.js)/g)].map(m => m[1]))];
   const src = files.map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
   const data = vm.runInNewContext(src + '\n;({ ARMY, OPEN_LISTS })', {});
   return { MAPS: ctx.window.MAPS, ORDER: ctx.window.MAP_ORDER, ...data };

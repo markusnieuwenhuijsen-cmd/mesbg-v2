@@ -8,7 +8,7 @@ function dataUnits() {
   vm.createContext(ctx);
   // every data file, in the order index.html loads them, so a new army file (Minas Tirith's knights, say) is checked too
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  for (const f of [...html.matchAll(/<script[^>]*src="js\/(data[^"]*\.js)"/g)].map(m => m[1])) {
+  for (const f of [...new Set([...html.matchAll(/js\/(data[\w-]*\.js)/g)].map(m => m[1]))]) {
     const p = path.join(__dirname, '..', 'js', f);
     if (fs.existsSync(p)) vm.runInContext(fs.readFileSync(p, 'utf8'), ctx, { filename: f });
   }
