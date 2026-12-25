@@ -1,6 +1,6 @@
 // The Corsair Fleets (COR): a draft, closed for players. Profiles and points against Tabletop Admiral (game data 2026.12.18).
-// Built now: Corsair Captain, Corsair Captain Leader, Corsair of Umbar, Corsair Crossbowman and Corsair Bo'sun. Left out for now (see the PR): the Corsair Reaver (Mindless Killers),
-// Delgamar (Ruthless Commander), Dalamyr (Smoke Bombs),
+// Built now: Corsair Captain, Corsair Captain Leader, Corsair of Umbar, Corsair Crossbowman, Corsair Bo'sun and Delgamar. Left out for now (see the PR): the Corsair Reaver (Mindless Killers),
+// Dalamyr (Smoke Bombs),
 // the Corsair Ballista and Siege Crew (siege), and Ballistae Assault. The Fleetmaster and The Last Stroke of Doom are built (see the flag chain and S() in game.js).
 Object.assign(UNITS, {
   corsair_captain: {
@@ -31,6 +31,13 @@ Object.assign(UNITS, {
     heroics: ['Heroic March'], rules: ['Commanding Bellow'], flags: { commandingBellow: 1 },
     opts: [], look: { kind: 'man', style: 'numenorCaptain', height: 1.3 }
   },
+  delgamar: {
+    name: 'Delgamar, Gatemaster of Umbar', side: 'evil', hero: 1, unique: 1, pts: 75, base: 25, must: 0,
+    kw: ['Man', 'Corsair', 'Umbar', 'Infantry'], stats: [6, 5, 3, 4, 5, 3, 2, 6, 6], mwf: [3, 1, 1],
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon, throwing weapons, whip',
+    heroics: [], rules: ['Ruthless Commander'], flags: { ruthless: 1 },
+    opts: [], look: { kind: 'man', style: 'numenorCaptain', height: 1.3 }
+  },
   corsair_of_umbar: {
     name: 'Corsair of Umbar', side: 'evil', pts: 8, base: 25, must: 1,
     kw: ['Man', 'Corsair', 'Umbar', 'Infantry'], stats: [6, 4, 4, 3, 3, 1, 1, 7, 7], mwf: null,
@@ -45,7 +52,7 @@ Object.assign(UNITS, {
 Object.assign(ARMY, {
   COR: {
     naam: 'Corsair Fleets', side: 'evil',
-    heroes: { corsair_captain: 'fortitude', corsair_captain_leader: 'fortitude', corsair_bosun: 'fortitude' },
+    heroes: { corsair_captain: 'fortitude', corsair_captain_leader: 'fortitude', corsair_bosun: 'fortitude', delgamar: 'valour' },
     warriors: ['corsair_of_umbar', 'corsair_crossbowman'],
     regels: []
   }

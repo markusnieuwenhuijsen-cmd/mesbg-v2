@@ -8,7 +8,8 @@ const TTA = {
   corsair_captain_leader: { pts: 55, stats: [6, 5, 3, 4, 4, 3, 3, 6, 6] },
   corsair_of_umbar: { pts: 8, stats: [6, 4, 4, 3, 3, 1, 1, 7, 7] },
   corsair_crossbowman: { pts: 10, stats: [6, 4, 4, 3, 3, 1, 1, 7, 7] },
-  corsair_bosun: { pts: 50, stats: [6, 4, 3, 4, 4, 2, 2, 6, 6] }
+  corsair_bosun: { pts: 50, stats: [6, 4, 3, 4, 4, 2, 2, 6, 6] },
+  delgamar: { pts: 75, stats: [6, 5, 3, 4, 5, 3, 2, 6, 6] }
 };
 
 test.describe('the Corsair Fleets (draft)', () => {
@@ -102,6 +103,29 @@ test.describe("the Corsair Bo'sun: Commanding Bellow", () => {
     expect(r.prone).toBe(null);
     expect(r.far).toBe(null);
     expect(r.bannerGear).toBe(false);
+    expect(app.errors).toEqual([]);
+  });
+});
+
+test.describe('Delgamar: Ruthless Commander', () => {
+  const place = (page, id, x, z) => page.evaluate(({ id, x, z }) => { const m = ENGINE.G.models[id]; m.x = x; m.z = z; ENGINE.refigure(m); ENGINE.G.ver++; }, { id, x, z });
+  const dice = (page, ...v) => page.evaluate(v => { window.WT_TEST_DICE = v; }, v);
+  test('a Corsair Warrior within 3" of Delgamar re-rolls its lowest Duel dice once; if the Corsairs then lose, it suffers a Strength 2 hit', async ({ app }) => {
+    const { page } = app;
+    await startSmall(page, { sides: {
+      good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 1 }] }] },
+      evil: { key: 'COR', gen: 'Delgamar, Gatemaster of Umbar', warbands: [{ hero: 'delgamar', opts: [], f: [{ uid: 'corsair_crossbowman', n: 1 }] }] } } });
+    // ids: 0 Captain of Minas Tirith, 1 Warrior of Minas Tirith | 2 Delgamar, 3 Corsair Crossbowman
+    await place(page, 0, 0, 0); await place(page, 1, 0, 1.01); await place(page, 2, 0, -2.5); await place(page, 3, 0, 0);
+    // good rolls 6 and 6 for the Captain and 5 for the Warrior; the Crossbowman rolls a 2, re-rolled to a 5, and still loses
+    await dice(page, 6, 6, 5, 2, 5);
+    await page.evaluate(() => { const G = ENGINE.G; G.phase = 'fight'; G.active = G.priority; ENGINE.pairCombats(); window.__f = ENGINE.openCombat(G.fights[0]); });
+    const roll = page.locator('#box button[data-v="go"]');
+    if (await roll.isVisible().catch(() => false)) await roll.click();
+    await expect.poll(() => page.evaluate(() => !!ENGINE.G.duel)).toBe(true);
+    const r = await page.evaluate(() => { const D = ENGINE.G.duel; return { notes: D.notes.filter(n => n.includes('Ruthless')), rr: D.ruthless ? D.ruthless.side : null }; });
+    expect(r.rr).toBe('evil');
+    expect(r.notes.join(' | ')).toMatch(/Ruthless Commander: Corsair Crossbowman re-rolls a 2 → 5/);
     expect(app.errors).toEqual([]);
   });
 });

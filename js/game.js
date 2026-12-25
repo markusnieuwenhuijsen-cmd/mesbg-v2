@@ -5083,6 +5083,20 @@ function openCombat(f) {
       low.nat = nat; low.v = nat === 6 && D.use2h[low.mid] ? 6 : Math.max(1, nat - low.pen);
       D.notes.push(`The Dragon’s Hoard: ${nm(h)} re-rolls a ${old} → ${low.v}.`); log(`The Dragon’s Hoard: ${nm(h)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
     }
+    // Ruthless Commander (Delgamar, Corsair Fleets): once per Combat, a Corsair Warrior within 3″ of him may re-roll one Duel dice, after the
+    // other re-rolls. If the Corsairs then lose the Duel, that Warrior suffers a Strength 2 hit (resolveDuel). The lowest of its dice is re-rolled.
+    for (const side of ['good', 'evil']) {
+      const ld = leader(D); if (!ld || ld === side || D.ruthless) continue;
+      const dg = alive(side).find(m => flag(m, 'ruthless') && !m.fx.transfix && !m.prone); if (!dg) continue;   // Delgamar need not be in the fight
+      const cands = ms(side).filter(m => !isHero(m) && kwHas(m, 'Corsair') && edge(dg, m) <= 3 && D.dice[side].some(d => d.mid === m.id));
+      if (!cands.length) continue;
+      const cor = cands[0], low = D.dice[side].filter(d => d.mid === cor.id).reduce((a, b) => a.v <= b.v ? a : b), old = low.v;
+      if (doomStop(low)) { D.notes.push(`${nm(cor)}: Sense of impending doom: no re-roll of a 1.`); continue; }
+      const nat = d6();
+      low.nat = nat; low.v = nat === 6 && D.use2h[low.mid] ? 6 : Math.max(1, nat - low.pen);
+      D.ruthless = { side, mid: cor.id, by: dg.id };
+      D.notes.push(`Ruthless Commander: ${nm(cor)} re-rolls a ${old} → ${low.v}.`); log(`Ruthless Commander: ${nm(cor)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
+    }
     // She is always hungry: having fed this turn, Shelob may re-roll one of her Duel dice
     for (const side of ['good', 'evil']) for (const h of ms(side).filter(m => m.fx.hungry && !m.fx.transfix)) {
       const ld = leader(D); if (!ld || ld === side) break;
@@ -5186,6 +5200,8 @@ async function resolveDuel() {
   }
   const lose = other(win), winners = ms(win), losers = ms(lose);
   f.lost = lose;
+  // Ruthless Commander: a Corsair Warrior that re-rolled a Duel dice for Delgamar, on a side that lost the Duel, suffers a Strength 2 hit
+  if (D.ruthless && D.ruthless.side === lose) { const cw = G.models[D.ruthless.mid]; if (cw && cw.alive) await woundRoll({ src: G.models[D.ruthless.by], str: 2, tgt: cw, noMight: 1, groups, label: `Ruthless Commander: ${nm(cw)} suffers a Strength 2 hit` }); }
   const B = barrierOf(f), held = !!(B && B.safe);   // a defended position
   const contacts = new Map(winners.map(w => [w.id, losers.filter(l => touching(w, l))]));
   const trapped = new Set(), notes = [];
