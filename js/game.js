@@ -462,7 +462,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   let mount = null;
   for (const o of gearOpts) {
     if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
-    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd']) if (o[k]) gear[k] = 1;
+    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'redshield', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd']) if (o[k]) gear[k] = 1;
     if (o.pike) gear.spear = 1;   // an Easterling halberd is a pike (it Supports as a spear) or a two-handed weapon
     if (o.armour) gear.armour = o.armour;
     if (o.noPike) gear.noPike = 1;
@@ -5059,6 +5059,8 @@ function bannerFor(f, side) {
   for (const h of alive(side).filter(b => flag(b, 'herald') && !b.prone)) for (const i of ids) { const o = G.models[i]; if (kwHas(o, 'Easterling') && edge(h, o) <= (h.heraldWon ? 6 : 3) && (o === h || canSee(o, h))) out.add(i); }
   // Followers of the Bear: a Beorning treats a friendly Bear model as a banner
   for (const i of ids) { const o = G.models[i]; if (flag(o, 'bearFollower') && alive(side).some(b => b !== o && kwHas(b, 'Bear') && !b.prone && edge(b, o) <= 3 && canSee(o, b))) out.add(i); }
+  // Westfold Redshields treat Erkenbrand as a banner (3", Line of Sight)
+  for (const b of alive(side).filter(b => b.uid === 'erkenbrand' && !b.prone)) for (const i of ids) { const o = G.models[i]; if (o.gear.redshield && edge(b, o) <= 3 && canSee(o, b)) out.add(i); }
   // Official Meals (Bill the Pony): friendly Fellowship models treat Bill as a banner (3″, Line of Sight)
   for (const b of alive(side).filter(b => b.uid === 'bill' && !b.prone)) for (const i of ids) { const o = G.models[i]; if (o !== b && armyOf(o) === 'FP' && edge(b, o) <= 3 && canSee(o, b)) out.add(i); }
   if (alive(side).some(b => !b.prone && (b.gear.banner || flag(b, 'bannerRange')) && ids.some(i => { const o = G.models[i], rng = flag(b, 'bannerRange') || (b.gear.banner && flag(b, 'standard')) || 3; return edge(b, o) <= rng && (b === o || canSee(o, b)); }))) all();
