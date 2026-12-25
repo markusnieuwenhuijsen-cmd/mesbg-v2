@@ -346,6 +346,8 @@ test.describe('Minas Tirith: Wizard\'s Pupil through a whole turn', () => {
     const { page } = app;
     await dice(page, 6, 1);                         // Good 6, Evil 1: Good wins the Priority roll
     await page.evaluate(() => { ENGINE.newTurn(); });
+    // Denethor is in this army: he is first asked whether he wins the roll automatically; keep that for later
+    await page.locator('#box', { hasText: 'eyes of the White Tower' }).locator('[data-v="n"]').click();
     const give = page.locator('#modal button[data-v="evil"], #box button[data-v="evil"]').first();
     await expect(give).toBeVisible();
     await give.click();
