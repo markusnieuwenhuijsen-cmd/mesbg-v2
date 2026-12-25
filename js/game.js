@@ -2593,6 +2593,7 @@ async function foresight(g, e) {
 }
 function brokenNow(s) {
   if (isDM(s)) { const b = balrogOf(s); if (b) { if (!b.alive) return true; if (b.w >= 6) return false; } }
+  if (G.sides[s].key === 'FP' && frodoAlive(s)) return false;   // You have my sword: never Broken while Frodo lives
   // "You do not know pain, you do not know fear": Lurtz's Scouts break at 66% instead of 50%
   return casualties(s) > G.sides[s].start * (G.sides[s].key === 'LS' ? .66 : .5);
 }
@@ -2600,7 +2601,7 @@ function brokenNow(s) {
 const hobbitNear = m => !!(G && G.models && G.models.some(o => o !== m && o.alive && o.side === m.side && armyOf(o) === 'FP' && U(o).kw.includes('Hobbit') && edge(o, m) <= 3));
 const frodoAlive = s => !!(G && G.models && G.models.some(o => o.alive && o.uid === 'frodo' && o.side === s));
 function unbrokenWhy(s) {
-  if (!G.sides[s].broken && !brokenNow(s) && G.sides[s].key === 'FP' && frodoAlive(s)) return 'The Fellowship is not Broken while Frodo lives: "You have my sword".';   // You have my sword
+  if (G.sides[s].key === 'FP' && !G.sides[s].broken && frodoAlive(s) && casualties(s) > G.sides[s].start * .5) return 'The Fellowship is not Broken while Frodo lives: "You have my sword".';
   if (G.sides[s].broken || brokenNow(s) || !isDM(s)) return '';
   const b = balrogOf(s); if (!b || !b.alive || b.w < 6) return '';
   if (casualties(s) <= G.sides[s].start * .5) return '';

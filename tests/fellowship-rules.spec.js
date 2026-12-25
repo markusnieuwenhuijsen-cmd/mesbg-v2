@@ -15,16 +15,24 @@ test.describe('The Fellowship: army rules', () => {
 
   test('"You have my sword": Fellowship models are Fearless and the army is not Broken while Frodo lives', async ({ app }) => {
     const { page } = app;
+    const more = ['boromir', 'sam', 'merry_fp'].map(hero => ({ hero, opts: [], f: [] }));
+    await startSmall(page, { sides: { ...FP, good: { ...FP.good, warbands: FP.good.warbands.concat(more) } } });
     const r = await page.evaluate(() => {
-      const G = ENGINE.G, ar = G.models.find(m => m.uid === 'aragorn_strider');
-      const withFrodo = { fear: ENGINE.courageAuto(ar, 'test'), unbroken: ENGINE.unbrokenWhy('good') };
-      G.models.find(m => m.uid === 'frodo').alive = 0; G.ver++;
-      return { withFrodo, withoutFrodo: { fear: ENGINE.courageAuto(ar, 'test'), unbroken: ENGINE.unbrokenWhy('good') } };
+      const G = ENGINE.G, ar = G.models.find(m => m.uid === 'aragorn_strider'), frodo = G.models.find(m => m.uid === 'frodo');
+      const look = () => ({ fear: ENGINE.courageAuto(ar, 'test'), broken: ENGINE.brokenNow('good'), why: ENGINE.unbrokenWhy('good') });
+      const whole = look();
+      // everyone but Aragorn and Frodo is slain: more than half the army
+      for (const m of G.models) if (m.side === 'good' && m !== ar && m !== frodo) m.alive = 0;
+      G.ver++; const withFrodo = look();
+      frodo.alive = 0; G.ver++;
+      return { whole, withFrodo, withoutFrodo: look(), lost: ENGINE.casualties('good') / G.sides.good.start };
     });
-    expect(r.withFrodo.fear).toBe('Fearless');
-    expect(r.withFrodo.unbroken).toContain('You have my sword');
+    expect(r.whole).toEqual({ fear: 'Fearless', broken: false, why: '' });
+    expect(r.withFrodo).toMatchObject({ fear: 'Fearless', broken: false });
+    expect(r.withFrodo.why).toContain('You have my sword');
+    expect(r.lost).toBeGreaterThan(.5);
     expect(r.withoutFrodo.fear).toBeFalsy();
-    expect(r.withoutFrodo.unbroken).toBe('');
+    expect(r.withoutFrodo).toMatchObject({ broken: true, why: '' });
   });
 
   test('Traverse the Wilderness: Fellowship models gain Woodland Creature and Mountain Dweller', async ({ app }) => {
