@@ -57,6 +57,12 @@ const PRESETS = {
   DS: [
     { hero: 'smaug', opts: [], f: [] }
   ],
+  // Corsair Fleets: spears behind shields, crossbows with Pavises, Reavers near a Bo'sun, and a Ballista that opens the battle
+  COR: [
+    { hero: 'corsair_captain', opts: [], f: [['corsair_of_umbar', 'lstw', 5], ['corsair_of_umbar', 'sp', 5]] },
+    { hero: 'corsair_bosun', opts: [], f: [['corsair_reaver', null, 6], ['corsair_crossbowman', null, 6]] },
+    { hero: 'corsair_ballista', opts: [], f: [] }
+  ],
   DM: [
     { hero: 'balrog', opts: [], f: [['gob_w', 'sh', 6], ['gob_w', 'sp', 4], ['gob_w', null, 3]] },
     { hero: 'gob_shaman', opts: [], f: [['gob_w', 'bow', 2], ['gob_w', 'sh', 1], ['gob_w', null, 3]] }
@@ -285,11 +291,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (!uq('Rivendell')) err.push('The Last Alliance must include a unique Rivendell Hero (Gil-galad, Elrond or Erestor).');
   }
   if (key === 'LIN' && !wbs.some(w => w.hero === 'gilgalad')) err.push('Lindon must include Gil-galad, who is always the General.');
-  if (key === 'COR') {   // Corsair Fleets: a Corsair Captain is always the General, except with Dalamyr; Dalamyr is not taken with the Captain Leader
-    const hasC = h => wbs.some(w => w.hero === h);
-    if (hasC('dalamyr') && hasC('corsair_captain_leader')) err.push('Dalamyr cannot be taken with a Corsair Captain Leader.');
-    if (!hasC('dalamyr') && !hasC('corsair_captain')) err.push('A Corsair Fleets army must include a Corsair Captain, who is always the General (unless Dalamyr is taken).');
-  }
+  if (key === 'COR' && !['dalamyr', 'corsair_captain'].some(h => wbs.some(w => w.hero === h))) err.push('A Corsair Fleets army must include a Corsair Captain, who is always the General (unless Dalamyr is taken).');
   if (key === 'EG') {
     const n = uid => wbs.reduce((s, w) => s + w.f.reduce((a, f) => a + (f.uid === uid ? f.n : 0), 0), 0);
     if (n('fledgeling') > n('great_eagle')) err.push('The Eagles may not include more Fledgeling Great Eagles than Great Eagles.');
