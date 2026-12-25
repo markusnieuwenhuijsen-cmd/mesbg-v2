@@ -112,7 +112,7 @@ for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM',
       };
     });
     await reload(page);
-    // Last Alliance against Minas Morgul sometimes ended after two refreshes: seed 1037 plays the full game (three turns) and passes in repeated runs
+    // Last Alliance against Moria: seed 1037 plays the full three turns
     await seedNpc(page, g === 'LA' && e === 'MO' ? 1037 : seedOf(test.info().title));
     await page.evaluate(({ g, e, scenario }) => {
       const side = key => {
@@ -122,9 +122,11 @@ for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM',
       };
       window.startGame({ limit: 500, scenario, sides: { good: side(g), evil: side(e) }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 3 }, { fast: true });
     }, { g, e, scenario });
+    // a refresh after every third save of a page load, six at most. SAVES starts again at 0 with each load, and saves are written on a timer:
+    // asking for more saves each time (3, 5, 7) left no room for a third refresh in three turns
     let refreshes = 0, bad = [];
     for (let i = 0; i < 6; i++) {
-      const more = await page.waitForFunction(n => window.SAVES >= n || (ENGINE.G && ENGINE.G.phase === 'over' && 'over'), 3 + i * 2, { timeout: 60000 }).then(h => h.jsonValue());
+      const more = await page.waitForFunction(n => window.SAVES >= n || (ENGINE.G && ENGINE.G.phase === 'over' && 'over'), 3, { timeout: 60000 }).then(h => h.jsonValue());
       bad = bad.concat(await page.evaluate(() => BAD));
       if (more === 'over') break;
       const at = await saved(page); if (!at) break;
