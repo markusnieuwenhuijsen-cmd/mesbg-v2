@@ -50,7 +50,7 @@ const KR_SAMPLE = {
 };
 
 test.describe('Kingdom of Rohan sample army', () => {
-  test('the army is registered but not open, and its sample army is on the table', async ({ app }) => {
+  test('the army is open to players, and its sample army is on the table', async ({ app }) => {
     const { page } = app;
     await startSmall(page, { sides: KR_SAMPLE });
     const r = await page.evaluate(() => ({
@@ -58,7 +58,7 @@ test.describe('Kingdom of Rohan sample army', () => {
       key: ENGINE.G.sides.good.key,
       good: ENGINE.G.models.filter(m => m.side === 'good').map(m => m.uid)
     }));
-    expect(r.open).toBe(false);
+    expect(r.open).toBe(true);
     expect(r.key).toBe('KR');
     expect(r.good.filter(u => u === 'w_rohan').length).toBe(6);
     expect(r.good).toContain('eomer');
