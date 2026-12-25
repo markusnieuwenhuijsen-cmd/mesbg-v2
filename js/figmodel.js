@@ -25,7 +25,8 @@
   const FILES = {};
   window.FigFiles = {
     SETS, BLUE_SETS,
-    add(table) { Object.assign(FILES, table); }
+    add(table) { Object.assign(FILES, table); },
+    table: () => FILES
   };
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
   const NOT_SHOWN = ['banner', 'horn', 'drum'];
@@ -72,6 +73,8 @@
   }
   // which sculpted model a figure takes, from its gear (bow first, then spear, else sword)
   function kindOf(m) {
+    // a mounted rider with a banner in place of the lance: its own sculpt (kind 'mountedBanner'), if it has one
+    if (m.mount && m.mount.alive && m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].mountedBanner) return 'mountedBanner';
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].beast && (MOUNTS[m.mount.key] || {}).look === 'fellbeast') return 'beast';
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].mounted) return m.gear && m.gear.missile ? 'mounted' : (FILES[m.uid].mountedSh ? 'mountedSh' : 'mounted');
     if (m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].banner) return 'banner';
@@ -81,6 +84,7 @@
     const mt = m.gear && m.gear.missile && typeof MISSILES !== 'undefined' ? MISSILES[m.gear.missile] : null;
     if (mt && mt.bow) return 'archer';
     if (m.gear && (m.gear.spear || m.gear.woodSpear)) return 'spear';
+    if (m.gear && m.gear.shield && FILES[m.uid] && FILES[m.uid].shield) return 'shield';
     return 'sword';
   }
   // how far the sculpted figure sinks into the table: its shared base then rests on the grass, not above it
@@ -202,5 +206,7 @@
       }
     }
   };
+  // for tests: which kind of figure a model gets, and the file table, without loading any file
+  FigModel.kindOf = kindOf;
   window.FigModel = FigModel;
 })();

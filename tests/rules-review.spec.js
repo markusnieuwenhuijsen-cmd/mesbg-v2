@@ -234,7 +234,8 @@ test.describe('Magical Powers', () => {
     const n = await page.evaluate(async ({ c, t }) => { const groups = []; await ENGINE.applyPower(ENGINE.G.models[c], 'blast', ENGINE.G.models[t], groups); return groups.map(g => g.label); }, { c, t });
     const r = await page.evaluate(id => { const m = ENGINE.G.models[id]; return { prone: !!m.prone, mounted: !!m.mount }; }, t);
     expect(r.prone).toBe(true); expect(r.mounted).toBe(false);
-    expect(n.join(' | ')).toContain('Knocked Flying S3');
+    expect(n.join(' | ')).toContain('Thrown Rider');   // the Thrown Rider Table roll (p.70-71): a 1 = Knocked Flying
+    expect(n.join(' | ')).toContain('Fall S3');         // the rider's single Strength 3 hit (label used by the engine)
     expect(errors).toEqual([]);
   });
   test('Foil Magic ends one lasting power of the target, and Strengthen Will never passes the maximum', async ({ app }) => {
