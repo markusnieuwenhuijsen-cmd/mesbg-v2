@@ -4,7 +4,7 @@ const { test, expect, startSmall, dice } = require('./helpers');
 
 const SIDES = {
   good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
-    { hero: 'aragorn', opts: [], f: [] },
+    { hero: 'aragorn_strider', opts: [], f: [] },
     { hero: 'frodo', opts: [], f: [] },
     { hero: 'sam', opts: [], f: [] }] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 4 }] }] }
@@ -13,7 +13,7 @@ const SIDES = {
 // Frodo engaged by one orc east of him; Sam 4" west of Frodo, engaged by another orc west of Sam; the rest far away.
 const SETUP = () => {
   const G = ENGINE.G, g = uid => G.models.find(m => m.uid === uid && m.side === 'good'), ev = G.models.filter(m => m.side === 'evil');
-  const fro = g('frodo'), sam = g('sam'), ar = g('aragorn');
+  const fro = g('frodo'), sam = g('sam'), ar = g('aragorn_strider');
   const Z = 15;   // clear ground, away from the ruin in the middle of the classic map
   fro.x = 0; fro.z = Z;
   ev[0].x = fro.r + ev[0].r + 0.02; ev[0].z = Z;
@@ -98,14 +98,14 @@ test.describe("Let him go or I'll have you, Longshanks! (Sam)", () => {
     // Aragorn stands in Sam's Combat too (both good, one orc). All dice are sixes: the Duel is won and the orc falls.
     const r = await page.evaluate(async () => {
       const G = ENGINE.G, g = uid => G.models.find(m => m.uid === uid && m.side === 'good'), ev = G.models.filter(m => m.side === 'evil');
-      const fro = g('frodo'), sam = g('sam'), ar = g('aragorn'), o2 = ev[1];
+      const fro = g('frodo'), sam = g('sam'), ar = g('aragorn_strider'), o2 = ev[1];
       const Z = 15;
       fro.x = 0; fro.z = Z; ev[0].x = fro.r + ev[0].r + 0.02; ev[0].z = Z;
       sam.x = -4; sam.z = Z; o2.x = sam.x - (sam.r + o2.r + 0.02); o2.z = Z; o2.wounds = 1;
       ar.x = o2.x - (ar.r + o2.r + 0.02); ar.z = Z;
       ev[2].x = 26; ev[2].z = 26;
       ev.slice(3).forEach((m, i) => { m.x = 25; m.z = 25 + i * 2; });
-      G.models.forEach(m => { if (m.side === 'good' && !['frodo', 'sam', 'aragorn'].includes(m.uid)) m.alive = 0; });
+      G.models.forEach(m => { if (m.side === 'good' && !['frodo', 'sam', 'aragorn_strider'].includes(m.uid)) m.alive = 0; });
       G.ver++; ENGINE.pairCombats();
       const f = G.fights.find(x => x.good.includes(sam.id));
       G.ctrl.good = 'ai'; G.ctrl.evil = 'ai';

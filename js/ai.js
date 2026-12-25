@@ -122,7 +122,7 @@ function chargeValue(m, e, side, spot) {
   if (x.U(m).powers) v -= 1.2 * W(side, 'magic');
   if (spot && !x.skipsTests(m) && x.crossings(m, spot.pts).length) v *= .45;   // a Jump or Climb Test: most rolls leave him short of the enemy
   if (x.terrorOf(e, m)) v *= courageOdds(m);
-  if (G.fx.thunder === side) v *= courageOdds(m);
+  if (G.fx.thunder === side || x.flag(m, 'fearful')) v *= courageOdds(m);
   return v;
 }
 function standingThreat(m, side) {
@@ -435,6 +435,7 @@ function spellOptions(m, side) {
         case 'dismay': v = near12 >= 3 && !G.powers.some(p => p.key === key && p.caster === m.id) ? .7 + (G.sides[x.other(side)].broken ? .6 : 0) : 0; break;
         case 'foil': v = G.powers.some(p => p.caster === t.id && p.dur === 'e') ? 1.5 : 0; break;
         case 'fortify': v = x.isHero(t) && en.some(e => x.U(e).powers) && !G.powers.some(p => p.key === key && p.target === t.id) ? .5 : 0; break;
+        case 'protection': v = x.isHero(t) && !G.powers.some(p => p.key === key && p.target === t.id) ? (en.some(e => x.U(e).powers && x.edge(e, t) <= 18) ? value(t, side) * .06 : 0) + (!x.engaged(t) ? en.filter(e => e.gear.missile && x.edge(e, t) <= 24).length * .08 : 0) : 0; break;
         case 'strengthen': v = x.isHero(t) && t.W < (x.U(t).mwf || [0, 0])[1] ? .35 : 0; break;
         case 'blinding': v = en.filter(e => e.gear.missile && MISSILES[e.gear.missile].bow).length >= 3 ? .8 : 0; break;
         case 'staffbroken': v = t.staff ? 2.4 : 0; break;
@@ -758,6 +759,12 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       for (const e of x.foesOf(m.side)) { if (over.has(e.id) || x.edge(m, e) > x.hcMv(m)) continue; if (!x.canSee(m, e)) continue; const s = x.chargeSpot(m, e); if (!s) continue; const v = chargeValue(m, e, m.side); if (!best || v > best.v) best = { e, v }; }
       if (best && best.v > 0) await x.hcMoveTo(m, 0, 0, best.e);
     }
+  },
+  /* Sam's Frying Pan: worth it against a strong enemy his Strikes would hardly harm */
+  fryingPan(w, pool, struck) {
+    const x = E(), t = pool.slice().sort((a, b) => value(b, w.side) - value(a, w.side))[0];
+    const hurt = Math.max(0, ...struck.filter(o => o.alive).map(o => Math.min(1, attacksOf(w, false, [o]) * pW(strengthOf(w), x.partD(o, 'rider')) / Math.max(1, o.w)) * value(o, w.side)));
+    return .5 * .4 * value(t, w.side) > hurt ? t : null;
   },
   /* Strikes after a won Duel: each striker in turn picks the target where its Strikes add the most to the
      chance of slaying something worth having, counting what the strikers before it will already do. */
