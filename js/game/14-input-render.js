@@ -341,12 +341,25 @@ addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; cam
 
 /* ================= Render loop ================= */
 const tmp = new V(); let lastRender = 0;
+/* The depth buffer has a fixed number of steps, and nearly all of them lie close to the near plane. With a near plane of .05 the
+   steps far away are larger than the gap between the cloth and the wooden board below it, so zoomed out the dark wood came through
+   the grass in stripes. So the near plane moves out with the camera: to half the distance to the nearest thing there is to draw.
+   Half is safe: a point at distance d in the corner of the picture lies deeper than d / 2 for every normal screen shape. */
+const NEAR_MIN = .05, SCENE_TOP = 22;   // nothing on the table is drawn higher than this
+function fitNear() {
+  const p = camera.position, off = (v, r) => Math.max(0, Math.abs(v) - r);
+  const board = Math.hypot(off(p.x, HALF + 2), Math.max(0, p.y - SCENE_TOP), off(p.z, HALF + 2));
+  const wood = Math.hypot(off(p.x, 70), Math.max(0, p.y), off(p.z, 55));   // the big table top around it
+  const near = Math.max(NEAR_MIN, Math.min(board, wood) * .5);
+  if (Math.abs(near - camera.near) > camera.near * .02) { camera.near = near; camera.updateProjectionMatrix(); }
+}
 function frame() {
   requestAnimationFrame(frame); const now = performance.now();
   for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i], k = Math.min(1, (now - tw.t0) / tw.dur); tw.fn(k); if (k >= 1) { tweens.splice(i, 1); tw.done && tw.done(); } }
   if (FAST && now - lastRender < 400) return; lastRender = now;
   if (window.FigModel) FigModel.lod(camera);
   if (tool !== 'eye') controls.update();
+  fitNear();
   const placed = [];
   if (G) document.querySelectorAll('.mk').forEach(b => {
     const f = G.fights[+b.dataset.f]; if (!f) return; const ms = f.good.concat(f.evil).map(i => G.models[i]).filter(m => m.alive); if (!ms.length) { b.hidden = true; return; }
