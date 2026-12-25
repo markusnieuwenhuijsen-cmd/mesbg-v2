@@ -340,6 +340,7 @@ const selM = () => sel == null ? null : G.models[sel];
 const nm = m => U(m).name;
 const isHero = m => !!U(m).hero;
 const isCav = m => !!(m.mount && m.mount.alive);
+const footBase = m => isCav(m) ? MOUNTS[m.mount.key].base : U(m).base;   // the size on the table: a mounted rider stands on his Mount's base (40 mm), a rider on foot on his own (25 mm)
 const isMonster = m => !!(U(m).flags.monster || (isCav(m) && MOUNTS[m.mount.key].monster));
 const armyOf = m => G && G.sides && G.sides[m.side] ? G.sides[m.side].key : null;
 const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.kills || 0) >= 8) ? 1   // The Bringer of Death: Mighty Hero after eight kills
@@ -5280,7 +5281,7 @@ async function resolveDuel() {
     // two Immovable models (War Beasts, Smaug…): the smaller one Backs Away; same size, a D6: 1-3 Evil's, 4+ Good's
     const big = flag(l, 'immovable') && winners.find(w => flag(w, 'immovable') && touching(w, l));
     if (big) {
-      let mover = U(l).base < U(big).base ? l : U(big).base < U(l).base ? big : null;
+      let mover = footBase(l) < footBase(big) ? l : footBase(big) < footBase(l) ? big : null;
       if (!mover) { const r = d6(); mover = (r <= 3 ? 'evil' : 'good') === l.side ? l : big; groups.push({ label: 'Immovable Objects of one size: who Backs Away? (1-3 Evil, 4+ Good)', side: 'n', dice: [r], ok: true, res: nm(mover) }); }
       const sp = backAwaySpot(mover, mover === l ? winners : [l], { noMakeWay: true }) || backAwaySpot(mover, mover === l ? winners : [l]);
       if (sp) doBackAway(mover, sp, notes); notes.push(`${nm(l)} and ${nm(big)} are both Immovable: ${nm(mover)} Backs Away.`);

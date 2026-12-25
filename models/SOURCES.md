@@ -201,3 +201,6 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | gund_orc_spear.glb | Gundabad Orc w/ Spear (turned 270° about Y; facing not certain) | models/Hobbit_Evil/Gundabad_Orc_w_Spear__12d77cf2.glb | Hobbit_Evil | 12d77cf2 |
 | gund_troll.glb | Gundabad Troll: Crushing Club (as the sculpt stands; the close-up could not frame it whole) | models/MESBG_Cleaned/Gundabad_Troll_Crushing_Club__d46e865b.glb | MESBG_Cleaned | d46e865b |
 | gund_war_bat.glb | War Bat (a bat on a rock; base checked against the red ring) | models/MESBG_Cleaned/War_Bat__04162380.glb | MESBG_Cleaned | 04162380 |
+
+## Captain of Númenor (choice 2 of the Captain pictures, Markus's reply "doe maar gewoon voor nu")
+models/cap_num_tts.glb is now the pack's Captain of Númenor on foot, without the rock: LOTR_Good 39e4ee41, fixed with fix_model.py at 25 mm. The previous file (MESBG_Cleaned cfd14cec, with the light rock on its base) is in the git history before this commit, so it can be put back if Markus meant option 1.

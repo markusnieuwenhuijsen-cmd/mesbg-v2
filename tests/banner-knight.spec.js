@@ -13,10 +13,11 @@ test('a mounted Knight with a banner takes the sword and shield sculpt, with the
   expect(errors).toEqual([]);
 });
 
-test('the army list marks Lothlórien as updated models, and no other army', async ({ page }) => {
+test('the army list marks exactly the armies that have updated models', async ({ page }) => {
   const errors = await openApp(page, { render: true, http: true });
-  const marks = await page.evaluate(() => { drawLists(); return Array.from(document.querySelectorAll('.army')).filter(b => b.querySelector('.nm')).map(b => b.dataset.list); });
-  expect(marks.length).toBeGreaterThan(0);
-  expect(marks.every(l => l === 'LL')).toBe(true);
+  const expected = await page.evaluate(() => Object.keys(ARMY).filter(k => ARMY[k].newModels).sort());
+  const marks = await page.evaluate(() => { drawLists(); return Array.from(document.querySelectorAll('.army')).filter(b => b.querySelector('.nm')).map(b => b.dataset.list).sort(); });
+  expect(expected.length).toBeGreaterThan(0);
+  expect(marks).toEqual(expected);
   expect(errors).toEqual([]);
 });
