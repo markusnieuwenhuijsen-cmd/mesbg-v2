@@ -405,7 +405,7 @@ function S(m) {
   if (m.fx.enrage) { f += 2; s += 2; a += 2; }
   // Kingdom of Rohan: Arise, Riders of Rohan! (+1 Fight on a turn it Charges, within 12" of the army's General) and "Ride for ruin and the world's ending" (+1 Strength for Rohan Cavalry that Charge)
   if (m.st && m.st.charged && flag(m, 'arise') && isCav(m) && G && G.sides && G.sides[m.side] && G.sides[m.side].general != null) { const gen = G.models[G.sides[m.side].general]; if (gen && gen.alive && edge(gen, m) <= 12) f += 1; }
-  if (m.st && m.st.charged && armyOf(m) === 'KR' && isCav(m)) s += 1;
+  if (m.st && m.st.charged && (armyOf(m) === 'KR' || armyOf(m) === 'RE') && isCav(m) && kwHas(m, 'Rohan')) s += 1;
   if (u.kw.includes('Moria Goblin') && G && G.sides && isDM(m.side) && G.models.some(b => b.alive && b.side === m.side && u !== U(b) && U(b).flags.goblinMastery && edge(b, m) <= 6)) f += 1;
   if (u.flags.manyTentacles && m.w <= 3) a = Math.min(a, 3);
   if (G && G.fx && G.fx.durburz === m.side && u.kw.includes('Moria Goblin')) mv += 2;
@@ -493,7 +493,7 @@ function makeModel(side, uid, wb, gearOpts, extra = {}) {
   const m = Object.assign({
     id, side, uid, wb, x: 0, z: 0, rot: side === 'good' ? Math.PI : 0, alive: 1, prone: 0,
     w, wMax: w, M: uu.mwf ? uu.mwf[0] : 0, W: uu.mwf ? uu.mwf[1] : 0, F: uu.mwf ? uu.mwf[2] : 0,
-    freeM: 0, freeW: 0, gear, mount, staff: u.flags.staffOfPower ? 1 : 0, kills: 0, lost: 0, st: {}, fx: {}
+    freeM: 0, freeW: 0, gear, mount, staff: u.flags.staffOfPower || (uid === 'gandalf_white' && G.sides[side].key !== 'MOTW') ? 1 : 0, kills: 0, lost: 0, st: {}, fx: {}
   }, extra);
   if (ux.length) m.ux = ux;
   if (u.flags.marauder) { m.w = m.wMax = 3; m.gob = { sh: 1, bows: 2 }; }
@@ -2522,7 +2522,7 @@ const HEROIC_TXT = {
   'Heroic Defence': 'He is only wounded on a natural 6 this Fight phase.',
   'Heroic Challenge': 'Names an enemy Hero of the same or a higher tier within 6″: +1 Attack and +1 To Wound against him while they fight, and 1 Might back for slaying him. If he accepts, he gets the same, and both must charge each other until one falls.'
 };
-const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil') || (m.uid === 'lurtz' && armyOf(m) === 'LS'));
+const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil') || (m.uid === 'lurtz' && armyOf(m) === 'LS') || (m.uid === 'eomer' && armyOf(m) === 'RE'));   // Riders of Éomer: "To the King!"
 /* Monstrous Rampage (Harad army bonus): a Hero atop a Mûmak may once per game declare a Heroic Combat for free */
 const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m.rampageUsed && m.on != null && !!G.models[m.on] && (G.models[m.on].uid === 'mumak' || G.models[m.on].uid === 'royal_mumak');
 function heroicCost(m, h) { if (h === 'Heroic Combat' && (freeCombat(m) || rampageFree(m, h))) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
@@ -3441,6 +3441,17 @@ async function hammerhandHorn() {
     if (go) { e.hornBlown = G.turn; log(`${nm(e)} blows the Horn of the Hammerhand: enemies within 24″ have -1 on Courage Tests this turn.`, e.side); }
   }
 }
+/* Look to the Sun (Riders of Éomer): once per game, when his side starts to Activate in the Move Phase, while Gandalf is alive. Until the end of the
+   turn enemies in or Supporting a Combat with friendly Cavalry that Charged this turn have -1 to their Duel Rolls (sunInEyes, in openCombat) */
+async function lookToTheSun(side) {
+  const sd = G.sides[side], gandalf = alive(side).find(m => m.uid === 'gandalf_white' && !hiddenM(m));
+  if (sd.key !== 'RE' || sd.sun || !gandalf) return;
+  const riders = alive(side).filter(m => isCav(m) && !hiddenM(m)), ready = riders.filter(m => !engaged(m) && alive(other(side)).some(o => edge(o, m) <= S(m).mv));
+  const go = isAI(side) ? ready.length >= Math.min(4, Math.ceil(riders.length / 2)) && ready.length > 0
+    : (await ask(`<h3>Look to the Sun</h3><p>Once per game: until the end of the turn, enemies in Combat with your Cavalry that Charges this turn suffer -1 to their Duel Rolls (${ready.length} rider${ready.length === 1 ? '' : 's'} within reach of an enemy now). Use it this turn?</p><div class="btnrow"><button data-v="y">Look to the Sun</button><button class="seal" data-v="n">Not now</button></div>`, side)).v === 'y';
+  if (go) { sd.sun = G.turn; log('Look to the Sun: until the end of the turn, enemies facing Cavalry that Charged have -1 to their Duel Rolls.', side); }
+}
+const sunInEyes = (m, foes) => { const o = other(m.side); return G.sides[o].sun === G.turn && foes.some(c => isCav(c) && c.st.charged) ? 1 : 0; };
 async function invokeBruinen() {
   for (const s of ['good', 'evil']) {
     const sd = G.sides[s];
@@ -3497,7 +3508,7 @@ async function startMovePhase() {
   const movers = Object.entries(dec).filter(([, h]) => h === 'Heroic Move').map(([id]) => +id);
   const queue = await heroicOrder(movers, 'Heroic Move');
   G.mv = { sub: queue.length ? 'heroic' : 'normal', queue, hero: null };
-  if (queue.length) nextHeroicMover(); else { G.active = G.priority; G.cur = null; await stampedes(G.active); await aiEngines(G.active); }
+  if (queue.length) nextHeroicMover(); else { G.active = G.priority; G.cur = null; await lookToTheSun(G.active); await stampedes(G.active); await aiEngines(G.active); }
   refresh();
 }
 /* Heroic Actions of the same kind on both sides: the player with Priority rolls, 1-3 Evil goes first, 4+ Good, and they alternate */
@@ -4387,9 +4398,9 @@ async function nextMove() {
     const h = G.models[G.mv.hero];
     for (const o of alive(h.side)) if (o.st.withMe === h.id || o === h) o.st.act = 2; // the Hero and his With Me group cannot Activate again this phase
     if (G.mv.queue.length) { nextHeroicMover(); return refresh(); }
-    G.mv.sub = 'normal'; G.active = G.priority; G.cur = null; await stampedes(G.active); await aiEngines(G.active); return refresh();
+    G.mv.sub = 'normal'; G.active = G.priority; G.cur = null; await lookToTheSun(G.active); await stampedes(G.active); await aiEngines(G.active); return refresh();
   }
-  if (G.active === G.priority) { G.active = other(G.priority); G.cur = null; await stampedes(G.active); await aiEngines(G.active); return refresh(); }
+  if (G.active === G.priority) { G.active = other(G.priority); G.cur = null; await lookToTheSun(G.active); await stampedes(G.active); await aiEngines(G.active); return refresh(); }
   await moveGreatEye();
   await startShootPhase();
 }
@@ -4457,7 +4468,7 @@ async function castResolve(m, key, cv, nd, tgt) {
   if (m.fx.hchannel) { m.fx.hchannel = 0; dice = [6]; ok = true; groups.push({ label: `${P.naam} – Heroic Channelling`, side: m.side, dice, ok: true, res: 'counts as 6' }); }
   else {
     dice = Array.from({ length: nd }, d6);
-    if (Math.max(...dice) < cv && flag(m, 'whiteWizard')) { const i = dice.indexOf(Math.min(...dice)); dice[i] = d6(); groups.push({ label: 'The White Wizard: one dice re-rolled', side: m.side, dice: [dice[i]] }); }
+    if (Math.max(...dice) < cv && flag(m, 'whiteWizard') && armyOf(m) === 'MOTW') { const i = dice.indexOf(Math.min(...dice)); dice[i] = d6(); groups.push({ label: 'The White Wizard: one dice re-rolled', side: m.side, dice: [dice[i]] }); }
     let best = Math.max(...dice);
     if (best === 6 && flag(m, 'powersOfNature')) m.st.nature = nd;
     if (best < cv) { const nb = await askMight(m, best, cv, 'Casting Test'); if (nb !== best) { dice[dice.indexOf(best)] = nb; best = nb; } }
@@ -5188,10 +5199,10 @@ function openCombat(f) {
         if (ms(other(side)).some(t => touching(m, t) && chalFoe(m, t))) a++;
         if (shielding[side]) a *= 2;
         const twoH = use2h(m.id); D.use2h[m.id] = twoH;
-        const pen = twoH && !U(m).melee.masterForged && mType(m) !== 'gimli' && !flag(m, 'burly') ? 1 : 0, bpen = (m.gear.banner && !flag(m, 'noBannerPen') ? 1 : 0) + (U(m).melee.unarmed ? 1 : 0) + (D.unh[m.id] ? 1 : 0);
+        const pen = twoH && !U(m).melee.masterForged && mType(m) !== 'gimli' && !flag(m, 'burly') ? 1 : 0, bpen = (m.gear.banner && !flag(m, 'noBannerPen') ? 1 : 0) + (U(m).melee.unarmed ? 1 : 0) + (D.unh[m.id] ? 1 : 0) + sunInEyes(m, ms(other(side)));
         if (!horn) for (let i = 0; i < a; i++) { const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: pen + bpen, v: nat === 6 && pen && !U(m).melee.unarmed ? 6 : Math.max(1, nat - pen - bpen) }); }
       }
-      if (!horn) for (const id of f.sup[side]) { const m = G.models[id]; if (!m.alive || shielding[side]) continue; const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: m.gear.banner ? 1 : 0, v: Math.max(1, nat - (m.gear.banner ? 1 : 0)), sup: 1 }); }
+      if (!horn) for (const id of f.sup[side]) { const m = G.models[id]; if (!m.alive || shielding[side]) continue; const nat = d6(), pen = (m.gear.banner ? 1 : 0) + sunInEyes(m, ms(other(side))); D.dice[side].push({ mid: m.id, nat, pen, v: Math.max(1, nat - pen), sup: 1 }); }
     }
     // read-only test hook: the Duel Roll dice of this Combat, per side (not part of the game state)
     window.__duelDice = { good: D.dice.good.map(d => ({ mid: d.mid, v: d.v })), evil: D.dice.evil.map(d => ({ mid: d.mid, v: d.v })) };
@@ -7182,7 +7193,7 @@ window.ENGINE = {
   bondKiller, issueChallenge, allianceMod, mType, doomOn, doomStop,
  poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
  courageAuto, thrown, canSpear,
-  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, forcedCharges, hammerhandHorn, corrupted, spendMight, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
+  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, lookToTheSun, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, forcedCharges, hammerhandHorn, corrupted, spendMight, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, seesToCharge, canSee, hatredOf, dominance, voiceStart, courageBonus, shotsAllowed, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, dropSpot, barrierOf, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)
