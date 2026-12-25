@@ -16,7 +16,7 @@ Unofficial fan project. Middle-earth names belong to their owners; rule texts in
 - [CLAUDE.md](CLAUDE.md): how to run and test, and the rules work that must not change.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): what each file does, the turn sequence, combat, online play and the NPC.
 - [docs/HOW-TO-ADD.md](docs/HOW-TO-ADD.md): adding an army list or a sculpted model.
-- [docs/SPLIT-PLAN.md](docs/SPLIT-PLAN.md): the plan for splitting `js/game.js`.
+- [docs/SPLIT-PLAN.md](docs/SPLIT-PLAN.md): how the rules engine was split into `js/game/`, and how to bring an older branch along.
 
 ## Tests
 
