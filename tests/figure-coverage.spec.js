@@ -11,9 +11,9 @@ const ALLOWED = ['ashrak sword',
   // no model linked yet (some only with a banner, horn or drum). Take a unit out when it gets its model.
   'bg_drummer hero', 'bilbo_old sword', 'black_guard sword', 'bn_knight sword', 'catapult sword', 'catapult_troll sword', 'chieftain sword',
   'dun_war sword', 'gal_w archer', 'gamling hero', 'gb_beast archer', 'grishnakh sword', 'guard_gc sword', 'harad_warrior sword', 'lor_w sword',
-  'mauhur sword', 'mordor_orc sword', 'mordor_warg sword', 'mumak sword', 'mw_catapult sword', 'mw_siegebow sword', 'orc_shaman spear',
+  'mauhur sword', 'mordor_orc sword', 'mordor_warg sword', 'mumak sword', 'mumak_leader spear', 'mw_catapult sword', 'mw_siegebow sword', 'orc_shaman spear',
   'rider_rohan mounted', 'riv_knight mounted', 'riv_storm sword', 'riv_w sword', 'royal_mumak sword', 'siege_crew sword', 'snaga sword',
-  'stormcaller sword', 'suladan hero', 'tainted sword', 'troll sword', 'uruk_drummer sword', 'uruk_shaman spear', 'war_mumak hero', 'wildman archer',
+  'stormcaller sword', 'tainted sword', 'troll sword', 'uruk_drummer sword', 'uruk_shaman spear', 'war_mumak spear', 'war_mumak sword', 'wildman archer',
   'wildman spear', 'wildman sword'
 ];
 const ROOT = path.join(__dirname, '..');
@@ -91,4 +91,35 @@ test('a Nazgûl has his own model on foot, on a horse and on a Fell Beast', asyn
   await openApp(page, { render: false });
   const files = await page.evaluate(() => { const K = FigFiles.table().khamul; return [K.hero.far, K.mounted.far, K.beast.far]; });
   expect(files).toEqual(['models/lom_khamul.glb', 'models/lom_khamul_horse.glb', 'models/age/khamul_fb.glb']);
+});
+
+// A figure is drawn so that the base in its file gets the size of the rules. A rider on a 25 mm base in the file would
+// come out 1.6 times too large, and a War Beast on a rider's base far too small.
+test('every sculpt stands on a base of the size its unit has', async ({ page }) => {
+  await openApp(page, { http: true });
+  const wrong = await page.evaluate(async () => {
+    const T = FigFiles.table(), uids = Object.keys(T).filter(u => UNITS[u]), out = [];
+    await FigModel.load(uids);
+    for (const uid of uids) for (const kind of Object.keys(T[uid])) {
+      if (['own', 'pick', 'mirror'].includes(kind)) continue;
+      const u = UNITS[uid], w = FigModel.baseWidth(uid, kind);
+      const rider = /^mounted/.test(kind) || (u.cavalry && kind !== 'foot' && !T[uid].mounted);
+      const mm = kind === 'beast' ? MOUNTS.fellBeast.base : rider ? 40 : u.base;
+      const scale = w ? mm / 25.4 / w : 0;
+      if (scale < .85 || scale > 1.15) out.push(`${uid} ${kind}: ${T[uid][kind].far} drawn ${scale.toFixed(2)} times its own size`);
+    }
+    return out;
+  });
+  expect(wrong).toEqual([]);
+});
+
+test('a rider who loses his horse is drawn on foot, and a banner has the cloth of its own army', async ({ page }) => {
+  await openApp(page, { render: false });
+  const kinds = await page.evaluate(() => ['harad_raider', 'bn_knight', 'east_kataphrakt', 'kata_captain', 'warg_rider', 'dun_horse', 'mordor_warg', 'riv_knight'].map(uid => {
+    const m = { uid, side: 'evil', gear: {}, mount: { key: 'horse', alive: 1 } }, up = FigModel.kindOf(m);
+    m.mount.alive = 0;
+    return [uid, up !== 'foot', FigModel.kindOf(m), FigModel.covers(m)];
+  }));
+  for (const [uid, up, down, covered] of kinds) expect([uid, up, down, covered]).toEqual([uid, true, 'foot', true]);
+  expect(await page.evaluate(() => [['w_rohan', 'good'], ['knight_da', 'good'], ['lor_w', 'good'], ['harad_raider', 'evil']].map(([uid, side]) => bannerKindOf({ uid, side })))).toEqual(['rohan', 'dolamroth', 'lorien', 'harad']);
 });

@@ -16,7 +16,11 @@ Each file is one unit's model from the MESBG Models pack, rebased with tools/fix
 | boromir_wt_horse.glb | Boromir, Captain of the White Tower, on horse (boromir_wt) | Boromir, Captain of the White Tower: Horse, Shield (5b9d8c76) | MESBG_Cleaned | 40 mm |
 | hurin_horse.glb | Húrin the Tall, on horse (hurin) | Hurin the Tall, Warden of the Keys Mounted (376e7f37) | MESBG_Cleaned | 40 mm |
 | faramir_horse.glb | Faramir on horse, with bow (faramir) | Faramir Mounted (632b455b) | LOTR_Good | 40 mm |
-| faramir_horse_shield.glb | Faramir on horse, bow exchanged (faramir) | Faramir, Captain of Gondor: Horse, Shield Without Bow (f02f1108) | MESBG_Cleaned | 40 mm |
+| faramir_shield.glb | Faramir with shield (faramir) | Faramir, Captain of Gondor: Shield Without Bow (725051d7) | MESBG_Cleaned | 25 mm |
+| faramir_armour.glb | Faramir in heavy armour (faramir) | Faramir, Captain of Gondor: Exchange armour and bow for heavy armour (a3b92265) | MESBG_Cleaned | 25 mm |
+| faramir_horse_armour.glb | Faramir on horse, heavy armour (faramir) | Faramir, Captain of Gondor: Exchange armour and bow for heavy armour, Horse (0a2dc7ef) | MESBG_Cleaned | 40 mm |
+| faramir_horse_armour_shield.glb | Faramir on horse, heavy armour and shield (faramir) | Faramir, Captain of Gondor: Exchange armour and bow for heavy armour, Horse, Shield Without Bow (cde89f43) | MESBG_Cleaned | 40 mm |
+| faramir_horse_shield.glb | Faramir on horse, with shield (faramir) | Faramir, Captain of Gondor: Horse, Shield Without Bow (f02f1108) | MESBG_Cleaned | 40 mm |
 | citadel_guard_spear.glb | Citadel Guard with spear (citadel_guard) | Citadel Guard: Spear (a855d1c1) | MESBG_Cleaned | 25 mm |
 | knight_mt.glb | Knight of Minas Tirith (knight_mt) | Knight of Minas Tirith: (469ba438) | MESBG_Cleaned | 40 mm |
 | knight_mt_banner.glb | Knight of Minas Tirith with banner (knight_mt) | Knight of Minas Tirith: Exchange lance and shield for banner (cd809547) | MESBG_Cleaned | 40 mm |

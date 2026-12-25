@@ -9,7 +9,7 @@
     mordor_uruk: { sword: f('mordor_uruk_sword'), twohand: f('mordor_uruk_twohand') },
     black_guard: { sword: f('black_guard_sword') },
     bn_warrior: { sword: f('bn_warrior_ge_sword') },
-    mordor_warg: { archer: f('mordor_warg_archer') },
+    mordor_warg: { archer: f('mordor_warg_archer'), foot: { far: 'models/mm_orc_warrior.glb', close: 'models/mm_orc_warrior.glb' } },   // foot: he lost his Warg
     mordor_troll: { sword: f('mordor_troll_sword') },
     orc_tracker: { archer: f('orc_tracker_archer') },
     morgul_stalker: { sword: f('morgul_stalker_sword') },
@@ -22,7 +22,7 @@
     mordor_cap: { sword: f('mordor_cap_sword') },
     // heroes on foot
     shagrat: { hero: f('shagrat') }, gorbag: { hero: f('gorbag') }, zagdush: { hero: f('zagdush') },
-    goroth: { hero: f('goroth') }, mouth: { hero: f('mouth') }, great_beast: { hero: f('great_beast') },
+    goroth: { hero: f('goroth') }, mouth: { hero: f('mouth') }, great_beast: { hero: f('orc_commander') },
     shelob: { hero: f('shelob') }, kardush: { hero: f('kardush') }, razgush: { hero: f('razgush') },
     guritz: { hero: f('guritz') }, muzgur: { hero: f('muzgur') }, mordor_shaman: { hero: f('mordor_shaman') },
     mordor_drummer: { hero: f('mordor_drummer') }, bg_drummer: { hero: f('bg_drummer') },
