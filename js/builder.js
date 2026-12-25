@@ -55,6 +55,10 @@ const PRESETS = {
     { hero: 'merry_fp', opts: [], f: [] },
     { hero: 'pippin_fp', opts: [], f: [] }
   ],
+  RA: [
+    { hero: 'radagast', opts: ['eagle'], f: [['great_eagle', '', 1]] },
+    { hero: 'gwaihir', opts: [], f: [] }
+  ],
   EG: [
     { hero: 'gwaihir', opts: [], f: [['great_eagle', '', 3]] }
   ],
@@ -269,7 +273,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let pts = 0, models = 0, warriors = 0, bows = 0, throws = 0, cav = 0, eagles = 0;
   const seen = {};
   // lists whose General is fixed: Minas Morgul (the Witch-king), The Black Gate (a Mordor Troll Chieftain, a Hero of Valour)
-  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
+  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
   wbs.forEach(w => {
     const u = UNITS[w.hero], tier = (A.genTier && w === fixedGen && A.genTier[w.hero]) || A.heroes[w.hero];
     pts += heroPts(w); models += 1 + entryModels(w.hero);
@@ -327,9 +331,9 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   if (['RT', 'RH', 'RO'].includes(key) && !wbs.some(w => w.hero === 'theoden')) err.push(A.naam + ' must include Théoden, who is always the General.');
   if (key === 'RE' && !wbs.some(w => w.hero === 'eomer')) err.push('Riders of Éomer must include Éomer, who is always the General.');
   if (key === 'FI' && !wbs.some(w => w.hero === 'theodred')) err.push('Fords of Isen must include Théodred, who is always the General.');
-  if (key === 'EG') {
+  if (key === 'EG' || key === 'RA') {
     const n = uid => wbs.reduce((s, w) => s + w.f.reduce((a, f) => a + (f.uid === uid ? f.n : 0), 0), 0);
-    if (n('fledgeling') > n('great_eagle')) err.push('The Eagles may not include more Fledgeling Great Eagles than Great Eagles.');
+    if (n('fledgeling') > n('great_eagle')) err.push(A.naam + ' may not include more Fledgeling Great Eagles than Great Eagles.');
   }
   if (key === 'DN' && !wbs.some(w => w.hero === 'dragon')) err.push('Dragons of the North must include a Dragon as its General.');
   if (key === 'DS' && !wbs.some(w => w.hero === 'smaug')) err.push('Desolator of the North must include Smaug.');
@@ -339,6 +343,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   }
   if (key === 'LS' && !wbs.some(w => w.hero === 'lurtz')) err.push('Lurtz’s Scouts must include Lurtz, who is always the General.');
   if (key === 'US' && !wbs.some(w => w.hero === 'ugluk')) err.push('Uglúk’s Scouts must include Uglúk, who is always the General.');
+  if (key === 'RA' && !fixedGen) err.push('Radagast’s Alliance must include Radagast, who is always the General.');
   if (key === 'BF' && !fixedGen) err.push('Breaking of the Fellowship must include Aragorn (Strider), who is always the General.');
   if (key === 'MM' && !fixedGen) err.push('Minas Morgul must include the Witch-king of Angmar, who is always the General.');
   // Army of the Great Eye: the General must be a Ringwraith (the highest Heroic Tier among them)

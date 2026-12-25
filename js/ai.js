@@ -461,6 +461,7 @@ function spellOptions(m, side) {
         case 'bladewrath': v = x.engaged(t) || en.some(e => x.edge(t, e) <= x.S(t).mv) ? Math.max(0, 6 - x.S(t).s) * .25 * x.S(t).a : 0; break;
         case 'enrage': v = en.some(e => x.edge(t, e) <= x.S(t).mv + 1) ? .9 : 0; break;
         case 'renew': v = t.w < t.wMax ? (x.isHero(t) ? .5 + value(t, side) * .1 : .3) : 0; break;
+        case 'naturesWrath': { const near = en.filter(e => x.edge(m, e) <= 3 && !e.prone); v = near.length * .3 + near.filter(e => x.engaged(e)).length * .3 + near.filter(e => x.isCav(e)).length * .5; if (near.length < 2) v *= .5; break; }
         case 'bruinen': { const near = en.filter(e => x.edge(m, e) <= 3); v = near.length * .35 + near.filter(e => x.engaged(e)).length * .25 + near.filter(e => x.isCav(e)).length * .3; if (near.length < 2) v *= .5; break; }
         case 'enchant': v = !t.fx.enchant && (x.engaged(t) || en.some(e => x.edge(t, e) <= x.S(t).mv + 1)) ? .25 * x.S(t).a * (x.isHero(t) ? 1.4 : 1) : 0; break;
         case 'blessing': v = t.F0 != null && t.F < t.F0 ? .45 + (x.engaged(t) ? .4 : 0) : 0; break;
@@ -731,7 +732,7 @@ function duelMight(side, D) {
   const heroes = D.f[side].concat(D.f.sup[side]).map(i => x.G.models[i]).filter(m => m.alive && x.isHero(m) && x.might(m) > 0);
   let best = null;
   for (const h of heroes) {
-    const own = D.dice[side].filter(d => d.mid === h.id); if (!own.length) continue;
+    const own = D.dice[side].filter(d => d.mid === h.id && !d.seb); if (!own.length) continue;
     const top = own.reduce((a, b) => a.v >= b.v ? a : b), need = target - top.v;
     if (need <= 0 || need > x.might(h)) continue;
     const reserve = Math.round(W(side, 'mightKeep') * .6);
