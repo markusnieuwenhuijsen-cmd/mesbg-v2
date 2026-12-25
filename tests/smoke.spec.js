@@ -6,8 +6,7 @@ const { test, expect } = require('./helpers');
 
 function playableArmies() {
   // data-mordor.js, data-harad.js, data-harad-army.js and data-rohan.js add their armies to the lists of data.js
-  const src = ['data.js', 'data-mordor.js', 'data-harad.js', 'data-harad-army.js', 'data-rohan.js'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('
-');
+  const src = ['data.js', 'data-mordor.js', 'data-harad.js', 'data-harad-army.js', 'data-rohan.js'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
   return vm.runInNewContext(src + '\n;({ ARMY, OPEN_LISTS })', {});
 }
 
