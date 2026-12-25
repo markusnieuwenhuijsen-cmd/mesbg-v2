@@ -1,6 +1,6 @@
 // The Harad army (HAR): open for play. Points from Tabletop Admiral (game data 2026.12.23, list "Harad"),
 // the Bow Limit of half the Warriors, and The Scorpion's Sting in a game.
-const { test, expect, startSmall } = require('./helpers');
+const { test, expect, startSmall, seedOf, seedNpc } = require('./helpers');
 
 /* Tabletop Admiral, list "Harad": points of the units that are in the list now. The War Mûmak and the Mumak War Leader
    are not in the list yet (no profile in the game data). */
@@ -86,6 +86,7 @@ for (const scenario of ['to_the_death', 'domination', 'destroy_supplies']) {
   test(`NPC game Harad vs Men of the West, ${scenario}`, async ({ app }) => {
     test.setTimeout(120000);
     const { page, errors } = app;
+    await seedNpc(page, seedOf(test.info().title));
     const over = await page.evaluate(scenario => new Promise((res, rej) => {
       const t = setTimeout(() => rej(new Error('game did not finish in time, phase ' + (ENGINE.G && ENGINE.G.phase))), 100000);
       window.startGame({ limit: 500, scenario, sides: {

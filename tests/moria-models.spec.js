@@ -58,3 +58,21 @@ test('the Beornings stand on sculpted models in both forms', async ({ page }) =>
   for (const u of UIDS3) expect(await page.evaluate(u => window.FigModel.ready(u), u), u).toBe(true);
   expect(errors).toEqual([]);
 });
+
+// A unit that appears during the battle needs its file too: the battle loads the other form of a Skin-changer
+// and the Goblin Warriors of a Warg Marauder from the start, without anyone asking for them.
+test('the Bear forms are sculpted as soon as Beorn and Grimbeorn change', async ({ page }) => {
+  const errors = await openApp(page, { render: true, http: true });
+  await startSmall(page, { sides: {
+    good: { key: 'BE', gen: 'Beorn', warbands: [{ hero: 'beorn', opts: [], f: [] }, { hero: 'grimbeorn', opts: [], f: [] }] },
+    evil: { key: 'MO', gen: 'Durbûrz', warbands: [{ hero: 'durburz', opts: [], f: [{ uid: 'warg_marauder', n: 1 }] }] }
+  } });
+  await page.waitForFunction(() => ['beorn_bear', 'grimbeorn_bear', 'gob_w'].every(u => window.FigModel.ready(u)), null, { timeout: 200000 });
+  const keys = await page.evaluate(() => ['beorn', 'grimbeorn'].map(uid => {
+    const m = ENGINE.G.models.find(o => o.uid === uid);
+    m.uid = uid + '_bear'; delete m.gear.missile; ENGINE.refresh();
+    return ENGINE.figure(m.id).userData.key;
+  }));
+  expect(keys).toEqual(['beorn_bear|hero', 'grimbeorn_bear|hero']);
+  expect(errors).toEqual([]);
+});

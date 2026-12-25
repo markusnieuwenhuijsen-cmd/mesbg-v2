@@ -2,17 +2,25 @@
 // that the file table has an entry for it and that the file exists on disk. Only units in ALLOWED may stay code-built.
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const { test, expect, openApp, startSmall, SMALL } = require('./helpers');
 test.setTimeout(600000);
 
 // code-built on purpose, see models/SOURCES.md: Ashrak (heap of rock, left out)
-const ALLOWED = ['ashrak sword'];
+const ALLOWED = ['ashrak sword',
+  // no model linked yet (some only with a banner, horn or drum). Take a unit out when it gets its model.
+  'bg_drummer hero', 'bilbo_old sword', 'black_guard sword', 'bn_knight sword', 'catapult sword', 'catapult_troll sword', 'chieftain sword',
+  'dun_war sword', 'gal_w archer', 'gamling hero', 'gb_beast archer', 'grishnakh sword', 'guard_gc sword', 'harad_warrior sword', 'lor_w sword',
+  'mauhur sword', 'mordor_orc sword', 'mordor_warg sword', 'mumak sword', 'mumak_leader spear', 'mw_catapult sword', 'mw_siegebow sword', 'orc_shaman spear',
+  'rider_rohan mounted', 'riv_knight mounted', 'riv_storm sword', 'riv_w sword', 'royal_mumak sword', 'siege_crew sword', 'snaga sword',
+  'stormcaller sword', 'tainted sword', 'troll sword', 'uruk_drummer sword', 'uruk_shaman spear', 'war_mumak spear', 'war_mumak sword', 'wildman archer',
+  'wildman spear', 'wildman sword'
+];
 const ROOT = path.join(__dirname, '..');
 
-test('every unit and option of Moria, Depths, Dragons, Desolator and Beornings has a sculpted GLB (or is allowed)', async ({ page }) => {
+test('every unit and option of the open armies has a sculpted GLB (or is allowed)', async ({ page }) => {
   await openApp(page, { render: false });
-  // by default only the armies whose models are on main; FIGURE_ALL=1 checks every open army (for the report)
-  const ARMIES = process.env.FIGURE_ALL ? await page.evaluate(() => Object.values(OPEN_LISTS)) : ['MO', 'DM', 'DN', 'DS', 'BE'];
+  const ARMIES = await page.evaluate(() => [...new Set(Object.values(OPEN_LISTS))]);
   const missing = new Map(); // "army uid kind" -> the option sets that need it
   for (const key of ARMIES) {
     const warbands = await page.evaluate(k => {
@@ -40,11 +48,11 @@ test('every unit and option of Moria, Depths, Dragons, Desolator and Beornings h
     await startSmall(page, { sides });
     const rows = await page.evaluate(s => ENGINE.G.models.filter(m => m.side === s).map(m => ({
       uid: m.uid, kind: FigModel.kindOf(m), gear: Object.keys(m.gear || {}).filter(k => m.gear[k]).join('+'),
-      mapped: !!(FigFiles.table()[m.uid] && FigFiles.table()[m.uid][FigModel.kindOf(m)]),
+      mapped: FigModel.covers(m),
       file: (FigFiles.table()[m.uid] && FigFiles.table()[m.uid][FigModel.kindOf(m)] || {}).far || null
     })), side);
     for (const r of rows) {
-      const onDisk = r.file ? fs.existsSync(path.join(ROOT, r.file)) : false;
+      const onDisk = r.mapped && r.file ? fs.existsSync(path.join(ROOT, r.file)) : false;
       if (!onDisk) {
         const id = `${key} ${r.uid} ${r.kind}`;
         if (!missing.has(id)) missing.set(id, new Set());
@@ -59,4 +67,59 @@ test('every unit and option of Moria, Depths, Dragons, Desolator and Beornings h
   console.log(out);
   const bad = [...missing.keys()].filter(id => !ALLOWED.includes(id.split(' ').slice(1).join(' ')));
   expect(bad).toEqual([]);
+});
+
+// Every army file is read on its own here, and compared with the table the game builds from all of them together.
+test('no army file takes away a model that another army file gave the same unit', async ({ page }) => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const given = {}; // uid -> kind -> the army files that give it
+  for (const [f] of html.matchAll(/js\/figs\/[\w-]+\.js/g)) {
+    const add = t => { for (const uid in t) for (const kind in t[uid]) ((given[uid] = given[uid] || {})[kind] = given[uid][kind] || []).push(f); };
+    const box = { FigFiles: { add, SETS: {}, BLUE_SETS: {} } };
+    box.window = box;
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), box);
+  }
+  const shared = Object.keys(given).filter(u => new Set(Object.values(given[u]).flat()).size > 1);
+  expect(shared.length).toBeGreaterThan(20);
+  await openApp(page, { render: false });
+  const table = await page.evaluate(() => Object.fromEntries(Object.entries(FigFiles.table()).map(([u, t]) => [u, Object.keys(t)])));
+  const lost = Object.keys(given).flatMap(u => Object.keys(given[u]).filter(k => !(table[u] || []).includes(k)).map(k => `${u} ${k} (${given[u][k]})`));
+  expect(lost).toEqual([]);
+});
+
+test('a Nazgûl has his own model on foot, on a horse and on a Fell Beast', async ({ page }) => {
+  await openApp(page, { render: false });
+  const files = await page.evaluate(() => { const K = FigFiles.table().khamul; return [K.hero.far, K.mounted.far, K.beast.far]; });
+  expect(files).toEqual(['models/lom_khamul.glb', 'models/lom_khamul_horse.glb', 'models/age/khamul_fb.glb']);
+});
+
+// A figure is drawn so that the base in its file gets the size of the rules. A rider on a 25 mm base in the file would
+// come out 1.6 times too large, and a War Beast on a rider's base far too small.
+test('every sculpt stands on a base of the size its unit has', async ({ page }) => {
+  await openApp(page, { http: true });
+  const wrong = await page.evaluate(async () => {
+    const T = FigFiles.table(), uids = Object.keys(T).filter(u => UNITS[u]), out = [];
+    await FigModel.load(uids);
+    for (const uid of uids) for (const kind of Object.keys(T[uid])) {
+      if (['own', 'pick', 'mirror'].includes(kind)) continue;
+      const u = UNITS[uid], w = FigModel.baseWidth(uid, kind);
+      const rider = /^mounted/.test(kind) || (u.cavalry && kind !== 'foot' && !T[uid].mounted);
+      const mm = kind === 'beast' ? MOUNTS.fellBeast.base : rider ? 40 : u.base;
+      const scale = w ? mm / 25.4 / w : 0;
+      if (scale < .85 || scale > 1.15) out.push(`${uid} ${kind}: ${T[uid][kind].far} drawn ${scale.toFixed(2)} times its own size`);
+    }
+    return out;
+  });
+  expect(wrong).toEqual([]);
+});
+
+test('a rider who loses his horse is drawn on foot, and a banner has the cloth of its own army', async ({ page }) => {
+  await openApp(page, { render: false });
+  const kinds = await page.evaluate(() => ['harad_raider', 'bn_knight', 'east_kataphrakt', 'kata_captain', 'warg_rider', 'dun_horse', 'mordor_warg', 'riv_knight'].map(uid => {
+    const m = { uid, side: 'evil', gear: {}, mount: { key: 'horse', alive: 1 } }, up = FigModel.kindOf(m);
+    m.mount.alive = 0;
+    return [uid, up !== 'foot', FigModel.kindOf(m), FigModel.covers(m)];
+  }));
+  for (const [uid, up, down, covered] of kinds) expect([uid, up, down, covered]).toEqual([uid, true, 'foot', true]);
+  expect(await page.evaluate(() => [['w_rohan', 'good'], ['knight_da', 'good'], ['lor_w', 'good'], ['harad_raider', 'evil']].map(([uid, side]) => bannerKindOf({ uid, side })))).toEqual(['rohan', 'dolamroth', 'lorien', 'harad']);
 });
