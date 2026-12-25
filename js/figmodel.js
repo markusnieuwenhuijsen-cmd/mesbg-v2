@@ -86,6 +86,7 @@
     if (m.gear && (m.gear.spear || m.gear.woodSpear)) return 'spear';
     // a two-handed weapon takes its own model, when the unit has one (its sword kind stays one-handed)
     if (m.gear && m.gear.twoH && FILES[m.uid] && FILES[m.uid].twohand) return 'twohand';
+    if (m.gear && m.gear.shield && FILES[m.uid] && FILES[m.uid].shield) return 'shield';
     return 'sword';
   }
   // how far the sculpted figure sinks into the table: its shared base then rests on the grass, not above it

@@ -1084,7 +1084,7 @@ const ARMY = {
     ]
   },
   LS: {
-    naam: 'Lurtz’s Scouts', side: 'evil',
+    naam: 'Lurtz’s Scouts', side: 'evil', newModels: 1,
     heroes: { lurtz: 'valour', ugluk: 'fortitude', mauhur: 'fortitude', scout_cap: 'fortitude', uruk_shaman: 'minor', uruk_drummer: 'independent' },
     warriors: ['uruk_scout'],
     regels: [
@@ -1095,7 +1095,7 @@ const ARMY = {
     ]
   },
   US: {
-    naam: 'Uglúk’s Scouts', side: 'evil',
+    naam: 'Uglúk’s Scouts', side: 'evil', newModels: 1,
     heroes: { ugluk: 'valour', mauhur: 'fortitude', scout_cap: 'fortitude', grishnakh: 'fortitude', snaga: 'fortitude', orc_cap: 'fortitude', uruk_shaman: 'minor', orc_shaman: 'minor', uruk_drummer: 'independent' },
     warriors: ['uruk_scout', 'orc_w'],
     regels: [
@@ -1162,7 +1162,7 @@ const ARMY = {
     ]
   },
   WH: {
-    naam: 'Army of the White Hand', side: 'evil',
+    naam: 'Army of the White Hand', side: 'evil', newModels: 1,
     heroes: { saruman: 'legend', thrydan: 'valour', oathmaker: 'fortitude', orc_cap: 'fortitude', chieftain: 'fortitude', scout_cap: 'fortitude',
               dun_chief: 'fortitude', frida: 'fortitude', gorulf: 'fortitude', vrasku: 'fortitude', orc_shaman: 'minor', uruk_shaman: 'minor', grima: 'independent' },
     warriors: ['uruk_scout', 'feral', 'wildman', 'dun_war', 'dun_horse', 'orc_w', 'warg_rider', 'troll', 'crebain'],
