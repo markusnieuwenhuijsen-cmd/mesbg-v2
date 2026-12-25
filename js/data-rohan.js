@@ -3,95 +3,13 @@
    Registered in UNITS and OPEN_LISTS (kingdom_of_rohan) once every unit has a checked model.
    Stats are [Move, Fight, Shoot, Strength, Defence, Attacks, Wounds, Courage, Intelligence]; mwf = [Might, Will, Fate]. */
 
-const ROHAN_UNITS = {
-  erkenbrand: { name: 'Erkenbrand, Captain of Rohan', side: 'good', hero: 1, unique: 1, pts: 90, base: 25, legacy: 1, pending: 'Volgt nog: TTA geeft geen tekst voor Horn of the Hammerhand (Erkenbrand)',
-    kw: ['Man', 'Hero', 'Cavalry', 'Unique'], stats: [6, 5, 4, 4, 7, 2, 2, 6, 6], mwf: [2, 2, 2],
-    gear: 'Heavy armour, hand weapon, shield, horse, Horn of the Hammerhand',
-    heroicTier: 'Hero of Fortitude', heroics: ['Heroic March', 'Heroic Strength'],
-    rules: ['Expert Rider', 'Horse Lord', 'Horn of the Hammerhand (Erkenbrand)'], opts: [] },
-  king_huntsman: { name: "King's Huntsman", side: 'good', hero: 1, unique: 0, pts: 55, base: 25, legacy: 1,
-    kw: ['Man', 'Hero', 'Infantry'], stats: [6, 3, 3, 4, 5, 1, 2, 6, 6], mwf: [2, 1, 1],
-    gear: 'Armour, hand weapon, longbow', heroicTier: 'Minor Hero', heroics: ['Heroic Accuracy'],
-    rules: ['Sharpshooter', 'Master Archer'], opts: [] },
-  grimbold: { name: 'Grimbold of Grimslade', side: 'good', hero: 1, unique: 1, pts: 65, base: 25, legacy: 1,
-    kw: ['Man', 'Hero', 'Infantry', 'Unique'], stats: [6, 5, 4, 4, 5, 2, 2, 6, 6], mwf: [2, 2, 1],
-    gear: 'Armour, two-handed weapon', heroicTier: 'Hero of Fortitude', heroics: ['Heroic Strength'],
-    rules: ['Mighty Blow'], opts: [] },
-  deorwine: { name: "Déorwine, Chief of the King's Knights", side: 'good', hero: 1, unique: 1, pts: 70, base: 25,
-    kw: ['Man', 'Hero', 'Infantry', 'Unique'], stats: [6, 5, 4, 4, 7, 2, 2, 6, 6], mwf: [2, 2, 2],
-    gear: 'Heavy armour, shield, hand weapon', heroicTier: 'Hero of Fortitude', heroics: ['Heroic March', 'Heroic Strike'],
-    rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'Sworn Protector (Théoden)', 'For Théoden!'],
-    opts: [{ name: 'Horse', pts: 20 }] },
-  elfhelm: { name: 'Elfhelm, Captain of Rohan', side: 'good', hero: 1, unique: 1, pts: 60, base: 25,
-    kw: ['Man', 'Hero', 'Infantry', 'Unique'], stats: [6, 4, 3, 4, 6, 3, 2, 6, 6], mwf: [2, 1, 2],
-    gear: 'Armour, shield, hand weapon, throwing spears', heroicTier: 'Hero of Fortitude', heroics: ['Heroic Accuracy', 'Heroic Defence', 'Heroic March'],
-    rules: ['Expert Rider', 'Horse Lord', 'Pinpoint Accuracy'], opts: [{ name: 'Horse', pts: 20 }] },
-  theoden: { name: 'Théoden, King of Rohan', side: 'good', hero: 1, unique: 1, pts: 75, base: 25,
-    kw: ['Man', 'Hero', 'Infantry', 'Unique'], stats: [6, 5, 4, 4, 5, 2, 2, 5, 5], mwf: [3, 3, 1],
-    gear: 'Armour, Herugrim', heroicTier: 'Hero of Legend', heroics: ['Heroic Challenge', 'Heroic March', 'Heroic Strike'],
-    rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'Forth, and Fear no Darkness', 'The will of men is easily corrupted'],
-    opts: [
-      { name: 'Snowmane with Armour', pts: 25, choose: 'a', availableIn: ['Kingdom of Rohan'] },
-      { name: 'Snowmane', pts: 20, choose: 'a', availableIn: ['Kingdom of Rohan'] },
-      { name: 'Exchange armour for heavy armour', pts: 5, availableIn: ['Kingdom of Rohan'] },
-      { name: 'Shield', pts: 5, availableIn: ['Kingdom of Rohan'] }
-    ] },
-  theodred: { name: 'Théodred, Prince of Rohan', side: 'good', hero: 1, unique: 1, pts: 85, base: 25,
-    kw: ['Man', 'Hero', 'Infantry', 'Unique'], stats: [6, 6, 4, 4, 6, 3, 2, 5, 6], mwf: [3, 3, 1],
-    gear: 'Heavy armour, hand weapon', heroicTier: 'Hero of Valour', heroics: ['Heroic Strike', 'Heroic Challenge'],
-    rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'Reckless Charge'],
-    opts: [{ name: 'Brego', pts: 20 }, { name: 'Shield', pts: 5, availableIn: ['Kingdom of Rohan'] }] },
-  eomer: { name: 'Éomer, Marshal of the Riddermark', side: 'good', hero: 1, unique: 1, pts: 110, base: 25,
-    kw: ['Man', 'Hero', 'Infantry', 'Unique'], stats: [6, 6, 4, 4, 6, 3, 3, 4, 5], mwf: [3, 3, 3],
-    gear: 'Heavy armour, Guthwine', heroicTier: 'Hero of Valour', heroics: ['Heroic Strength', 'Heroic Strike'],
-    rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'The Price of Grief'],
-    opts: [{ name: 'Firefoot with armour', pts: 25, choose: 'a' }, { name: 'Firefoot', pts: 20, choose: 'a', availableIn: ['Kingdom of Rohan'] },
-           { name: 'Shield', pts: 5 }, { name: 'Throwing spears', pts: 5 }] },
-  eowyn: { name: 'Éowyn, Shieldmaiden of Rohan', side: 'good', hero: 1, unique: 1, pts: 60, base: 25, pending: 'Volgt nog: TTA geeft geen tekst voor I shall kill you if you touch him',
-    kw: ['Man', 'Hero', 'Infantry', 'Unique'], stats: [6, 5, 4, 4, 4, 2, 2, 4, 5], mwf: [2, 2, 3],
-    gear: 'Hand weapon', heroicTier: 'Minor Hero', heroics: ['Heroic Defence', 'Heroic Resolve', 'Heroic Strike'],
-    rules: ['Expert Rider', 'Horse Lord', 'I shall kill you if you touch him'],
-    opts: [{ name: 'Horse', pts: 20 }, { name: 'Armour', pts: 5 }, { name: 'Shield', pts: 5 }, { name: 'Throwing spears', pts: 5 }] },
-  gamling: { name: 'Gamling, Captain of Rohan', side: 'good', hero: 1, unique: 1, pts: 55, base: 25,
-    kw: ['Man', 'Hero', 'Infantry', 'Unique'], stats: [6, 5, 4, 4, 6, 2, 2, 6, 5], mwf: [2, 1, 1],
-    gear: 'Heavy armour, hand weapon', heroicTier: 'Hero of Fortitude', heroics: ['Heroic Defence', 'Heroic March'],
-    rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'Sworn Protector (Theoden)'],
-    opts: [{ name: 'Royal Standard of Rohan', pts: 40 }, { name: 'Horse', pts: 20 }] },
-  hama: { name: 'Hama, Captain of Rohan', side: 'good', hero: 1, unique: 1, pts: 60, base: 25,
-    kw: ['Man', 'Hero', 'Infantry', 'Unique'], stats: [6, 5, 4, 4, 6, 2, 2, 6, 6], mwf: [2, 1, 1],
-    gear: 'Heavy armour, hand weapon', heroicTier: 'Hero of Fortitude', heroics: ['Heroic Defence'],
-    rules: ['Leader (Rohan Royal Guard)', 'Sworn Protector (Theoden)', 'Doorward of Meduseld'], opts: [] },
-  captain_rohan: { name: 'Captain of Rohan', side: 'good', hero: 1, pts: 45, base: 25,
-    kw: ['Man', 'Hero', 'Infantry'], stats: [6, 4, 4, 4, 5, 2, 2, 6, 6], mwf: [2, 1, 1],
-    gear: 'Armour, hand weapon', heroicTier: 'Hero of Fortitude', heroics: ['Heroic March'],
-    rules: ['Expert Rider', 'Horse Lord'],
-    opts: [{ name: 'Horse', pts: 20 }, { name: 'Exchange armour for heavy armour', pts: 5 }, { name: 'Shield', pts: 5 }] }
-};
-
-const ROHAN_WARRIORS = {
-  rohan_outrider: { name: 'Rohan Outrider', side: 'good', pts: 8, base: 25, legacy: 1,
-    kw: ['Man', 'Warrior', 'Infantry'], stats: [6, 3, 3, 3, 4, 1, 1, 7, 6],
-    gear: 'Armour, hand weapon, bow', rules: ['Expert Rider', 'Vanguard'], opts: [{ name: 'Horse', pts: 5 }] },
-  warrior_rohan: { name: 'Warrior of Rohan', side: 'good', pts: 6, base: 25,
-    kw: ['Man', 'Warrior', 'Infantry'], stats: [6, 3, 4, 3, 4, 1, 1, 7, 6],
-    gear: 'Armour, hand weapon', rules: ['Spear Mastery'],
-    opts: [{ name: 'War horn, shield, and throwing spears', pts: 28, choose: 'a' }, { name: 'Banner', pts: 25, choose: 'a' },
-           { name: 'Shield and throwing spears', pts: 3, choose: 'a' }, { name: 'Bow', pts: 1, choose: 'a' }, { name: 'Shield', pts: 1, choose: 'a' }] },
-  rider_rohan: { name: 'Rider of Rohan', side: 'good', pts: 14, base: 25,
-    kw: ['Man', 'Warrior', 'Cavalry'], stats: [6, 3, 4, 3, 5, 1, 1, 7, 6],
-    gear: 'Armour, shield, hand weapon, bow, horse', rules: ['Expert Rider', 'Spear Mastery', 'Arise, Riders of Rohan!'],
-    opts: [{ name: 'Banner', pts: 25, choose: 'a' }, { name: 'Throwing spears', pts: 2, choose: 'a' }] }
-};
-
-/* Registration (open to players: listed in OPEN_LISTS as kingdom_of_rohan).
-   Only units that already have a figure are registered here: Éomer, Captain of Rohan and Warrior of Rohan (Men of the West
-   units, reused). The other Rohan heroes and the Rider and Outrider warriors wait for their models (see ROHAN_UNITS). */
+/* Registration (open to players: listed in OPEN_LISTS as kingdom_of_rohan) */
 Object.assign(ARMY, {
   KR: {
     naam: 'Kingdom of Rohan', side: 'good',
     heroes: { eomer: 'valour', cap_rohan: 'fortitude', theoden: 'legend', theodred: 'valour', deorwine: 'fortitude', elfhelm: 'fortitude',
-              gamling: 'fortitude', hama: 'fortitude', grimbold: 'fortitude', king_huntsman: 'minor' },
-    warriors: ['w_rohan', 'rohan_outrider', 'rider_rohan'],
+              gamling: 'fortitude', hama: 'fortitude', grimbold: 'fortitude', king_huntsman: 'minor', erkenbrand: 'fortitude', eowyn: 'minor' },
+    warriors: ['w_rohan', 'rohan_outrider', 'rider_rohan', 'rohan_guard'],
     regels: [
       ['“Ride for ruin and the world’s ending”', 'Friendly Rohan Cavalry gain +1 Strength on a turn in which they Charge.'],
       ['Home of the Horse Lords', 'When rolling for their Horse Lord special rule, friendly models pass on a natural 5+ rather than a 6.'],
@@ -100,62 +18,111 @@ Object.assign(ARMY, {
   }
 });
 
-/* Step 1b: the Rohan units in the engine format (UNITS). They have no figure yet (no `look`), so they are only
-   reachable by the tests and by the sample army once a model is linked (see /mnt/project-files/rohan-model-map.md).
-   Flags only where the engine already applies the rule; the rest is recorded in `rules` and built in later steps. */
+/* The Rohan units in the engine format (UNITS). Éomer, the Captain of Rohan and the Warrior of Rohan are in js/data.js. */
 Object.assign(UNITS, {
   theoden: { name: 'Théoden, King of Rohan', side: 'good', hero: 1, unique: 1, pts: 75, base: 25, noModel: 1,
     kw: ['Man', 'Rohan', 'Infantry', 'Unique'], stats: [6, 5, 4, 4, 5, 2, 2, 5, 5], mwf: [3, 3, 1],
     melee: { type: 'hand', herugrim: 1 }, gear: 'Armour, Herugrim',
     heroics: ['Heroic Challenge', 'Heroic March', 'Heroic Strike'],
-    rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'Forth, and Fear no Darkness', 'The will of men is easily corrupted'],
-    flags: { expertRider: 1, horseLord: 1 },
-    opts: [{ id: 'snow', naam: 'Snowmane with Armour', pts: 25, mount: 'horse', armour: 1 }, { id: 'snow2', naam: 'Snowmane', pts: 20, mount: 'horse' },
+    rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'Herugrim', 'Forth, and Fear no Darkness', 'The will of men is easily corrupted'],
+    flags: { expertRider: 1, horseLord: 1, standFast: 12, corrupted: 1 },
+    opts: [{ id: 'snow', naam: 'Snowmane with Armour', pts: 25, mount: 'snowmaneArmour', group: 'm' }, { id: 'snow2', naam: 'Snowmane', pts: 20, mount: 'snowmane', group: 'm' },
            { id: 'heavy', naam: 'Exchange armour for heavy armour', pts: 5, armour: 1 }, { id: 'sh', naam: 'Shield', pts: 5, shield: 1 }] },
   theodred: { name: 'Théodred, Prince of Rohan', side: 'good', hero: 1, unique: 1, pts: 85, base: 25, noModel: 1,
     kw: ['Man', 'Rohan', 'Infantry', 'Unique'], stats: [6, 6, 4, 4, 6, 3, 2, 5, 6], mwf: [3, 3, 1],
     melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon', heroics: ['Heroic Strike', 'Heroic Challenge'],
-    rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'Reckless Charge'], flags: { expertRider: 1, horseLord: 1 },
-    opts: [{ id: 'brego', naam: 'Brego', pts: 20, mount: 'horse' }, { id: 'sh', naam: 'Shield', pts: 5, shield: 1 }] },
-  deorwine: { name: "Déorwine, Chief of the King's Knights", side: 'good', hero: 1, unique: 1, pts: 70, base: 25, noModel: 1,
+    rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'Reckless Charge'], flags: { expertRider: 1, horseLord: 1, recklessCharge: 1 },
+    opts: [{ id: 'brego', naam: 'Brego', pts: 20, mount: 'brego' }, { id: 'sh', naam: 'Shield', pts: 5, shield: 1 }] },
+  deorwine: { name: "Déorwine, Chief of the King's Knights", side: 'good', hero: 1, unique: 1, pts: 70, base: 25, shieldBase: 1, noModel: 1,
     kw: ['Man', 'Rohan', 'Infantry', 'Unique'], stats: [6, 5, 4, 4, 7, 2, 2, 6, 6], mwf: [2, 2, 2],
     melee: { type: 'hand' }, gear: 'Heavy armour, shield, hand weapon', heroics: ['Heroic March', 'Heroic Strike'],
-    rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'Sworn Protector (Théoden)', 'For Théoden!'], flags: { expertRider: 1, horseLord: 1 },
+    rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'Sworn Protector (Théoden)', 'For Théoden!'], flags: { expertRider: 1, horseLord: 1, sworn: 'theoden', forTheoden: 1 },
     opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse' }] },
-  elfhelm: { name: 'Elfhelm, Captain of Rohan', side: 'good', hero: 1, unique: 1, pts: 60, base: 25, noModel: 1,
+  elfhelm: { name: 'Elfhelm, Captain of Rohan', side: 'good', hero: 1, unique: 1, pts: 60, base: 25, shieldBase: 1, noModel: 1,
     kw: ['Man', 'Rohan', 'Infantry', 'Unique'], stats: [6, 4, 3, 4, 6, 3, 2, 6, 6], mwf: [2, 1, 2],
-    melee: { type: 'hand' }, gear: 'Armour, shield, hand weapon, throwing spears', heroics: ['Heroic Accuracy', 'Heroic Defence', 'Heroic March'],
-    rules: ['Expert Rider', 'Horse Lord', 'Pinpoint Accuracy'], flags: { expertRider: 1, horseLord: 1, pinpoint: 1 },
+    melee: { type: 'hand' }, missile: 'tspear', gear: 'Armour, shield, hand weapon, throwing spears', heroics: ['Heroic Accuracy', 'Heroic Defence', 'Heroic March'],
+    rules: ['Expert Rider', 'Horse Lord', 'Pinpoint Accuracy'], flags: { expertRider: 1, horseLord: 1, pinpointSpears: 1 },
     opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse' }] },
   gamling: { name: 'Gamling, Captain of Rohan', side: 'good', hero: 1, unique: 1, pts: 55, base: 25, noModel: 1,
     kw: ['Man', 'Rohan', 'Infantry', 'Unique'], stats: [6, 5, 4, 4, 6, 2, 2, 6, 5], mwf: [2, 1, 1],
     melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon', heroics: ['Heroic Defence', 'Heroic March'],
-    rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'Sworn Protector (Theoden)'], flags: { expertRider: 1, horseLord: 1 },
+    rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'Sworn Protector (Theoden)'], flags: { expertRider: 1, horseLord: 1, sworn: 'theoden', noBannerPen: 1, standard: 6 },
     opts: [{ id: 'standard', naam: 'Royal Standard of Rohan', pts: 40, banner: 1 }, { id: 'horse', naam: 'Horse', pts: 20, mount: 'horse' }] },
   hama: { name: 'Hama, Captain of Rohan', side: 'good', hero: 1, unique: 1, pts: 60, base: 25, noModel: 1,
     kw: ['Man', 'Rohan', 'Infantry', 'Unique'], stats: [6, 5, 4, 4, 6, 2, 2, 6, 6], mwf: [2, 1, 1],
     melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon', heroics: ['Heroic Defence'],
-    rules: ['Leader (Rohan Royal Guard)', 'Sworn Protector (Theoden)', 'Doorward of Meduseld'], flags: {}, opts: [] },
+    rules: ['Leader (Rohan Royal Guard)', 'Sworn Protector (Theoden)', 'Doorward of Meduseld'], flags: { sworn: 'theoden', doorward: 1 }, opts: [] },
   grimbold: { name: 'Grimbold of Grimslade', side: 'good', hero: 1, unique: 1, pts: 65, base: 25, noModel: 1,
     kw: ['Man', 'Rohan', 'Infantry', 'Unique'], stats: [6, 5, 4, 4, 5, 2, 2, 6, 6], mwf: [2, 2, 1],
     melee: { type: '2h' }, gear: 'Armour, two-handed weapon', heroics: ['Heroic Strength'],
     rules: ['Mighty Blow'], flags: { mightyBlow: 1 }, opts: [] },
-  king_huntsman: { name: "King's Huntsman", side: 'good', hero: 1, pts: 55, base: 25, noModel: 1,
+  king_huntsman: { name: "King's Huntsman", side: 'good', hero: 1, pts: 55, base: 25, legacy: 1, noModel: 1,
     kw: ['Man', 'Rohan', 'Infantry'], stats: [6, 3, 3, 4, 5, 1, 2, 6, 6], mwf: [2, 1, 1],
     melee: { type: 'hand' }, missile: 'longbow', gear: 'Armour, hand weapon, longbow', heroics: ['Heroic Accuracy'],
-    rules: ['Sharpshooter', 'Master Archer'], flags: { sharpshooter: 1 }, opts: [] },
-  rider_rohan: { name: 'Rider of Rohan', side: 'good', pts: 14, base: 25, noModel: 1,
+    rules: ['Sharpshooter', 'Master Archer'], flags: { sharpshooter: 1, masterArcher: 1 }, opts: [] },
+  rider_rohan: { name: 'Rider of Rohan', side: 'good', pts: 14, base: 25, shieldBase: 1, noModel: 1,
     kw: ['Man', 'Rohan', 'Warrior', 'Cavalry'], stats: [6, 3, 4, 3, 5, 1, 1, 7, 6], mwf: null,
     melee: { type: 'hand' }, missile: 'bow', gear: 'Armour, shield, hand weapon, bow, horse', cavalry: 'horse',
-    rules: ['Expert Rider', 'Spear Mastery', 'Arise, Riders of Rohan!'], flags: { expertRider: 1, spearMastery: 1, arise: 1 },
-    opts: [{ id: 'banner', naam: 'Banner', pts: 25, banner: 1 }, { id: 'ts', naam: 'Throwing spears', pts: 2, throwingSpear: 1 }] },
-  rohan_outrider: { name: 'Rohan Outrider', side: 'good', pts: 8, base: 25, noModel: 1,
+    rules: ['Expert Rider', 'Spear Mastery', 'Arise, Riders of Rohan!'], flags: { expertRider: 1, spearMastery: 1, arise: 1, shieldBow: 1 },
+    opts: [{ id: 'banner', naam: 'Banner', pts: 25, banner: 1 }, { id: 'ts', naam: 'Throwing spears', pts: 2, missile2: 'tspear' }] },
+  rohan_outrider: { name: 'Rohan Outrider', side: 'good', pts: 8, base: 25, legacy: 1, noModel: 1,
     kw: ['Man', 'Rohan', 'Warrior', 'Infantry'], stats: [6, 3, 3, 3, 4, 1, 1, 7, 6], mwf: null,
     melee: { type: 'hand' }, missile: 'bow', gear: 'Armour, hand weapon, bow',
     rules: ['Expert Rider', 'Vanguard'], flags: { expertRider: 1, vanguard: 1 },
-    opts: [{ id: 'horse', naam: 'Horse', pts: 5, mount: 'horse' }] }
+    opts: [{ id: 'horse', naam: 'Horse', pts: 5, mount: 'horse' }] },
+  erkenbrand: { name: 'Erkenbrand, Captain of Rohan', side: 'good', hero: 1, unique: 1, pts: 90, base: 25, legacy: 1, noModel: 1, shieldBase: 1, cavalry: 'horse', horn: 1,
+    kw: ['Man', 'Rohan', 'Cavalry', 'Unique'], stats: [6, 5, 4, 4, 7, 2, 2, 6, 6], mwf: [2, 2, 2],
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, shield, horse, Horn of the Hammerhand', heroics: ['Heroic March', 'Heroic Strength'],
+    rules: ['Expert Rider', 'Horse Lord', 'Horn of the Hammerhand (Erkenbrand)'], flags: { expertRider: 1, horseLord: 1, hammerhand: 1 }, opts: [] },
+  eowyn: { name: 'Éowyn, Shieldmaiden of Rohan', side: 'good', hero: 1, unique: 1, pts: 60, base: 25, noModel: 1,
+    kw: ['Man', 'Rohan', 'Infantry', 'Unique'], stats: [6, 5, 4, 4, 4, 2, 2, 4, 5], mwf: [2, 2, 3],
+    melee: { type: 'hand' }, gear: 'Hand weapon', heroics: ['Heroic Defence', 'Heroic Resolve', 'Heroic Strike'],
+    rules: ['Expert Rider', 'Horse Lord', 'I shall kill you if you touch him'], flags: { expertRider: 1, horseLord: 1, touchHim: 1 },
+    opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse' }, { id: 'arm', naam: 'Armour', pts: 5, armour: 1 },
+           { id: 'sh', naam: 'Shield', pts: 5, shield: 1 }, { id: 'ts', naam: 'Throwing spears', pts: 5, missile: 'tspear' }] },
+  // Leader (Rohan Royal Guard): only in the warband of a Hero with that rule (ROYAL_GUARD_HEROES, checked by the builder)
+  rohan_guard: { name: 'Rohan Royal Guard', side: 'good', pts: 11, base: 25, noModel: 1, shieldBase: 1,
+    kw: ['Man', 'Rohan', 'Warrior', 'Infantry', 'Elite'], stats: [6, 4, 4, 3, 6, 1, 1, 7, 6], mwf: null,
+    melee: { type: 'hand' }, gear: 'Heavy armour, shield, hand weapon',
+    rules: ['Bodyguard', 'Expert Rider', 'Spear Mastery', 'Arise, Riders of Rohan!'], flags: { bodyguard: 1, expertRider: 1, spearMastery: 1, arise: 1 },
+    opts: [{ id: 'horse', naam: 'Horse', pts: 5, mount: 'horse' }, { id: 'ts', naam: 'Throwing spears', pts: 2, missile: 'tspear' },
+           { id: 'hts', naam: 'Horse and throwing spears', pts: 7, mount: 'horse', missile: 'tspear' }] }
+});
+
+/* the Heroes whose Leader (Rohan Royal Guard) rule lets them take the Royal Guard */
+const ROYAL_GUARD_HEROES = ['theoden', 'eomer', 'theodred', 'deorwine', 'gamling', 'hama'];
+// the Captain of Rohan may ride in this list (not in Men of the West)
+UNITS.cap_rohan.opts.push({ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse', onlyIn: ['KR'] });
+
+// mounts of the Rohan Heroes (TTA gear list); flags of a Mount count for its rider
+Object.assign(MOUNTS, {
+  snowmane:       { naam: 'Snowmane',          mv: 10, f: 2, s: 3, d: 4, a: 0, w: 1, c: 7, base: 40, look: 'horse', white: 1, flags: { faithful: 1 } },
+  snowmaneArmour: { naam: 'Snowmane (armour)', mv: 10, f: 2, s: 3, d: 5, a: 0, w: 1, c: 7, base: 40, look: 'horse', white: 1, barded: 1, flags: { faithful: 1 } },
+  brego:          { naam: 'Brego',             mv: 10, f: 2, s: 3, d: 4, a: 0, w: 1, c: 6, base: 40, look: 'horse', flags: { sureFooted: 1 } }
+});
+
+Object.assign(RULE_TEXT, {
+  'Herugrim': ['In a drawn Combat that is tied at Théoden’s own Fight Value, his side wins without a roll-off.', 1],
+  'Forth, and Fear no Darkness': ['The range of Théoden’s Stand Fast is 12" rather than 6".', 1],
+  'The will of men is easily corrupted': ['Within 6" of Gríma Wormtongue, Théoden has Fight Value 3, cannot declare Heroic Actions and cannot spend Will Points.', 1],
+  'Reckless Charge': ['When Théodred Moves he must Charge an enemy if possible; on a turn in which he Charges he re-rolls failed To Wound rolls in Strikes. Rides Brego: if he would be knocked Prone while Brego lives, a 6 keeps him in the saddle.', 1],
+  'The Price of Grief': ['Once Théoden or Éowyn is removed as a casualty, Éomer re-rolls failed To Wound rolls in Strikes for the rest of the game, and must Charge an enemy if possible when he Moves.', 1],
+  'Sworn Protector (Théoden)': ['While Théoden is alive and on the battlefield, this model passes every Courage Test.', 1],
+  'Sworn Protector (Theoden)': ['While Théoden is alive and on the battlefield, this model passes every Courage Test.', 1],
+  'For Théoden!': ['In the Fight Phase, if Théoden is Engaged within 6" and Déorwine is in another Combat, Déorwine may declare a free Heroic Combat; if it succeeds he must move to join Théoden’s Combat, or as close to him as he can.', 1],
+  'Pinpoint Accuracy': ['With his throwing spears Elfhelm never suffers -1 for Moving and may re-roll failed To Hit, To Wound and In The Way rolls.', 1],
+  'Royal Standard of Rohan': ['A banner with a range of 6", without the -1 to Gamling’s Duel Roll. When a friendly Rohan Hero within 6" spends a Might Point, a natural 6 on a D6 makes it free.', 1],
+  'Doorward of Meduseld': ['While Théoden is alive and on the battlefield, Háma and any Rohan Royal Guard within 6" of him count as Dominant (2).', 1],
+  'Leader (Rohan Royal Guard)': ['This Hero may take Rohan Royal Guard in his warband.', 1],
+  'Master Archer': ['Only fails an In The Way Test on a natural 1; slaying an enemy Hero or Monster with a shot restores his Might to its starting value.', 1],
+  'Horn of the Hammerhand (Erkenbrand)': ['A war horn. Once per game, at the start of a Move Phase: until the End Phase, enemies within 24" of Erkenbrand suffer -1 on Courage Tests.', 1],
+  'I shall kill you if you touch him': ['Within 3" of Théoden, Éowyn re-rolls To Wound rolls of 1 in Strikes. Once Théoden is slain she is Fearless and re-rolls all failed To Wound rolls in Strikes against the model that slew him.', 1],
+  'Arise, Riders of Rohan!': ['Cavalry within 12" of a Rohan General: +1 Fight on a turn in which it Charges.', 1],
+  'Spear Mastery': ['May use its throwing spears as a spear in the Fight Phase, unless it shot with them that turn.', 1],
+  'Vanguard': ['May benefit from a friendly Hero’s Stand Fast regardless of range.', 1]
 });
 
 /* The Price of Grief (Éomer): if Théoden or Éowyn is removed as a casualty, Éomer re-rolls failed To Wound rolls in Strikes for the rest
-   of the game (engine: game.js kill + woundRoll). Not built: "when Éomer Moves he must Charge an enemy model if possible". */
+   of the game (engine: game.js kill + woundRoll). From then on he must also Charge an enemy, if possible, when he Moves (forcedCharges). */
 Object.assign(UNITS.eomer.flags, { priceGrief: 1 });
+UNITS.eomer.rules.push('The Price of Grief');

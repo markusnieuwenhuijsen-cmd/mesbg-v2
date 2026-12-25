@@ -282,7 +282,7 @@ function posValue(m, x0, z0, side, cost) {
   } else threat = (threats[0] || 0) + (threats[1] || 0) * .6;
   v -= W(side, 'threat') * threat * (first ? .85 : .3) / stance(side);
   v += W(side, 'cohesion') * Math.min(3, placed) * .25;
-  if ((m.gear.spear || (x.flag(m, 'spearMastery') && m.gear.missile === 'tspear')) && fr.some(o => x.engaged(o) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1)) v += W(side, 'support') * 1.4;
+  if (x.canSpear(m) && fr.some(o => x.engaged(o) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1)) v += W(side, 'support') * 1.4;
   if (!x.isHero(m)) { const cap = fr.find(o => o.captain && o.wb === m.wb); if (cap && Math.hypot(cap.x - x0, cap.z - z0) - cap.r - m.r <= 6) v += W(side, 'leader') * .35; }
   if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || 3))) v += .2;
   if (x.flag(m, 'shieldwall') && m.gear.shield && fr.filter(o => x.flag(o, 'shieldwall') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1).length >= 2) v += .35;
@@ -331,7 +331,7 @@ function candidates(m, side) {
       out.push([m.x + Math.sin(ang + o) * L, m.z + Math.cos(ang + o) * L]);
     }
   }
-  if (m.gear.spear || (x.flag(m, 'spearMastery') && m.gear.missile === 'tspear')) for (const f of fr) {
+  if (x.canSpear(m)) for (const f of fr) {
     if (f === m || !x.engaged(f) || x.edge(f, m) > budget + 1) continue;
     const foe = en.find(e => x.touching(e, f)); if (!foe) continue;
     const a = Math.atan2(f.x - foe.x, f.z - foe.z);
