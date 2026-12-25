@@ -92,7 +92,7 @@ Object.assign(UNITS, {
 /* the Heroes whose Leader (Rohan Royal Guard) rule lets them take the Royal Guard */
 const ROYAL_GUARD_HEROES = ['theoden', 'eomer', 'theodred', 'deorwine', 'gamling', 'hama'];
 // the Captain of Rohan may ride in this list (not in Men of the West)
-UNITS.cap_rohan.opts.push({ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse', onlyIn: ['KR'] });
+UNITS.cap_rohan.opts.push({ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse', onlyIn: ['KR', 'FI'] });
 
 // mounts of the Rohan Heroes (TTA gear list); flags of a Mount count for its rider
 Object.assign(MOUNTS, {

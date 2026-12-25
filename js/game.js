@@ -839,6 +839,7 @@ function dominance(m) {
   if (mGoblin(m) && alive(m.side).some(o => o !== m && flag(o, 'mithrilCrown') && edge(o, m) <= 3)) d = Math.max(d, 2);
   // Doorward of Meduseld (Háma): while Théoden lives, Háma and any Rohan Royal Guard within 6" of him
   if ((flag(m, 'doorward') || (m.uid === 'rohan_guard' && alive(m.side).some(o => flag(o, 'doorward') && edge(o, m) <= 6))) && alive(m.side).some(o => o.uid === 'theoden')) d = Math.max(d, 2);
+  if (G.sides[m.side].key === 'FI' && G.sides[m.side].broken) d = Math.max(d, 2);   // Resolute Rohirrim (Fords of Isen)
   const fire = fireObj(m.side); if (fire && Math.hypot(m.x - fire.x, m.z - fire.z) - m.r - fire.r <= 3 + 1e-6) d = Math.max(d, 2);
   if (G.sides[m.side].key === 'MOTW' && !isCav(m) && !isMonster(m) && !flag(m, 'fly') && alive(m.side).some(o => o !== m && isHero(o) && edge(o, m) <= 3)) d = Math.max(d, 2);
   return d;
@@ -2061,6 +2062,7 @@ function courageAuto(m, why, vs) {
   if (fury) return POWERS[fury.key].naam;
   if (side === 'good' && G.sides.good.key === 'MOTW' && alive('good').some(o => o.uid === 'aragorn')) return 'This day we fight!';
   if (kwHas(m, 'Dunland') && alive(side).some(o => o.uid === 'oathmaker' && edge(o, m) <= 6)) return 'Bloodoath';
+  if (G.sides[side].key === 'FI' && alive(side).some(o => o.uid === 'theodred' && !hiddenM(o))) return 'Protect the Prince';   // Fords of Isen: everyone is his Sworn Protector
   if (flag(m, 'sworn') && alive(side).some(o => o.uid === flag(m, 'sworn') && !hiddenM(o))) return 'Sworn Protector';   // Raza, while Suladân lives
   if (G.passed[m.id + why]) return 'already passed this turn';
   return '';
@@ -5487,15 +5489,15 @@ async function resolveDuel() {
     return r >= 4;
   };
   // the winning player chooses whom each model strikes
-  const aim = {}, autoPick = (tg) => tg.filter(x => x.alive).sort((a, b) => (trapped.has(b.id) - trapped.has(a.id)) || (a.w - b.w))[0];
+  const aim = {}, autoPick = (tg) => strikable(tg).sort((a, b) => (trapped.has(b.id) - trapped.has(a.id)) || (a.w - b.w))[0];
   if (!D.shielding[win]) {
     const list = [];
     for (const w of winners) {
       if (w.prone || !w.alive || w.fx.transfix || w.st.knocked || bpa[w.id] || mblade[w.id] != null || panned.has(w.id)) continue;
-      const tg = ((contacts.get(w.id) || []).length ? contacts.get(w.id) : sl).filter(x => x.alive);
+      const tg = strikable((contacts.get(w.id) || []).length ? contacts.get(w.id) : sl);
       if (tg.length > 1) list.push({ m: w, tg });
     }
-    for (const id of f.sup[win]) { const sp = G.models[id], tg = sl.filter(x => x.alive); if (sp.alive && tg.length > 1) list.push({ m: sp, tg, sup: 1 }); }
+    for (const id of f.sup[win]) { const sp = G.models[id], tg = strikable(sl); if (sp.alive && tg.length > 1) list.push({ m: sp, tg, sup: 1 }); }
     // the NPC spreads or focuses its Strikes where they slay the most, the player chooses by hand
     if (list.length && isAI(win)) { if (window.AI && AI.strikeAim) Object.assign(aim, AI.strikeAim(list, trapped, win) || {}); }
     else if (list.length) Object.assign(aim, await askStrikes(list, trapped, autoPick, win));
@@ -5557,7 +5559,7 @@ async function resolveDuel() {
   }
   for (const id of f.sup[win]) {
     const s = G.models[id]; if (!s.alive || D.shielding[win]) continue;
-    const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || sl.filter(x => x.alive).sort((a, b) => a.w - b.w)[0]; if (!t) break;
+    const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || strikable(sl).sort((a, b) => a.w - b.w)[0]; if (!t) break;
     if (!await pastBarrier(s, t)) continue;
     const nT = trapped.has(t.id) ? 2 : 1;   // Rules Manual p.51: a Trapped model takes two To Wound rolls per Strike, the Supporting spear's single Strike included
     for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f), natReroll: !!s.gear.lorienGuard || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: !!(U(s).flags.bane && kwHas(t, U(s).flags.bane)), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
@@ -5790,6 +5792,11 @@ function shortNames(list) {
   const out = {};
   for (const m of list) { const b = base(m); seen[b] = (seen[b] || 0) + 1; out[m.id] = count[b] > 1 ? `${b} ${String.fromCharCode(64 + seen[b])}` : b; }
   return out;
+}
+/* the living models a winner may make Strikes against. The Courage of Elfhelm (Fords of Isen): not Théodred within 6" of Elfhelm, if there is another */
+function strikable(list) {
+  const on = list.filter(x => x.alive), rest = on.filter(t => !(t.uid === 'theodred' && armyOf(t) === 'FI' && alive(t.side).some(o => o.uid === 'elfhelm' && edge(o, t) <= 6)));
+  return rest.length ? rest : on;
 }
 async function askStrikes(list, trapped, autoPick, side) {
   const names = shortNames([...new Set(list.flatMap(r => r.tg.concat([r.m])))]);

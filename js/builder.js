@@ -19,6 +19,11 @@ const PRESETS = {
     { hero: 'theoden', opts: [], f: [['rohan_outrider', '', 4], ['rider_rohan', '', 3]] },
     { hero: 'deorwine', opts: [], f: [['w_rohan', 'sh', 6]] }
   ],
+  FI: [
+    { hero: 'theodred', opts: ['brego', 'sh'], f: [['rider_rohan', '', 6]] },
+    { hero: 'elfhelm', opts: ['horse'], f: [['w_rohan', 'shts', 5], ['w_rohan', 'sh', 3]] },
+    { hero: 'grimbold', opts: [], f: [['w_rohan', 'sh', 10], ['w_rohan', 'bow', 3]] }
+  ],
   FP: [
     { hero: 'aragorn_strider', opts: [], f: [] },
     { hero: 'gandalf_grey', opts: [], f: [] },
@@ -258,7 +263,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       // Rivendell: with Elrond in the army, Rivendell Knights do not count towards the Bow Limit
       // Kingdom of Rohan (TTA Composition): Riders of Rohan do not count towards the Bow Limit
       if (mis && MISSILES[mis].bow && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond')) && !(key === 'KR' && f.uid === 'rider_rohan')) bows += f.n;
-      if (o && o.missile && MISSILES[o.missile].thrown) throws += f.n;
+      if (o && [o.missile, o.missile2].some(k => k && MISSILES[k].thrown)) throws += f.n;
       if (fu.cavalry) cav += f.n;
       if (fu.flags.eagle) eagles += f.n;
       if (key === 'MOTW' && f.uid === 'great_eagle' && w.hero !== 'gwaihir') err.push('Great Eagles may only join Gwaihir’s warband.');
@@ -272,7 +277,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     }
   });
   // Harad: up to half of the warriors may carry bows (Tabletop Admiral adjustLimits, bow 50%)
-  const bowLimit = Math.ceil(warriors * (key === 'HAR' ? 1 / 2 : 1 / 3)), thrLimit = Math.ceil(warriors / 3);
+  const bowLimit = Math.ceil(warriors * (key === 'HAR' ? 1 / 2 : 1 / 3)), thrLimit = Math.ceil(warriors / (key === 'FI' ? 2 : 3));   // Fords of Isen: up to half may carry throwing spears
   if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (${key === 'HAR' ? 'half' : 'a third'} of the warriors).`);
   if (throws > thrLimit) err.push(`Too many throwing weapons: ${throws}, at most ${thrLimit}.`);
   if (pts > limit) err.push(`${pts} points is more than the limit of ${limit}.`);
@@ -284,6 +289,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (!uq('Rivendell')) err.push('The Last Alliance must include a unique Rivendell Hero (Gil-galad, Elrond or Erestor).');
   }
   if (key === 'LIN' && !wbs.some(w => w.hero === 'gilgalad')) err.push('Lindon must include Gil-galad, who is always the General.');
+  if (key === 'FI' && !wbs.some(w => w.hero === 'theodred')) err.push('Fords of Isen must include Théodred, who is always the General.');
   if (key === 'DN' && !wbs.some(w => w.hero === 'dragon')) err.push('Dragons of the North must include a Dragon as its General.');
   if (key === 'DS' && !wbs.some(w => w.hero === 'smaug')) err.push('Desolator of the North must include Smaug.');
   if (key === 'DN') { // Supreme Jealousy
@@ -305,6 +311,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let gen = null;
   if (key === 'MOTW') gen = wbs.find(w => w.hero === 'aragorn');
   if (key === 'LIN') gen = wbs.find(w => w.hero === 'gilgalad');
+  if (key === 'FI') gen = wbs.find(w => w.hero === 'theodred');
   if (key === 'LS') gen = wbs.find(w => w.hero === 'lurtz');
   if (key === 'US') gen = wbs.find(w => w.hero === 'ugluk');
   if (fixedGen) gen = fixedGen;
