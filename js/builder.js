@@ -33,6 +33,10 @@ const PRESETS = {
     { hero: 'eowyn', opts: ['horse', 'arm', 'merry'], f: [['rider_rohan', '', 6]] },
     { hero: 'cap_rohan', opts: ['horse'], f: [] }
   ],
+  RO: [
+    { hero: 'theoden', opts: ['snow', 'heavy', 'sh'], f: [['rider_rohan', '', 8]] },
+    { hero: 'aragorn_strider', opts: ['arm', 'brego'], f: [['rider_rohan', '', 6]] }
+  ],
   RH: [
     { hero: 'theoden', opts: ['snow2'], f: [['rider_rohan', '', 8]] },
     { hero: 'legolas', opts: ['horse'], f: [] },
@@ -285,7 +289,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       const mis = (o && o.missile) || fu.missile;
       // Rivendell: with Elrond in the army, Rivendell Knights do not count towards the Bow Limit
       // Kingdom of Rohan, Riders of Éomer and Riders of Théoden (TTA Composition): Riders of Rohan do not count towards the Bow Limit
-      if (mis && MISSILES[mis].bow && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond')) && !(['KR', 'RE', 'RT', 'RH'].includes(key) && f.uid === 'rider_rohan')) bows += f.n;
+      if (mis && MISSILES[mis].bow && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond')) && !(['KR', 'RE', 'RT', 'RH', 'RO'].includes(key) && f.uid === 'rider_rohan')) bows += f.n;
       if (o && [o.missile, o.missile2].some(k => k && MISSILES[k].thrown)) throws += f.n;
       if (fu.cavalry) cav += f.n;
       if (fu.flags.eagle) eagles += f.n;
@@ -312,7 +316,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (!uq('Rivendell')) err.push('The Last Alliance must include a unique Rivendell Hero (Gil-galad, Elrond or Erestor).');
   }
   if (key === 'LIN' && !wbs.some(w => w.hero === 'gilgalad')) err.push('Lindon must include Gil-galad, who is always the General.');
-  if (['RT', 'RH'].includes(key) && !wbs.some(w => w.hero === 'theoden')) err.push(A.naam + ' must include Théoden, who is always the General.');
+  if (['RT', 'RH', 'RO'].includes(key) && !wbs.some(w => w.hero === 'theoden')) err.push(A.naam + ' must include Théoden, who is always the General.');
   if (key === 'RE' && !wbs.some(w => w.hero === 'eomer')) err.push('Riders of Éomer must include Éomer, who is always the General.');
   if (key === 'FI' && !wbs.some(w => w.hero === 'theodred')) err.push('Fords of Isen must include Théodred, who is always the General.');
   if (key === 'DN' && !wbs.some(w => w.hero === 'dragon')) err.push('Dragons of the North must include a Dragon as its General.');
@@ -336,7 +340,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let gen = null;
   if (key === 'MOTW') gen = wbs.find(w => w.hero === 'aragorn');
   if (key === 'LIN') gen = wbs.find(w => w.hero === 'gilgalad');
-  if (['RT', 'RH'].includes(key)) gen = wbs.find(w => w.hero === 'theoden');
+  if (['RT', 'RH', 'RO'].includes(key)) gen = wbs.find(w => w.hero === 'theoden');
   if (key === 'RE') gen = wbs.find(w => w.hero === 'eomer');
   if (key === 'FI') gen = wbs.find(w => w.hero === 'theodred');
   if (key === 'LS') gen = wbs.find(w => w.hero === 'lurtz');

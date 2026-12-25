@@ -11,7 +11,7 @@ Object.assign(UNITS, {
     heroicTier: 'Hero of Valour', heroics: ['Heroic Accuracy', 'Heroic Challenge', 'Heroic Defence', 'Heroic March', 'Heroic Resolve', 'Heroic Strength', 'Heroic Strike'],
     rules: ['Horse Lord', 'Mighty Hero', 'Resistant to Magic', 'Ring of Barahir'],
     flags: { mightyHero: 1, resistMagic: 1, barahir: 1, horseLord: 1 },
-    opts: [{ id: 'bow', naam: 'Bow', pts: 5, missile: 'bow', onlyIn: ['FP', 'RH'] }, { id: 'brego', naam: 'Brego', pts: 20, mount: 'brego', onlyIn: ['RH'] }, { id: 'cloak', naam: 'Elven cloak', pts: 5, cloak: 1, onlyIn: ['RH'] }] },
+    opts: [{ id: 'bow', naam: 'Bow', pts: 5, missile: 'bow', onlyIn: ['FP', 'RH'] }, { id: 'brego', naam: 'Brego', pts: 20, mount: 'brego', onlyIn: ['RH', 'RO'] }, { id: 'arm', naam: 'Armour', pts: 5, armour: 1, onlyIn: ['RO'] }, { id: 'cloak', naam: 'Elven cloak', pts: 5, cloak: 1, onlyIn: ['RH'] }] },
   boromir: { name: 'Boromir of Gondor', side: 'good', hero: 1, unique: 1, pts: 95, base: 25, noModel: 1,
     kw: ['Man', 'Fellowship', 'Infantry', 'Unique'], stats: [6, 7, 4, 4, 5, 3, 3, 4, 5], mwf: [6, 1, 0],
     melee: { type: 'hand' }, gear: 'Hand weapon, armour, Horn of Gondor',
