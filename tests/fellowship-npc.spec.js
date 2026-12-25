@@ -4,17 +4,17 @@ const { test, expect } = require('./helpers');
 const WH = { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 8 }] }] };
 const GAMES = [
   ['to_the_death', { good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
-    { hero: 'aragorn', opts: [], f: [] }, { hero: 'frodo', opts: ['ring'], f: [] }, { hero: 'sam', opts: [], f: [] }, { hero: 'bill', opts: [], f: [] }, { hero: 'gimli', opts: [], f: [] }] } }],
+    { hero: 'aragorn_strider', opts: [], f: [] }, { hero: 'frodo', opts: [], f: [] }, { hero: 'sam', opts: [], f: [] }, { hero: 'bill', opts: [], f: [] }, { hero: 'gimli', opts: [], f: [] }] } }],
   ['domination', { good: { key: 'FP', gen: 'Boromir', warbands: [
     { hero: 'boromir', opts: [], f: [] }, { hero: 'frodo', opts: [], f: [] }, { hero: 'sam', opts: [], f: [] }, { hero: 'legolas', opts: [], f: [] }] } }],
   ['destroy_supplies', { good: { key: 'FP', gen: 'Gandalf the Grey', warbands: [
     { hero: 'gandalf_grey', opts: [], f: [] }, { hero: 'frodo', opts: [], f: [] }, { hero: 'bill', opts: [], f: [] }, { hero: 'merry_fp', opts: [], f: [] }, { hero: 'pippin_fp', opts: [], f: [] }] } }],
   ['to_the_death', { good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
-    { hero: 'aragorn', opts: [], f: [] }, { hero: 'merry_fp', opts: [], f: [] }, { hero: 'pippin_fp', opts: [], f: [] }, { hero: 'boromir', opts: [], f: [] }] } }],
+    { hero: 'aragorn_strider', opts: [], f: [] }, { hero: 'merry_fp', opts: [], f: [] }, { hero: 'pippin_fp', opts: [], f: [] }, { hero: 'boromir', opts: [], f: [] }] } }],
   ['to_the_death', { good: { key: 'FP', gen: 'Gandalf the Grey', warbands: [
     { hero: 'gandalf_grey', opts: [], f: [] }, { hero: 'sam', opts: [], f: [] }, { hero: 'bill', opts: [], f: [] }, { hero: 'legolas', opts: [], f: [] }] } }],
   ['domination', { good: { key: 'FP', gen: 'Aragorn (Strider)', warbands: [
-    { hero: 'aragorn', opts: [], f: [] }, { hero: 'gimli', opts: [], f: [] }, { hero: 'frodo', opts: ['ring'], f: [] }, { hero: 'sam', opts: [], f: [] }] } }],
+    { hero: 'aragorn_strider', opts: [], f: [] }, { hero: 'gimli', opts: [], f: [] }, { hero: 'frodo', opts: [], f: [] }, { hero: 'sam', opts: [], f: [] }] } }],
 ];
 
 test.describe('The Fellowship NPC games', () => {

@@ -154,9 +154,9 @@ const UNITS = {
     heroics: ['Heroic Accuracy', 'Heroic Strike'],
     rules: ['Sharpshooter', 'Woodland Creature', 'Deadly Shot', 'Pinpoint Shot', '“Final Count, 42”'],
     flags: { sharpshooter: 1, woodland: 1, deadlyShot: 1, pinpoint: 1, countLegolas: 1 },
-    opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse' },
-           { id: 'arm', naam: 'Armour', pts: 5, armour: 1 },
-           { id: 'cloak', naam: 'Elven cloak', pts: 5, cloak: 1 }],
+    opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse', onlyIn: ['MOTW'] },
+           { id: 'arm', naam: 'Armour', pts: 5, armour: 1, onlyIn: ['MOTW'] },
+           { id: 'cloak', naam: 'Elven cloak', pts: 5, cloak: 1, onlyIn: ['MOTW'] }],
     look: { kind: 'elf', height: 1.35 }
   },
   gimli: {
@@ -166,7 +166,7 @@ const UNITS = {
     heroics: ['Heroic Strength', 'Heroic Strike'],
     rules: ['Axes of the Dwarves!', '“I myself am sitting pretty on 43”'],
     flags: { countGimli: 1 },
-    opts: [{ id: 'cloak', naam: 'Elven cloak', pts: 5, cloak: 1 }],
+    opts: [{ id: 'cloak', naam: 'Elven cloak', pts: 5, cloak: 1, onlyIn: ['MOTW'] }],
     look: { kind: 'dwarf', height: 1.0 }
   },
   cap_mt: {
