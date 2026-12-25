@@ -28,6 +28,8 @@ test('a War Beast that charged and wins the Combat knocks the enemies of its Str
   const { page } = app;
   const b = await page.evaluate(() => ENGINE.G.models.findIndex(m => m.uid === 'mumak' && m.alive));
   const w = await put(page, { side: 'good', uid: 'w_mt', n: 0 }, 0, 0);
+  // the Good warrior rolls one Duel die first; the War Beast rolls sixes and wins; the rest of the Strikes are sixes too
+  await dice(page, 1, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6);
   await page.evaluate(({ b, w }) => {
     const G = ENGINE.G, B = G.models[b], W = G.models[w];
     B.x = 0; B.z = 10; B.st.charged = 1; B.st.moved = 1;
@@ -36,8 +38,6 @@ test('a War Beast that charged and wins the Combat knocks the enemies of its Str
     ENGINE.pairCombats();
     window.__b = b; window.__f = ENGINE.openCombat(G.fights[0]).then(() => { window.__done = true; });
   }, { b, w });
-  // the Good warrior rolls one Duel die first; the War Beast rolls sixes and wins; the rest of the Strikes are sixes too
-  await dice(page, 1, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6);
   const go = page.locator('#duelGo'), roll = page.locator('#box button[data-v="go"]');
   await expect(go.or(roll)).toBeVisible();
   if (await roll.isVisible()) await roll.click();
@@ -55,6 +55,8 @@ test('a War Beast that did not charge does not knock the enemy Prone', async ({ 
   const { page } = app;
   const b = await page.evaluate(() => ENGINE.G.models.findIndex(m => m.uid === 'mumak' && m.alive));
   const w = await put(page, { side: 'good', uid: 'w_mt', n: 0 }, 0, 0);
+  // the Good warrior rolls one Duel die first; the War Beast rolls sixes and wins; the rest of the Strikes are sixes too
+  await dice(page, 1, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6);
   await page.evaluate(({ b, w }) => {
     const G = ENGINE.G, B = G.models[b], W = G.models[w];
     B.x = 0; B.z = 10; B.st.charged = 0; B.st.moved = 1;
@@ -63,8 +65,6 @@ test('a War Beast that did not charge does not knock the enemy Prone', async ({ 
     ENGINE.pairCombats();
     window.__b = b; window.__f = ENGINE.openCombat(G.fights[0]).then(() => { window.__done = true; });
   }, { b, w });
-  // the Good warrior rolls one Duel die first; the War Beast rolls sixes and wins; the rest of the Strikes are sixes too
-  await dice(page, 1, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6);
   const go = page.locator('#duelGo'), roll = page.locator('#box button[data-v="go"]');
   await expect(go.or(roll)).toBeVisible();
   if (await roll.isVisible()) await roll.click();
