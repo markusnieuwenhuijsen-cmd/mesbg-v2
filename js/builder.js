@@ -13,6 +13,10 @@ const PRESETS = {
     // Victory Points on the table and the NPC slew him in 34 of 36 test games.
     { hero: 'cap_rohan', opts: ['heavy', 'sh'], f: [['w_rohan', 'shts', 2]] }
   ],
+  KR: [
+    { hero: 'eomer', opts: ['ff'], f: [['w_rohan', 'shts', 4]] },
+    { hero: 'cap_rohan', opts: ['heavy', 'sh'], f: [['w_rohan', 'shts', 2]] }
+  ],
   LL: [
     { hero: 'galadriel', opts: [], f: [['gal_w', 'guard', 4], ['gal_w', 'bow', 2]] },
     { hero: 'haldir', opts: ['bow'], f: [['gal_w', 'shsp', 4], ['gal_w', 'bow', 2], ['gal_w', 'banner', 1]] },
