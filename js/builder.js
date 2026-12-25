@@ -26,7 +26,7 @@ const PRESETS = {
     { hero: 'pippin_fp', opts: [], f: [] }
   ],
   EG: [
-    { hero: 'gwaihir', opts: [], f: [['great_eagle', '', 2], ['fledgeling', '', 1]] }
+    { hero: 'gwaihir', opts: [], f: [['great_eagle', '', 3]] }
   ],
   LL: [
     { hero: 'galadriel', opts: [], f: [['gal_w', 'guard', 4], ['gal_w', 'bow', 2]] },
