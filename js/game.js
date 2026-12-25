@@ -749,6 +749,14 @@ async function depContinue() {
         <div class="choice">${left.map(k => { const c = capOf(side, k), n = G.models.filter(m => m.side === side && m.wb === k && !m.reserve).length; return `<button data-v="${k}">${esc(nm(c))} · ${n} model${n > 1 ? 's' : ''}</button>`; }).join('')}</div>`, side);
       if (!alive0()) return; D.asking = 0; wb = +r.v; if (!left.includes(wb)) wb = left[0];
     } else if (left.length > 1 && window.AI && AI.chooseWarband) wb = AI.chooseWarband(side, left);
+    if (canAmbush(side, wb)) {
+      D.asking = 1; refresh(); const keep = await keepAmbush(side, wb); if (!alive0()) return; D.asking = 0;
+      if (keep) {   // in reserve: that counts as placing the Warband
+        for (const m of G.models.filter(m => m.side === side && m.wb === wb)) { m.undeployed = 0; m.alive = 0; m.reserve = 1; m.x = 1000 + m.id * 3; m.z = 1000; }
+        G.ver++; D.done[side].push(wb); D.who = depLeft(other(side)).length ? other(side) : side; log(`${SIDE[side].naam} keeps the Warband of ${nm(capOf(side, wb))} in reserve (Mercenary Ambush).`, side);
+        return depContinue();
+      }
+    }
     revealWarband(side, wb);
     D.cur = { side, wb };
     log(`${SIDE[side].naam} deploys the Warband of ${nm(capOf(side, wb))}.`, side);
@@ -1178,7 +1186,99 @@ async function fromTheDeep() {
     await new Promise(res => { G.placeW = { id: w.id, res }; refresh(); flash(`Click where ${nm(w)} rises: anywhere, but not within 1″ of an enemy.`); });
   }
 }
+/* ---------- Mercenary Ambush (Goblin Mercenaries, Army of Gundabad) ----------
+   A Warband of only Goblin Mercenaries under their Captain may stay off the table (reserve) and arrive in or against a piece of terrain that is
+   large enough for all of it. Which pieces are: woods (inside or touching), and ruins and rocks (in base contact; pieces close together count as one). */
+function canAmbush(side, wb) {
+  const ms = G.models.filter(m => m.side === side && m.wb === wb), rest = G.models.some(m => m.side === side && m.wb !== wb && !m.reserve && !m.engine);
+  return rest && ms.length > 1 && ms.every(m => flag(m, 'ambush')) && ms.some(m => m.captain);
+}
+async function keepAmbush(side, wb) {
+  if (isAI(side)) return true;
+  return (await ask(`<h3>Mercenary Ambush</h3><p>Keep the Warband of ${esc(nm(capOf(side, wb)))} in reserve? From turn 2, at the end of your Activation Phase, the Captain takes an Intelligence Test to arrive in or behind a piece of terrain.</p><div class="btnrow"><button class="seal" data-v="y">Keep in reserve</button><button data-v="n">Deploy now</button></div>`, side)).v === 'y';
+}
+/* rectangles and circles that touch or nearly touch form one ruin or rocky outcrop */
+function ambushPieces() {
+  const solid = WALLS.map(w => ({ x0: w[0], z0: w[1], x1: w[2], z1: w[3], r: 0 })).concat(ROCKS.map(([x, z, r]) => ({ x0: x, z0: z, x1: x, z1: z, r }))), groups = [];
+  const gap = (a, b) => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.z0 - b.z1, b.z0 - a.z1)) - a.r - b.r;
+  for (const s of solid) { const near = groups.filter(g => g.some(o => gap(o, s) <= 1.5)); for (const g of near) groups.splice(groups.indexOf(g), 1); groups.push([s].concat(...near)); }
+  return AREAS.filter(a => a.kind === 'wood').map(a => ({ wood: a })).concat(groups.map(parts => ({ parts })));
+}
+function ambushCands(p, r) {
+  const out = [], ring = (x, z, R) => { const n = Math.ceil(R * 2 * Math.PI / .2); for (let k = 0; k < n; k++) out.push({ x: x + Math.sin(k / n * Math.PI * 2) * R, z: z + Math.cos(k / n * Math.PI * 2) * R }); };
+  if (p.wood) {
+    const { x, z, r: R } = p.wood; ring(x, z, R + r + .01);
+    for (let a = -R; a <= R; a += .3) for (let b = -R; b <= R; b += .3) if (Math.hypot(a, b) + r <= R) out.push({ x: x + a, z: z + b });
+  } else for (const s of p.parts) {
+    if (s.r) { ring(s.x0, s.z0, s.r + r + .01); continue; }
+    const o = r + .06, x0 = s.x0 - o, x1 = s.x1 + o, z0 = s.z0 - o, z1 = s.z1 + o;
+    // along the four faces; a base standing off a corner would not touch the wall
+    for (let x = s.x0 - .2; x <= s.x1 + .2; x += .1) out.push({ x, z: z0 }, { x, z: z1 });
+    for (let z = s.z0 - .2; z <= s.z1 + .2; z += .1) out.push({ x: x0, z }, { x: x1, z });
+  }
+  return out;
+}
+/* a place for every model of the Warband from these spots, the Captain first, as near to pt as possible; null when they do not all fit */
+function ambushFit(ms, cands, pt) {
+  const en = alive(other(ms[0].side)), probe = ms[0];
+  const ok = cands.filter(c => !blockedAt(c.x, c.z, probe, 1) && !en.some(e => Math.hypot(c.x - e.x, c.z - e.z) - e.r - probe.r < (hasCZ(e) ? 1 : .06)))
+    .map(c => Object.assign(c, { d: Math.hypot(c.x - pt.x, c.z - pt.z) })).sort((a, b) => a.d - b.d);
+  const out = [];
+  for (const c of ok) { if (out.length === ms.length) break; if (out.every(o => Math.hypot(o.x - c.x, o.z - c.z) >= 2 * probe.r + .01)) out.push(c); }
+  return out.length === ms.length ? out : null;
+}
+/* Reinforcements (Rules Manual p.37): from a point on the table edge, the others within 3" of it, straight in up to their Move */
+function ambushEdge(ms, pt) {
+  const L = HALF, m = ms[0], dist = [L - pt.x, L + pt.x, L - pt.z, L + pt.z], k = dist.indexOf(Math.min(...dist)), cl = v => Math.max(-L + 3.5, Math.min(L - 3.5, v)), c = [];
+  for (let u = -3; u <= 3; u += .25) for (let v = m.r + .01; v <= S(m).mv; v += .25) {
+    const at = v => k < 2 ? { x: (k ? -1 : 1) * (L - v), z: cl(pt.z) + u } : { x: cl(pt.x) + u, z: (k === 2 ? 1 : -1) * (L - v) };
+    let cost = 0, clear = true; for (let q = m.r + .01; q <= v; q += .25) { const p = at(q); if (terrainBlock(p.x, p.z, m.r, 1)) { clear = false; break; } cost += .25 * costMul(m, p.x, p.z); }
+    if (clear && cost <= S(m).mv) c.push(at(v));
+  }
+  return ambushFit(ms, c, k < 2 ? { x: (k ? -1 : 1) * L, z: cl(pt.z) } : { x: cl(pt.x), z: (k === 2 ? 1 : -1) * L });
+}
+const ambushMen = cap => [cap].concat(G.models.filter(m => m.side === cap.side && m.wb === cap.wb && m.reserve && m !== cap));
+/* the places a Warband could take now, one for each piece of terrain (or, if no piece will do, for points along the edges) nearest to pt */
+function ambushPlans(ms, pt) {
+  const plans = ambushPieces().map(p => ambushFit(ms, ambushCands(p, ms[0].r), pt)).filter(Boolean);
+  if (plans.length) return plans;
+  const L = HALF, pts = []; for (let a = -L + 4; a <= L - 4; a += 4) pts.push({ x: a, z: L }, { x: a, z: -L }, { x: L, z: a }, { x: -L, z: a });
+  return pts.concat(pt).map(p => ambushEdge(ms, p)).filter(Boolean);
+}
+const planDist = (plan, pt) => Math.min(...plan.map(s => Math.hypot(s.x - pt.x, s.z - pt.z)));
+function ambushArrive(ms, plan) {
+  ms.forEach((m, i) => {
+    m.x = plan[i].x; m.z = plan[i].z; m.alive = 1; m.reserve = 0; m.arrived = G.turn; m.st = { act: 2, noMove: 1, hcMoved: G.turn };   // it cannot move this turn, not even after a Heroic Combat
+    const foe = nearestFoe(m); if (foe !== m) m.rot = Math.atan2(foe.x - m.x, foe.z - m.z);
+    refigure(m);
+  });
+  G.ver++; log(`Mercenary Ambush: ${nm(ms[0])} and his Warband spring from hiding!`, ms[0].side); refresh();
+}
+async function mercenaryAmbush(side) {
+  if (G.turn < 2) return;
+  for (const cap of G.models.filter(m => m.side === side && m.reserve && m.captain && flag(m, 'ambush'))) {
+    const ms = ambushMen(cap), foes = alive(other(side)), mid = foes[0] || { x: 0, z: 0 };
+    if (!ambushPlans(ms, mid).length) { log(`Mercenary Ambush: there is no room for the Warband of ${nm(cap)} this turn.`, side); continue; }
+    const groups = [], ok = intTest(cap, groups), by = ok ? side : other(side); tray(`Turn ${G.turn} · Mercenary Ambush`, groups);
+    let plan = null, go;
+    if (isAI(side)) {   // the piece of terrain nearest to an enemy; it waits for a good one until turn 4
+      for (const e of foes) for (const p of ambushPlans(ms, e)) { const d = planDist(p, e); if (!plan || d < plan.d) plan = Object.assign(p, { d }); }
+      if (!plan) plan = Object.assign(ambushPlans(ms, mid)[0], { d: 99 });
+    }
+    if (isAI(by)) go = ok && plan && (plan.d <= 8 || G.turn >= 4);
+    else go = (await ask(`<h3>Mercenary Ambush</h3><p>${ok ? `${esc(nm(cap))} passed his Intelligence Test: do his Goblins arrive now? You then click the place.` : `${esc(nm(cap))} failed his Intelligence Test, so <b class="${by}">${SIDE[by].naam}</b> decides: do the Goblin Mercenaries arrive now?`}</p><div class="btnrow"><button ${ok ? 'class="seal"' : ''} data-v="y">They arrive</button><button ${ok ? '' : 'class="seal"'} data-v="n">Not yet</button></div>`, by)).v === 'y';
+    if (!go) { log(`The Goblin Mercenaries stay hidden (${ok ? 'test passed' : 'test failed'}).`, side); continue; }
+    if (isAI(side)) { ambushArrive(ms, plan); continue; }
+    await new Promise(res => { G.placeW = { id: cap.id, res, ambush: 1 }; refresh(); flash('Click a wood, ruin or rock: the Warband is placed there, as near to your click as it can.'); });
+  }
+}
+function clickAmbush(cap, pt) {
+  const ms = ambushMen(cap), best = ambushPlans(ms, pt).sort((a, b) => planDist(a, pt) - planDist(b, pt))[0];
+  if (!best || planDist(best, pt) > 4) return flash('Not there: no terrain large enough for the whole Warband within 4″ of that spot, outside enemy Control Zones.');
+  const res = G.placeW.res; G.placeW = null; ambushArrive(ms, best); if (res) res();
+}
 function clickWatcher(pt) {
+  if (G.placeW.ambush) return clickAmbush(G.models[G.placeW.id], pt);
   const w = G.models[G.placeW.id], why = tentacleSpot(w, pt.x, pt.z);
   if (why) return flash(`Not there: ${why}.`);
   const res = G.placeW.res; G.placeW = null; riseWatcher(w, pt.x, pt.z); refresh(); if (res) res();
@@ -4774,6 +4874,7 @@ async function endSideActivation() {
   for (const m of alive(s)) if (!m.st.act && !(G.mv.sub === 'heroic' && m.st.withMe !== G.mv.hero)) m.st.act = 2;
 }
 async function nextMove() {
+  if (G.placeW) return flash('First place the models that are arriving.');
   // Mindless Killers: a Reaver that was left standing Activates all the same, and tests
   for (const m of alive(G.active).filter(m => mindlessTest(m) && !m.st.act && !canActivate(m, true))) {
     if (!m.alive || m.st.act) continue;
@@ -4799,6 +4900,7 @@ async function nextMove() {
     if (G.mv.queue.length) { nextHeroicMover(); return refresh(); }
     G.mv.sub = 'normal'; G.active = G.priority; G.cur = null; await lookToTheSun(G.active); await stampedes(G.active); await aiEngines(G.active); return refresh();
   }
+  await mercenaryAmbush(G.active);
   if (G.active === G.priority) { G.active = other(G.priority); G.cur = null; await lookToTheSun(G.active); await stampedes(G.active); await aiEngines(G.active); return refresh(); }
   await moveGreatEye();
   await startShootPhase();
@@ -6610,7 +6712,7 @@ function scoreVP() {
         if (burnt > theirs) add(1, 'destroyed more supplies than the enemy');
       }
       const big = G.scen === 'domination' ? 2 : 3;
-      if (gen && !lineOfCommand(e)) { if (!gen.alive) add(big, 'enemy General slain'); else if (gen.lost) add(1, 'enemy General wounded'); }
+      if (gen && !lineOfCommand(e)) { if (!gen.alive && !gen.reserve) add(big, 'enemy General slain'); else if (gen.lost) add(1, 'enemy General wounded'); }
       if (broken(e)) add(broken(s) ? 1 : 3, broken(s) ? 'enemy Broken' : 'enemy Broken, we are not');
       if (G.scen === 'destroy_supplies') { if (!bn(e)) add(2, 'enemy has no banner left'); if (bn(s) > bn(e)) add(2, 'more banners than the enemy'); else if (bn(s)) add(1, 'own banner still flying'); }
     }
@@ -6620,7 +6722,7 @@ function scoreVP() {
   for (const s of ['good', 'evil']) {
     const e = other(s), gen = G.models[G.sides[e].general];
     const add = (n, t) => { if (n) { vp[s] += n; rows[s].push([t, n]); } };
-    if (gen && !lineOfCommand(e)) { if (!gen.alive) add(5, 'enemy General slain'); else if (gen.lost && gen.w === 1) add(3, 'enemy General badly wounded'); else if (gen.lost) add(1, 'enemy General wounded'); }
+    if (gen && !lineOfCommand(e)) { if (!gen.alive && !gen.reserve) add(5, 'enemy General slain'); else if (gen.lost && gen.w === 1) add(3, 'enemy General badly wounded'); else if (gen.lost) add(1, 'enemy General wounded'); }
     if (broken(e)) add(broken(s) ? 3 : 5, broken(s) ? 'enemy Broken' : 'enemy Broken, we are not');
     if (!bn(e)) add(2, 'enemy has no banner left');
     if (bn(s) > bn(e)) add(2, 'more banners than the enemy'); else if (bn(s)) add(1, 'own banner still flying');
@@ -7402,7 +7504,7 @@ function deployProblems(side, wb) {
   for (const m of G.models) {
     if (side && m.side !== side) continue;
     if (wb != null && m.wb !== wb) continue;
-    if (hiddenM(m)) continue;
+    if (hiddenM(m) || m.reserve) continue;
     const cap = leaderOf(m);
     if (!inZone(zoneSide(m), m.x, m.z, m.r)) return `${nm(m)} stands outside the deployment zone.`;
     if (cap !== m && Math.hypot(m.x - cap.x, m.z - cap.z) - cap.r - m.r > 6) return `${nm(m)} stands more than 6″ from ${nm(cap)}.`;
@@ -7759,6 +7861,7 @@ window.WTGAME = {
 
 /* Engine interface for the NPC */
 window.ENGINE = {
+  canAmbush, ambushPieces, ambushPlans, ambushMen, ambushEdge, mercenaryAmbush, nextMove, clickAt,
   hornOfGorgoroth, raiseTheBanners, courageBonus, secondBreakfast, bannerFor, mightDonor,
   bondKiller, issueChallenge, allianceMod, mType, doomOn, doomStop,
  poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
