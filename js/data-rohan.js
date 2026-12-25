@@ -64,7 +64,10 @@ Object.assign(UNITS, {
     kw: ['Man', 'Rohan', 'Warrior', 'Cavalry'], stats: [6, 3, 4, 3, 5, 1, 1, 7, 6], mwf: null,
     melee: { type: 'hand' }, missile: 'bow', gear: 'Armour, shield, hand weapon, bow, horse', cavalry: 'horse',
     rules: ['Expert Rider', 'Spear Mastery', 'Arise, Riders of Rohan!'], flags: { expertRider: 1, spearMastery: 1, arise: 1, shieldBow: 1 },
-    opts: [{ id: 'banner', naam: 'Banner', pts: 25, banner: 1 }, { id: 'ts', naam: 'Throwing spears', pts: 2, missile2: 'tspear' }] },
+    opts: [{ id: 'banner', naam: 'Banner', pts: 25, banner: 1 }, { id: 'ts', naam: 'Throwing spears', pts: 2, missile2: 'tspear' },
+           // Westfold Redshields treat Erkenbrand as a banner; only in his warband
+           { id: 'red', naam: 'Westfold Redshield', pts: 1, redshield: 1, withHero: 'erkenbrand' }, { id: 'tsred', naam: 'Throwing spears, Westfold Redshield', pts: 3, missile2: 'tspear', redshield: 1, withHero: 'erkenbrand' },
+           { id: 'bannerred', naam: 'Banner, Westfold Redshield', pts: 26, banner: 1, redshield: 1, withHero: 'erkenbrand' }] },
   rohan_outrider: { name: 'Rohan Outrider', side: 'good', pts: 8, base: 25, legacy: 1, noModel: 1,
     kw: ['Man', 'Rohan', 'Warrior', 'Infantry'], stats: [6, 3, 3, 3, 4, 1, 1, 7, 6], mwf: null,
     melee: { type: 'hand' }, missile: 'bow', gear: 'Armour, hand weapon, bow',
@@ -89,8 +92,8 @@ Object.assign(UNITS, {
            { id: 'hts', naam: 'Horse and throwing spears', pts: 7, mount: 'horse', missile: 'tspear' }] }
 });
 
-/* the Heroes whose Leader (Rohan Royal Guard) rule lets them take the Royal Guard */
-const ROYAL_GUARD_HEROES = ['theoden', 'eomer', 'theodred', 'deorwine', 'gamling', 'hama'];
+/* the Heroes who may lead the Royal Guard, by army list (Tabletop Admiral, availableIn) */
+const ROYAL_GUARD_HEROES = { KR: ['theoden', 'eomer', 'theodred', 'deorwine', 'gamling', 'hama'] };
 // the Captain of Rohan may ride in this list (not in Men of the West)
 UNITS.cap_rohan.opts.push({ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse', onlyIn: ['KR', 'FI', 'RE'] });
 

@@ -11,12 +11,12 @@ const clear = page => page.evaluate(() => { ENGINE.G.models.forEach((m, i) => { 
 test('units, Heroic tiers and options', async ({ app }) => {
   const r = await app.page.evaluate(() => {
     const o = {};
-    for (const k of Object.keys(ARMY.FI.heroes).concat(ARMY.FI.warriors)) o[k] = [UNITS[k].pts, ARMY.FI.heroes[k] || '', UNITS[k].opts.filter(x => !x.onlyIn || x.onlyIn.includes('FI')).map(x => x.pts).sort((a, b) => a - b).join()].join('|');
+    for (const k of Object.keys(ARMY.FI.heroes).concat(ARMY.FI.warriors)) o[k] = [UNITS[k].pts, ARMY.FI.heroes[k] || '', UNITS[k].opts.filter(x => !x.onlyIn || x.onlyIn.includes('FI')).filter(x => !x.withHero).map(x => x.pts).sort((a, b) => a - b).join()].join('|');
     return o;
   });
   expect(r).toEqual({
     theodred: '85|valour|5,20', elfhelm: '60|fortitude|20', grimbold: '65|fortitude|', cap_rohan: '45|fortitude|5,5,20', king_huntsman: '55|minor|',
-    w_rohan: '6||1,1,3,25,28', rider_rohan: '14||2,25', rohan_outrider: '8||5'
+    w_rohan: '6||1,1,3,25,28', rider_rohan: '14||2,25', rohan_outrider: '8||5', rohan_guard: '11||2,5,7'
   });
 });
 
@@ -67,3 +67,12 @@ for (const [name, z, slain] of [['within 6" of Elfhelm the Strike must go to the
     expect(!!r.theodred).toBe(slain === 'warrior');
   });
 }
+
+test('the Rohan Royal Guard only join the warband of Théodred', async ({ app }) => {
+  const r = await app.page.evaluate(() => ['theodred', 'elfhelm', 'grimbold', 'cap_rohan'].filter(h => {
+    const wbs = [{ hero: 'theodred', opts: ['sh'], f: [] }]; if (h !== 'theodred') wbs.push({ hero: h, opts: [], f: [] });
+    wbs[wbs.length - 1].f = [{ uid: 'rohan_guard', opt: 'horse', n: 1 }];
+    return !WTB.check('good', { good: wbs }, { good: 'FI' }, 500).err.length;
+  }));
+  expect(r).toEqual(['theodred']);
+});

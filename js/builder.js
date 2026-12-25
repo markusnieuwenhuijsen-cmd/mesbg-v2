@@ -21,8 +21,8 @@ const PRESETS = {
   ],
   FI: [
     { hero: 'theodred', opts: ['brego', 'sh'], f: [['rider_rohan', '', 6]] },
-    { hero: 'elfhelm', opts: ['horse'], f: [['w_rohan', 'shts', 5], ['w_rohan', 'sh', 3]] },
-    { hero: 'grimbold', opts: [], f: [['w_rohan', 'sh', 10], ['w_rohan', 'bow', 3]] }
+    { hero: 'elfhelm', opts: ['horse'], f: [['w_rohan', 'shts', 5], ['w_rohan', 'sh', 3], ['w_rohan', 'bow', 1]] },
+    { hero: 'grimbold', opts: [], f: [['w_rohan', 'sh', 10], ['w_rohan', 'bow', 2]] }
   ],
   RE: [
     { hero: 'eomer', opts: ['ffa', 'sh'], f: [['rider_rohan', '', 12]] },
@@ -125,12 +125,15 @@ try { R = JSON.parse(localStorage.getItem('wartable-roster')); } catch (e) { }
 if (!R || !R.sides) R = fresh();
 R.mode = R.mode || 'npc'; R.you = R.you || 'good'; if (!R.map || (R.map !== 'random' && !MAPS[R.map])) R.map = 'classic'; if (R.legacy == null) R.legacy = true;
 const optHere = (o, key) => !o.onlyIn || o.onlyIn.includes(key); // some options only exist in some army lists
+/* the equipment a follower may choose here: some only exist in some lists (onlyIn) or in the warband of one Hero (withHero), and some lists make a choice
+   compulsory (mustIn) */
+const gearChoices = (uid, key, hero) => { const fu = UNITS[uid], must = fu.must || (fu.mustIn || []).includes(key), opts = fu.opts.filter(o => optHere(o, key) && (!o.withHero || o.withHero === hero)); return (must ? [] : [{ id: '', naam: opts.length ? 'No extra gear' : 'Standard', pts: 0 }]).concat(opts); };
 // The Fellowship once listed King Elessar in place of Aragorn (Strider): put a saved army right
 for (const side of ['good', 'evil']) if (R.lists[side] === 'FP') for (const w of R.sides[side] || []) if (w.hero === 'aragorn') w.hero = 'aragorn_strider';
 // drop options that are no longer in the lists (e.g. after a rules correction)
 for (const side of ['good', 'evil']) R.sides[side] = (R.sides[side] || []).filter(w => UNITS[w.hero]).map(w => {
   w.opts = (w.opts || []).filter(id => UNITS[w.hero].opts.some(o => o.id === id && optHere(o, R.lists[side])));
-  w.f = (w.f || []).filter(f => UNITS[f.uid]).map(f => { const u = UNITS[f.uid]; if (f.opt && !u.opts.some(o => o.id === f.opt)) f.opt = u.must ? u.opts[0].id : ''; if (!f.opt && u.must) f.opt = u.opts[0].id; return f; });
+  w.f = (w.f || []).filter(f => UNITS[f.uid]).map(f => { const ch = gearChoices(f.uid, R.lists[side], w.hero); if (!ch.some(o => o.id === (f.opt || ''))) f.opt = ch[0].id; return f; });
   return w;
 });
 const save = () => { try { localStorage.setItem('wartable-roster', JSON.stringify(R)); } catch (e) { } };
@@ -262,7 +265,8 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (fu.unique) { if (seen[f.uid] || f.n > 1) err.push(`${fu.name} may only be taken once.`); seen[f.uid] = 1; }
       if (fu.legacy && !R.legacy) err.push(`${fu.name} is a Legacy model; switch on Legacy models or remove them.`);
       pts += folPts(f); models += f.n * crewN(f.uid); warriors += f.n * crewN(f.uid);
-      if (fu.must && !o) err.push(`${fu.name} must choose an equipment option.`);
+      if ((fu.must || (fu.mustIn || []).includes(key)) && !o) err.push(`${fu.name} must choose an equipment option.`);
+      if (o && !gearChoices(f.uid, key, w.hero).includes(o)) err.push(`${fu.name} cannot take ${o.naam} ${o.withHero ? 'outside the warband of ' + hName(o.withHero) : 'in ' + A.naam}.`);
       const mis = (o && o.missile) || fu.missile;
       // Rivendell: with Elrond in the army, Rivendell Knights do not count towards the Bow Limit
       // Kingdom of Rohan and Riders of Éomer (TTA Composition): Riders of Rohan do not count towards the Bow Limit
@@ -378,8 +382,7 @@ function drawSide(side) {
       <button data-act="preset" data-side="${side}">Sample army</button><button data-act="clear" data-side="${side}">Clear</button></div>
     <div class="armyrules">${A.regels.map(([n, t]) => `<p><b>${esc(n)}</b> – ${esc(t)}</p>`).join('')}</div>`;
 }
-const gearChoices = uid => { const fu = UNITS[uid]; return (fu.must ? [] : [{ id: '', naam: fu.opts.length ? 'No extra gear' : 'Standard', pts: 0 }]).concat(fu.opts); };
-const gearSelect = (uid, cur, attrs) => `<select ${attrs} aria-label="Gear">${gearChoices(uid).map(o => `<option value="${o.id}" ${o.id === cur ? 'selected' : ''}>${esc(o.naam)}${o.pts ? ` (+${o.pts} pts)` : ''}</option>`).join('')}</select>`;
+const gearSelect = (uid, cur, attrs, key, hero) => `<select ${attrs} aria-label="Gear">${gearChoices(uid, key, hero).map(o => `<option value="${o.id}" ${o.id === cur ? 'selected' : ''}>${esc(o.naam)}${o.pts ? ` (+${o.pts} pts)` : ''}</option>`).join('')}</select>`;
 const kwOf = uid => UNITS[uid].kw.includes('Númenor') ? 'Númenor' : UNITS[uid].kw.includes('Rivendell') ? 'Rivendell' : '';
 const raceOf = uid => UNITS[uid].kw.includes('Uruk-hai') ? 'Uruk-hai' : UNITS[uid].kw.includes('Orc') ? 'Orc' : '';
 /* Legions of Mordor: a Warrior joins only a Hero of its own faction (Mordor, Harad, Easterling); the Dragon Cult keeps to itself;
@@ -398,7 +401,7 @@ const lomWhy = (hero, uid) => { const h = UNITS[hero], u = UNITS[uid];
   if (h.flags.dragonCult && uid !== 'black_dragon') return `${h.name} may only lead Black Dragon Warriors.`;
   if (u.flags.cultWarrior && !h.kw.includes('Black Dragon')) return `${u.name} may only join the warband of a Black Dragon Hero.`;
   return `${u.name} may only join the warband of a ${factionOf(uid)} Hero.`; };
-const unitLegal = (key, hero, uid) => UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : uid === 'rohan_guard' ? ROYAL_GUARD_HEROES.includes(hero) : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+const unitLegal = (key, hero, uid) => UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 const meter = (v, max) => `<span class="meter ${v > max ? 'over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i></span>`;
 /* which warband cards are open, by side and position */
 const openWb = { good: new Set(), evil: new Set() };
@@ -412,7 +415,7 @@ function wbHTML(side, w, i) {
   const pick = (w.pick && units.includes(w.pick)) ? w.pick : units[0];
   const rows = w.f.map((f, j) => { const fu = UNITS[f.uid];
     return `<li><span class="un">${esc(fu.name)}${fu.legacy ? ' <em class="lg">Legacy</em>' : ''} <small>${fu.pts} pts each</small></span>
-      ${gearChoices(f.uid).length > 1 ? gearSelect(f.uid, f.opt, `data-act="rowgear" data-side="${side}" data-i="${i}" data-j="${j}"`) : '<span class="muted">no options</span>'}
+      ${gearChoices(f.uid, key, w.hero).length > 1 ? gearSelect(f.uid, f.opt, `data-act="rowgear" data-side="${side}" data-i="${i}" data-j="${j}"`, key, w.hero) : '<span class="muted">no options</span>'}
       <span class="step"><button data-act="dec" data-side="${side}" data-i="${i}" data-j="${j}" aria-label="One fewer">−</button><span>${f.n}</span><button data-act="inc" data-side="${side}" data-i="${i}" data-j="${j}" aria-label="One more">+</button></span>
       <span class="rp">${folPts(f)} pts</span></li>`; }).join('');
   const gearName = f => { const o = f.opt && optOf(f.uid, f.opt); return o ? ` (${o.naam})` : ''; };
@@ -430,7 +433,7 @@ function wbHTML(side, w, i) {
     ${crewTxt ? `<p class="muted">${esc(crewTxt)}.</p>` : ''}
     ${rows ? `<ul class="fl">${rows}</ul>` : max && units.length ? '<p class="muted empty">No followers yet – a warband with only its Hero is allowed.</p>' : ''}
     ${max && units.length ? `<div class="addunit"><label>Unit <select data-act="pickunit" data-side="${side}" data-i="${i}">${units.map(uid => `<option value="${uid}" ${uid === pick ? 'selected' : ''}>${esc(UNITS[uid].name)} (${UNITS[uid].pts} pts)${UNITS[uid].legacy ? ' · Legacy' : ''}</option>`).join('')}</select></label>
-      <label>Gear ${gearSelect(pick, UNITS[pick].must ? UNITS[pick].opts[0].id : '', `id="addG_${side}_${i}"`)}</label>
+      <label>Gear ${gearSelect(pick, gearChoices(pick, key, w.hero)[0].id, `id="addG_${side}_${i}"`, key, w.hero)}</label>
       <label>How many <input type="number" id="addN_${side}_${i}" min="1" max="${Math.max(1, max - n)}" value="1"></label>
       <button data-act="addf" data-side="${side}" data-i="${i}" ${n >= max ? 'disabled title="This warband is full"' : ''}>Add to warband</button></div>` : ''}
     <div class="wbfoot"><span class="muted">Hero ${heroPts(w)} pts${max ? ` · followers ${pts - heroPts(w)} pts` : ''}</span><button class="small ghost" data-act="delwb" data-side="${side}" data-i="${i}">Remove warband</button></div>

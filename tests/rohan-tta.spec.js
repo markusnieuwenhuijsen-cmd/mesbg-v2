@@ -32,7 +32,7 @@ test.describe('Kingdom of Rohan next to Tabletop Admiral', () => {
       cap_rohan: '45|6,4,4,4,5,2,2,6,6|2,1,1|fortitude|5,5,20',
       w_rohan: '6|6,3,4,3,4,1,1,7,6|||1,1,3,25,28',
       rohan_outrider: '8|6,3,3,3,4,1,1,7,6|||5',
-      rider_rohan: '14|6,3,4,3,5,1,1,7,6|||2,25',
+      rider_rohan: '14|6,3,4,3,5,1,1,7,6|||1,2,3,25,26',
       rohan_guard: '11|6,4,4,3,6,1,1,7,6|||2,5,7'
     });
   });
@@ -43,6 +43,19 @@ test.describe('Kingdom of Rohan next to Tabletop Admiral', () => {
       return Object.fromEntries(Object.keys(ARMY.KR.heroes).map(h => [h, !e(h).length]));
     });
     expect(Object.keys(r).filter(h => r[h]).sort()).toEqual(['deorwine', 'eomer', 'gamling', 'hama', 'theoden', 'theodred']);
+  });
+
+  test('Westfold Redshields only ride with Erkenbrand and treat him as a banner', async ({ app }) => {
+    const { page } = app;
+    const errs = hero => page.evaluate(hero => WTB.check('good', { good: [{ hero, opts: [], f: [{ uid: 'rider_rohan', opt: 'red', n: 1 }] }] }, { good: 'KR' }, 500).err.length, hero);
+    expect([await errs('erkenbrand'), await errs('grimbold')]).toEqual([0, 1]);
+    await startSmall(page, { sides: sides([wb('erkenbrand', [], [{ uid: 'rider_rohan', opt: 'red', n: 1 }, { uid: 'rider_rohan', opt: '', n: 1 }])], 'Erkenbrand, Captain of Rohan') });
+    const look = z => page.evaluate(z => {
+      const G = ENGINE.G, e = G.models.find(m => m.uid === 'erkenbrand'), rs = G.models.filter(m => m.uid === 'rider_rohan'); e.x = 0; e.z = z; rs[0].x = -2; rs[1].x = 2; rs[0].z = rs[1].z = 10; G.ver++;
+      const b = ENGINE.bannerFor({ good: rs.map(m => m.id), evil: [], sup: { good: [], evil: [] } }, 'good'); return b ? rs.map(m => [!!m.gear.redshield, b.has(m.id)]) : null;
+    }, z);
+    expect(await look(13)).toEqual([[true, true], [false, false]]);
+    expect(await look(17)).toBe(null);
   });
 
   test('armour on Snowmane protects the horse, not Théoden', async ({ app }) => {
