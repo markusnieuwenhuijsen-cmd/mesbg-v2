@@ -15,11 +15,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    # the suite is too long for one runner: it is split into six parts that run side by side, every test still runs
+    # the suite is too long for one runner: it is split into ten parts that run side by side, every test still runs
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,4 +28,4 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm test -- --shard=${{ matrix.shard }}/6
+      - run: npm test -- --shard=${{ matrix.shard }}/10
