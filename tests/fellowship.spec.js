@@ -11,7 +11,7 @@ const FP = {
 };
 
 test.describe('The Fellowship', () => {
-  test('the army is registered but not open, and its heroes are on the table', async ({ app }) => {
+  test('the army is registered and open, and its heroes are on the table', async ({ app }) => {
     const { page } = app;
     await startSmall(page, { sides: FP });
     const r = await page.evaluate(() => ({
@@ -19,7 +19,7 @@ test.describe('The Fellowship', () => {
       key: ENGINE.G.sides.good.key,
       uids: ENGINE.G.models.filter(m => m.side === 'good').map(m => m.uid)
     }));
-    expect(r.open).toBe(false);
+    expect(r.open).toBe(true);
     expect(r.key).toBe('FP');
     for (const u of ['aragorn', 'gimli', 'legolas', 'boromir', 'bill']) expect(r.uids).toContain(u);
   });
