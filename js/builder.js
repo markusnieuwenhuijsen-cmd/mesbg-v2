@@ -19,6 +19,12 @@ const PRESETS = {
     { hero: 'theoden', opts: [], f: [['rohan_outrider', '', 4], ['rider_rohan', '', 3]] },
     { hero: 'deorwine', opts: [], f: [['w_rohan', 'sh', 6]] }
   ],
+  FP: [
+    { hero: 'aragorn', opts: [], f: [] },
+    { hero: 'boromir', opts: [], f: [] },
+    { hero: 'gandalf_grey', opts: [], f: [] },
+    { hero: 'pippin_fp', opts: [], f: [] }
+  ],
   LL: [
     { hero: 'galadriel', opts: [], f: [['gal_w', 'guard', 4], ['gal_w', 'bow', 2]] },
     { hero: 'haldir', opts: ['bow'], f: [['gal_w', 'shsp', 4], ['gal_w', 'bow', 2], ['gal_w', 'banner', 1]] },
