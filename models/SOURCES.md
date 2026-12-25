@@ -208,3 +208,7 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 
 ## Captain of Númenor (choice 2 of the Captain pictures, Markus's reply "doe maar gewoon voor nu")
 models/cap_num_tts.glb is now the pack's Captain of Númenor on foot, without the rock: LOTR_Good 39e4ee41, fixed with fix_model.py at 25 mm. The previous file (MESBG_Cleaned cfd14cec, with the light rock on its base) is in the git history before this commit, so it can be put back if Markus meant option 1.
+
+## Turned files (2026-12-25)
+Turned about the vertical axis with rotate_yaw.py, so that the chest faces the enemy in the game. Only the node transforms changed; mesh and texture bytes are the same.
+smaug.glb -90, moria_bs_spear.glb -90, cave_drake.glb 180, moria_balrog.glb 180, beorn.glb 180, beorn_bear.glb -120, grimbeorn_bear.glb 180, beorning.glb 180, beorning_gbow.glb 180, age/mordor_drummer.glb 180 (degrees, relative to the file before this change).
