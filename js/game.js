@@ -4951,7 +4951,7 @@ function aimShield(m, on) {
   if (!on && m.gear.missile === 'shieldthrow') { m.gear.missile = m.gear.missileKeep; delete m.gear.missileKeep; }
   G.ver++;
 }
-const canShieldWith = m => hasShield(m) || m.gear.woodSpear || (flag(m, 'pikeShield') && m.gear.pike) || flag(m, 'shieldBlades');   // Shield of Blades (Dragon Knight)
+const canShieldWith = m => hasShield(m) || m.gear.woodSpear || (flag(m, 'pikeShield') && m.gear.pike) || flag(m, 'shieldBlades') || flag(m, 'defendWhiteCity');   // Shield of Blades (Dragon Knight); Defend the White City! (Irolas, shields without a shield)   // Shield of Blades (Dragon Knight)
 /* Banners (Rules Manual p.80): a friendly model within range of a standing banner, with Line of Sight to it, that is in
    the Combat or Supporting in it lets one model of the Combat re-roll one Duel dice. A banner that only affects models
    with some keyword (Imrahil for Dol Amroth, a Bear for Beornings) needs one of those models in range itself, and only
@@ -5365,6 +5365,18 @@ async function resolveDuel() {
     mblade[w.id] = t.id; w.morgulUsed = 1;
     notes.push(`${nm(w)} strikes ${nm(t)} with the Morgul Blade: a Wound slays outright.`); log(`${nm(w)} draws the Morgul Blade against ${nm(t)}.`, win);
   }
+  // Defend the White City! (Irolas): if he shielded and wins the Combat, he makes a single Strike against one enemy model that was involved in it
+  const dwc = {};
+  if (D.shielding[win]) for (const w of winners) {
+    if (!flag(w, 'defendWhiteCity') || !w.alive || w.prone || w.fx.transfix || w.st.knocked || bpa[w.id]) continue;
+    const tg = ((contacts.get(w.id) || []).length ? contacts.get(w.id) : sl).filter(x => x.alive); if (!tg.length) continue;
+    let t = null;
+    if (isAI(win)) t = tg.slice().sort((a, b) => (trapped.has(b.id) - trapped.has(a.id)) || (a.w - b.w))[0];
+    else { const q = await ask(`<h3>Defend the White City!</h3><p>${esc(nm(w))} shielded without a shield. If he wins the Combat, he makes a single Strike against one enemy model that was involved in it.</p><div class="btnrow col">${tg.map(o => `<button data-v="${o.id}">${esc(nm(o))} · ${o.w} Wound${o.w > 1 ? 's' : ''}</button>`).join('')}</div>`, win); t = G.models[+q.v] || null; }
+    if (!t) continue;
+    dwc[w.id] = t.id;
+    notes.push(`${nm(w)} makes a single Strike against ${nm(t)} (Defend the White City!).`); log(`${nm(w)} defends the White City: one Strike against ${nm(t)}.`, win);
+  }
   // over a Barrier: an In The Way Test for every Strike of the attacker and of those who support him
   const pastBarrier = async (w, t) => {
     if (!held || w.side !== B.a.side) return true;
@@ -5388,7 +5400,7 @@ async function resolveDuel() {
   }
   for (const w of winners) {
     if (w.prone) { w.prone = 0; setProne(w); notes.push(`${nm(w)} stands up instead of striking.`); continue; }
-    if (!w.alive || w.fx.transfix || D.shielding[win] || w.st.knocked) continue;
+    if (!w.alive || w.fx.transfix || (D.shielding[win] && dwc[w.id] == null) || w.st.knocked) continue;
     if (bpa[w.id]) { await doBpaStrike(w, bpa[w.id], groups, notes); continue; }
     const tg = (contacts.get(w.id) || []).length ? contacts.get(w.id) : sl;
     let str = S(w).s; const ud = U(w).melee, mb = mblade[w.id] != null ? G.models[mblade[w.id]] : null;
@@ -5409,7 +5421,8 @@ async function resolveDuel() {
     if (flag(w, 'monstrousCharge') && w.st.charged) attacks++;
     if (losers.some(t => touching(w, t) && chalFoe(w, t))) attacks++;
     if (flag(w, 'whirl') && D.dice[win].some(d => d.mid === w.id && d.nat === 6)) { attacks *= 2; notes.push(`Whirl of Blades: ${nm(w)} rolled a natural 6 and strikes twice as often.`); log(`Whirl of Blades: ${nm(w)} strikes twice as often.`, w.side); }
-    const pick = () => { if (mb) return mb.alive ? mb : null; const a = aim[w.id] != null ? tg.find(x => x.id === aim[w.id] && x.alive) : null; return a || autoPick(tg); };
+    if (dwc[w.id] != null) attacks = 1;
+    const pick = () => { if (mb) return mb.alive ? mb : null; if (dwc[w.id] != null) return G.models[dwc[w.id]].alive ? G.models[dwc[w.id]] : null; const a = aim[w.id] != null ? tg.find(x => x.id === aim[w.id] && x.alive) : null; return a || autoPick(tg); };
     const first = pick();
     if (first && trapped.size) notes.push(`${nm(w)}: ${attacks} Attack${attacks > 1 ? 's' : ''} – each one against a Prone or Trapped model counts as two Strikes.`);
     const strikeAt = async (t, free) => {

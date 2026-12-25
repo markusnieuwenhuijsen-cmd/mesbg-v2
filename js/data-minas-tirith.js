@@ -156,7 +156,7 @@ Object.assign(UNITS, {
     kw: ['Hero','Infantry','Unique','Man','Gondor'], stats: [6, 5, 4, 4, 6, 2, 2, 6, 6], mwf: [2, 1, 2],
     melee: { type: 'hand' }, gear: 'Heavy Armour, Hand weapon',
     heroicTier: 'Hero of Fortitude', heroics: ['Heroic Defence'],
-    rules: ['Leader (Citadel Guard)','Sworn Protector (Denethor)','Defend the White City!','Captain of the Citadel Guard'], flags: { leaderCitadel: 1 , sworn: 'denethor' },
+    rules: ['Leader (Citadel Guard)','Sworn Protector (Denethor)','Defend the White City!','Captain of the Citadel Guard'], flags: { leaderCitadel: 1 , sworn: 'denethor', defendWhiteCity: 1 },
     opts: [] },
 });
 
