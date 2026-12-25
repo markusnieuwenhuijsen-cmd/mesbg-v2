@@ -67,7 +67,7 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | mm_drummer.glb | MESBG_Cleaned | Mordor Orc Drummer | 38230734 | 260aae3957c8fc37 |
 | mm_kardush.glb | MESBG_Cleaned | Kardûsh the Firecaller | 9a7a70c0 | 64fd712320316174 |
 | mm_morannon_captain.glb | MESBG_Cleaned | Morannon Orc Captain | 9ea30087 | 322ded5ee64d1216 |
-| mm_morannon_warrior.glb | MESBG_Cleaned | Morannon Orc Warrior | fb5b6b8a | 03eb11b5bba1214c |
+| mm_morannon_warrior.glb | MESBG_Cleaned | Morannon Orc Warrior | fb5b6b8a | 03eb11b5bba1214c (turned 180°) |
 | mm_mordor_troll.glb | MESBG_Cleaned | Mordor Troll | dddf406c | 24c0dfab5ff6f598 |
 | mm_morgul_stalker.glb | MESBG_Cleaned | Morgul Stalker | efc34bfd | 50b6f526677edafa |
 | mm_orc_captain.glb | MESBG_Cleaned | Orc Commander (Mordor Orc Captain, proposal) | c9b65aef | 9c805c88058e0188 |
@@ -79,7 +79,7 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | mm_witchking_afb.glb | MESBG_Cleaned | The Witch-King of Angmar A: Armoured Fell Beast, Morgul Blade | 6055b420 | a836cedb316f7d16 |
 | mm_witchking_foot.glb | MESBG_Cleaned | The Witch-King of Angmar C: Morgul Blade, Two-handed weapon | b3415eff | e1873786f6c720a0 |
 | mm_witchking_horse.glb | MESBG_Cleaned | The Witch-King of Angmar A: Horse, Morgul Blade | bb65d5fd | 39f829b2c9b71b80 |
-| mm_orc_warrior.glb | LOTR_Evil | Orc Warrior | 8e0c6777 | 8862249696697db8 |
+| mm_orc_warrior.glb | LOTR_Evil | Orc Warrior | 8e0c6777 | 8862249696697db8 (turned 180°, output b2a257d9) |
 | bg_mouth.glb | MESBG_Cleaned | The Mouth of Sauron: | 84cc3e62 | fdd0fe281ee8e898 |
 | bg_troll_chief.glb | MESBG_Cleaned | Mordor Troll Chieftain: | 1523a8e0 | 34fd468a64d982c5 |
 
