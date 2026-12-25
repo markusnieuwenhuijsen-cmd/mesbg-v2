@@ -138,11 +138,11 @@ const PRESETS = {
     { hero: 'mouth', opts: [], f: [['morannon_orc', 'sh', 4], ['mordor_orc', 'sp', 3], ['mordor_orc', 'bow', 2], ['mordor_orc', 'sh', 4]] },
     { hero: 'taskmaster', opts: [], f: [['mordor_orc', 'sh', 6], ['mordor_orc', 'sp', 4]] }
   ],
+  // Army of the Great Eye: a Ringwraith who can fight, Gothmog, and a line of Morannon Orcs with shields and spears
   AGE: [
-    { hero: 'khamul', opts: ['horse'], f: [['mordor_orc', 'sh', 5], ['mordor_orc', 'sp', 3], ['mordor_orc', 'bow', 2]] },
-    { hero: 'gothmog', opts: [], f: [['mordor_uruk', '2h', 4], ['mordor_uruk', null, 4]] },
-    { hero: 'mordor_cap', opts: [], f: [['mordor_orc', 'sh', 1]] },
-    { hero: 'siege_bow', opts: [], f: [] }
+    { hero: 'wraith_c', opts: [], f: [['morannon_orc', 'shsp', 4], ['mordor_orc', 'sh', 5], ['mordor_orc', 'bow', 4]] },
+    { hero: 'gothmog', opts: [], f: [['morannon_orc', 'shsp', 4], ['morannon_orc', 'sh', 1], ['mordor_orc', 'sh', 5]] },
+    { hero: 'mordor_cap', opts: [], f: [['mordor_orc', 'sp', 6]] }
   ],
   // Legions of Mordor: a War Mûmak with eight Haradrim in its Howdah, Suladân and his spearmen, a Taskmaster to whip the Heroes on
   LOM: [
@@ -170,8 +170,10 @@ const PRESETS = {
     { hero: 'ingold', opts: [], f: [['w_mt', 'bow', 5]] },
     { hero: 'hurin', opts: [], f: [['knight_mt', '', 3]] }
   ],
+  // Gundabad: a second Hero, and two Ogres instead of one Troll
   GUN: [
-    { hero: 'azog', opts: ['harm'], f: [['gundabad_troll', 'club', 1], ['gundabad_war_bat', null, 2], ['gundabad_berserker', '2h', 4], ['gundabad_orc_warrior', 'sh', 4], ['gundabad_orc_warrior', 'bsh', 1]] }
+    { hero: 'azog', opts: ['harm'], f: [['gundabad_ogre', null, 2], ['gundabad_orc_warrior', 'sh', 5], ['gundabad_orc_warrior', 'bsh', 1]] },
+    { hero: 'gundabad_orc_captain', opts: [], f: [['gundabad_orc_warrior', 'sh', 5]] }
   ]
 };
 let R;
