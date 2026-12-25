@@ -680,7 +680,7 @@ async function shootPhase(side) {
         const pHit = only6 ? 1 / 6 : (7 - Math.min(6, need)) / 6;
         const pass = .5 ** (info.l.pieces.length + info.inway.length);
         let v = pHit * pass * pW(Wm.s, x.partD(e, 'rider')) * value(e, side) / Math.max(1, e.w);
-        if (m.engine || x.flag(m, 'catapult')) {   // a Siege Engine: a Battlefield Target that is wounded is slain outright, and the Area Effect hits all round it
+        if ((m.engine && !x.U(m).engine.rapid) || x.flag(m, 'catapult')) {   // a Siege Engine: a Battlefield Target that is wounded is slain outright, and the Area Effect hits all round it
           const st = x.flag(e, 'warBeast') || x.flag(e, 'colossal') || (e.engine && x.U(e).engine.large);
           v = pHit * pW(Wm.s, x.partD(e, 'rider')) * value(e, side) / (st ? Math.max(1, e.w / 2) : 1);
           if (x.U(m).engine.area && !st) v += x.alive().filter(o => o !== e && x.edge(o, e) <= 2).reduce((t, o) => t + (o.side === side ? -1.2 : .5) * pW(5, x.partD(o, 'rider')) * value(o, side) / Math.max(1, o.w), 0) * pHit;
