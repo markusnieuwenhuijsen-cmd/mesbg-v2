@@ -89,6 +89,12 @@
     if (m.gear && m.gear.shield && FILES[m.uid] && FILES[m.uid].shield) return 'shield';
     return 'sword';
   }
+  // the units a figure can turn into during the battle, so their files are there in time: the other form of a
+  // Skin-changer, and the Goblin Warriors who are thrown from a Warg Marauder
+  function laterUnits(uid) {
+    const u = typeof UNITS !== 'undefined' && UNITS[uid];
+    return [u && u.form, uid === 'warg_marauder' && 'gob_w'].filter(Boolean);
+  }
   // how far the sculpted figure sinks into the table: its shared base then rests on the grass, not above it
   const SINK = 0;
   const FigModel = {
@@ -110,7 +116,7 @@
       // files cannot be fetched from file:// pages, so the code-built figures are used there (no error is logged)
       if (location.protocol === 'file:' || !window.THREE || !THREE.GLTFLoader) return Promise.resolve();
       const list = [];
-      for (const uid of [...new Set(uids)]) {
+      for (const uid of new Set([...uids, ...uids.flatMap(laterUnits)])) {
         if (!FILES[uid]) continue;
         for (const [kind, k] of Object.entries(FILES[uid])) if (kind !== 'own' && !(cache[uid] && cache[uid][kind])) list.push([uid, kind, k]);
       }
