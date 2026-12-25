@@ -1,4 +1,4 @@
-// Cavalry stands on the base of its Mount: 40 mm, always (Markus, 25 Dec). A rider on foot keeps his own base (25 mm).
+// Cavalry stands on the base of its Mount: 40 mm, always (the project owner, 25 Dec). A rider on foot keeps his own base (25 mm).
 // Every cavalry unit in the rules data is checked, so a new one cannot come in with another size.
 const { test, expect, startSmall } = require('./helpers');
 const fs = require('fs'), path = require('path'), vm = require('vm');

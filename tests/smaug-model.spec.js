@@ -1,4 +1,4 @@
-// Smaug, the Desolator of the North: his figure is Markus's own sculpted model (models/smaug.glb), not the code-built dragon.
+// Smaug, the Desolator of the North: his figure is the project owner's own sculpted model (models/smaug.glb), not the code-built dragon.
 const { test, expect, openApp, startSmall, put } = require('./helpers');
 const fs = require('fs');
 const path = require('path');

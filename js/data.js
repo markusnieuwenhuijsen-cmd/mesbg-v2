@@ -42,7 +42,7 @@ const LISTS = [
   ...[{"name": "The Spider Queen’s Brood", "side": "evil", "book": "legacy"}, {"name": "Far Harad", "side": "evil", "book": "legacy"}, {"name": "Ravagers of the Shire", "side": "evil", "book": "legacy"}, {"name": "Army of Dunland", "side": "evil", "book": "legacy"}, {"name": "Variags of Khand", "side": "evil", "book": "legacy"}, {"name": "Assault on Lothlorien", "side": "evil", "book": "legacy"}, {"name": "Fell Beings of Mirkwood", "side": "evil", "book": "legacy"}, {"name": "Expedition to the East", "side": "good", "book": "legacy"}, {"name": "Reclamation of Moria", "side": "good", "book": "legacy"}, {"name": "Fields of Celebrant", "side": "good", "book": "legacy"}, {"name": "Battle of Greenfields", "side": "good", "book": "legacy"}, {"name": "Grand Army of the South", "side": "evil", "book": "more"}, {"name": "Umbar", "side": "evil", "book": "more"}, {"name": "The Serpent Horde", "side": "evil", "book": "more"}, {"name": "Host of the Dragon Emperor", "side": "evil", "book": "more"}, {"name": "The Easterlings", "side": "evil", "book": "more"}, {"name": "Dragons of the North", "side": "evil", "book": "more"}, {"name": "Moria", "side": "evil", "book": "more"}, {"name": "Sharkey’s Rogues", "side": "evil", "book": "more"}, {"name": "Army of the Great Eye", "side": "evil", "book": "more"}, {"name": "Defenders of Erebor", "side": "good", "book": "more"}, {"name": "Army of Erebor", "side": "good", "book": "more"}, {"name": "Kingdom of Khazad-dum", "side": "good", "book": "more"}, {"name": "Army of Dale", "side": "good", "book": "more"}, {"name": "The Grief of Eomer", "side": "good", "book": "more"}, {"name": "The Fiefdoms", "side": "good", "book": "more"}, {"name": "Paths of the Druadan", "side": "good", "book": "more"}, {"name": "Fords of Isen", "side": "good", "book": "more"}, {"name": "The Beornings", "side": "good", "book": "more"}, {"name": "The Grey Company", "side": "good", "book": "more"}, {"name": "Battle of Bywater", "side": "good", "book": "more"}, {"name": "Arnor", "side": "good", "book": "more"}, {"name": "Battle of Fornost", "side": "good", "book": "more"}, {"name": "Arathorn’s Stand", "side": "good", "book": "more"}, {"name": "Host of the Witch-King", "side": "evil", "book": "more"}, {"name": "Shadows of Angmar", "side": "evil", "book": "more"}, {"name": "Buhrdur’s Horde", "side": "evil", "book": "more"}, {"name": "Wolf Pack of Angmar", "side": "evil", "book": "more"}, {"name": "Army of Carn Dum", "side": "evil", "book": "more"}]
 ];
 LISTS.forEach(l => { l.id = l.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); });
-const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH', lothlo_rien: 'LL', depths_of_moria: 'DM', the_last_alliance: 'LA', rivendell: 'RIV', lindon: 'LIN', moria: 'MO', dragons_of_the_north: 'DN', desolator_of_the_north: 'DS', lurtz_s_scouts: 'LS', uglu_k_s_scouts: 'US', the_beornings: 'BE', kingdom_of_rohan: 'KR', minas_tirith: 'MT', the_fellowship: 'FP', army_of_gundabad: 'GUN', the_eagles: 'EG' };
+const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH', lothlo_rien: 'LL', depths_of_moria: 'DM', the_last_alliance: 'LA', rivendell: 'RIV', lindon: 'LIN', moria: 'MO', dragons_of_the_north: 'DN', desolator_of_the_north: 'DS', lurtz_s_scouts: 'LS', uglu_k_s_scouts: 'US', the_beornings: 'BE', kingdom_of_rohan: 'KR', minas_tirith: 'MT', the_fellowship: 'FP', army_of_gundabad: 'GUN', the_eagles: 'EG', numenor: 'NUM', fords_of_isen: 'FI', riders_of_e_omer: 'RE', riders_of_theoden: 'RT', road_to_helm_s_deep: 'RH', ride_out: 'RO', breaking_of_the_fellowship: 'BF', radagast_s_alliance: 'RA' };
 // The Watcher's water rules wait until the table has water features
 
 /* Scenarios: To the Death! is playable, the rest will follow. */
@@ -124,14 +124,14 @@ const UNITS = {
   gandalf_white: {
     name: 'Gandalf the White', side: 'good', hero: 1, unique: 1, pts: 200, base: 25,
     kw: ['Wizard', 'Fellowship', 'Infantry'], stats: [6, 6, 4, 4, 6, 3, 3, 3, 3], mwf: [3, 6, 3],
-    melee: { type: 'hah', elven: 1, glamdring: 1 }, gear: 'Glamdring, Narya (no Staff of Power in this army)',
+    melee: { type: 'hah', elven: 1, glamdring: 1 }, gear: 'Glamdring, Narya, Staff of Power (not in Men of the West)',
     heroics: ['Heroic Channelling', 'Heroic Defence', 'Heroic Resolve', 'Heroic Strike'],
     rules: ['Glamdring', 'Narya', 'The White Wizard'],
     flags: { narya: 1, wizard: 1, whiteWizard: 1 },
     powers: [['blinding', 0, 3], ['terrifying', 0, 3], ['transfix', 12, 3], ['foil', 12, 4], ['fortify', 12, 4],
              ['strengthen', 12, 4], ['banish', 12, 5], ['blast', 12, 5], ['staffbroken', 12, 5]],
     opts: [{ id: 'sfax', naam: 'Shadowfax', pts: 25, mount: 'shadowfax' },
-           { id: 'pippin', naam: 'Pippin (op Shadowfax)', pts: 25, pippin: 1, needs: 'sfax' }],
+           { id: 'pippin', naam: 'Pippin (op Shadowfax)', pts: 25, pippin: 1, needs: 'sfax', onlyIn: ['MOTW'] }],
     look: { kind: 'wizard', robe: 0xe9e6dc, staff: 0xf2efe6, height: 1.35 }
   },
   eomer: {
@@ -142,7 +142,7 @@ const UNITS = {
     rules: ['Expert Rider', 'Horse Lord', 'Leader (Rohan Royal Guard)', 'Gúthwinë'],
     flags: { expertRider: 1, horseLord: 1 },
     opts: [{ id: 'ffa', naam: 'Firefoot with armour', pts: 25, mount: 'firefootArmour', group: 'm' },
-           { id: 'ff', naam: 'Firefoot', pts: 20, mount: 'firefoot', group: 'm' },
+           { id: 'ff', naam: 'Firefoot', pts: 20, mount: 'firefoot', group: 'm', onlyIn: ['MOTW', 'KR'] },
            { id: 'sh', naam: 'Shield', pts: 5, shield: 1 },
            { id: 'ts', naam: 'Throwing spears', pts: 5, missile: 'tspear' }],
     look: { kind: 'man', style: 'rohanLord', height: 1.3 }
@@ -154,9 +154,9 @@ const UNITS = {
     heroics: ['Heroic Accuracy', 'Heroic Strike'],
     rules: ['Sharpshooter', 'Woodland Creature', 'Deadly Shot', 'Pinpoint Shot', '“Final Count, 42”'],
     flags: { sharpshooter: 1, woodland: 1, deadlyShot: 1, pinpoint: 1, countLegolas: 1 },
-    opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse', onlyIn: ['MOTW'] },
-           { id: 'arm', naam: 'Armour', pts: 5, armour: 1, onlyIn: ['MOTW'] },
-           { id: 'cloak', naam: 'Elven cloak', pts: 5, cloak: 1, onlyIn: ['MOTW'] }],
+    opts: [{ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse', onlyIn: ['MOTW', 'RH', 'RO'] },
+           { id: 'arm', naam: 'Armour', pts: 5, armour: 1, onlyIn: ['MOTW', 'RO'] },
+           { id: 'cloak', naam: 'Elven cloak', pts: 5, cloak: 1, onlyIn: ['MOTW', 'RH', 'RO'] }],
     look: { kind: 'elf', height: 1.35 }
   },
   gimli: {
@@ -166,7 +166,7 @@ const UNITS = {
     heroics: ['Heroic Strength', 'Heroic Strike'],
     rules: ['Axes of the Dwarves!', '“I myself am sitting pretty on 43”'],
     flags: { countGimli: 1 },
-    opts: [{ id: 'cloak', naam: 'Elven cloak', pts: 5, cloak: 1, onlyIn: ['MOTW'] }],
+    opts: [{ id: 'cloak', naam: 'Elven cloak', pts: 5, cloak: 1, onlyIn: ['MOTW', 'RH'] }],
     look: { kind: 'dwarf', height: 1.0 }
   },
   cap_mt: {

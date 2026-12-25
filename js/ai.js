@@ -282,7 +282,7 @@ function posValue(m, x0, z0, side, cost) {
   } else threat = (threats[0] || 0) + (threats[1] || 0) * .6;
   v -= W(side, 'threat') * threat * (first ? .85 : .3) / stance(side);
   v += W(side, 'cohesion') * Math.min(3, placed) * .25;
-  if ((m.gear.spear || (x.flag(m, 'spearMastery') && m.gear.missile === 'tspear')) && fr.some(o => x.engaged(o) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1)) v += W(side, 'support') * 1.4;
+  if (x.canSpear(m) && fr.some(o => x.engaged(o) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1)) v += W(side, 'support') * 1.4;
   if (!x.isHero(m)) { const cap = fr.find(o => o.captain && o.wb === m.wb); if (cap && Math.hypot(cap.x - x0, cap.z - z0) - cap.r - m.r <= 6) v += W(side, 'leader') * .35; }
   if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || 3))) v += .2;
   if (x.flag(m, 'shieldwall') && m.gear.shield && fr.filter(o => x.flag(o, 'shieldwall') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1).length >= 2) v += .35;
@@ -331,7 +331,7 @@ function candidates(m, side) {
       out.push([m.x + Math.sin(ang + o) * L, m.z + Math.cos(ang + o) * L]);
     }
   }
-  if (m.gear.spear || (x.flag(m, 'spearMastery') && m.gear.missile === 'tspear')) for (const f of fr) {
+  if (x.canSpear(m)) for (const f of fr) {
     if (f === m || !x.engaged(f) || x.edge(f, m) > budget + 1) continue;
     const foe = en.find(e => x.touching(e, f)); if (!foe) continue;
     const a = Math.atan2(f.x - foe.x, f.z - foe.z);
@@ -461,6 +461,7 @@ function spellOptions(m, side) {
         case 'bladewrath': v = x.engaged(t) || en.some(e => x.edge(t, e) <= x.S(t).mv) ? Math.max(0, 6 - x.S(t).s) * .25 * x.S(t).a : 0; break;
         case 'enrage': v = en.some(e => x.edge(t, e) <= x.S(t).mv + 1) ? .9 : 0; break;
         case 'renew': v = t.w < t.wMax ? (x.isHero(t) ? .5 + value(t, side) * .1 : .3) : 0; break;
+        case 'naturesWrath': { const near = en.filter(e => x.edge(m, e) <= 3 && !e.prone); v = near.length * .3 + near.filter(e => x.engaged(e)).length * .3 + near.filter(e => x.isCav(e)).length * .5; if (near.length < 2) v *= .5; break; }
         case 'bruinen': { const near = en.filter(e => x.edge(m, e) <= 3); v = near.length * .35 + near.filter(e => x.engaged(e)).length * .25 + near.filter(e => x.isCav(e)).length * .3; if (near.length < 2) v *= .5; break; }
         case 'enchant': v = !t.fx.enchant && (x.engaged(t) || en.some(e => x.edge(t, e) <= x.S(t).mv + 1)) ? .25 * x.S(t).a * (x.isHero(t) ? 1.4 : 1) : 0; break;
         case 'blessing': v = t.F0 != null && t.F < t.F0 ? .45 + (x.engaged(t) ? .4 : 0) : 0; break;
@@ -718,6 +719,7 @@ function combatOptions(side, ours, theirs, f) {
   for (const m of ours) {
     const t = x.mType(m);
     if (t === 'hah' && x.flag(m, 'burly')) out['two' + m.id] = true; // Burly: two-handed costs nothing on the Duel roll
+    else if (t === 'hah' && !x.U(m).flags.bane && theirs.some(o => x.kwHas(o, x.baneOf(m)))) { }   // Aragorn's Elven dagger does D3 Wounds to an Uruk-hai: he keeps to one hand
     else if (t === 'hah' && pWin > .62 && pW(strengthOf(m), foeD) < .5) out['two' + m.id] = true;
     if (t === 'gimli' && pW(x.S(m).s, foeD) <= 1 / 3) out['gim' + m.id] = '2h';
     if (x.flag(m, 'unhinged') && m.st.charged && pWin >= .5) out['unh' + m.id] = true;
@@ -736,7 +738,7 @@ function duelMight(side, D) {
   const heroes = D.f[side].concat(D.f.sup[side]).map(i => x.G.models[i]).filter(m => m.alive && x.isHero(m) && x.might(m) > 0);
   let best = null;
   for (const h of heroes) {
-    const own = D.dice[side].filter(d => d.mid === h.id); if (!own.length) continue;
+    const own = D.dice[side].filter(d => d.mid === h.id && !d.seb); if (!own.length) continue;
     const top = own.reduce((a, b) => a.v >= b.v ? a : b), need = target - top.v;
     if (need <= 0 || need > x.might(h)) continue;
     const reserve = Math.round(W(side, 'mightKeep') * .6);

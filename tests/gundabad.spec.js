@@ -2,7 +2,7 @@
 // Ancient Enemies (Dwarf)(Elf) with fixed dice, the sample army, and NPC games.
 const { test, expect, startSmall, dice } = require('./helpers');
 
-/* Tabletop Admiral, list "Army of Gundabad": points and Mv F Sh S D A W C I. Not in the list: the Troll Brute, the Catapult Troll, the Ogre
+/* Tabletop Admiral, list "Army of Gundabad": points and Mv F Sh S D A W C I. Not in the list: the Catapult Troll, the Ogre
    and the Goblin Mercenaries (see data-gundabad.js). */
 const TTA = {
   bolg: { pts: 175, stats: [6, 7, 4, 5, 7, 3, 3, 5, 5] },
@@ -11,7 +11,9 @@ const TTA = {
   gundabad_orc_warrior: { pts: 9, stats: [6, 4, 5, 4, 5, 1, 1, 7, 8] },
   gundabad_berserker: { pts: 15, stats: [8, 4, 5, 4, 5, 2, 1, 4, 8] },
   gundabad_troll: { pts: 120, stats: [6, 7, 4, 7, 8, 3, 4, 6, 7] },
-  gundabad_war_bat: { pts: 25, stats: [12, 3, 6, 4, 4, 2, 2, 7, 8] }
+  gundabad_war_bat: { pts: 25, stats: [12, 3, 6, 4, 4, 2, 2, 7, 8] },
+  troll_brute: { pts: 120, stats: [6, 5, 5, 5, 6, 2, 2, 6, 7] },
+  gund_brute: { pts: 0, stats: [6, 5, 6, 7, 6, 3, 4, 6, 9] }
 };
 
 const GUN_BIG = { key: 'GUN', gen: 'Azog, the Defiler', warbands: [

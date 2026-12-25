@@ -3,7 +3,7 @@
   const { SETS, BLUE_SETS } = window.FigFiles;
   FigFiles.add({
     // the High Elves' cloth is blue: their own files, recoloured offline (the green cloth turned blue, the rest unchanged)
-    // the Rivendell Warrior: Markus's own blue Meshy models (they have priority over the pack)
+    // the Rivendell Warrior: the project owner's own blue Meshy models (they have priority over the pack)
     // only the banner bearer comes from the pack, because there is no Meshy model of him
     riv_w: Object.assign({}, BLUE_SETS, { banner: { far: 'models/riv_w_banner_tts.glb', close: 'models/riv_w_banner_tts.glb' } }),
     riv_storm: { sword: { far: 'models/riv_storm_tts.glb', close: 'models/riv_storm_tts.glb' } },

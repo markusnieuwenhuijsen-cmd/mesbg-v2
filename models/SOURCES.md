@@ -2,17 +2,17 @@
 
 # Sources of the sculpted model files in models/
 
-| File | Model | Source (Markus's MESBG pack) | Collection | Workshop id | Model id | Notes |
+| File | Model | Source (the project owner's MESBG pack) | Collection | Workshop id | Model id | Notes |
 |---|---|---|---|---|---|---|
 | smaug.glb | Smaug | models/MESBG_Cleaned/Smaug__faeb7bd5.glb | MESBG_Cleaned | 3517347780 | faeb7bd54011262b | Sculpt texture is the original JPEG, byte for byte (sha256 a51accbf22a5ceaa). Base rebuilt with tools/base/rebase4.py to a round 182 mm base: grass top from the Elf grass, dark rim. Used for far and close view. |
 
 Meshy models (Elves) are listed in their own pull requests.
-Licence: the MESBG pack's makers are not identified in the index. Public use was agreed by Markus on 2026-12-24 ("Iedereen die de site gebruikt mag ze gebruiken"); see the pack's index README before reusing them elsewhere.
+Licence: the MESBG pack's makers are not identified in the index. Public use was agreed by the project owner on 2026-12-24; see the pack's index README before reusing them elsewhere.
 
 | dragon.glb | Dragon (Dragons of the North, Moria) | models/MESBG_Cleaned/Dragon_Breathe_Fire_Fly_Superior_Intellect__945178b8.glb | MESBG_Cleaned | 3517347780 | 945178b8dd2e0f12 | One model for every option combination (options are badges). Base rebuilt to a round 130 mm base; the sculpt's JPEG texture is byte for byte (sha256 67c034d7323d65ee). |
 | cave_drake.glb | Cave Drake (Moria, Dragons of the North) | models/MESBG_Cleaned/Cave_Drake__2414c368.glb | MESBG_Cleaned | 3517347780 | 2414c368292a46d7 | Base rebuilt to a round 100 mm base; the sculpt's JPEG texture is byte for byte (sha256 04f6ae5928db9457). Doubt: the file has a stone pillar (mesh part "Custom_Model", about 3.9 tall) that is kept as delivered. |
 
-## Moria and Depths of Moria (MESBG_Cleaned, Markus's pack, collection id 3517347780)
+## Moria and Depths of Moria (MESBG_Cleaned, the project owner's pack, collection id 3517347780)
 
 Each file: the sculpt's JPEG texture restored byte for byte (hash checked by tools/fix_model.py); base rebuilt to the list's base size.
 
@@ -63,9 +63,9 @@ Choices: Beorn and Grimbeorn in their Bear form use the other Cleaned file for e
 # Rivendell, Lindon and The Last Alliance (TTS pack)
 # TTS Workshop models (Rivendell, Lindon, The Last Alliance)
 
-Source: Markus's supplied TTS model pack (MESBG_Modellen_01 to _05 in /mnt/project-files/models-src/). The pack's index
+Source: the project owner's supplied TTS model pack (MESBG_Modellen_01 to _05 in /mnt/project-files/models-src/). The pack's index
 (MESBG_Index, README) records the TTS Workshop collections and states that no publication or reuse licence has been
-established. Markus decided on 2026-12-24 (16:12 to 16:47Z) that the models may be used on the site, and that his own
+established. The project owner decided on 2026-12-24 (16:12 to 16:47Z) that the models may be used on the site, and that his own
 Meshy models take priority. The original makers are unknown. If a maker objects, delete the file(s) below.
 
 One file per model (far and close the same file). Base width set with tools/fix_model.py (25 mm, 40 mm for the cavalry).
@@ -90,20 +90,20 @@ Original sculpt textures kept (SHA-256 checked). Facing: turned by tools/rotate_
 | riv_knight_tts.glb | riv_knight | 1x Rivendell Knight (01, cb692e42) | 40 | 270 |
 
 Open: the Rivendell Warrior and Rivendell Knight models in the pack are dark cloaked or orange and teal, not the blue of the
-Rivendell list. They are used as they are for now; a recolour would need Markus's say-so (a whole-model recolour looked bad before).
+Rivendell list. They are used as they are for now; a recolour would need the project owner's say-so (a whole-model recolour looked bad before).
 The Captain of Númenor has a light rock on its base top. Not yet done: the mounted Númenor and Last Alliance riders
 (Elendil, Gil-Galad and Isildur on horse, the Captain of Númenor mounted), which keep their current figures.
 
 ## Option models (added for the wargear options)
 | file | option | TTS model (pack, id) | base | note |
 |---|---|---|---|---|
-| riv_w_banner_tts.glb | Rivendell Warrior: Banner (alternative, not linked) | Rivendell Warrior: Banner (04, 8aa88e0d) | 25 | not linked: looks different from Markus's blue Meshy warriors; the banner shows as a badge. Comparison: /mnt/project-files/models-check/riv_w_banner_vs_meshy_blue.png |
+| riv_w_banner_tts.glb | Rivendell Warrior: Banner (alternative, not linked) | Rivendell Warrior: Banner (04, 8aa88e0d) | 25 | not linked: looks different from the project owner's blue Meshy warriors; the banner shows as a badge. Comparison: /mnt/project-files/models-check/riv_w_banner_vs_meshy_blue.png |
 | arwen_asfaloth_tts.glb | Arwen: Asfaloth | Arwen Undomiel: Asfaloth (01, c66fe163) | 40 | mount |
 | riv_cap_horse_tts.glb | Rivendell Captain: Horse, Elf bow and Elven lance | Rivendell Captain: Horse, Elf bow and Elven lance (04, e8b5d050) | 40 | mount |
 Not built, shown as icons: Knight with banner (the pack's banner model is on foot, so it is not used), shield, The One Ring.
 # Bronnen modellen
 
-Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-id uit MESBG_models.json). Texturen zijn ongewijzigd (byte voor byte). Niet te publiceren zonder akkoord van de maker, zie models-index.md.
+Alle bestanden komen uit de MESBG Models-map van de projecteigenaar (collectie, naam, model-id uit MESBG_models.json). Texturen zijn ongewijzigd (byte voor byte). Niet te publiceren zonder akkoord van de maker, zie models-index.md.
 
 | bestand | collectie | naam in index | model-id | SHA-256 |
 |---|---|---|---|---|
@@ -189,8 +189,8 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | lom_haradrim_warrior_spear.glb | MESBG_Cleaned | Haradrim Warrior: Spear | f878d622 | 74ed2c1bb839c626 | 25 mm |
 | lom_easterling_captain.glb | MESBG_Cleaned | Easterling Captain: | 07677443 | 921f9550cfefbb78 | 25 mm |
 
-## Army of Gundabad (linked 2026-12-25, Markus said yes to linking; see the Gundabad PR)
-| File | Model | Source (Markus's MESBG pack) | Collection | Model id |
+## Army of Gundabad (linked 2026-12-25, the project owner said yes to linking; see the Gundabad PR)
+| File | Model | Source (the project owner's MESBG pack) | Collection | Model id |
 |---|---|---|---|---|
 | gund_azog.glb | Azog, the Defiler: Heavy Armour | models/MESBG_Cleaned/Azog_the_Defiler_Heavy_Armour__788c6821.glb | MESBG_Cleaned | 788c6821 |
 | gund_bolg.glb | Bolg, Spawn of Azog | models/MESBG_Cleaned/Bolg_Spawn_of_Azog__1ebd6b07.glb | MESBG_Cleaned | 1ebd6b07 |
@@ -204,10 +204,13 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | gund_troll_scythe.glb | Gundabad Troll: Scythe Gauntlets | models/MESBG_Cleaned/Gundabad_Troll_Scythe_Gauntlets__c0948d98.glb | MESBG_Cleaned | c0948d98 |
 | gund_azog_flail.glb | Azog, the Defiler: Stone Flail, Heavy Armour | models/MESBG_Cleaned/Azog_the_Defiler_Stone_Flail_Heavy_Armour__5a1dc2ec.glb | MESBG_Cleaned | 5a1dc2ec |
 | gund_troll.glb | Gundabad Troll: Crushing Club (turned 180° about Y) | models/MESBG_Cleaned/Gundabad_Troll_Crushing_Club__d46e865b.glb | MESBG_Cleaned | d46e865b |
+| gund_brute.glb | Troll Brute with his Orc Commander (turned 220° about Y) | models/MESBG_Cleaned/Troll_Brute__ec301eca.glb | MESBG_Cleaned | ec301eca |
+| gund_brute_riderless.glb | the same sculpt with the rider and his seat cut away and the opening closed in the Troll's skin colour | models/MESBG_Cleaned/Troll_Brute__ec301eca.glb | MESBG_Cleaned | ec301eca |
+| mm_orc_captain.glb (shared file) | Orc Commander on foot; the pack's own name for this sculpt is "Orc Commander" | models/MESBG_Cleaned/Orc_Commander__c9b65aef.glb | MESBG_Cleaned | c9b65aef |
 | gund_war_bat.glb | War Bat (a bat on a rock; turned 290° about Y) | models/MESBG_Cleaned/War_Bat__04162380.glb | MESBG_Cleaned | 04162380 |
 
-## Captain of Númenor (choice 2 of the Captain pictures, Markus's reply "doe maar gewoon voor nu")
-models/cap_num_tts.glb is now the pack's Captain of Númenor on foot, without the rock: LOTR_Good 39e4ee41, fixed with fix_model.py at 25 mm. The previous file (MESBG_Cleaned cfd14cec, with the light rock on its base) is in the git history before this commit, so it can be put back if Markus meant option 1.
+## Captain of Númenor (choice 2 of the Captain pictures, chosen by the project owner)
+models/cap_num_tts.glb is now the pack's Captain of Númenor on foot, without the rock: LOTR_Good 39e4ee41, fixed with fix_model.py at 25 mm. The previous file (MESBG_Cleaned cfd14cec, with the light rock on its base) is in the git history before this commit, so it can be put back if the project owner meant option 1.
 
 ## Turned files (2026-12-25)
 Turned about the vertical axis with rotate_yaw.py, so that the chest faces the enemy in the game. Only the node transforms changed; mesh and texture bytes are the same.
