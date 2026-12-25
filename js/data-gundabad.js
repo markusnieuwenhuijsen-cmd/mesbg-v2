@@ -1,4 +1,4 @@
-/* War Table – the Army of Gundabad (GUN) of the Shadow, a draft: closed for players. Profiles, points, tiers and wargear from
+/* War Table – the Army of Gundabad (GUN) of the Shadow, open for players (Ogre, Catapult Troll and Goblin Mercenaries not built yet). Profiles, points, tiers and wargear from
    Tabletop Admiral (game data 2026.12.23, list "Army of Gundabad"). Units are the ones whose rules are all in the game.
    Left out for now (see the PR): Azog, Bolg, the Gundabad Catapult Troll, the Gundabad Ogre, the War Bat, the Goblin Mercenaries
    (their rules are not in the game yet), and the Troll Brute (no profile in Tabletop Admiral). Scythe Gauntlets (no weapon

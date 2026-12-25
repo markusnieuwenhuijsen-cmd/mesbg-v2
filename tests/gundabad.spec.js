@@ -1,4 +1,4 @@
-// The Army of Gundabad (GUN): a draft, closed for players. Profiles and points against Tabletop Admiral (game data 2026.12.23),
+// The Army of Gundabad (GUN): open for players. Profiles and points against Tabletop Admiral (game data 2026.12.23),
 // Ancient Enemies (Dwarf)(Elf) with fixed dice, the sample army, and NPC games.
 const { test, expect, startSmall, dice } = require('./helpers');
 
@@ -25,7 +25,7 @@ const GUN_BIG_WB = [
   { hero: 'bolg', opts: [], f: [{ uid: 'gundabad_berserker', n: 4, opt: '2h' }] }];
 const MOTW_FOOT = { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] };
 
-test.describe('the Army of Gundabad (draft)', () => {
+test.describe('the Army of Gundabad', () => {
   test('War Bat: Piercing Talons adds +1 To Wound only in a turn it Charges; Pluck knocks a 25mm enemy it moved over Prone on a 4+', async ({ app }) => {
     const { page } = app;
     await startSmall(page, { sides: {
@@ -61,7 +61,7 @@ test.describe('the Army of Gundabad (draft)', () => {
   });
 
 
-  test('its units cost what Tabletop Admiral says, the list is registered and closed to players', async ({ app }) => {
+  test('its units cost what Tabletop Admiral says, the list is registered and open to players', async ({ app }) => {
     const r = await app.page.evaluate(TTA => ({
       army: !!ARMY.GUN, naam: ARMY.GUN && ARMY.GUN.naam,
       open: Object.values(OPEN_LISTS).includes('GUN'),
@@ -69,7 +69,7 @@ test.describe('the Army of Gundabad (draft)', () => {
     }), TTA);
     expect(r.army).toBe(true);
     expect(r.naam).toBe('Army of Gundabad');
-    expect(r.open).toBe(false);
+    expect(r.open).toBe(true);
     for (const k of Object.keys(TTA)) expect(r.units[k], k).toEqual(TTA[k]);
   });
 
@@ -186,7 +186,7 @@ test.describe('the Army of Gundabad (draft)', () => {
     expect(app.errors).toEqual([]);
   });
 
-  test('the sample army is legal; the draft list cannot be picked', async ({ app }) => {
+  test('the sample army is legal', async ({ app }) => {
     const r = await app.page.evaluate(() => WTB.check('evil', { evil: [
       { hero: 'gundabad_orc_captain', opts: [], f: [{ uid: 'gundabad_orc_warrior', n: 6, opt: 'sh' }, { uid: 'gundabad_berserker', n: 2, opt: '2h' }] }] }, { evil: 'GUN' }, 500));
     expect(r.err).toEqual([]);
