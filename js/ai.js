@@ -135,7 +135,7 @@ function standingThreat(m, side) {
 }
 function bestCharge(m, side) {
   const x = E(); let best = null;
-  if (m.st.atDouble != null || m.prone || m.arrived === x.G.turn) return null;
+  if (m.st.atDouble != null || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
   for (const e of x.foesOf(side)) {
     if (x.edge(m, e) > x.moveBudget(m) + .2) continue;
     if (!x.canSee(m, e)) continue;
