@@ -39,12 +39,10 @@ test.describe('Minas Tirith group 1: units and sample army', () => {
     const { page } = app;
     const r = await page.evaluate(names => ({
       pts: Object.fromEntries(names.map(n => [n, UNITS[n] && UNITS[n].pts])),
-      inArmy: names.filter(n => n !== 'denethor').every(n => n in ARMY.MT.heroes),
-      denethorOut: !('denethor' in ARMY.MT.heroes)   // Denethor is not in the list until his Broken Mind is built
+      inArmy: names.every(n => n in ARMY.MT.heroes)
     }), Object.keys(HERO_PTS));
     expect(r.pts).toEqual(HERO_PTS);
     expect(r.inArmy).toBe(true);
-    expect(r.denethorOut).toBe(true);
   });
 
   test('a sample warband with the group 2 heroes can be placed', async ({ app }) => {
