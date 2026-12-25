@@ -9,10 +9,10 @@ test.setTimeout(600000);
 const ALLOWED = ['ashrak sword'];
 const ROOT = path.join(__dirname, '..');
 
-test('every unit and option of Moria, Depths, Dragons, Desolator and Beornings has a sculpted GLB (or is allowed)', async ({ page }) => {
+test('every unit and option of Moria, Depths, Dragons, Desolator, Beornings and Minas Tirith has a sculpted GLB (or is allowed)', async ({ page }) => {
   await openApp(page, { render: false });
   // by default only the armies whose models are on main; FIGURE_ALL=1 checks every open army (for the report)
-  const ARMIES = process.env.FIGURE_ALL ? await page.evaluate(() => Object.values(OPEN_LISTS)) : ['MO', 'DM', 'DN', 'DS', 'BE'];
+  const ARMIES = process.env.FIGURE_ALL ? await page.evaluate(() => Object.values(OPEN_LISTS)) : ['MO', 'DM', 'DN', 'DS', 'BE', 'MT'];
   const missing = new Map(); // "army uid kind" -> the option sets that need it
   for (const key of ARMIES) {
     const warbands = await page.evaluate(k => {
