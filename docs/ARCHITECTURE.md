@@ -19,7 +19,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-mordor.js` | Adds to the same objects: Minas Morgul (`MM`), The Black Gate (`BG`), Army of the Great Eye (`AGE`), the Nazgûl and the Mordor units. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/maps.js` | The five battlefields: `MAPS`, `MAP_ORDER` (`classic`, `forest`, `ruins`, `pass`, `marsh`). Plain data: `name`, `theme`, `hills`, `walls`, `lowWalls`, `areas` (woods, water, marsh, rubble), `trees`, `rocks`, `doors`. |
-| `js/look.js` | Emblem and colour for each army card in the menus (`EMBLEMS`). |
+| `js/look.js` | Emblem, colour and heading for each army card in the menus (`ARMY_LOOK`); the emblem is also on the 6 of the army's dice. |
 | `js/models.js` | Builds the code-made 3D figures: bodies, helmets, shields, banners, horses, and `STYLES` per unit look. `buildFigure(m)` draws one model. Also sets `MATS`/textures. |
 | `js/figmodel.js` | Loads the sculpted GLB figures from `models/`. `FigFiles` lists which files a unit set uses. `FigModel.load(ids)` loads only the units in the battle. Until a file has loaded, the code-made figure from `models.js` is used. |
 | `js/figs/lothlorien.js`, `js/figs/rivendell.js` | Declare which sculpted files belong to the Lothlórien/Galadhrim and Rivendell/Lindon units (`SETS`, `BLUE_SETS`). |

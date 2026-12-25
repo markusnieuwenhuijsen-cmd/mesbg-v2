@@ -8,17 +8,33 @@ const DICE_EMB = {
 };
 const FACE_ROT = { 1: 'rotateX(0deg)', 2: 'rotateX(-90deg)', 3: 'rotateY(-90deg)', 4: 'rotateY(90deg)', 5: 'rotateX(90deg)', 6: 'rotateY(180deg)' };
 const FACE_POS = { 1: 'translateZ(var(--h))', 2: 'rotateX(90deg) translateZ(var(--h))', 3: 'rotateY(90deg) translateZ(var(--h))', 4: 'rotateY(-90deg) translateZ(var(--h))', 5: 'rotateX(-90deg) translateZ(var(--h))', 6: 'rotateY(180deg) translateZ(var(--h))' };
+/* the faces that catch the light and lie in the shade when a value faces the player */
+const FACE_UP = { 1: 2, 2: 6, 3: 2, 4: 2, 5: 1, 6: 2 }, FACE_SIDE = { 1: 4, 2: 4, 3: 1, 4: 6, 5: 4, 6: 3 };
 const diceKey = side => side === 'good' || side === 'evil' ? (G && G.sides[side] ? G.sides[side].key : side) : 'n';
+const dieEmblem = key => DICE_EMB[key] || (typeof armyLook === 'function' && ARMY[key] ? armyLook(key).svg : '');
 let animDice = true;
-function die(v, side, ok) {
-  v = Math.max(1, Math.min(6, v || 1));
-  const key = diceKey(side), emb = DICE_EMB[key];
-  const faces = [1, 2, 3, 4, 5, 6].map(n => `<i class="f" style="transform:${FACE_POS[n]}">${n === 6 && emb ? emb : PIPS[n].map(([x, y]) => `<b style="left:${(x * 25 - 6.5).toFixed(1)}%;top:${(y * 25 - 6.5).toFixed(1)}%"></b>`).join('')}</i>`).join('');
-  const tilt = `rotateX(${(-16 + Math.random() * 8 - 4).toFixed(1)}deg) rotateY(${(18 + Math.random() * 10 - 5).toFixed(1)}deg) rotateZ(${(Math.random() * 10 - 5).toFixed(1)}deg)`;
-  const spin = `--sx:${(540 + Math.floor(Math.random() * 3) * 180 + Math.random() * 90).toFixed(0)}deg;--sy:${(360 + Math.floor(Math.random() * 3) * 180 + Math.random() * 90).toFixed(0)}deg;--tx:${(-14 - Math.random() * 16).toFixed(0)}px;--dl:${(Math.random() * .15).toFixed(2)}s`;
-  return `<span class="dw ${ok === true ? 'ok' : ok === false ? 'no' : ''}" role="img" aria-label="${v}"><span class="cube dk-${key} ${side || ''} ${animDice && !reduce && !FAST ? 'tumbling' : ''}" style="--final:${tilt} ${FACE_ROT[v]};${spin}">${faces}</span></span>`;
+/* One die. The number rolled always shows as pips; the 6 has gold pips and carries the emblem of the army. A result that a bonus lifts above 6 gets its number beside it. */
+function die(value, side, ok) {
+  const v = Math.max(1, Math.min(6, value || 1)), key = diceKey(side), emb = dieEmblem(key);
+  const faces = [1, 2, 3, 4, 5, 6].map(n => `<i class="f f${n}${n === FACE_UP[v] ? ' up' : n === FACE_SIDE[v] ? ' sd' : ''}" style="transform:${FACE_POS[n]}">${n === 6 ? emb : ''}${PIPS[n].map(([x, y]) => `<b style="left:${x * 26 - 2}%;top:${y * 26 - 2}%"></b>`).join('')}</i>`).join('');
+  const r = (a, b) => a + Math.random() * (b - a);
+  const tilt = `rotateX(${r(-19, -14).toFixed(1)}deg) rotateY(${r(13, 19).toFixed(1)}deg) rotateZ(${r(-5, 5).toFixed(1)}deg)`;
+  const spin = `--sx:${(Math.round(r(2, 4)) * 180 + r(0, 90)).toFixed(0)}deg;--sy:${(Math.round(r(2, 3)) * 180 + r(0, 90)).toFixed(0)}deg;--tx:${r(-46, -26).toFixed(0)}px;--dl:${r(0, .15).toFixed(2)}s`;
+  const moving = animDice && !reduce && !FAST;
+  return `<span class="dw ${ok === true ? 'ok' : ok === false ? 'no' : ''} ${moving ? 'thrown' : ''}" role="img" aria-label="${value || v}"><span class="cube dk-${key} ${side || ''} ${moving ? 'tumbling' : ''}" style="--final:${tilt} ${FACE_ROT[v]};${spin}">${faces}</span>${value > 6 ? `<span class="dv">${value}</span>` : ''}</span>`;
 }
-const rollHTML = g => `<div class="roll"><span class="rl">${esc(g.label)}</span><span class="rd">${g.dice.map((v, i) => die(v, g.side, g.oks ? g.oks[i] : g.ok)).join('')}</span>${g.res ? `<em class="${g.oks ? (g.oks.some(Boolean) ? 'y' : 'n') : g.ok ? 'y' : 'n'}">${esc(g.res)}</em>` : ''}</div>`;
+/* the number to roll, "(4+)" at the end of a label, stands out as a gold tag */
+const labelHTML = t => esc(t).replace(/\((\d(?:\/\d)?\+)\)/g, '<b class="need">$1</b>').replace(/\((\d(?:\/\d)?\+),/g, '(<b class="need">$1</b>,');
+const diceHTML = g => g.dice.map((v, i) => die(v, g.side, g.oks ? g.oks[i] : g.ok)).join('');
+const rollGood = g => g.oks ? g.oks.some(Boolean) : g.ok;
+const rollHTML = g => `<div class="roll${g.dice.length ? '' : ' plain'}"><span class="rl">${labelHTML(g.label)}</span>${g.dice.length ? `<span class="rd">${diceHTML(g)}</span>` : ''}${g.res ? `<em class="${rollGood(g) ? 'y' : 'n'}">${esc(g.res)}</em>` : ''}</div>`;
+/* Good and Evil each roll one die against the other (Priority, deployment): side by side, the higher one lit */
+function versusHTML(g, e, end) {
+  const half = (r, o) => `<div class="vh ${r.side} ${r.dice[0] > o.dice[0] ? 'won' : ''}"><span class="rl">${labelHTML(r.label)}</span>${die(r.dice[0], r.side, r.dice[0] === o.dice[0] ? null : r.dice[0] > o.dice[0])}<b class="vn">${r.dice[0]}</b></div>`;
+  return `<div class="versus">${half(g, e)}<span class="vx">vs</span>${half(e, g)}</div>${end ? `<p class="vend">${esc(end.label)}: <em>${esc(end.res)}</em></p>` : ''}`;
+}
+const isVersus = gs => gs.length === 3 && gs[0].side === 'good' && gs[1].side === 'evil' && gs[0].dice.length === 1 && gs[1].dice.length === 1 && !gs[2].dice.length && gs[2].side === 'n';
+const traysHTML = groups => isVersus(groups) ? versusHTML(...groups) : compact(groups).map(rollHTML).join('');
 /* rolls of the same kind in a row (e.g. 8 Strikes at the same model) become one line */
 function compact(groups) {
   const out = [];
@@ -39,11 +55,11 @@ function tray(title, groups, keep, at) {
   if (isHost()) NET.send({ t: 'tray', title, groups, keep: !!keep, at });
   if (G && !G.training) { rollHist.push({ at, turn: G.turn, ph: G.phase, title, groups: compact(groups) }); if (rollHist.length > 800) rollHist.splice(0, rollHist.length - 800); logViewSoon(); }
   trayGroups = keep ? trayGroups.concat(groups) : groups;
-  $('diceTitle').textContent = title; $('diceBody').innerHTML = `<div class="fresh">${compact(trayGroups).map(rollHTML).join('')}</div>`;
+  $('diceTitle').textContent = title; $('diceBody').innerHTML = `<div class="fresh">${traysHTML(trayGroups)}</div>`;
+  $('dice').scrollTop = 0;
   if (!UI.dice && !FAST && !G.training) {
-    const last = groups[groups.length - 1], t = $('toast');
-    const shown = compact(groups).filter(g => g.dice.length).slice(-3);
-    t.innerHTML = `<b>${esc(title)}</b>${shown.map(g => `<span class="tr">${esc(g.label)} ${g.dice.map((v, i) => die(v, g.side, g.oks ? g.oks[i] : g.ok)).join('')}${g.res ? ' <i class="' + ((g.oks ? g.oks.some(Boolean) : g.ok) ? 'y' : 'n') + '">' + esc(g.res) + '</i>' : ''}</span>`).join('') || ' ' + esc(last.label)} <span class="more">show all dice</span>`;
+    const t = $('toast'), rolled = compact(groups).filter(g => g.dice.length), shown = rolled.slice(-3), more = rolled.length - shown.length;
+    t.innerHTML = `<b class="tt">${esc(title)}</b><span class="more">${more > 0 ? `${more} more · ` : ''}show all dice</span><div class="fresh">${isVersus(groups) ? versusHTML(...groups) : (shown.length ? shown : groups.slice(-1)).map(rollHTML).join('')}</div>`;
     const cd = $('card'); t.style.bottom = !cd.hidden && innerWidth <= 760 ? (cd.offsetHeight + 72) + 'px' : '';
     t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 5000); $('viewDot').hidden = false;
   }
@@ -96,6 +112,8 @@ async function chooseMaster(w, t) {
 }
 /* For the Shire! (TTA, Merry and Pippin of The Fellowship): within 3" of Boromir they may spend his Might points as if they were their own. */
 const mightDonor = m => { if (!flag(m, 'forTheShire')) return m; const b = alive(m.side).find(o => o.uid === 'boromir' && edge(o, m) <= 3); return b && might(b) > 0 ? b : m; };
+/* in a question about a roll: the die itself, and the number it must reach */
+const needHTML = (roll, side, need) => `<div class="needline">${die(roll, side)}<span>rolled <b>${roll}</b></span><i>→</i><span>needs <b class="need">${need}+</b></span></div>`;
 async function askMight(m, roll, need, label) {
   // Legolas cannot use Gimli's Might for To Hit, To Wound or In The Way Tests of a shot: only his own counts
   if (G.phase === 'shoot' && passOn(m) && m.pass.uid === 'gimli' && passLeft(m, 'M') > 0) {
@@ -105,7 +123,8 @@ async function askMight(m, roll, need, label) {
   if (!isHero(m) || roll >= need || need > 6) return roll;
   const gap = need - roll, pay = mightDonor(m); if (gap > might(pay)) return roll;
   if (isAI(m.side)) { if (window.AI && AI.might(m, roll, need, label)) { spendMight(pay, gap); log(`${nm(m)} spends ${gap} Might${pay !== m ? ` (Boromir's Might, For the Shire!)` : ''}.`, m.side); return roll + gap; } return roll; }
-  const r = await ask(`<h3>Spend Might?</h3><p>${esc(nm(m))} – ${esc(label)}: rolled <b>${roll}</b>, needs <b>${need}</b>.</p>
+  const r = await ask(`<h3>Spend Might?</h3><p>${esc(nm(m))} – ${esc(label)}</p>
+    ${needHTML(roll, m.side, need)}
     <p>Spend ${gap} Might to succeed? (${mightTxt(pay)}${pay !== m ? ', Boromir’s Might' : ''})</p><div class="btnrow"><button class="seal" data-v="y">Yes, ${gap} Might</button><button data-v="n">No</button></div>`, m.side);
   if (r.v === 'y') { spendMight(pay, gap); log(`${nm(m)} spends ${gap} Might${pay !== m ? ' (Boromir’s, For the Shire!)' : ''}.`, m.side); return roll + gap; }
   return roll;
