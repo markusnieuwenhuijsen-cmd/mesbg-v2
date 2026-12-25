@@ -538,6 +538,12 @@ async function movePhase(side) {
   }
   // Durbûrz's Will, when a mass of Goblins is just out of reach
   for (const m of x.alive(side)) if (x.canWill(m) && window.AI.will(m)) { await x.durburzWill(m); await pause(); }
+  // Broken Mind (Denethor): send him at his own men when that is a good Charge; if not, he is left standing and may be attacked
+  for (const m of x.G.models.filter(x.canTake)) {
+    x.lend(m); const c = bestCharge(m, side);
+    if (c && c.v > 0) { await x.doCharge(m, c.e, true); if (!m.st.act) m.st.act = 2; await pause(); }
+    if (m.lent && !m.st.charged) x.giveBack(m);
+  }
   // casters first
   // (a whole activation: a spell, the move, and if nothing was cast yet, a spell or Voice from the new spot)
   for (const m of x.alive(side).filter(m => x.U(m).powers)) { if (!x.canActivate(m, true)) { await activate(m, side, true); await pause(); } }

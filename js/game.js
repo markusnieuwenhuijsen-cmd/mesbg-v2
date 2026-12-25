@@ -326,8 +326,8 @@ const edge = (a, b) => cdist(a, b) - a.r - b.r;
 const touching = (a, b) => a.on == null && b.on == null && !a.engine && !b.engine && !kin(a, b) && !atPeace(a, b) && ((edge(a, b) <= .06 && sameLevel(a, b)) || linked(a, b));   // nor is a Siege Engine (it is never Engaged)   // a model riding a War Beast is never in base contact
 /* A Traitor Within (Gríma): while m.traitor is set the enemy treats him as a friend and he ignores them in turn. kin: such a pair */
 const kin = (a, b) => a.side !== b.side && !!(a.traitor || b.traitor);
-/* Broken Mind (Denethor): for one turn the opponent controls him. m.side is always the side that controls a model; m.lent holds the army he
-   belongs to while he is on loan. armySide says whose army a model counts for: casualties, army rules and "friendly" for his own army. */
+/* Broken Mind (Denethor): for one turn the opponent controls him. m.mad is that opponent. While he acts for the enemy m.side changes and m.lent
+   holds the army he belongs to. armySide says whose army a model counts for: casualties, army rules and "friendly" for his own army. */
 const armySide = m => m.lent || m.side;
 const ownFriend = (side, m) => !!m.lent && m.lent === side;   // to his own army he is still a friend, though the enemy moves him
 /* he does not fight the friends he happens to touch: only once he has Charged is he Engaged with them */
@@ -2360,7 +2360,7 @@ async function thrown(t, groups) {
 function visKill(m) { const g = objs[m.id]; if (g) tween(700, k => { g.rotation.z = 1.4 * ease(k); g.position.y = baseY(m) - k * .3; }, () => { g.visible = false; g.rotation.z = 0; }); }
 function kill(m, how) {
   if (!m.alive) return;
-  if (m.lent) giveBack(m);   // he falls as a casualty of his own army
+  if (m.mad) sane(m);   // he falls as a casualty of his own army
   if (m.uid === 'boromir_wt') G.sides[m.side].mindFails = 1;   // Broken Mind: Boromir is slain, so Denethor fails his next test
   goldDeath(m, null);
   m.alive = 0; G.ver++;
@@ -2445,27 +2445,35 @@ const lordsWill = m => m.uid === 'faramir' && armyOf(m) === 'MT' && alive().some
 /* Broken Mind (Denethor, Minas Tirith): after Priority is determined he takes an Intelligence Test. If he fails, the opponent controls him until
    the End Phase. He passes automatically while Boromir lives, and fails the first test after Boromir is slain. */
 async function brokenMind() {
-  for (const m of alive().filter(m => flag(m, 'brokenMind') && !m.lent)) {
+  for (const m of alive().filter(m => flag(m, 'brokenMind') && !m.mad)) {
     const sd = G.sides[m.side], groups = []; let ok;
     if (alive(m.side).some(o => o.uid === 'boromir_wt')) { ok = true; groups.push({ label: `Broken Mind ${nm(m)}: Boromir lives`, side: m.side, dice: [], ok: true, res: 'passed' }); }
     else if (sd.mindFails) { sd.mindFails = 0; ok = false; groups.push({ label: `Broken Mind ${nm(m)}: Boromir is slain`, side: m.side, dice: [], ok: false, res: 'failed' }); }
     else ok = intTest(m, groups);
     tray('Broken Mind', groups);
     if (ok) { log(`Broken Mind: ${nm(m)} keeps his wits this turn.`, m.side); continue; }
-    lend(m);
-    log(`Broken Mind: ${nm(m)} fails his Intelligence Test. ${SIDE[m.side].naam} controls him this turn.`, m.lent); flash(`Broken Mind: ${SIDE[m.side].naam} controls ${nm(m)} this turn.`);
+    madden(m);
+    log(`Broken Mind: ${nm(m)} fails his Intelligence Test. ${SIDE[m.mad].naam} controls him this turn.`, m.side); flash(`Broken Mind: ${SIDE[m.mad].naam} controls ${nm(m)} this turn.`);
   }
 }
-/* the other player takes control. Nobody can use his Might, Will and Fate meanwhile, so they are put aside */
-function lend(m) {
-  m.lent = m.side; m.side = other(m.side); m.kept = { M: m.M, W: m.W, F: m.F };
+/* m.mad: the side that controls him this turn. Nobody can use his Might, Will and Fate meanwhile, so they are put aside. He stays a model of his own
+   Army (Broken Mind; Rules Manual, Friendly and Enemy), so the enemy may still attack him. */
+function madden(m) {
+  m.mad = other(m.side); m.kept = { M: m.M, W: m.W, F: m.F };
   m.M = m.W = m.F = 0; m.freeM = m.freeW = 0; if (m.freeF) m.freeF = 0;
   G.ver++; refresh();
 }
-function giveBack(m) {
-  m.side = m.lent; for (const k of ['M', 'W', 'F']) m[k] += m.kept[k];
-  delete m.lent; delete m.kept; G.ver++;
+function sane(m) {
+  if (m.lent) giveBack(m);
+  for (const k of ['M', 'W', 'F']) m[k] += m.kept[k];
+  delete m.mad; delete m.kept; G.ver++;
 }
+/* the controlling player Activates him as if he is one of their models: only then does he change sides, and only if he Charges does that last */
+const canTake = m => !!(G && m.mad && !m.lent && m.alive && G.phase === 'move' && G.active === m.mad && G.mv && G.mv.sub !== 'heroic' && !m.st.act && !engaged(m) && !m.st.knocked && !m.fx.transfix && !m.paralysed);
+function lend(m) { m.lent = m.side; m.side = m.mad; G.ver++; refresh(); }
+function giveBack(m) { m.side = m.lent; delete m.lent; G.ver++; }
+/* back to his own side once his Activation is over without a Charge */
+function letGoMad(all) { for (const m of G.models) if (m.lent && !m.st.charged && (all || (m.st.act === 2 && G.cur !== m.id))) giveBack(m); }
 async function newTurn() {
   G.turn++; G.fights = []; G.passed = {}; G.standFast = []; G.fx = {}; G.dec = {}; undo = []; G.cur = null; G.hcMove = null; G.hurlT = [];
   for (const m of G.models) { m.st = {}; m.fx = { pippin: m.fx.pippin }; if (m.paralysed) m.fx.transfix = 1; m.freeM = 0; m.freeW = 0; }
@@ -3697,7 +3705,7 @@ function heroicFor(h, o) {
   if (flag(o, 'berserk') && !kwHas(h, 'Bear')) return false;
   return true;
 }
-function finishActivation(m) { if (!m) return; if (m.st.walked && !m.st.moved) m.st.moved = m.st.walked; if (m.st.act === 1) { m.st.act = 2; G.lastAct = m.id; } if (G.cur === m.id) G.cur = null; secondBreakfast(m); }
+function finishActivation(m) { if (!m) return; if (m.st.walked && !m.st.moved) m.st.moved = m.st.walked; if (m.st.act === 1) { m.st.act = 2; G.lastAct = m.id; } if (G.cur === m.id) G.cur = null; secondBreakfast(m); letGoMad(); }
 /* Second Breakfast (TTA, Bill the Pony): a friendly Fellowship model that ends its Activation in base contact with Bill may roll a D6; on a 5+ it regains
    one Might, Will or Fate point spent earlier in the battle (the first that is spent, in that order). Only one model may use it each turn. */
 function secondBreakfast(m) {
@@ -3715,6 +3723,7 @@ const standFastOnly = m => !!(m.fx.hresolve && G.sides[m.side].broken && isHero(
 function canActivate(m, forAI) {
   if (G.phase !== 'move' || !m.alive || m.side !== G.active || (busy && !forAI)) return 'not their turn';
   if (m.st.act === 2) return 'already activated';
+  if (m.mad && !m.lent) return 'the enemy controls him this turn (Broken Mind)';
   if (m.paralysed) return 'is Paralysed';
   if (m.fx.transfix) return 'is Transfixed';
   if (m.st.knocked) return 'cannot act this turn';
@@ -4466,7 +4475,7 @@ async function nextMove() {
     const p = t || foe || { x: b.x + Math.sin(b.rot), z: b.z + Math.cos(b.rot) };
     await doTrample(b, p.x, p.z, { forAI: true, quiet: true });
   }
-  await endSideActivation();
+  await endSideActivation(); letGoMad(true);
   if (G.mv.sub === 'heroic') {
     const h = G.models[G.mv.hero];
     for (const o of alive(h.side)) if (o.st.withMe === h.id || o === h) o.st.act = 2; // the Hero and his With Me group cannot Activate again this phase
@@ -6107,7 +6116,7 @@ async function nextFight() {
   await endPhase();
 }
 async function endPhase() {
-  G.phase = 'end'; for (const m of G.models) if (m.lent) giveBack(m); refresh();
+  G.phase = 'end'; for (const m of G.models) if (m.mad) sane(m); refresh();
   await burnSupplies();
   await burnAblaze();
   await breakDrums();
@@ -6326,7 +6335,7 @@ function statusText(m) {
   if (m.arrived === G.turn && G.phase === 'move') bits.push('just risen: no charge this turn');
   if (m.st.knocked) bits.push('cannot act this turn');
   if (m.shardsHeld) bits.push('wields the shards of Narsil: +1 To Wound');
-  if (m.lent) bits.push(`Broken Mind: ${SIDE[m.side].naam} controls him this turn; nobody can use his Might, Will or Fate`);
+  if (m.mad) bits.push(`Broken Mind: ${SIDE[m.mad].naam} controls him this turn; nobody can use his Might, Will or Fate`);
   if (m.traitor) bits.push('A Traitor Within: the enemy takes him for a friend, until he charges, burns supplies or Saruman is wounded');
   if (m.ringOn) bits.push('wears the One Ring: Invisible');
   { const g = (G.props || []).find(o => o.kind === 'gold' && o.carrier === m.id && !o.gone); if (g) bits.push('carries a piece of Smaug’s gold'); }
@@ -6362,6 +6371,7 @@ function renderCard() {
   const W = m.gear.missile ? MISSILES[m.gear.missile] : null;
   const gearBits = [u.gear, m.gear.shield ? 'shield' : '', m.gear.lightShield ? 'light shield' : '', m.gear.spear ? 'spear' : '', m.gear.twoH ? 'two-handed weapon' : '', m.gear.banner ? 'banner' : '', m.gear.horn ? 'war horn' : '', m.gear.brand ? 'Flaming Brand' : '', m.gear.cloak ? 'Elven cloak' : '', m.gear.armour ? (m.gear.armour === 2 ? 'heavy armour' : 'extra armour') : '', m.gear.woodSpear ? 'Wood Elf spear' : '', m.gear.pike ? 'pike' : '', m.gear.lorienGuard ? 'Lórien Guard' : '', m.gear.mirror ? 'Mirror of Galadriel' : '', W ? `${W.naam} (${W.r}″, S${W.s})` : '', isCav(m) ? MOUNTS[m.mount.key].naam : ''].filter(Boolean).join(', ');
   const acts = [];
+  if (canTake(m) && mine(m.mad) && !blocked()) acts.push(`<button data-act="madden" class="seal" title="Broken Mind: you control him this turn. He may Move or Charge, also his own men.">Activate him</button>`);
   if (G.phase === 'move' && m.side === G.active && m.alive && mine(m.side) && !blocked()) {
     if (castable(m) === 'ok') acts.push(`<button data-act="cast">Cast a power</button>`);
     if (canSing(m)) acts.push(`<button data-act="sing">Sing a song</button>`);
@@ -6408,6 +6418,7 @@ $('card').addEventListener('click', async e => {
   await cardAct(b.dataset.act, m);
 });
 async function cardAct(act, m) {
+  if (act === 'madden') { if (m && canTake(m) && mine(m.mad)) lend(m); return; }
   if (act === 'swapMissile' && m && m.alive && mine(m.side) && m.gear.missile2 && !m.st.shots) { const k = m.gear.missile; m.gear.missile = m.gear.missile2; m.gear.missile2 = k; return refresh(); }
   if (act === 'shieldThrow' && m && m.alive && mine(m.side) && G.phase === 'shoot' && m.side === G.active) { aimShield(m, m.gear.missile !== 'shieldthrow'); return refresh(); }
   if (!m || !m.alive || !mine(m.side) || G.phase !== 'move' || m.side !== G.active) return;
@@ -6533,7 +6544,7 @@ function placeBadges() {
     if (vis) el.style.transform = `translate(${((tmp.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - tmp.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
   }
 }
-function afterAction() { clearPrev(); refresh(); }
+function afterAction() { letGoMad(); clearPrev(); refresh(); }
 
 const selG = new THREE.Group(), prevG = new THREE.Group(), measG = new THREE.Group(), backG = new THREE.Group(); scene.add(selG, prevG, measG, backG);
 /* the legal Back Away marks for a model that the losing player moves by hand: a gold dot and ring on each line's end */
@@ -7283,7 +7294,7 @@ window.WTGAME = {
 /* Engine interface for the NPC */
 window.ENGINE = {
   hornOfGorgoroth, raiseTheBanners, courageBonus, secondBreakfast, bannerFor, mightDonor,
-  brokenMind, lend, giveBack, armySide, standing, casualties, bondKiller, issueChallenge, allianceMod, mType, doomOn, doomStop,
+  brokenMind, madden, sane, canTake, lend, giveBack, armySide, standing, casualties, bondKiller, issueChallenge, allianceMod, mType, doomOn, doomStop,
  poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
  courageAuto, thrown, canSpear,
   get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, letGoOn, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,

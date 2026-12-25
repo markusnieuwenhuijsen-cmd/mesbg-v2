@@ -20,23 +20,24 @@ test('a passed Intelligence Test changes nothing, a failed one hands him to the 
   await mind(page, 3, 2);   // Intelligence 5+
   expect(await den(page, '[d.side, d.M, d.W, d.F]')).toEqual(['good', 2, 3, 1]);
   await mind(page, 2, 2);
-  expect(await den(page, '[d.side, ENGINE.armySide(d), d.M, d.W, d.F]')).toEqual(['evil', 'good', 0, 0, 0]);
+  expect(await den(page, '[d.side, ENGINE.armySide(d), d.M, d.W, d.F]')).toEqual(['good', 'good', 0, 0, 0]);
+  expect(await den(page, 'd.mad')).toBe('evil');
   expect(await den(page, '[ENGINE.standing("good"), ENGINE.standing("evil"), ENGINE.casualties("good")]')).toEqual([4, 4, 0]);
-  await page.evaluate(() => ENGINE.giveBack(ENGINE.G.models.find(m => m.uid === 'denethor')));
-  expect(await den(page, '[d.side, d.lent === undefined, d.M, d.W, d.F]')).toEqual(['good', true, 2, 3, 1]);
+  await page.evaluate(() => ENGINE.sane(ENGINE.G.models.find(m => m.uid === 'denethor')));
+  expect(await den(page, '[d.side, d.mad === undefined, d.M, d.W, d.F]')).toEqual(['good', true, 2, 3, 1]);
 });
 
 test('Boromir alive: he passes without a roll. Boromir slain: the next test fails, the one after is rolled', async ({ app }) => {
   const { page } = app;
   await setUp(page, [{ hero: 'boromir_wt', opts: [], f: [] }]);
   await mind(page, 1, 1);
-  expect(await den(page, 'd.side')).toBe('good'); expect(await diceLeft(page)).toBe(42);
+  expect(await den(page, '!!d.mad')).toBe(false); expect(await diceLeft(page)).toBe(42);
   await page.evaluate(() => ENGINE.kill(ENGINE.G.models.find(m => m.uid === 'boromir_wt')));
   await mind(page, 6, 6);
-  expect(await den(page, 'd.side')).toBe('evil'); expect(await diceLeft(page)).toBe(42);
-  await den(page, 'ENGINE.giveBack(d)');
+  expect(await den(page, 'd.mad')).toBe('evil'); expect(await diceLeft(page)).toBe(42);
+  await den(page, 'ENGINE.sane(d)');
   await mind(page, 6, 6);
-  expect(await den(page, 'd.side')).toBe('good');
+  expect(await den(page, '!!d.mad')).toBe(false);
 });
 
 test('the enemy Activates him in his own Move Phase and may Charge the men of Minas Tirith; touching a friend does not Engage him', async ({ app }) => {
@@ -45,11 +46,11 @@ test('the enemy Activates him in his own Move Phase and may Charge the men of Mi
   const r = await page.evaluate(async () => {
     const G = ENGINE.G, d = G.models.find(m => m.uid === 'denethor'), [a, b] = G.models.filter(m => m.uid === 'fountain_guard'), out = {};
     G.phase = 'move'; G.cur = null; out.calm = [ENGINE.engaged(d), ENGINE.engaged(a)];
-    G.active = 'good'; out.good = !ENGINE.canActivate(d, true); G.active = 'evil'; out.evil = !ENGINE.canActivate(d, true);
+    G.active = 'good'; out.good = !ENGINE.canActivate(d, true); G.active = 'evil'; out.take = ENGINE.canTake(d); ENGINE.lend(d); out.calm.push(ENGINE.engaged(d), ENGINE.engaged(a)); out.evil = !ENGINE.canActivate(d, true);
     await ENGINE.doCharge(d, b, true); out.after = [!!d.st.charged, ENGINE.engaged(d), ENGINE.engaged(b)];
     return out;
   });
-  expect(r).toEqual({ calm: [false, false], good: false, evil: true, after: [true, true, true] });
+  expect(r).toEqual({ calm: [false, false, false, false], good: false, take: true, evil: true, after: [true, true, true] });
 });
 
 test('his own army cannot Charge, shoot or target him with a damaging power', async ({ app }) => {
@@ -57,7 +58,7 @@ test('his own army cannot Charge, shoot or target him with a damaging power', as
   await setUp(page, [{ hero: 'faramir', opts: [], f: [] }]); await mind(page, 1, 1);
   const r = await page.evaluate(async () => {
     const G = ENGINE.G, d = G.models.find(m => m.uid === 'denethor'), b = G.models.filter(m => m.uid === 'fountain_guard')[1], fa = G.models.find(m => m.uid === 'faramir');
-    G.phase = 'move'; G.active = 'good'; G.cur = null; fa.x = 0; fa.z = -8; G.ver++;
+    G.phase = 'move'; G.active = 'good'; G.cur = null; ENGINE.lend(d); fa.x = 0; fa.z = -8; G.ver++;
     await ENGINE.doCharge(b, d, true);
     UNITS.faramir.powers = [['blast', 12, 3], ['transfix', 12, 3]];
     const out = { charged: !!b.st.charged, spot: ENGINE.chargeSpot(b, d), foe: ENGINE.foesOf('good').includes(d), shot: ENGINE.shotInfo(fa, d).err, blast: ENGINE.canTarget(fa, 'blast', d), transfix: ENGINE.canTarget(fa, 'transfix', d) };
@@ -74,7 +75,7 @@ test('he loses a Combat against his own men: nobody strikes him; against them he
     await dice(page, ...(denWins ? [1, 6, 6] : [6, 1, 1]), ...Array(40).fill(6));
     await page.evaluate(() => {
       const G = ENGINE.G, d = G.models.find(m => m.uid === 'denethor'), b = G.models.filter(m => m.uid === 'fountain_guard')[1];
-      b.x = 0; b.z = 1; G.models.filter(m => m.uid === 'fountain_guard')[0].x = -30; b.w = b.wMax = 9; d.st.charged = 1; G.ver++; G.phase = 'fight'; ENGINE.pairCombats(); window.__done = false;
+      b.x = 0; b.z = 1; G.models.filter(m => m.uid === 'fountain_guard')[0].x = -30; b.w = b.wMax = 9; ENGINE.lend(d); d.st.charged = 1; G.ver++; G.phase = 'fight'; ENGINE.pairCombats(); window.__done = false;
       ENGINE.openCombat(G.fights.find(f => f.evil.includes(d.id))).then(() => { window.__done = true; });
     });
     for (let i = 0; i < 80 && !(await page.evaluate(() => window.__done)); i++) { const go = page.locator('#duelGo'), b = page.locator('#box button').first(); if (await go.isVisible().catch(() => false)) await go.click().catch(() => {}); else if (await b.isVisible().catch(() => false)) await b.click().catch(() => {}); await page.waitForTimeout(100); }
@@ -111,11 +112,11 @@ for (const seed of [11, 12, 13]) test(`NPC games with a Denethor who always fail
   await seedNpc(page, seed);
   const r = await page.evaluate(() => new Promise((res, rej) => {
     UNITS.denethor.stats[8] = 13; let lent = 0;
-    const t = setTimeout(() => rej(new Error('stuck in ' + ENGINE.G.phase)), 170000), iv = setInterval(() => { if (ENGINE.G && ENGINE.G.models.some(m => m.lent)) lent++; }, 5);
+    const t = setTimeout(() => rej(new Error('stuck in ' + ENGINE.G.phase)), 170000), iv = setInterval(() => { if (ENGINE.G && ENGINE.G.models.some(m => m.mad)) lent++; }, 5);
     window.startGame({ limit: 500, scenario: 'domination', maxTurns: 4, ctrl: { good: 'ai', evil: 'ai' }, sides: {
       good: { key: 'MT', gen: 'Denethor, Steward of Gondor', warbands: [{ hero: 'denethor', opts: [], f: [{ uid: 'fountain_guard', n: 5 }, { uid: 'citadel_guard', n: 3 }] }, { hero: 'faramir', opts: ['horse'], f: [{ uid: 'knight_mt', n: 4 }] }] },
       evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: WTB.preset('WH').slice(0, 2) } } },
-      { fast: true, training: true, onOver: o => { clearTimeout(t); clearInterval(iv); res({ win: o.win, lent, left: ENGINE.G.models.filter(m => m.lent).length }); } });
+      { fast: true, training: true, onOver: o => { clearTimeout(t); clearInterval(iv); res({ win: o.win, lent, left: ENGINE.G.models.filter(m => m.lent || m.mad).length }); } });
   }));
   expect(r.lent).toBeGreaterThan(0); expect(r.left).toBe(0); expect(errors).toEqual([]);
 });
@@ -136,4 +137,26 @@ test('the eyes of the White Tower: once per game Denethor wins the roll for Prio
   expect(await turn('n')).toEqual([true, 'evil']);
   expect(await turn('y')).toEqual([true, 'good']);
   expect(await turn('y')).toEqual([false, 'evil']);
+});
+
+test('he stays a model of Minas Tirith: the enemy may Charge him, and his own army may not Charge or Activate him', async ({ app }) => {
+  const { page } = app;
+  await setUp(page); await mind(page, 1, 1);
+  const r = await page.evaluate(async () => {
+    const G = ENGINE.G, d = G.models.find(m => m.uid === 'denethor'), o = G.models.find(m => m.uid === 'orc_w'), out = {};
+    o.x = 0; o.z = -4; G.ver++; G.phase = 'move'; G.cur = null; G.active = 'good'; out.good = [ENGINE.foesOf('good').includes(d), ENGINE.canActivate(d, true)];
+    G.active = 'evil'; out.foe = ENGINE.foesOf('evil').includes(d); await ENGINE.doCharge(o, d, true);
+    out.fight = [!!o.st.charged, ENGINE.engaged(d), d.side, ENGINE.canTake(d)]; return out;
+  });
+  expect(r).toEqual({ good: [false, 'the enemy controls him this turn (Broken Mind)'], foe: true, fight: [true, true, 'good', false] });
+});
+
+test('the enemy player takes him with a button; a Move without a Charge puts him back on his own side', async ({ app }) => {
+  const { page } = app;
+  await setUp(page); await mind(page, 1, 1);
+  await page.evaluate(() => { const G = ENGINE.G; G.phase = 'move'; G.active = 'evil'; G.cur = null; G.mv = { sub: 'normal', queue: [], hero: null }; ENGINE.select(G.models.find(m => m.uid === 'denethor').id); });
+  await page.locator('#card [data-act="madden"]').dispatchEvent('click');
+  expect(await den(page, '[d.side, d.lent]')).toEqual(['evil', 'good']);
+  await page.evaluate(async () => { const d = ENGINE.G.models.find(m => m.uid === 'denethor'); await ENGINE.doMove(d, d.x - 3, d.z, true); ENGINE.finishActivation(d); });
+  expect(await den(page, '[d.side, d.lent === undefined, d.mad, d.x < -2, d.st.act]')).toEqual(['good', true, 'evil', true, 2]);
 });
