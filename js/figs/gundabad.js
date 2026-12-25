@@ -12,6 +12,10 @@
     // the Troll Brute: 'ridden' with his Orc Commander in the saddle, 'hero' once the Commander is gone; the Commander has his own model on foot
     troll_brute: { hero: one('mm_orc_captain') },
     gund_brute: { ridden: one('gund_brute'), hero: one('gund_brute_riderless') },
+    gundabad_ogre: { sword: one('gund_ogre') },
+    gundabad_catapult_troll: { hero: one('gund_catapult_troll') },
+    goblin_merc_captain: { hero: one('gund_merc_captain') },
+    goblin_merc: { sword: one('gund_merc') },
     gundabad_war_bat: { sword: one('gund_war_bat') }
   });
 })();
