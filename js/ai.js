@@ -712,6 +712,7 @@ function combatOptions(side, ours, theirs, f) {
   for (const m of ours) {
     const t = x.mType(m);
     if (t === 'hah' && x.flag(m, 'burly')) out['two' + m.id] = true; // Burly: two-handed costs nothing on the Duel roll
+    else if (t === 'hah' && !x.U(m).flags.bane && theirs.some(o => x.kwHas(o, x.baneOf(m)))) { }   // Aragorn's Elven dagger does D3 Wounds to an Uruk-hai: he keeps to one hand
     else if (t === 'hah' && pWin > .62 && pW(strengthOf(m), foeD) < .5) out['two' + m.id] = true;
     if (t === 'gimli' && pW(x.S(m).s, foeD) <= 1 / 3) out['gim' + m.id] = '2h';
     if (x.flag(m, 'unhinged') && m.st.charged && pWin >= .5) out['unh' + m.id] = true;
