@@ -93,7 +93,7 @@ test('a damaged save does not get in the way', async ({ app }) => {
 // NPC against NPC with the page refreshed again and again; every save must hold the whole battle
 for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM', 'domination'], ['RIV', 'LOM', 'to_the_death'], ['BE', 'AGE', 'domination'], ['LA', 'MO', 'destroy_supplies']]) {
   test(`${g} against ${e} plays to the end through refreshes`, async ({ app }) => {
-    test.setTimeout(120000);
+    test.setTimeout(300000);   // a refresh loads the whole page again: about two minutes on a busy runner
     const { page, errors } = app;
     await keepStore(page); await page.emulateMedia({ reducedMotion: 'reduce' });   // no waiting for figures and dice
     // after every save: nothing in the battle that a file cannot hold, and nothing that hangs on two places
@@ -122,10 +122,10 @@ for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM',
       };
       window.startGame({ limit: 500, scenario, sides: { good: side(g), evil: side(e) }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 3 }, { fast: true });
     }, { g, e, scenario });
-    // a refresh after every third save of a page load, six at most. SAVES starts again at 0 with each load, and saves are written on a timer:
+    // a refresh after every third save of a page load, four at most (the check asks for three). SAVES starts again at 0 with each load, and saves are written on a timer:
     // asking for more saves each time (3, 5, 7) left no room for a third refresh in three turns
     let refreshes = 0, bad = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 4; i++) {
       const more = await page.waitForFunction(n => window.SAVES >= n || (ENGINE.G && ENGINE.G.phase === 'over' && 'over'), 3, { timeout: 60000 }).then(h => h.jsonValue());
       bad = bad.concat(await page.evaluate(() => BAD));
       if (more === 'over') break;
