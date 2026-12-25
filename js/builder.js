@@ -63,6 +63,7 @@ const PRESETS = {
   COR: [
     { hero: 'corsair_captain', opts: [], f: [['corsair_of_umbar', 'lstw', 5], ['corsair_of_umbar', 'sp', 5]] },
     { hero: 'corsair_bosun', opts: [], f: [['corsair_reaver', null, 6], ['corsair_crossbowman', null, 6]] },
+    { hero: 'delgamar', opts: [], f: [['corsair_of_umbar', 'bow', 2], ['corsair_of_umbar', 'sp', 2]] },
     { hero: 'corsair_ballista', opts: [], f: [] }
   ],
   DM: [
