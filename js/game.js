@@ -502,7 +502,7 @@ function makeModel(side, uid, wb, gearOpts, extra = {}) {
   const m = Object.assign({
     id, side, uid, wb, x: 0, z: 0, rot: side === 'good' ? Math.PI : 0, alive: 1, prone: 0,
     w, wMax: w, M: uu.mwf ? uu.mwf[0] : 0, W: uu.mwf ? uu.mwf[1] : 0, F: uu.mwf ? uu.mwf[2] : 0,
-    freeM: 0, freeW: 0, gear, mount, staff: u.flags.staffOfPower || (uid === 'gandalf_white' && G.sides[side].key !== 'MOTW') ? 1 : 0, kills: 0, lost: 0, st: {}, fx: {}
+    freeM: 0, freeW: 0, gear, mount, staff: u.flags.staffOfPower || (uid === 'gandalf_white' && G.sides && G.sides[side] && G.sides[side].key !== 'MOTW') ? 1 : 0, kills: 0, lost: 0, st: {}, fx: {}
   }, extra);
   if (ux.length) m.ux = ux;
   if (u.flags.marauder) { m.w = m.wMax = 3; m.gob = { sh: 1, bows: 2 }; }
