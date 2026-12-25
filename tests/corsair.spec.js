@@ -184,6 +184,27 @@ test.describe('Dalamyr: Smoke Bombs', () => {
   });
 });
 
+test.describe('the Corsair Fleets list builder', () => {
+  const ok = (page, W) => page.evaluate(W => WTB.check('evil', { evil: W }, { evil: 'COR' }, 500), W);
+  const W = (hero, n = 1) => ({ hero, opts: [], f: [{ uid: 'corsair_of_umbar', n, opt: 'sp' }] });
+  test('Dalamyr is not taken with the Corsair Captain Leader', async ({ app }) => {
+    const r = await ok(app.page, [W('dalamyr'), W('corsair_captain_leader')]);
+    expect(r.err.join(' ')).toMatch(/Dalamyr cannot be taken with a Corsair Captain Leader/);
+    expect(app.errors).toEqual([]);
+  });
+  test('a Corsair Captain is the General unless Dalamyr is taken: a Captain Leader alone is not legal, and the Captain is the General', async ({ app }) => {
+    const bad = await ok(app.page, [W('corsair_captain_leader')]);
+    expect(bad.err.join(' ')).toMatch(/must include a Corsair Captain, who is always the General/);
+    const good = await ok(app.page, [W('corsair_captain'), W('corsair_bosun')]);
+    expect(good.err).toEqual([]);
+    expect(good.gen).toBe('Corsair Captain');
+    const withD = await ok(app.page, [W('dalamyr')]);
+    expect(withD.err).toEqual([]);
+    expect(withD.gen).toBe('Dalamyr, Fleetmaster of Umbar');
+    expect(app.errors).toEqual([]);
+  });
+});
+
 /* NPC games: Corsair Fleets against the Men of the West, to the end without script errors. */
 const MOTW_FOOT = { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 4 }] }] };
 for (const scenario of ['to_the_death', 'domination']) {

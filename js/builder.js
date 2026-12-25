@@ -260,6 +260,11 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (!uq('Rivendell')) err.push('The Last Alliance must include a unique Rivendell Hero (Gil-galad, Elrond or Erestor).');
   }
   if (key === 'LIN' && !wbs.some(w => w.hero === 'gilgalad')) err.push('Lindon must include Gil-galad, who is always the General.');
+  if (key === 'COR') {   // Corsair Fleets: a Corsair Captain is always the General, except with Dalamyr; Dalamyr is not taken with the Captain Leader
+    const hasC = h => wbs.some(w => w.hero === h);
+    if (hasC('dalamyr') && hasC('corsair_captain_leader')) err.push('Dalamyr cannot be taken with a Corsair Captain Leader.');
+    if (!hasC('dalamyr') && !hasC('corsair_captain')) err.push('A Corsair Fleets army must include a Corsair Captain, who is always the General (unless Dalamyr is taken).');
+  }
   if (key === 'DN' && !wbs.some(w => w.hero === 'dragon')) err.push('Dragons of the North must include a Dragon as its General.');
   if (key === 'DS' && !wbs.some(w => w.hero === 'smaug')) err.push('Desolator of the North must include Smaug.');
   if (key === 'DN') { // Supreme Jealousy
@@ -281,6 +286,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let gen = null;
   if (key === 'MOTW') gen = wbs.find(w => w.hero === 'aragorn');
   if (key === 'LIN') gen = wbs.find(w => w.hero === 'gilgalad');
+  if (key === 'COR' && !wbs.some(w => w.hero === 'dalamyr')) gen = wbs.find(w => w.hero === 'corsair_captain') || null;
   if (key === 'LS') gen = wbs.find(w => w.hero === 'lurtz');
   if (key === 'US') gen = wbs.find(w => w.hero === 'ugluk');
   if (fixedGen) gen = fixedGen;
