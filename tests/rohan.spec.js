@@ -1,6 +1,6 @@
 // Kingdom of Rohan, step by step. The army is not open yet: its units are read from js/data.js and js/data-rohan.js.
 // Each rule has a test that fails without the rule. Expert Rider is first: a Cavalry model may re-roll any Thrown Rider Test.
-const { test, expect, startSmall, dice, diceLeft } = require('./helpers');
+const { test, expect, startSmall, dice, diceLeft, seedOf, seedNpc } = require('./helpers');
 
 // Éomer on Firefoot in a Men of the West army, until the Kingdom of Rohan army is registered in the engine
 const CAP = {
@@ -191,6 +191,7 @@ test.describe('Kingdom of Rohan NPC games', () => {
     test(`Kingdom of Rohan vs White Hand, game ${gi + 1} (${scenario}), runs to the end without errors`, async ({ app }) => {
       test.setTimeout(120000);
       const { page, errors } = app;
+      await seedNpc(page, seedOf(test.info().title));
       const over = await page.evaluate(({ scenario, w }) => new Promise((res, rej) => {
         const t = setTimeout(() => rej(new Error("game did not finish in time, phase " + (ENGINE.G && ENGINE.G.phase))), 400000);
         window.startGame({ limit: 500, scenario, sides: {

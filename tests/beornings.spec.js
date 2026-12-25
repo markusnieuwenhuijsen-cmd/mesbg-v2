@@ -1,7 +1,7 @@
 // The Beornings: profiles against Tabletop Admiral, the army rules (Great Resilience, Natural Resistance,
 // Ursine Fury) and the hero and warrior rules (Skin-changer, Berserk, Crushing Strength, Burly,
 // Leader of the Beornings, Followers of the Bear, the great bow).
-const { test, expect, startSmall, dice, diceLeft } = require('./helpers');
+const { test, expect, startSmall, dice, diceLeft, seedOf, seedNpc } = require('./helpers');
 
 const WH = { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', n: 3 }] }] };
 const BE = {
@@ -330,6 +330,7 @@ test.describe('NPC', () => {
   test('the NPC turns Beorn and Grimbeorn into Bears and plays a game without errors', async ({ app }) => {
     test.setTimeout(300000);
     const { page, errors } = app;
+    await seedNpc(page, seedOf(test.info().title));
     const r = await page.evaluate(() => new Promise((res, rej) => {
       const t = setTimeout(() => rej(new Error('timeout, phase ' + (ENGINE.G && ENGINE.G.phase) + ', turn ' + (ENGINE.G && ENGINE.G.turn))), 240000);
       const evil = { key: 'WH', warbands: WTB.preset('WH'), gen: WTB.check('evil', { evil: WTB.preset('WH') }, { evil: 'WH' }, 9999).gen };

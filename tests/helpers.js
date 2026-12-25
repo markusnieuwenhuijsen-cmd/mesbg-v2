@@ -83,4 +83,12 @@ const test = base.extend({
   }
 });
 
-module.exports = { test, expect, openApp, startSmall, dice, diceLeft, put, SMALL };
+// NPC games choose with Math.random, so a seeded generator lets a game repeat exactly. The seed is taken from the test title,
+// so each test plays the same game in every run. The seed is also set for page loads after a refresh (addInitScript).
+function seedOf(title) { return [...title].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0; }
+async function seedNpc(page, seed) {
+  const src = `(() => { let s = ${seed >>> 0}; Math.random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })()`;
+  await page.addInitScript({ content: src });
+  await page.evaluate(src);
+}
+module.exports = { test, expect, openApp, startSmall, dice, diceLeft, put, SMALL, seedOf, seedNpc };
