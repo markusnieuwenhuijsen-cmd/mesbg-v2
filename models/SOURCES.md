@@ -207,6 +207,10 @@ Alle bestanden komen uit de MESBG Models-map van de projecteigenaar (collectie, 
 | gund_brute.glb | Troll Brute with his Orc Commander (turned 220° about Y) | models/MESBG_Cleaned/Troll_Brute__ec301eca.glb | MESBG_Cleaned | ec301eca |
 | gund_brute_riderless.glb | the same sculpt with the rider and his seat cut away and the opening closed in the Troll's skin colour | models/MESBG_Cleaned/Troll_Brute__ec301eca.glb | MESBG_Cleaned | ec301eca |
 | mm_orc_captain.glb (shared file) | Orc Commander on foot; the pack's own name for this sculpt is "Orc Commander" | models/MESBG_Cleaned/Orc_Commander__c9b65aef.glb | MESBG_Cleaned | c9b65aef |
+| gund_ogre.glb | Gundabad Ogre | models/MESBG_Cleaned/Gundabad_Ogre__6b2b2b21.glb | MESBG_Cleaned | 6b2b2b21 |
+| gund_catapult_troll.glb | Gundabad Catapult Troll with its Goblin crew (turned 180° about Y) | models/MESBG_Cleaned/Gundabad_Catapult_Troll__b380b649.glb | MESBG_Cleaned | b380b649 |
+| gund_merc_captain.glb | Goblin Mercenary Captain | models/MESBG_Cleaned/Goblin_Mercenary_Captain__8388fdbf.glb | MESBG_Cleaned | 8388fdbf |
+| gund_merc.glb | Goblin Mercenary | models/Hobbit_Evil/Goblin_Mercenary__ebf841b0.glb | Hobbit_Evil | ebf841b0 |
 | gund_war_bat.glb | War Bat (a bat on a rock; turned 290° about Y) | models/MESBG_Cleaned/War_Bat__04162380.glb | MESBG_Cleaned | 04162380 |
 
 ## Captain of Númenor (choice 2 of the Captain pictures, chosen by the project owner)
