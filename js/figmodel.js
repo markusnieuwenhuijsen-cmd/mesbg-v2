@@ -25,7 +25,8 @@
   const FILES = {};
   window.FigFiles = {
     SETS, BLUE_SETS,
-    add(table) { Object.assign(FILES, table); },
+    // two armies can share a unit: the kinds of both are kept, and where both have the same kind the last one counts
+    add(table) { for (const uid of Object.keys(table)) FILES[uid] = Object.assign({}, FILES[uid], table[uid]); },
     table: () => FILES
   };
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
@@ -93,6 +94,12 @@
     if (m.gear && m.gear.shield && FILES[m.uid] && FILES[m.uid].shield) return 'shield';
     return 'sword';
   }
+  // the units a figure can turn into during the battle, so their files are there in time: the other form of a
+  // Skin-changer, and the Goblin Warriors who are thrown from a Warg Marauder
+  function laterUnits(uid) {
+    const u = typeof UNITS !== 'undefined' && UNITS[uid];
+    return [u && u.form, uid === 'warg_marauder' && 'gob_w'].filter(Boolean);
+  }
   // how far the sculpted figure sinks into the table: its shared base then rests on the grass, not above it
   const SINK = 0;
   const FigModel = {
@@ -101,10 +108,14 @@
     ready(uid) { return !!cache[uid]; },
     // a figure is drawn sculpted only if its kind of model is loaded and it stands on its own base
     applies(m) {
-      if (m.on != null || !cache[m.uid] || !cache[m.uid][kindOf(m)]) return false;
+      return m.on == null && !!cache[m.uid] && !!cache[m.uid][kindOf(m)] && FigModel.covers(m);
+    },
+    // true when the file table has a model for this figure with this gear (whether it has loaded or not)
+    covers(m) {
+      if (!FILES[m.uid] || !FILES[m.uid][kindOf(m)]) return false;
       // the banner bearer's model carries its own banner; every other banner figure stays code-built
       // a Galadhrim Knight with a banner, mounted, takes the sword and shield model; the banner is added on its pole
-      const own = (FILES[m.uid] && FILES[m.uid].own) || [];
+      const own = FILES[m.uid].own || [];
       return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !own.includes(k) && !(k === 'banner' && (kindOf(m) === 'banner' || bannedKnight(m))) && !(k === 'drum' && kindOf(m) === 'drum')));
     },
     // true for a rider who is already part of his War Beast's sculpt: he gets no figure of his own while he is in the saddle
@@ -116,7 +127,7 @@
       // files cannot be fetched from file:// pages, so the code-built figures are used there (no error is logged)
       if (location.protocol === 'file:' || !window.THREE || !THREE.GLTFLoader) return Promise.resolve();
       const list = [];
-      for (const uid of [...new Set(uids)]) {
+      for (const uid of new Set([...uids, ...uids.flatMap(laterUnits)])) {
         if (!FILES[uid]) continue;
         for (const [kind, k] of Object.entries(FILES[uid])) if (kind !== 'own' && !(cache[uid] && cache[uid][kind])) list.push([uid, kind, k]);
       }
