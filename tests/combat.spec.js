@@ -81,6 +81,22 @@ test('a model that cannot back away is Trapped and suffers two Strikes for each 
   expect((await state(page, ORC)).alive).toBe(false);
 });
 
+// Rules Manual p.52: both To Wound rolls of a Strike against a Trapped model are made against that same model
+test('a charging rider with two Attacks slays at most two of the three Orcs he knocks down', async ({ app }) => {
+  const { page } = app;
+  await place(page, [[MT, 0, 10]]);
+  await page.evaluate(id => { const G = ENGINE.G, m = G.models[id]; m.mount = { key: 'horse', w: 1, alive: 1, F: 0 }; m.st.charged = 1; ENGINE.sizeModel(m); ENGINE.refigure(m);
+    [-.9, 0, .9].forEach((a, i) => { const o = G.models[6 + i], d = m.r + o.r + .01; o.x = m.x + Math.sin(a) * d; o.z = m.z - Math.cos(a) * d; }); G.ver++; }, MT);
+  await dice(page, 6, 1, 1, 1, 1, 6, 6, 6, 6);   // two Duel dice for the rider, three for the Orcs; then every To Wound roll is a 6
+  const strike = page.locator('#box button[data-v="ok"]');
+  const done = fight(page);
+  await strike.click();                          // the choice of targets: keep the default
+  await done;
+  expect(await page.evaluate(() => [6, 7, 8].filter(id => !ENGINE.G.models[id].alive).length)).toBe(2);
+  expect(await diceLeft(page)).toBe(2);          // the second roll at a slain Orc is not made against another one
+  expect(app.errors).toEqual([]);
+});
+
 test('fights pair up models in base contact', async ({ app }) => {
   const { page } = app;
   await place(page, [[MT, 21, 10], [ORC, 21, 9], [2, 10, 10], [7, 10, 9]]);
