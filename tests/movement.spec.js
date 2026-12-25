@@ -91,6 +91,56 @@ test('At the Double (Heroic March) adds 3" to the move', async ({ app }) => {
   expect(budget).toEqual([6, 9]);
 });
 
+test('a charge may not pass another model’s Control Zone on its way to the target (p.27-28)', async ({ app }) => {
+  const { page } = app;
+  const t = await put(page, ORC(0), 21, 4);     // the target
+  const b = await put(page, ORC(1), 20, 7);     // a bystander beside the straight line, inside its Control Zone
+  const a = await put(page, W(0), 21, 10);
+  const r = await page.evaluate(({ a, t, b }) => {
+    const G = ENGINE.G, m = G.models[a], tg = G.models[t], by = G.models[b];
+    const spot = ENGINE.chargeSpot(m, tg);
+    if (!spot) return { spot: false };
+    let min = Infinity;
+    for (let i = 1; i < spot.pts.length; i++) {
+      const [x0, z0] = spot.pts[i - 1], [x1, z1] = spot.pts[i], n = 50;
+      for (let k = 0; k <= n; k++) {
+        const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n;
+        min = Math.min(min, Math.hypot(x - by.x, z - by.z) - by.r - m.r);
+      }
+    }
+    return { spot: true, min, ends: ENGINE.touching(m, tg) || Math.hypot(spot.x - tg.x, spot.z - tg.z) - tg.r - m.r < .05 };
+  }, { a, t, b });
+  // either it finds a way round the bystander's zone, or it has no way in at all; it never walks through the zone
+  if (r.spot) { expect(r.min).toBeGreaterThanOrEqual(.98); expect(r.ends).toBe(true); }
+  expect(app.errors).toEqual([]);
+});
+
+test('a charge inside its target’s Control Zone may ignore an overlapping zone (p.27-28, Examples 6-9)', async ({ app }) => {
+  const { page } = app;
+  const t = await put(page, ORC(0), 21, 4);      // the target
+  const b = await put(page, ORC(1), 22.4, 4.9);  // its zone overlaps the target’s, and the straight route runs into it
+  const a = await put(page, W(0), 21, 10);
+  const r = await page.evaluate(({ a, t, b }) => {
+    const G = ENGINE.G, m = G.models[a], tg = G.models[t], by = G.models[b];
+    const spot = ENGINE.chargeSpot(m, tg);
+    if (!spot) return { spot: false };
+    // before the first point inside the target’s zone, the path may not enter the bystander’s zone
+    const edgeTo = (x, z, o) => Math.hypot(x - o.x, z - o.z) - o.r - m.r;
+    let entered = false, badBefore = Infinity, inside = false;
+    for (let i = 1; i < spot.pts.length; i++) {
+      const [x0, z0] = spot.pts[i - 1], [x1, z1] = spot.pts[i], n = 100;
+      for (let k = 0; k <= n; k++) {
+        const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n;
+        if (!entered && edgeTo(x, z, tg) < 1 - 1e-3) entered = true;
+        if (!entered) badBefore = Math.min(badBefore, edgeTo(x, z, by));
+      }
+    }
+    return { spot: true, badBefore, entered, endsInContact: edgeTo(spot.x, spot.z, tg) < .05 };
+  }, { a, t, b });
+  if (r.spot) { expect(r.entered).toBe(true); expect(r.badBefore).toBeGreaterThanOrEqual(.9); expect(r.endsInContact).toBe(true); }   // the path is checked in steps of 0.1″: a little slack at the corner
+  expect(app.errors).toEqual([]);
+});
+
 test('Difficult Terrain counts while any part of the base is in it, not only the centre (Rules Manual p.10)', async ({ app }) => {
   const { page } = app;
   const a = await put(page, W(0), -15.5, -14.5);
