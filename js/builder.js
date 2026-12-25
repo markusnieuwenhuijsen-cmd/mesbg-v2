@@ -99,6 +99,15 @@ const PRESETS = {
     { hero: 'war_mumak', opts: [], f: [['harad_warrior', 'sp', 6]] },
     { hero: 'harad_taskmaster', opts: [], f: [['harad_warrior', 'bow', 3], ['harad_warrior', 'sp', 3]] },
     { hero: 'harad_chieftain', opts: [], f: [['harad_warrior', 'banner', 1], ['harad_warrior', 'sp', 5]] }
+  ],
+  // Minas Tirith sample list (Tabletop Admiral profiles and points): the Captain's warband, Irolas with the Citadel Guard,
+  // Denethor with the Fountain Guard, Ingold, and Hurin with a Knight of Minas Tirith
+  MT: [
+    { hero: 'cap_mt', opts: [], f: [['w_mt', 'sh', 7], ['w_mt', 'shsp', 2]] },
+    { hero: 'irolas', opts: [], f: [['citadel_guard', '', 2]] },
+    { hero: 'denethor', opts: [], f: [['fountain_guard', '', 2]] },
+    { hero: 'ingold', opts: [], f: [['w_mt', 'bow', 3]] },
+    { hero: 'hurin', opts: [], f: [['knight_mt', '', 1]] }
   ]
 };
 let R;
