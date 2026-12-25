@@ -204,6 +204,9 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | gund_troll_scythe.glb | Gundabad Troll: Scythe Gauntlets | models/MESBG_Cleaned/Gundabad_Troll_Scythe_Gauntlets__c0948d98.glb | MESBG_Cleaned | c0948d98 |
 | gund_azog_flail.glb | Azog, the Defiler: Stone Flail, Heavy Armour | models/MESBG_Cleaned/Azog_the_Defiler_Stone_Flail_Heavy_Armour__5a1dc2ec.glb | MESBG_Cleaned | 5a1dc2ec |
 | gund_troll.glb | Gundabad Troll: Crushing Club (turned 180° about Y) | models/MESBG_Cleaned/Gundabad_Troll_Crushing_Club__d46e865b.glb | MESBG_Cleaned | d46e865b |
+| gund_brute.glb | Troll Brute with his Orc Commander (turned 220° about Y) | models/MESBG_Cleaned/Troll_Brute__ec301eca.glb | MESBG_Cleaned | ec301eca |
+| gund_brute_riderless.glb | the same sculpt with the rider and his seat cut away and the opening closed in the Troll's skin colour | models/MESBG_Cleaned/Troll_Brute__ec301eca.glb | MESBG_Cleaned | ec301eca |
+| mm_orc_captain.glb (shared file) | Orc Commander on foot; the pack's own name for this sculpt is "Orc Commander" | models/MESBG_Cleaned/Orc_Commander__c9b65aef.glb | MESBG_Cleaned | c9b65aef |
 | gund_war_bat.glb | War Bat (a bat on a rock; turned 290° about Y) | models/MESBG_Cleaned/War_Bat__04162380.glb | MESBG_Cleaned | 04162380 |
 
 ## Captain of Númenor (choice 2 of the Captain pictures, Markus's reply "doe maar gewoon voor nu")

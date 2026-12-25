@@ -1,8 +1,7 @@
 /* War Table – the Army of Gundabad (GUN), open for players. Profiles, points, tiers, wargear and rules from Tabletop Admiral
    (list "Army of Gundabad"), compared unit by unit on 2026-12-25; the engine side is in game.js (search for Gundabad).
    Not in the list: the Gundabad Ogre, the Gundabad Catapult Troll, the Goblin Mercenaries (Tabletop Admiral has two different texts for
-   Mercenary Ambush) and the Troll Brute (a War Beast; its rider
-   is "Orc Commander" and the beast "Troll Brute (Troll)" in Tabletop Admiral). Loaded after data-harad-army.js. */
+   Mercenary Ambush). Loaded after data-harad-army.js. */
 
 Object.assign(UNITS, {
   /* ===== Army of Gundabad ===== */
@@ -72,6 +71,28 @@ Object.assign(UNITS, {
   }
 });
 
+/* The Troll Brute: a War Beast (the rules are in game.js, search for War Beasts). As in Tabletop Admiral the entry of 120 points holds two
+   profiles: the Orc Commander, a Hero who rides it, and the Troll itself. It has no Howdah, so the Commander is shot at without that test. */
+Object.assign(UNITS, {
+  troll_brute: {
+    name: 'Orc Commander (Troll Brute)', side: 'evil', hero: 1, pts: 120, base: 25,
+    entry: 'Troll Brute', warBeast: 'gund_brute',
+    kw: ['Orc', 'Gundabad', 'Infantry'], stats: [6, 5, 5, 5, 6, 2, 2, 6, 7], mwf: [1, 1, 1],
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon',
+    heroics: ['Heroic March'], rules: ['Ancient Enemies (Dwarf)(Elf)'], flags: { ancientEnemies: ['Dwarf', 'Elf'] },
+    opts: [], look: { kind: 'orc', style: 'captain', height: 1.3 }
+  },
+  gund_brute: {
+    name: 'Troll Brute', side: 'evil', pts: 0, base: 80, beastOnly: 1,
+    kw: ['Troll', 'Gundabad', 'War Beast', 'Monster'], stats: [6, 5, 6, 7, 6, 3, 4, 6, 9], mwf: null,
+    melee: { type: 'hand' }, gear: 'Hand weapons',
+    heroics: [], rules: ['Dominant (5)', 'Fearless', 'Large Target', 'Terror', 'Trample (2 Strength 10 hits)', 'Irresistible Force', 'Immovable Object', 'Stampede'],
+    flags: { warBeast: 1, monster: 1, largeTarget: 1, terror: 1, immovable: 1, fearless: 1 },
+    trample: [2, 10], seats: [[0, .1, 3.3]],
+    opts: [], look: { kind: 'troll', height: 3.4 }
+  }
+});
+
 /* Goblin Mercenaries: not in the army yet. Mercenary Ambush (reserve arrival) is not built, so the Mercenaries stay out of the list. */
 Object.assign(UNITS, {
   goblin_merc_captain: {
@@ -93,7 +114,7 @@ Object.assign(UNITS, {
 Object.assign(ARMY, {
   GUN: {
     naam: 'Army of Gundabad', side: 'evil',
-    heroes: { azog: 'legend', bolg: 'valour', gundabad_orc_captain: 'fortitude' },
+    heroes: { azog: 'legend', bolg: 'valour', gundabad_orc_captain: 'fortitude', troll_brute: 'independent' },
     warriors: ['gundabad_orc_warrior', 'gundabad_berserker', 'gundabad_troll', 'gundabad_war_bat'],
     regels: [
       ['Commander of Legions', 'If your General is Azog or Bolg, he gains Master of Battle (5+).'],
@@ -105,6 +126,7 @@ Object.assign(ARMY, {
 });
 
 Object.assign(RULE_TEXT, {
+  'Trample (2 Strength 10 hits)': ['A War Beast does not move normally: it pivots to face any way, then moves its full Move straight ahead (it must move if it can). Every model it touches suffers 2 Strength 10 hits (Cavalry: rider and Mount); a survivor stops it, counting as a charge. It crosses obstacles up to 2" and Difficult Terrain, never woods. Two War Beasts meeting deal three Strength 8 hits to each other. It can still Trample when charged if the chargers\' Strength together is not more than its own; they are Trampled first.', 1],
   'Ancient Enemies (Dwarf)(Elf)': ['Re-rolls 1s To Wound in Combat against Dwarves and against Elves.', 1],
   'General of the North': ['His Stand Fast reaches 12″, and friendly Orc Heroes can benefit from it too.', 1],
   'I am the Master': ['When he Strikes an enemy Hero he may choose that a natural 3+ always wounds, whatever the Defence.', 1],
