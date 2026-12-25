@@ -109,7 +109,7 @@ Two module-level variables sit outside `G`: `busy` (an action is running; input 
 ## Known gotchas
 - An exception inside `openCombat` leaves `busy` set, and the fight phase freezes silently. Look for `pageerror` in tests.
 - A file's `const` names are private to its block. Shared things go through `window.*`.
-- Load order in `index.html` matters.
+- Load order in `index.html` matters. `freshFile('js/x.js')` there adds the script with a new `?v=` on every page load, so a refresh never runs an old cached file.
 
 ## Performance and time limits (NPC games)
 - Measured locally, a full NPC-vs-NPC game takes 50–75 s with 3 workers. The main cost is the NPC's charge choice: `chargeSpot` → `contactSpots` → `findPath` (about 2,200–6,500 calls per game, about 7 ms per A* search), and `buildGrid` (220–400 calls per game, about 60 ms each).
