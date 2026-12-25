@@ -82,6 +82,8 @@
   }
   // which sculpted model a figure takes, from its gear (bow first, then spear, else sword)
   function kindOf(m) {
+    // a War Beast whose sculpt has its Commander in the saddle, for as long as someone rides it
+    if (FILES[m.uid] && FILES[m.uid].ridden) return m.ridden || (window.WT_RIDDEN && WT_RIDDEN(m)) ? 'ridden' : 'hero';
     const F = FILES[m.uid] || {};
     // a unit whose sculpts depend on its wargear names the kind itself (pick in its js/figs file)
     const pk = F.pick && m.gear ? F.pick(m) : null;
@@ -138,6 +140,8 @@
       if (kindOf(m) === 'foot') return true;   // a banner is added on its pole
       return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !own.includes(k) && !(k === 'banner' && (CARRIES_BANNER.includes(kindOf(m)) || bannedKnight(m))) && !(k === 'drum' && kindOf(m) === 'drum')));
     },
+    // true for a rider who is already part of his War Beast's sculpt: he gets no figure of his own while he is in the saddle
+    aboard(m) { const b = m.on != null && window.WT_MODEL ? WT_MODEL(m.on) : null; return !!(b && FILES[b.uid] && FILES[b.uid].ridden && b.cmd === m.id && FigModel.applies(b)); },
     // for tests: how wide the base disc of a loaded file is, in the file's own units (1 = 1 inch); null when it has not loaded
     baseWidth(uid, kind) { const c = cache[uid] && cache[uid][kind]; return c ? c.base.diam : null; },
     // resolves when the files asked for so far have loaded (or failed)
@@ -164,9 +168,9 @@
     },
     // true when a figure is drawn differently now than when it was built (a mount was lost, or a file has arrived)
     stale(m, g) {
-      const want = FigModel.applies(m) ? m.uid + '|' + kindOf(m) : null;
-      const have = g && g.userData.lod ? g.userData.key : null;
-      return want !== have || (!!want && g.userData.aboard !== (m.on != null));
+      const want = FigModel.aboard(m) ? 'aboard' : FigModel.applies(m) ? m.uid + '|' + kindOf(m) : null;
+      const have = g && (g.userData.lod || g.userData.key === 'aboard') ? g.userData.key : null;
+      return want !== have || (!!want && want !== 'aboard' && g.userData.aboard !== (m.on != null));
     },
     // loads the close-up file of one kind once; figures already on the table get it when it arrives
     upgradeClose(uid, kind) {
@@ -194,6 +198,15 @@
       const s = 2 * r / c.base.diam, g = new THREE.Group(), m = c.far.clone(true);
       m.scale.setScalar(s); m.position.set(-c.base.cx * s, -c.base.minY * s, -c.base.cz * s);
       g.add(m); return g;
+    },
+    // a rider in the sculpt of his War Beast: only the area to click on and the selection ring
+    buildAboard(m, r) {
+      const g = new THREE.Group(), body = new THREE.Group(); body.position.y = .13; g.add(body); g.userData.body = body; g.userData.key = 'aboard';
+      const hit = new THREE.Mesh(G3.cyl(r, r, m.height + .1, 12), new THREE.MeshBasicMaterial({ visible: false }));
+      hit.position.y = m.height / 2 + .05; hit.userData.mid = m.id; g.add(hit); g.userData.hit = hit;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r + .07, r + .2, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = .03; g.add(ring); g.userData.ring = ring;
+      return g;
     },
     // the same shape as buildFigure's result: a team ring, the figure, hit area and ring
     build(m, r, team) {

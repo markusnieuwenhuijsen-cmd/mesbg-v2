@@ -9,6 +9,9 @@
     gundabad_berserker: { sword: one('gund_berserker'), twohand: one('gund_berserker_2h') },
     gundabad_orc_warrior: { sword: one('gund_w_shield'), spear: one('gund_w_spear'), banner: one('gund_w_banner') },
     gundabad_troll: { sword: one('gund_troll'), scythe: one('gund_troll_scythe') },
+    // the Troll Brute: 'ridden' with his Orc Commander in the saddle, 'hero' once the Commander is gone; the Commander has his own model on foot
+    troll_brute: { hero: one('mm_orc_captain') },
+    gund_brute: { ridden: one('gund_brute'), hero: one('gund_brute_riderless') },
     gundabad_war_bat: { sword: one('gund_war_bat') }
   });
 })();
