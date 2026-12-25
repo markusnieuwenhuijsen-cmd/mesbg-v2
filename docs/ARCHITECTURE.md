@@ -110,3 +110,9 @@ Two module-level variables sit outside `G`: `busy` (an action is running; input 
 - An exception inside `openCombat` leaves `busy` set, and the fight phase freezes silently. Look for `pageerror` in tests.
 - A file's `const` names are private to its block. Shared things go through `window.*`.
 - Load order in `index.html` matters.
+
+## Performance and time limits (NPC games)
+- Measured locally, a full NPC-vs-NPC game takes 50–75 s with 3 workers. The main cost is the NPC's charge choice: `chargeSpot` → `contactSpots` → `findPath` (about 2,200–6,500 calls per game, about 7 ms per A* search), and `buildGrid` (220–400 calls per game, about 60 ms each).
+- The grid is cached for one entry only (`gridCache`, keyed by model id, mode and `G.ver`). A small multi-entry cache was tried and gave no clear gain, so it was reverted.
+- The NPC test caps are 240 s per game (smoke, beornings, maps, mordor, save). Runners are about 5× slower than a local run, so the caps are per game and still hard bounds. Failure messages show phase, turn and whether a prompt is open.
+- **Open point:** `contactSpots` is the heaviest part of the NPC's charge choice. Changing how it picks spots changes which charges the NPC makes, so it needs a rules-owner decision before any change. Until then it stays as it is.

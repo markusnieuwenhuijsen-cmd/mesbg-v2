@@ -21,7 +21,7 @@ Both are handled by the rule below: the files are the old file cut into pieces, 
 
 **Step 0, comments only (one small PR).** Add a section header where the file has none. Known gaps: the "In The Way" code (about lines 1264–1608), the move phase (about 2530–2706), the shooting code (about 4498–4750) and the combat code (about 4751–5737). This only adds comments and makes the cut points easy to see.
 
-**Step 1, remove the block (one PR).** Delete the `{` on line 2 and the `}` on the last line, and reindent nothing else. Check for collisions with the other global files and for names that clash with browser globals (`escape`, `log`, `status`, `name` and so on): `function escape()` in game.js already replaces `window.escape`, and nothing in the repo calls the built-in. Then run the full suite.
+**Step 1, remove the block (one PR).** First safe step once all open PRs that touch `js/game.js` are merged to main (at the moment PR 65 still has one commit, 8f4471b, that is not on main). Do not start before then. Delete the `{` on line 2 and the `}` on the last line, and reindent nothing else. Check for collisions with the other global files and for names that clash with browser globals (`escape`, `log`, `status`, `name` and so on): `function escape()` in game.js already replaces `window.escape`, and nothing in the repo calls the built-in. Then run the full suite.
 
 **Step 2…n, one PR per file, in this order.** Each file is loaded by its own `<script>` tag in `index.html`, between `js/maps.js` and `js/ai.js`, in the order below.
 
