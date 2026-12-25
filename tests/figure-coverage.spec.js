@@ -8,13 +8,8 @@ test.setTimeout(600000);
 
 // code-built on purpose, see models/SOURCES.md: Ashrak (heap of rock, left out)
 const ALLOWED = ['ashrak sword',
-  // no model linked yet (some only with a banner, horn or drum). Take a unit out when it gets its model.
-  'bg_drummer hero', 'bilbo_old sword', 'black_guard sword', 'bn_knight sword', 'catapult sword', 'catapult_troll sword', 'chieftain sword',
-  'dun_war sword', 'gal_w archer', 'gb_beast archer', 'grishnakh sword', 'guard_gc sword', 'harad_warrior sword', 'lor_w sword',
-  'mauhur sword', 'mordor_orc sword', 'mordor_warg sword', 'mumak sword', 'mumak_leader spear', 'mw_catapult sword', 'mw_siegebow sword', 'orc_shaman spear',
-  'riv_knight mounted', 'riv_storm sword', 'riv_w sword', 'royal_mumak sword', 'siege_crew sword', 'snaga sword',
-  'stormcaller sword', 'tainted sword', 'troll sword', 'uruk_drummer sword', 'uruk_shaman spear', 'war_mumak spear', 'war_mumak sword', 'wildman archer',
-  'wildman spear', 'wildman sword'
+  // no fitting model among the sculpts. Take a unit out when it gets its model.
+  'mumak_leader spear', 'orc_shaman spear', 'tainted sword', 'war_mumak spear', 'war_mumak sword'
 ];
 const ROOT = path.join(__dirname, '..');
 
@@ -101,7 +96,7 @@ test('every sculpt stands on a base of the size its unit has', async ({ page }) 
     const T = FigFiles.table(), uids = Object.keys(T).filter(u => UNITS[u]), out = [];
     await FigModel.load(uids);
     for (const uid of uids) for (const kind of Object.keys(T[uid])) {
-      if (['own', 'pick', 'mirror'].includes(kind)) continue;
+      if (['own', 'pick', 'seats', 'mirror'].includes(kind)) continue;
       const u = UNITS[uid], w = FigModel.baseWidth(uid, kind);
       const rider = /^mounted/.test(kind) || (u.cavalry && kind !== 'foot' && !T[uid].mounted);
       const mm = kind === 'beast' ? MOUNTS.fellBeast.base : rider ? 40 : u.base;
@@ -122,4 +117,19 @@ test('a rider who loses his horse is drawn on foot, and a banner has the cloth o
   }));
   for (const [uid, up, down, covered] of kinds) expect([uid, up, down, covered]).toEqual([uid, true, 'foot', true]);
   expect(await page.evaluate(() => [['w_rohan', 'good'], ['knight_da', 'good'], ['lor_w', 'good'], ['harad_raider', 'evil']].map(([uid, side]) => bannerKindOf({ uid, side })))).toEqual(['rohan', 'dolamroth', 'lorien', 'harad']);
+});
+
+test('the crew of a sculpted War Beast is drawn on its decks, without bases', async ({ page }) => {
+  await openApp(page, { http: true, render: false });
+  const crew = Array.from({ length: 12 }, () => ({ uid: 'harad_warrior', n: 1, opt: null }));
+  await startSmall(page, { sides: { good: SMALL.good, evil: { key: 'LOM', gen: 'war_mumak', warbands: [{ hero: 'war_mumak', opts: [], f: crew }] } } });
+  await page.waitForFunction(() => ENGINE.G.models.filter(m => m.uid === 'harad_warrior').every(m => ENGINE.figure(m.id).userData.lod));
+  const r = await page.evaluate(() => {
+    const G = ENGINE.G, beast = G.models.find(m => m.uid === 'mumak'), aboard = G.models.filter(m => m.on === beast.id);
+    const seats = aboard.map(m => FigModel.seat(m, beast));
+    let shown = 0, hidden = 0;
+    ENGINE.figure(aboard.find(m => m.uid === 'harad_warrior').id).traverse(o => { if (/^(uniform_base|grass_top)/.test(o.name)) o.visible ? shown++ : hidden++; });
+    return { n: aboard.length, sculpted: FigModel.applies(beast), places: new Set(seats.map(String)).size, low: Math.min(...seats.map(s => s[2])), shown, hidden: hidden > 0 };
+  });
+  expect(r).toEqual({ n: 13, sculpted: true, places: 13, low: 4.65, shown: 0, hidden: true });
 });

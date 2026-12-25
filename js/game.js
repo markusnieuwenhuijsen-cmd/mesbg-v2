@@ -366,7 +366,7 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'fearless' && m.uid === 'boromir' && hobbitNear(m) ? 1   // Protect the little ones!: Fearless within 3" of a friendly Fellowship Hobbit
   : (f === 'woodland' || f === 'mountain') && armyOf(m) === 'FP' ? 1   // Traverse the Wilderness: Woodland Creature and Mountain Dweller
   : f === 'generalHunter' && m.uid === 'lurtz' && armyOf(m) === 'LS' ? 1
-  : f === 'generalHunter' && m.general && U(m).flags.tribalKing ? 1
+  : f === 'generalHunter' && m.general && (U(m).flags.tribalKing || (armyOf(m) === 'NUM' && U(m).unique)) ? 1   // The Line of Kings (Numenor): the Unique General gains General Hunter
   : f === 'resistMagic' && m.on != null && G.models[m.on] && sigilsOn(G.models[m.on]) ? 1 : undefined);
 const eaglesComing = m => ['EG', 'RA'].includes(armyOf(m));   // the armies with "The Eagles are Coming!"
 /* Gifts of Galadriel (Breaking of the Fellowship): is this one of the named members, in that army? */
@@ -383,6 +383,8 @@ function armyResist(m) {
   if (key === 'LL' && U(m).kw.includes('Lothlórien')) return true;
   if (key === 'BE') return true; // Natural Resistance (The Beornings)
   if (U(m).kw.includes('Eagle') && G.models.some(o => U(o).flags.masterOfBirds && near(o, 12))) return true;   // Master of Birds (Radagast)
+  // Blood of Numenor (Numenor): Numenor models within 6" of a friendly Unique Numenor Hero have Resistant to Magic
+  if (key === 'NUM' && kwHas(m, 'Númenor') && alive(m.side).some(o => o !== m && U(o).unique && kwHas(o, 'Númenor') && edge(o, m) <= 6)) return true;
   if (key === 'LIN' && G.models.some(o => o.uid === 'gilgalad' && near(o, 6))) return true;
   return U(m).kw.includes('Rivendell') && G.models.some(o => U(o).flags.songs && near(o, 3));
 }
@@ -863,6 +865,7 @@ function dominance(m) {
   if (m.engine) return 0;   // a Siege Engine never holds an objective
   let d = 1;
   for (const r of U(m).rules || []) { const k = /^Dominant \((\d+)\)/.exec(r); if (k) d = Math.max(d, +k[1]); }
+  if (m.gear.horn) d = Math.max(d, 2);   // War Horn: Dominant (2)
   if (isCav(m) && MOUNTS[m.mount.key].dominant) d = Math.max(d, MOUNTS[m.mount.key].dominant);
   const tw = flag(m, 'twin'); if (tw && alive(m.side).some(o => o.uid === tw && edge(o, m) <= 3)) d = Math.max(d, 2);
   if (mGoblin(m) && alive(m.side).some(o => o !== m && flag(o, 'mithrilCrown') && edge(o, m) <= 3)) d = Math.max(d, 2);
@@ -2168,6 +2171,7 @@ function courageAuto(m, why, vs) {
 function courageBonus(m, why) {
   const side = m.side; let bonus = 0;
   if (m.gob && isCav(m)) bonus++;   // Lethal Union
+  if (side === 'good' && G.sides[side].key === 'NUM' && kwHas(m, 'Númenor')) bonus++;   // The Resolve of Men (Numenor): +1 to Courage Tests
   // Ursine Fury: this turn a charge on a Terror model costs -1 on the Courage Test
   if (why === 'terror' && G.sides[other(side)] && G.sides[other(side)].ursine === G.turn) bonus--;
   if (alive(side).some(o => o.gear.horn && edge(o, m) <= 24)) bonus++;
@@ -2264,7 +2268,7 @@ async function woundRoll(o) {
   const durtuz = !!(o.strike && o.src && flag(o.src, 'durtuz') && isHero(tgt));   // Durtuz: a natural 5+ always wounds a Hero
   const blades = !o.useStr && o.strike && o.src && flag(o.src, 'blades');   // Blades of the Dead: Defence counts as 10 minus Courage
   const D = o.useStr ? (part === 'mount' ? MOUNTS[tgt.mount.key].s : isCav(tgt) ? U(tgt).stats[3] + (tgt.fx.enrage ? 2 : 0) : S(tgt).s)
-    : blades ? Math.max(1, 10 - (part === 'mount' ? MOUNTS[tgt.mount.key].c + (tgt.mount.drained || 0) : S(tgt).c)) : partD(tgt, part);
+    : blades ? Math.max(1, 10 - (part === 'mount' ? MOUNTS[tgt.mount.key].c + (tgt.mount.drained || 0) : flag(tgt, 'steely') ? Math.min(5, S(tgt).c) : S(tgt).c)) : partD(tgt, part);   // Steely Nerve: Blades of the Dead treat a Watcher's Courage as 5+
   let need = woundNeed(o.str, D);
   if (need && o.iAmTheMaster) need = [3];   // I am the Master (Azog): a natural 3+ always wounds a Hero
   if (need && o.anduril) need = need.length > 1 || need[0] > 4 ? [4] : need;
@@ -2497,7 +2501,7 @@ function kill(m, how) {
   if (m.pass) passengerOff(m).st.passDue = 1;   // the rider is slain: his Passenger is thrown (Thrown Rider Test in wound)
   if (m.drumOf != null) takeUpDrum(m);
   if (m.gear.banner && !isHero(m)) passBanner(m);
-  if (flag(m, 'narsil') && G.sides[m.side].key === 'LA' && G.models.some(o => o.side === m.side && o.alive && flag(o, 'shards'))) {
+  if (flag(m, 'narsil') && ['LA', 'NUM'].includes(G.sides[m.side].key) && G.models.some(o => o.side === m.side && o.alive && flag(o, 'shards'))) {
     G.props = G.props || []; G.props.push({ id: 300 + G.props.length, kind: 'shards', owner: null, side: m.side, x: m.x, z: m.z, r: .35 });
     log('Narsil breaks beneath its fallen king. If Isildur reaches the shards he may take them up.', m.side);
   }
@@ -2663,7 +2667,7 @@ const HEROIC_TXT = {
 };
 const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil') || (m.uid === 'lurtz' && armyOf(m) === 'LS') || (m.uid === 'eomer' && armyOf(m) === 'RE'));   // Riders of Éomer: "To the King!"
 /* Monstrous Rampage (Harad army bonus): a Hero atop a Mûmak may once per game declare a Heroic Combat for free */
-const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m.rampageUsed && m.on != null && !!G.models[m.on] && (G.models[m.on].uid === 'mumak' || G.models[m.on].uid === 'royal_mumak');
+const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m.rampageUsed && m.on != null && !!G.models[m.on] && G.models[m.on].cmd === m.id && (G.models[m.on].uid === 'mumak' || G.models[m.on].uid === 'royal_mumak');
 function heroicCost(m, h) { if (h === 'Heroic March' && raisedBanner(m.side, 'gundabad') && kwHas(m, 'Gundabad')) return 0;   // Raise the Banners: the Banner of Gundabad
   if (m.st.death && (h === 'Heroic Combat' || h === 'Heroic Strike')) return 0;   // “Death!” (Riders of Théoden)
   if (h === 'Heroic Move' && m.fury != null && m.fury === G.turn - 1) return 0;   // Beorn's Fury (Radagast's Alliance)
@@ -2676,6 +2680,7 @@ function canDeclare(m, h, phase) {
   if (h === 'Heroic Shoot') return phase === 'shoot' && !engaged(m) && (!shootBar(m) || (!m.ringOn && looseList(m).length > 0));   // only offered when it lets somebody shoot
   if (phase === 'shoot' && engaged(m)) return false;   // Heroic Accuracy: never while Engaged (Rules Manual, Heroic Accuracy section); Deadly Shot only lets him shoot
   if (h === 'Heroic Challenge') return phase === 'fight' && challengeTargets(m).length > 0;
+  if (phase === 'fight' && rampageFree(m, h)) { const b = G.models[m.on]; return b.alive && !b.stampede && engaged(b); }   // Monstrous Rampage: he fights through his Mûmak
   if (phase === 'fight' && !engaged(m) && !G.fights.some(f => f.sup.good.includes(m.id) || f.sup.evil.includes(m.id))) return false;
   if (h === 'Heroic Channelling' && !U(m).powers) return false;
   return true;
@@ -2772,7 +2777,7 @@ async function declareHeroics(phase) {
     const m = G.models[id];
     if (free.has(+id)) continue;
     if (whipsFree(m, h, whips)) { log(`${nm(m)} declares ${h}; the Taskmaster's whip makes it free.`, m.side); continue; }
-    if (rampageFree(m, h)) { m.rampageUsed = 1; log(`${nm(m)} declares ${h} from atop the Mûmak: Monstrous Rampage makes it free (once per game).`, m.side); continue; }
+    if (rampageFree(m, h)) { m.rampageUsed = 1; m.st.rampage = 1; log(`${nm(m)} declares ${h} from atop the Mûmak: Monstrous Rampage makes it free (once per game).`, m.side); continue; }
     if (await rightHand(m, h)) continue;
     spendMight(m, heroicCost(m, h)); log(`${nm(m)} declares ${h}.`, m.side);
   }
@@ -3313,8 +3318,8 @@ async function beastClash(b, o, groups) {   // two War Beasts meet: three Streng
    a survivor stops the Beast in base contact (a charge, if it is an enemy). Two War Beasts suffer three S8 hits each.
    opt.stampede: the opponent has turned it; off the board it is lost with its riders, uncrossable terrain hits it three times at S8. */
 async function doTrample(b, tx, tz, opt = {}) {
-  const stampede = !!opt.stampede;
-  if (!stampede) {
+  const stampede = !!opt.stampede, rampage = !!opt.rampage;   // rampage: after a Heroic Combat (Monstrous Rampage), without a pivot
+  if (!stampede && !rampage) {
     const why = canActivate(b, opt.forAI); if (why) return flash(`${nm(b)}: ${why}.`);
     if (b.st.moved) return flash(`${nm(b)} has already moved.`);
     if (b.stampede) return runStampede(b);
@@ -3333,7 +3338,7 @@ async function doTrample(b, tx, tz, opt = {}) {
   if (chargers.length) { log(`${nm(b)} tramples the models that charged it.`, b.side); for (const o of chargers) await impactHits(b, o, groups); }
   // pivot: not if its Commander is Transfixed (or otherwise cannot Activate)
   const fixed = !stampede && cmd && cmd.alive && cmd.on === b.id && (cmd.fx.transfix || cmd.paralysed);
-  const ang = fixed ? b.rot : Math.atan2(tx - b.x, tz - b.z);
+  const ang = fixed || rampage ? b.rot : Math.atan2(tx - b.x, tz - b.z);
   if (fixed) log(`${nm(cmd)} cannot steer: ${nm(b)} lumbers straight ahead.`, b.side);
   b.rot = ang;
   const dist = stampede ? S(b).mv : trampleMv(b), path = tramplePath(b, ang, dist, chargers.map(o => o.id)), pts = [[x0, z0]];
@@ -3362,7 +3367,7 @@ async function doTrample(b, tx, tz, opt = {}) {
     b.stampede = 0;
   }
   if (groups.length) tray(stampede ? 'Stampede' : 'Trample', groups);
-  if (!stampede) finishActivation(b); else b.st.act = 2;
+  if (rampage) b.st.act = 2; else if (!stampede) finishActivation(b); else b.st.act = 2;
   busy = false;
   if (!opt.quiet) afterAction();
   return true;
@@ -3763,6 +3768,22 @@ function lightOfEarendil(m) {
   if (ok) G.powers.push({ caster: m.id, key: 'blinding', dur: 't' });
   log(`${nm(m)} holds up the Light of Eärendil and rolls ${r}: ${ok ? 'enemy shots at models within 6″ of him only hit on a 6 this turn' : 'nothing happens'}.`, m.side);
 }
+/* War Horn: once per game its bearer, in range of a friendly Hero's Stand Fast (or that Hero himself), makes that Stand Fast reach 3″ further.
+   Asked when the first model that needs those 3″ is about to take its Courage Test. */
+async function blowHorn(m, calls) {
+  for (const s of calls) {
+    const h = G.models[s.id], b = s.horned ? null : alive(m.side).find(o => o.gear.horn && !o.hornUsed && !o.fx.transfix && !o.st.compelled && (o === h || edge(o, h) <= s.r));
+    if (!b) continue;
+    if (!isAI(m.side) && window.WT_TEST_SHOUT !== 'auto') {
+      const r = await ask(`<h3>Sound the War Horn?</h3><p>Once per game ${esc(nm(b))} may make the Stand Fast! of ${esc(nm(h))} reach 3″ further, to ${s.r + 3}″ this turn. ${esc(nm(m))} would then be in range and needs no Courage Test.</p>
+    <div class="btnrow"><button class="seal" data-v="y">Sound the horn</button><button data-v="n">Take the Courage Test</button></div>`, m.side);
+      if (r.v !== 'y') return null;
+    }
+    b.hornUsed = 1; s.horned = 1; s.r += 3; log(`${nm(b)} sounds the War Horn: the Stand Fast! of ${nm(h)} reaches ${s.r}″ this turn.`, m.side);
+    return s;
+  }
+  return null;
+}
 async function beginActivation(m, charging) {
   await flushThrown();
   if (G.cur === m.id) return true;
@@ -3777,7 +3798,9 @@ async function beginActivation(m, charging) {
     else if (m.fx.hresolve) pass = await courage(m, 'broken', groups, { resolve: 1 });
     else if (m.general && m.tier === 'legend' && !sd.lastStand) { sd.lastStand = 1; groups.push({ label: `Last Stand ${nm(m)}`, side: m.side, dice: [], ok: true, res: 'stands firm' }); pass = true; }
     else {
-      const sf = miasma(m) ? null : G.standFast.find(s => { const h = G.models[s.id]; return h.alive && (!s.pend || G.cur !== s.pend) && h !== m && heroicFor(h, m) && (edge(h, m) <= s.r || flag(m, 'vanguard')) && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); });
+      const holds = extra => s => { const h = G.models[s.id]; return h.alive && (!s.pend || G.cur !== s.pend) && h !== m && heroicFor(h, m) && (edge(h, m) <= s.r + extra || flag(m, 'vanguard')) && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); };
+      let sf = miasma(m) ? null : G.standFast.find(holds(0));
+      if (!sf && !miasma(m)) sf = await blowHorn(m, G.standFast.filter(holds(3)));
       if (sf) { groups.push({ label: `Stand Fast from ${nm(G.models[sf.id])}`, side: m.side, dice: [], ok: true, res: 'stays' }); pass = true; }
       else pass = await courage(m, 'broken', groups);
     }
@@ -4260,7 +4283,8 @@ async function issueChallenge(m, only) {
   else if (tg.length === 1) t = tg[0];
   else { const r = await ask(`<h3>Heroic Challenge</h3><p>Whom does ${esc(nm(m))} challenge?</p><div class="choice">${tg.map(e => `<button data-v="${e.id}">${esc(nm(e))}</button>`).join('')}</div>`, m.side); t = G.models[+r.v] || tg[0]; }
   let acc;
-  if (isAI(t.side)) acc = S(t).f + t.w + might(t) >= S(m).f + m.w + might(m) - 1;
+  if (t.general && G.sides[t.side].key === 'NUM' && U(t).unique) acc = true;   // The Line of Kings (Numenor): the General must accept
+  else if (isAI(t.side)) acc = S(t).f + t.w + might(t) >= S(m).f + m.w + might(m) - 1;
   else acc = (await ask(`<h3>Heroic Challenge</h3><p>${esc(nm(m))} challenges ${esc(nm(t))}.</p>
     <p class="sub">Accept: both Heroes get +1 Attack and +1 To Wound against each other while they fight, and must charge each other until one falls. Decline: only the challenger gets the bonus, and ${esc(nm(t).split(',')[0])} may never challenge him back.</p>
     <div class="btnrow"><button class="seal" data-v="y">Accept</button><button data-v="n">Decline</button></div>`, t.side)).v === 'y';
@@ -5601,9 +5625,16 @@ $('box').addEventListener('click', async e => {
     await resolveDuel();
   } else if (t.id === 'duelClose') closeDuel();
 });
+/* Monstrous Rampage: the Mûmak Tramples again; whoever stops it is a new Combat, and the other winners make their Heroic Combat move */
+async function rampageTrample(b, hc) {
+  await doTrample(b, 0, 0, { rampage: true, quiet: true });
+  const left = (hc || []).filter(id => G.models[id].alive);
+  if (left.length) startHcMove(left); else endHcMove();
+}
 function closeDuel() {
   unfocusFight();
   $('modal').hidden = true; const D = G.duel, hc = D.hcWin; G.duel = null; busy = false;
+  if (D.rampage != null && G.models[D.rampage].alive) { rampageTrample(G.models[D.rampage], hc).then(() => { afterAction(); D.done && D.done(); }); return; }
   if (hc) startHcMove(hc);
   else if (D.barge && G.models[D.barge.id].alive) startHcMove([D.barge.id], D.barge.mv, 'Barge');
   afterAction(); D.done && D.done();
@@ -5898,6 +5929,9 @@ async function resolveDuel() {
   const join = f.letGo != null && hcHero ? JOIN_COMBAT.find(J => J.uid === hcHero.uid) : null;
   if (hcWin && join) { notes.push(`${join.rule}: ${nm(hcHero)} makes his Move to join the Combat of ${nm(G.models[f.letGo])}.`); await letHimGo(hcHero, f.letGo); hcWin = hcWin.filter(id => id !== hcHero.id); if (!hcWin.length) hcWin = null; }   // the other winners move as in any Heroic Combat
   D.hcWin = hcWin;
+  // Monstrous Rampage (Harad): the Mûmak itself is affected by the Heroic Combat its rider declared, so it Tramples again
+  const ramp = f.hc ? f.hc.map(id => G.models[id]).find(h => h.alive && h.side === win && h.st.rampage && h.on != null && G.models[h.on].alive && winners.includes(G.models[h.on])) : null;
+  if (ramp && losers.every(l => !l.alive)) { D.rampage = ramp.on; notes.push(`Monstrous Rampage: ${nm(G.models[ramp.on])} Tramples on, straight ahead.`); }
   log(`${SIDE[win].naam} wins the Duel (${why}).`, win);
   tray('Duel', groups);
   return finishDuel(win, why, notes, groups);
@@ -7188,7 +7222,7 @@ function frame() {
   });
   if (G) for (const m of G.models) if (m.on != null && m.alive) {
     const g = objs[m.id], bg = objs[m.on]; if (!g || !bg) continue;
-    const [lx, lz, ly] = seatOf(m), r = bg.rotation.y, c = Math.cos(r), sn = Math.sin(r);
+    const [lx, lz, ly] = (window.FigModel && FigModel.seat(m, G.models[m.on])) || seatOf(m), r = bg.rotation.y, c = Math.cos(r), sn = Math.sin(r);
     g.position.set(bg.position.x + lz * sn + lx * c, bg.position.y + ly, bg.position.z + lz * c - lx * sn); g.rotation.y = r;
   }
   placeBadges();
@@ -7510,7 +7544,7 @@ window.ENGINE = {
   bondKiller, issueChallenge, allianceMod, mType, doomOn, doomStop,
  poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
  courageAuto, thrown, canSpear,
-  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, elvenArms, baneOf, galadrielsLocks, mountLoosesRider, lookToTheSun, deathCry, deepHorn, passengerOff, passLeft, horseOffers, takeHorse, finishActivation, askMight, seatPassenger, casualties, piercingCry, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, forcedCharges, hammerhandHorn, corrupted, spendMight, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
+  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, piercingCry, corrupted, forcedCharges, hammerhandHorn, elvenArms, baneOf, galadrielsLocks, mountLoosesRider, lookToTheSun, deathCry, deepHorn, passengerOff, passLeft, horseOffers, takeHorse, finishActivation, askMight, seatPassenger, casualties, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, seesToCharge, canSee, hatredOf, dominance, voiceStart, courageBonus, shotsAllowed, doMove, doCharge, pluck, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, dropSpot, barrierOf, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; }, get backG() { return backG; },   // Back Away, Make Way and the Heroic Combat move (tests)

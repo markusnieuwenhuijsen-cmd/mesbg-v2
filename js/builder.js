@@ -59,6 +59,10 @@ const PRESETS = {
     { hero: 'radagast', opts: ['eagle'], f: [['great_eagle', '', 1]] },
     { hero: 'gwaihir', opts: [], f: [] }
   ],
+  NUM: [
+    { hero: 'elendil', opts: [], f: [['num_w', 'shsp', 6], ['num_w', 'bow', 2]] },
+    { hero: 'isildur', opts: ['horse'], f: [['num_w', 'shsp', 4], ['num_w', 'sh', 3]] }
+  ],
   EG: [
     { hero: 'gwaihir', opts: [], f: [['great_eagle', '', 3]] }
   ],

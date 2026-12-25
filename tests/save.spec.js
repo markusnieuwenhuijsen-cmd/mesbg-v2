@@ -93,12 +93,19 @@ test('a damaged save does not get in the way', async ({ app }) => {
 // NPC against NPC with the page refreshed again and again; every save must hold the whole battle
 for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM', 'domination'], ['RIV', 'LOM', 'to_the_death'], ['BE', 'AGE', 'domination'], ['LA', 'MO', 'destroy_supplies']]) {
   test(`${g} against ${e} plays to the end through refreshes`, async ({ app }) => {
-    test.setTimeout(120000);
+    test.setTimeout(300000);   // every refresh loads the whole page again
     const { page, errors } = app;
     await keepStore(page); await page.emulateMedia({ reducedMotion: 'reduce' });   // no waiting for figures and dice
-    // after every save: nothing in the battle that a file cannot hold, and nothing that hangs on two places
+    // after every save: nothing in the battle that a file cannot hold, and nothing that hangs on two places.
+    // The page refreshes itself right after its second save, up to four times, and goes on with Continue. The test does not
+    // time the refresh from outside: on a slow machine the battle could then be over before enough of them.
     await page.addInitScript(() => {
-      const set = Storage.prototype.setItem; window.BAD = []; window.SAVES = 0;
+      const set = Storage.prototype.setItem, left = () => +sessionStorage.getItem('WT_LEFT'); window.SAVES = 0;
+      const BAD = { push(t) { set.call(sessionStorage, 'WT_BAD', (sessionStorage.getItem('WT_BAD') || '') + t + '\n'); } };
+      addEventListener('load', () => {
+        if (sessionStorage.getItem('WT_LEFT') == null) return;
+        window.WT_RENDERER.render = () => { }; document.getElementById('mResume').click();
+      });
       Storage.prototype.setItem = function (k, v) {
         set.call(this, k, v); if (k !== 'wartable-battle' || !window.ENGINE) return;
         SAVES++; const seen = new Map();
@@ -109,12 +116,14 @@ for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM',
           if (seen.has(o)) BAD.push(path + ' = ' + seen.get(o)); seen.set(o, path);
           for (const i in o) walk(o[i], path + '.' + i);
         })(ENGINE.G, 'G');
+        if (SAVES === 2 && left() > 0) { set.call(sessionStorage, 'WT_LEFT', left() - 1); location.reload(); }
       };
     });
     await reload(page);
     // Last Alliance against Minas Morgul sometimes ended after two refreshes: seed 1037 plays the full game (three turns) and passes in repeated runs
     await seedNpc(page, g === 'LA' && e === 'MO' ? 1037 : seedOf(test.info().title));
     await page.evaluate(({ g, e, scenario }) => {
+      sessionStorage.setItem('WT_LEFT', 4);
       const side = key => {
         const A = ARMY[key], hero = Object.keys(A.heroes).find(h => UNITS[h] && !UNITS[h].unique && UNITS[h].hero) || Object.keys(A.heroes)[0];
         const ws = A.warriors.filter(u => UNITS[u] && !UNITS[u].hero && !UNITS[u].crew).slice(0, 3);
@@ -122,19 +131,10 @@ for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM',
       };
       window.startGame({ limit: 500, scenario, sides: { good: side(g), evil: side(e) }, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 3 }, { fast: true });
     }, { g, e, scenario });
-    let refreshes = 0, bad = [];
-    for (let i = 0; i < 6; i++) {
-      const more = await page.waitForFunction(n => window.SAVES >= n || (ENGINE.G && ENGINE.G.phase === 'over' && 'over'), 3 + i * 2, { timeout: 60000 }).then(h => h.jsonValue());
-      bad = bad.concat(await page.evaluate(() => BAD));
-      if (more === 'over') break;
-      const at = await saved(page); if (!at) break;
-      await reload(page); refreshes++;
-      await page.evaluate(() => { document.getElementById('mResume').click(); });
-    }
-    await page.waitForFunction(() => ENGINE.G && ENGINE.G.phase === 'over', null, { timeout: 240000 });
+    await page.waitForFunction(() => window.ENGINE && ENGINE.G && ENGINE.G.phase === 'over', null, { timeout: 240000 });
     expect(await page.evaluate(() => ENGINE.G.over.vp.good)).toBeGreaterThanOrEqual(0);
-    expect(refreshes).toBeGreaterThan(2);
-    expect([...new Set(bad.concat(await page.evaluate(() => BAD)))]).toEqual([]);
+    expect(4 - await page.evaluate(() => +sessionStorage.getItem('WT_LEFT'))).toBeGreaterThan(2);   // refreshes
+    expect(await page.evaluate(() => sessionStorage.getItem('WT_BAD'))).toBeNull();
     expect(errors).toEqual([]);
   });
 }
