@@ -33,14 +33,16 @@ test('Heroic Combat: the human moves the winner by a real click while the NPC ha
   expect(app.errors).toEqual([]);
 });
 
-test('Compel: the caster\'s player places the model by a real click while the NPC has the move', async ({ app }) => {
+test('Temptation of Sauron: the caster\'s player places the enemy model by a real click while the NPC has the move', async ({ app }) => {
   const { page } = app;
-  await page.evaluate(() => { const G = ENGINE.G; G.models[1].x = 0; G.models[1].z = -10; G.models[6].x = 0; G.models[6].z = -20; G.ctrl.evil = 'ai'; G.phase = 'move'; G.priority = 'evil'; G.active = 'evil'; G.compel = { caster: 1, target: 6, full: 1 }; G.ver++; });
+  await page.evaluate(() => { const G = ENGINE.G; G.models[1].x = 0; G.models[1].z = -10; G.models[6].x = 0; G.models[6].z = -20; G.ctrl.evil = 'ai'; G.phase = 'move'; G.priority = 'evil'; G.active = 'evil'; G.compel = { caster: 1, target: 6, full: 2, done: () => { window.__led = 1; } };   // as temptMove() leaves it
+    G.ver++; });
   await expect.poll(() => page.evaluate(() => !!ENGINE.G.compel)).toBe(true);
   await clickTable(page, 0, -22);
   await expect.poll(() => page.evaluate(() => !ENGINE.G.compel)).toBe(true);
   const p = await pos(page, ORC[0]);
   expect(p.z).toBeCloseTo(-22, 1);
+  expect(await page.evaluate(() => window.__led)).toBe(1);   // the NPC's turn goes on
   expect(app.errors).toEqual([]);
 });
 
