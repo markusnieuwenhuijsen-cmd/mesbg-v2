@@ -74,6 +74,7 @@ $('view').appendChild(renderer.domElement); $('loading').hidden = true;
 const cv = renderer.domElement;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x141517); scene.fog = new THREE.Fog(0x141517, 90, 180);
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, .05, 400); camera.position.set(0, 38, 37);
+window.WT_CAMERA = camera;   // tests project a table point to the screen, to send a real click
 const controls = new THREE.OrbitControls(camera, cv); controls.enableDamping = true; controls.maxPolarAngle = 1.45; controls.minDistance = 3; controls.maxDistance = 95; controls.target.set(0, 0, 2);
 const sun = new THREE.DirectionalLight(0xffe2b5, 1.8); sun.position.set(-22, 38, 18); sun.castShadow = true;
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 120 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; scene.add(sun);
@@ -6329,6 +6330,18 @@ async function clickAt(model, pt, shift) {
   if (G.dismount != null) { const d = G.models[G.dismount]; if (!d || !canDismount(d)) G.dismount = null; else { if (pt && mine(d.side) && !busy) await doDismount(d, pt.x, pt.z); return; } }
   if (G.placeW) { if (pt && mine(G.models[G.placeW.id].side)) clickWatcher(pt); return; }
   if (G.vinePick) { if (pt && mine(G.models[G.vinePick.caster].side)) clickVine(pt); return; }
+  if (G.backPick) {   // a Back Away the losing player makes by hand after a Duel. Checked before blocked(): the NPC can hold the
+    // priority in the Fight Phase, which closes the board for every other click, but not this one
+    const b = G.backPick, bm = G.models[b.id];
+    if (!bm || !mine(bm.side) || !pt) return;
+    // the player points the way: the legal line nearest to the direction of the tap is taken (within 30°)
+    const ang = (x, z) => Math.atan2(x - bm.x, z - bm.z), a0 = ang(pt.x, pt.z);
+    const off = c => { let d = Math.abs(ang(c.x, c.z) - a0) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
+    let best = null, bd = 1e9;
+    for (const c of b.all) { const d = off(c); if (d < bd) { bd = d; best = c; } }
+    if (!best || Math.hypot(pt.x - bm.x, pt.z - bm.z) < .25 || bd > Math.PI / 6) return flash(`${nm(bm)} can only Back Away 1″ in a straight line: tap in the direction you want it to go.`);
+    G.backPick = null; syncBackPick(); netSnapSoon(); b.res(best); return;
+  }
   if (G.phase === 'over' || blocked()) { if (model) select(model.id); return; }
   if (G.lightning && pt) { if (!mine('evil')) return; return doLightning(pt); }
   if (G.compel && pt) { if (!mine(G.models[G.compel.caster].side)) return; return doCompel(pt.x, pt.z); }
@@ -6341,17 +6354,6 @@ async function clickAt(model, pt, shift) {
     const pk = G.pick; return castResolve(c, pk.key, pk.cv, pk.nd, model);
   }
   const s = selM();
-  if (G.backPick) {   // a Back Away the losing player makes by hand after a Duel
-    const b = G.backPick, bm = G.models[b.id];
-    if (!bm || !mine(bm.side) || !pt) return;
-    // the player points the way: the legal line nearest to the direction of the click (within about 6°) is taken
-    const ang = (x, z) => Math.atan2(x - bm.x, z - bm.z), a0 = ang(pt.x, pt.z);
-    const off = c => { let d = Math.abs(ang(c.x, c.z) - a0) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
-    let best = null, bd = 1e9;
-    for (const c of b.all) { const d = off(c); if (d < bd) { bd = d; best = c; } }
-    if (!best || Math.hypot(pt.x - bm.x, pt.z - bm.z) < .25 || bd > .11) return flash(`${nm(bm)} can only Back Away 1″ in a straight line: tap in the direction you want it to go.`);
-    G.backPick = null; syncBackPick(); netSnapSoon(); b.res(best); return;
-  }
   if (G.phase === 'deploy' && G.dep && G.dep.stage === 'objectives') {
     if (!mine(G.dep.who)) return;
     if (pt && !model) return depPlaceObj(G.dep.who, pt.x, pt.z);
