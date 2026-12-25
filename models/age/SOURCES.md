@@ -79,3 +79,7 @@ Sculpt hash OK for all nine. Turns and in-game checks still to do.
 | gothmog.glb | Gothmog | LOTR_Evil, e0f6afa4 (4,193 triangles, low) | 25 mm |
 
 Twijfelgevallen: Gothmog and Wraith C are very low in triangles, so they may look rough; check in game. Black Numenorean Marshal comes from LOTR_Evil, not MESBG_Cleaned.
+
+Mordor Warg sword: no plain Mordor Warg Rider sword model in the index. The Warg Marauder (314cad97) is a Moria unit, so it is not used; the Mordor Warg sword stays code-built and is listed for Markus.
+
+Bn Warrior (Great Eye): this file is bn_warrior_ge_sword.glb, a separate copy from the Legions file bn_warrior_sword.glb on main. It is turned 180° to face Good. Kept apart because the two armies had different files.
