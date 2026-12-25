@@ -32,7 +32,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/usage.js` | Anonymous usage counts. Sent only from the public `github.io` site. `window.WTUSE`. |
 | `tests/*.spec.js` | Playwright tests, one file per topic. `tests/helpers.js` has `openApp` and `startSmall`. |
 | `playwright.config.js`, `package.json` | Test setup. `npm test` runs Playwright. The app itself needs nothing from npm. |
-| `.github/workflows/tests.yml` | CI: four test shards per pull request and on `main`. |
+| `.github/workflows/tests.yml` | CI: ten test shards per pull request and on `main`. |
 | `tools/base/` | One-off Python and Node scripts that prepared the GLB models (cutting, decimating, recolouring). Not used by the app. Needs `trimesh`, `numpy`, `Pillow`, and `@gltf-transform/*` for the `.cjs` script. |
 | `models/` | The sculpted figures the app loads (`*_far_*.glb` for the table, `*_close_*.glb` for close-ups). |
 | `docs/maps/`, `docs/ui-redesign/` | Screenshots of the battlefields and of the redesigned screens. Not used by the app. |

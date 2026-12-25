@@ -97,3 +97,15 @@ test('“Back on your horses”: Háma takes the horse of a Rider in base contac
   });
   expect(r).toEqual({ before: 0, after: 1, gimli: 0, busy: 0, swapped: true, horse: 'horse', bases: [.8, .5], rider: false });
 });
+
+test('“Back on your horses”: the button on the card makes the swap', async ({ app }) => {
+  const { page, errors } = app;
+  await start(page, [THEODEN, wb('hama')]);
+  await page.evaluate(() => {
+    const G = ENGINE.G, g = u => G.models.find(m => m.uid === u), h = g('hama'), rd = g('rider_rohan');
+    h.x = 0; h.z = 15; rd.x = 0; rd.z = 15 - h.r - rd.r - .005; h.st.moved = 3; G.phase = 'move'; G.active = 'good'; G.cur = h.id; G.ver++; ENGINE.select(h.id); ENGINE.refresh();
+  });
+  await page.evaluate(() => document.querySelector('#card [data-act^="gethorse:"]').click());
+  expect(await page.evaluate(() => { const g = u => ENGINE.G.models.find(m => m.uid === u); return [!!g('hama').mount, !!g('rider_rohan').mount]; })).toEqual([true, false]);
+  expect(errors).toEqual([]);
+});
