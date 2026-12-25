@@ -95,7 +95,8 @@ const MOUNTS = {
   shadowfax:      { naam: 'Shadowfax',      mv: 12, f: 3, s: 4, d: 5, a: 0, w: 1, c: 5, base: 40, look: 'horse', white: 1, mwf: [0, 2, 1], mearas: 1 },
   galadhrimSteed: { naam: 'Galadhrim Steed', mv: 10, f: 2, s: 3, d: 5, a: 0, w: 1, c: 7, base: 40, look: 'horse', barded: 1, elvish: 1, woodland: 1 },
   asfaloth:       { naam: 'Asfaloth',       mv: 12, f: 3, s: 3, d: 4, a: 0, w: 1, c: 6, base: 40, look: 'horse', white: 1, mwf: [0, 1, 1], woodland: 1 },
-  warg:           { naam: 'Warg',           mv: 10, f: 3, s: 4, d: 4, a: 1, w: 1, c: 8, base: 40, look: 'warg' }
+  warg:           { naam: 'Warg',           mv: 10, f: 3, s: 4, d: 4, a: 1, w: 1, c: 8, base: 40, look: 'warg' },
+  fellwarg:       { naam: 'Fell Warg',      mv: 10, f: 3, s: 4, d: 4, a: 1, w: 1, c: 8, base: 40, look: 'warg', flags: { fellSight: 1 } }
 };
 
 /* Profiles. stats: mv f sh s d a w c i (c/i as target number, 4 = 4+). mwf = Might/Will/Fate. */
