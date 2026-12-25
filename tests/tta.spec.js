@@ -33,7 +33,7 @@ test.describe('army lists', () => {
 
   test('profiles and options follow Tabletop Admiral', async ({ app }) => {
     const r = await app.page.evaluate(() => ({
-      rohanHorse: UNITS.cap_rohan.opts.some(o => o.mount),
+      rohanHorse: UNITS.cap_rohan.opts.some(o => o.mount && (!o.onlyIn || o.onlyIn.includes('MOTW'))),   // in Men of the West he has no horse
       orcWarg: UNITS.orc_cap.opts.some(o => o.mount),
       chiefInt: UNITS.chieftain.stats[8],
       legacy: ['rumil', 'orophin', 'guard_gc', 'gal_knight', 'sentinel'].filter(k => UNITS[k].legacy)
