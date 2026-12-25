@@ -21,8 +21,8 @@ const PRESETS = {
   ],
   FI: [
     { hero: 'theodred', opts: ['brego', 'sh'], f: [['rider_rohan', '', 6]] },
-    { hero: 'elfhelm', opts: ['horse'], f: [['w_rohan', 'shts', 5], ['w_rohan', 'sh', 3]] },
-    { hero: 'grimbold', opts: [], f: [['w_rohan', 'sh', 10], ['w_rohan', 'bow', 3]] }
+    { hero: 'elfhelm', opts: ['horse'], f: [['w_rohan', 'shts', 5], ['w_rohan', 'sh', 3], ['w_rohan', 'bow', 1]] },
+    { hero: 'grimbold', opts: [], f: [['w_rohan', 'sh', 10], ['w_rohan', 'bow', 2]] }
   ],
   FP: [
     { hero: 'aragorn_strider', opts: [], f: [] },
