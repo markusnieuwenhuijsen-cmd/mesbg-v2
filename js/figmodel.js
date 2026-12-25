@@ -73,6 +73,8 @@
   }
   // which sculpted model a figure takes, from its gear (bow first, then spear, else sword)
   function kindOf(m) {
+    // a unit whose sculpts depend on its wargear names the kind itself (pick in its js/figs file)
+    const pk = FILES[m.uid] && FILES[m.uid].pick && m.gear ? FILES[m.uid].pick(m) : null; if (pk && FILES[m.uid][pk]) return pk;
     // a mounted rider with a banner in place of the lance: its own sculpt (kind 'mountedBanner'), if it has one
     if (m.mount && m.mount.alive && m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].mountedBanner) return 'mountedBanner';
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].beast && (MOUNTS[m.mount.key] || {}).look === 'fellbeast') return 'beast';
@@ -112,7 +114,7 @@
       const list = [];
       for (const uid of [...new Set(uids)]) {
         if (!FILES[uid]) continue;
-        for (const [kind, k] of Object.entries(FILES[uid])) if (kind !== 'own' && !(cache[uid] && cache[uid][kind])) list.push([uid, kind, k]);
+        for (const [kind, k] of Object.entries(FILES[uid])) if (kind !== 'own' && kind !== 'pick' && !(cache[uid] && cache[uid][kind])) list.push([uid, kind, k]);
       }
       const all = Promise.all(list.map(([uid, kind, k]) => gltf(k.far).then(far => {
         if (far) { cache[uid] = cache[uid] || {}; cache[uid][kind] = { far, base: measure(far), close: null, closeBase: null, closing: false, url: k }; }
@@ -123,7 +125,7 @@
     // true while a unit's files are not all in (the army builder asks before it draws a portrait)
     pending(uid) {
       if (!FILES[uid] || location.protocol === 'file:') return false;
-      return Object.keys(FILES[uid]).some(kind => kind !== 'own' && !(cache[uid] && cache[uid][kind]));
+      return Object.keys(FILES[uid]).some(kind => kind !== 'own' && kind !== 'pick' && !(cache[uid] && cache[uid][kind]));
     },
     // true when a figure is drawn differently now than when it was built (a mount was lost, or a file has arrived)
     stale(m, g) {
@@ -179,7 +181,7 @@
       close.visible = false;
       holder.add(far); holder.add(close);
       // the Lothlórien banner (the cloth is picked as in models.js), on the back of a sculpt that has none
-      if (m.gear && m.gear.banner && kind !== 'banner') bannerPole(holder, Object.assign({}, m.gear, { bannerKind: 'lorien' }));
+      if (m.gear && m.gear.banner && kind !== 'banner' && kind !== 'mountedBanner') bannerPole(holder, Object.assign({}, m.gear, { bannerKind: 'lorien' }));
       g.userData.lod = { far, close }; g.userData.holder = holder; g.userData.key = m.uid + '|' + kind; g.userData.r = r;
       g.userData.upgraded = !!c.close;
       live.add(g);
