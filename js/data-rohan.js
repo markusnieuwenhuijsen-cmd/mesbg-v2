@@ -1,6 +1,6 @@
 /* War Table – Kingdom of Rohan (data only, step 1). Profiles, points, options, Heroic tiers and special-rule names
    from Tabletop Admiral (game data 2026.12.23.00, faction "Kingdom of Rohan"). Rule texts are TTA's own definitions.
-   Not yet registered in UNITS or OPEN_LISTS: the army stays closed until its rules are built and tested.
+   Registered in UNITS and OPEN_LISTS (kingdom_of_rohan) once every unit has a checked model.
    Stats are [Move, Fight, Shoot, Strength, Defence, Attacks, Wounds, Courage, Intelligence]; mwf = [Might, Will, Fate]. */
 
 const ROHAN_UNITS = {
@@ -83,7 +83,7 @@ const ROHAN_WARRIORS = {
     opts: [{ name: 'Banner', pts: 25, choose: 'a' }, { name: 'Throwing spears', pts: 2, choose: 'a' }] }
 };
 
-/* Registration (not open yet: OPEN_LISTS has no KR, so the builder does not offer the army).
+/* Registration (open to players: listed in OPEN_LISTS as kingdom_of_rohan).
    Only units that already have a figure are registered here: Éomer, Captain of Rohan and Warrior of Rohan (Men of the West
    units, reused). The other Rohan heroes and the Rider and Outrider warriors wait for their models (see ROHAN_UNITS). */
 Object.assign(ARMY, {
