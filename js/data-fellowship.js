@@ -1,6 +1,6 @@
 /* War Table – The Fellowship (data only). Profiles, points, options, Heroic tiers and special-rule names from
    Tabletop Admiral (game data 2026.12.23.00, faction "The Fellowship"). Rule texts are TTA's own definitions.
-   Not yet registered as an army: OPEN_LISTS has no Fellowship entry, so the builder does not offer it.
+   Open to players (OPEN_LISTS: the_fellowship).
    Stats are [Move, Fight, Shoot, Strength, Defence, Attacks, Wounds, Courage, Intelligence]; mwf = [Might, Will, Fate]. */
 
 Object.assign(UNITS, {
