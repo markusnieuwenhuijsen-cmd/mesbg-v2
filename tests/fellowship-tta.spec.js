@@ -50,7 +50,10 @@ test.describe('The Fellowship next to Tabletop Admiral', () => {
     });
     expect(r).toEqual({ wbs: 1, captains: ['aragorn_strider'], general: ['aragorn_strider'] });
   });
+});
 
+test.describe('The Fellowship: a saved army', () => {
+  test.use({ http: true });   // from a file the browser may forget what it saved when the page refreshes
   test('a saved army with King Elessar in The Fellowship gets Aragorn (Strider)', async ({ app }) => {
     const { page } = app;
     await page.evaluate(() => { sessionStorage.setItem('WT_KEEP', '1'); const R = JSON.parse(localStorage.getItem('wartable-roster')) || {}; localStorage.setItem('wartable-roster', JSON.stringify(Object.assign(R, { legacy: true, limit: 500, scenario: 'to_the_death', mode: 'npc', you: 'good', lists: { good: 'FP', evil: 'WH' }, sides: { good: [{ hero: 'aragorn', opts: ['ahorse'], f: [] }], evil: [] } }))); });
