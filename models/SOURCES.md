@@ -190,6 +190,23 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | lom_haradrim_warrior_spear.glb | MESBG_Cleaned | Haradrim Warrior: Spear | f878d622 | 74ed2c1bb839c626 | 25 mm |
 | lom_easterling_captain.glb | MESBG_Cleaned | Easterling Captain: | 07677443 | 921f9550cfefbb78 | 25 mm |
 
+## Army of Gundabad (linked 2026-12-25, Markus said yes to linking; see the Gundabad PR)
+| File | Model | Source (Markus's MESBG pack) | Collection | Model id |
+|---|---|---|---|---|
+| gund_azog.glb | Azog, the Defiler: Heavy Armour | models/MESBG_Cleaned/Azog_the_Defiler_Heavy_Armour__788c6821.glb | MESBG_Cleaned | 788c6821 |
+| gund_bolg.glb | Bolg, Spawn of Azog | models/MESBG_Cleaned/Bolg_Spawn_of_Azog__1ebd6b07.glb | MESBG_Cleaned | 1ebd6b07 |
+| gund_bolg_warg.glb | Bolg, Spawn of Azog: Fell Warg | models/MESBG_Cleaned/Bolg_Spawn_of_Azog_Fell_Warg__0e65f49c.glb | MESBG_Cleaned | 0e65f49c |
+| gund_orc_captain.glb | Gundabad Orc Captain | models/Hobbit_Evil/Gundabad_Orc_Captain__64bc4f42.glb | Hobbit_Evil | 64bc4f42 |
+| gund_berserker.glb | Gundabad Berserker | models/MESBG_Cleaned/Gundabad_Berserker__8305d2fc.glb | MESBG_Cleaned | 8305d2fc |
+| gund_w_shield.glb | Gundabad Orc Warrior: Shield | models/MESBG_Cleaned/Gundabad_Orc_Warrior_Shield__573f30b1.glb | MESBG_Cleaned | 573f30b1 |
+| gund_w_spear.glb | Gundabad Orc Warrior: Spear | models/MESBG_Cleaned/Gundabad_Orc_Warrior_Spear__9441a63f.glb | MESBG_Cleaned | 9441a63f |
+| gund_w_banner.glb | Gundabad Orc Warrior: Banner and shield (turned 180° about Y) | models/MESBG_Cleaned/Gundabad_Orc_Warrior_Banner_and_shield__0035b692.glb | MESBG_Cleaned | 0035b692 |
+| gund_berserker_2h.glb | Gundabad Berserker: Two-handed weapon | models/MESBG_Cleaned/Gundabad_Berserker_Two-handed_weapon__07fd456e.glb | MESBG_Cleaned | 07fd456e |
+| gund_troll_scythe.glb | Gundabad Troll: Scythe Gauntlets | models/MESBG_Cleaned/Gundabad_Troll_Scythe_Gauntlets__c0948d98.glb | MESBG_Cleaned | c0948d98 |
+| gund_azog_flail.glb | Azog, the Defiler: Stone Flail, Heavy Armour | models/MESBG_Cleaned/Azog_the_Defiler_Stone_Flail_Heavy_Armour__5a1dc2ec.glb | MESBG_Cleaned | 5a1dc2ec |
+| gund_troll.glb | Gundabad Troll: Crushing Club (turned 180° about Y) | models/MESBG_Cleaned/Gundabad_Troll_Crushing_Club__d46e865b.glb | MESBG_Cleaned | d46e865b |
+| gund_war_bat.glb | War Bat (a bat on a rock; turned 290° about Y) | models/MESBG_Cleaned/War_Bat__04162380.glb | MESBG_Cleaned | 04162380 |
+
 ## Captain of Númenor (choice 2 of the Captain pictures, Markus's reply "doe maar gewoon voor nu")
 models/cap_num_tts.glb is now the pack's Captain of Númenor on foot, without the rock: LOTR_Good 39e4ee41, fixed with fix_model.py at 25 mm. The previous file (MESBG_Cleaned cfd14cec, with the light rock on its base) is in the git history before this commit, so it can be put back if Markus meant option 1.
 

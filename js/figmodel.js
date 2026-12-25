@@ -88,6 +88,8 @@
     if (m.mount && m.mount.alive && m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].mountedBanner) return 'mountedBanner';
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].beast && (MOUNTS[m.mount.key] || {}).look === 'fellbeast') return 'beast';
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].mounted) return m.gear && m.gear.missile ? 'mounted' : (FILES[m.uid].mountedSh ? 'mountedSh' : 'mounted');
+    // a weapon option with its own sculpt (Azog's Stone Flail, the Gundabad Troll's Scythe Gauntlets)
+    for (const k of ['flail', 'scythe']) if (m.gear && m.gear[k] && FILES[m.uid] && FILES[m.uid][k]) return k;
     if (m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].banner) return 'banner';
     // a drum on the gear: the drummer's own model carries the drum (its file is kind 'drum')
     if (m.gear && m.gear.drum && FILES[m.uid] && FILES[m.uid].drum) return 'drum';
