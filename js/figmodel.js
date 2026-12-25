@@ -34,7 +34,7 @@
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
   const NOT_SHOWN = ['banner', 'horn', 'drum'];
   const CARRIES_BANNER = ['banner', 'mountedBanner'];   // the kinds whose sculpt holds a banner itself
-  const NOT_FILES = ['own', 'pick'];                    // entries of a unit in the table that are not a kind of model
+  const NOT_FILES = ['own', 'pick', 'seats'];                    // entries of a unit in the table that are not a kind of model
   const bannedKnight = m => m.uid === 'gal_knight' && kindOf(m).indexOf('mounted') === 0;   // his sculpt has no banner: one is added
   const NEAR = 6;                  // distance (game units) at which the close-up version takes over
   const cache = {};                // cache[uid][kind] = { far, base, close, closeBase, url }
@@ -44,7 +44,11 @@
   // the base disc of a loaded file: its centre and its width, from the lowest slice of the mesh (the cloak and
   // horse above it are ignored). Returned in the file's own units.
   function measure(scene) {
-    scene.updateMatrixWorld(true);
+    // a file whose base was made to the rule size holds it as a node of its own: only that node counts, because a
+    // trunk or a tail that hangs low beside the base would make it look wider
+    let disc = null;
+    scene.updateMatrixWorld(true); scene.traverse(o => { if (!disc && /^uniform_base/.test(o.name)) disc = o; });
+    if (disc) scene = disc;
     let minY = Infinity, maxY = -Infinity; const pts = [];
     const v = new THREE.Vector3();
     scene.traverse(o => {
@@ -112,13 +116,20 @@
   }
   // how far the sculpted figure sinks into the table: its shared base then rests on the grass, not above it
   const SINK = 0;
+  const hideBase = scene => scene.traverse(o => { if (/^(uniform_base|grass_top)/.test(o.name)) o.visible = false; });
   const FigModel = {
+    // where a rider stands on a sculpted War Beast, [x, z, height]; null when the Beast is code-built. This is only where he is
+    // drawn: line of sight and falls keep the seats in the unit's data
+    seat(m, beast) {
+      const seats = beast && (FILES[beast.uid] || {}).seats;
+      return seats && FigModel.applies(beast) ? seats[Math.min(m.seat || 0, seats.length - 1)] : null;
+    },
     // another file (js/figs-*.js) adds the sculpted units of its army: spec maps kind -> {far, close}
     register(uid, spec) { FILES[uid] = Object.assign({}, FILES[uid] || {}, spec); },
     ready(uid) { return !!cache[uid]; },
     // a figure is drawn sculpted only if its kind of model is loaded and it stands on its own base
     applies(m) {
-      return m.on == null && !!cache[m.uid] && !!cache[m.uid][kindOf(m)] && FigModel.covers(m);
+      return !!cache[m.uid] && !!cache[m.uid][kindOf(m)] && FigModel.covers(m);
     },
     // true when the file table has a model for this figure with this gear (whether it has loaded or not)
     covers(m) {
@@ -159,7 +170,7 @@
     stale(m, g) {
       const want = FigModel.aboard(m) ? 'aboard' : FigModel.applies(m) ? m.uid + '|' + kindOf(m) : null;
       const have = g && (g.userData.lod || g.userData.key === 'aboard') ? g.userData.key : null;
-      return want !== have;
+      return want !== have || (!!want && want !== 'aboard' && g.userData.aboard !== (m.on != null));
     },
     // loads the close-up file of one kind once; figures already on the table get it when it arrives
     upgradeClose(uid, kind) {
@@ -175,6 +186,7 @@
           ud.upgraded = true;
           const old = ud.lod.close, nc = scene.clone(true);
           const sc = 2 * ud.r / c.closeBase.diam; nc.scale.setScalar(sc); nc.position.set(-c.closeBase.cx * sc, -c.closeBase.minY * sc, -c.closeBase.cz * sc); nc.visible = old.visible;
+          if (ud.aboard) hideBase(nc);
           ud.holder.remove(old); ud.holder.add(nc); ud.lod.close = nc;
         }
       });
@@ -201,7 +213,8 @@
       const kind = kindOf(m), c = cache[m.uid][kind];
       const g = new THREE.Group();
       // the sculpted base replaces the code base; only the team-colour ring stays, as on every base
-      g.add(part(G3.tor(r * .99, .02, Math.PI * 2), M(team, { roughness: .45, metalness: .2 }), 0, .01, 0, Math.PI / 2));
+      const aboard = m.on != null;   // a rider on a War Beast stands on its deck: no base and no ring under him
+      if (!aboard) g.add(part(G3.tor(r * .99, .02, Math.PI * 2), M(team, { roughness: .45, metalness: .2 }), 0, .01, 0, Math.PI / 2));
       // body sits at .13 so that setProne() (which moves body by .13 or .25) still stands the figure on the table
       const body = new THREE.Group(); body.position.y = .13; g.add(body);
       const holder = new THREE.Group(); holder.position.y = -.13 - SINK; body.add(holder);   // the sculpted base sits at table level
@@ -210,6 +223,7 @@
       // until the close-up file has loaded, the far model stands in for it
       const close = (c.close || c.far).clone(true);
       far.scale.setScalar(s); close.scale.setScalar(s);
+      if (aboard) { hideBase(far); hideBase(close); }
       // the base disc, not the whole figure, sits on the centre of the ring
       const b = c.base, pf = [-b.cx * s, -b.minY * s, -b.cz * s];
       far.position.set(pf[0], pf[1], pf[2]);
@@ -219,7 +233,7 @@
       holder.add(far); holder.add(close);
       // a banner in the cloth of its army, on the back of a sculpt that has none ('sculptBanner' in own: this sculpt has one)
       if (m.gear && m.gear.banner && !CARRIES_BANNER.includes(kind) && !(FILES[m.uid].own || []).includes('sculptBanner')) bannerPole(holder, { bannerKind: bannerKindOf(m) });
-      g.userData.lod = { far, close }; g.userData.holder = holder; g.userData.key = m.uid + '|' + kind; g.userData.r = r;
+      g.userData.lod = { far, close }; g.userData.holder = holder; g.userData.key = m.uid + '|' + kind; g.userData.r = r; g.userData.aboard = aboard;
       g.userData.upgraded = !!c.close;
       live.add(g);
       const hh = m.height + .1;

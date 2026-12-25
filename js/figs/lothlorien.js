@@ -2,15 +2,18 @@
 (function () {
   const { SETS } = window.FigFiles;
   // the Galadhrim Warrior with a banner: Markus's own model, which carries its own banner (no banner is added in code)
-  const gal_w = Object.assign({}, SETS, { banner: { far: 'models/gal_banner_far_512.glb', close: 'models/gal_banner_close_1k.glb' } });
+  const gal_w = Object.assign({}, SETS, { banner: { far: 'models/gal_banner_far_512.glb', close: 'models/gal_banner_close_1k.glb' }, own: ['horn'] });
   FigFiles.add({
     gal_w,
     // the Lothlorien Warrior: its bow (archer) or its Wood Elf spear (spear); a bow is shown first, as on every Elf
     lor_w: { archer: { far: 'models/lor_archer_far_512.glb', close: 'models/lor_archer_close_1k.glb' },
              spear: { far: 'models/lor_spear_far_512.glb', close: 'models/lor_spear_close_1k.glb' },
-             sword: { far: 'models/lor_sword_far_512.glb', close: 'models/lor_sword_close_1k.glb' } },
+             sword: { far: 'models/lor_sword_far_512.glb', close: 'models/lor_sword_close_1k.glb' },
+             own: ['banner'] },   // no banner bearer among the models: the banner is added on a pole
+    stormcaller: { sword: { far: 'models/stormcaller_tts.glb', close: 'models/stormcaller_tts.glb' } },
     // the Galadhrim Court Guard: Markus's own model (spear kind, as his gear); it no longer borrows the Galadhrim spear
-    guard_gc: { spear: { far: 'models/guard_gc_far_512.glb', close: 'models/guard_gc_close_1k.glb' } },
+    guard_gc: { spear: { far: 'models/guard_gc_far_512.glb', close: 'models/guard_gc_close_1k.glb' },
+                banner: { far: 'models/guard_gc_banner_tts.glb', close: 'models/guard_gc_banner_tts.glb' } },
     // the Wood Elf Sentinel: its own bow model (the Sentinel always carries a bow)
     sentinel: { archer: { far: 'models/sentinel_far_512.glb', close: 'models/sentinel_close_1k.glb' } },
     // Galadriel, Lady of Light: her own model on foot, as a Hero (her crown and gear as on every Hero)
