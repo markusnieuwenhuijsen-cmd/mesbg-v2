@@ -160,7 +160,7 @@ Object.assign(UNITS, {
     opts: [] },
 });
 
-Object.assign(ARMY.MT.heroes, {cirion: 'fortitude',knight_wt: 'fortitude',hurin: 'valour',ingold: 'fortitude',boromir_wt: 'valour',faramir: 'valour',denethor: 'valour',irolas: 'fortitude'});
+Object.assign(ARMY.MT.heroes, {cirion: 'fortitude',knight_wt: 'fortitude',hurin: 'valour',ingold: 'fortitude',boromir_wt: 'valour',faramir: 'valour',irolas: 'fortitude'});
 
 /* Rule texts for the sheet: [text, built]. Built means the rule's effect is in the engine and has a test. Rules that are not
    built show as "no" on the sheet. A name that another army already defines keeps its text. */

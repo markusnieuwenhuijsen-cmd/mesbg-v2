@@ -168,13 +168,11 @@ test.describe('Minas Tirith: Leader warband rules in the builder', () => {
     expect(app.errors).toEqual([]);
   });
 
-  test('a Guard of the Fountain Court may join only Denethor', async ({ app }) => {
+  test('a Guard of the Fountain Court may not join a Hero who is not a Leader (Guard of the Fountain Court)', async ({ app }) => {
     const { page } = app;
     await page.evaluate(() => { WTB.R.lists.good = 'MT'; WTB.R.sides.good = []; WTB.R.limit = 1000; WTB.save(); window.showScreen('scrBuild'); });
     const bad = await page.evaluate(() => WTB.check('good', { good: [{ hero: 'irolas', opts: [], f: [{ uid: 'fountain_guard', n: 1 }] }] }, WTB.R.lists, 1000).err);
     expect(bad.some(e => e.startsWith('Guard of the Fountain Court may only join the warband of a Leader (Guard of the Fountain Court) Hero'))).toBe(true);
-    const ok = await page.evaluate(() => WTB.check('good', { good: [{ hero: 'denethor', opts: [], f: [{ uid: 'fountain_guard', n: 1 }] }] }, WTB.R.lists, 1000).err);
-    expect(ok.filter(e => e.includes('Fountain Court'))).toEqual([]);
     expect(app.errors).toEqual([]);
   });
 });

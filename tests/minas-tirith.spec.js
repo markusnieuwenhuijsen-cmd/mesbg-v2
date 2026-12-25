@@ -18,7 +18,7 @@ test.describe('Minas Tirith group 1: units and sample army', () => {
     expect(pts).toEqual(TTA_PTS);
   });
 
-  test('the army is registered but not open, and its sample army is on the table', async ({ app }) => {
+  test('the army is open, and its sample warband is on the table', async ({ app }) => {
     const { page } = app;
     await startSmall(page, { sides: MT_SAMPLE });
     const r = await page.evaluate(() => ({
@@ -27,7 +27,7 @@ test.describe('Minas Tirith group 1: units and sample army', () => {
       good: ENGINE.G.models.filter(m => m.side === 'good').map(m => m.uid)
     }));
     expect(r.armyKeys).toBe(true);
-    expect(r.open).toBe(false);
+    expect(r.open).toBe(true);
     expect(r.good.filter(u => u === 'w_mt').length).toBe(4);
     expect(r.good.filter(u => u === 'citadel_guard').length).toBe(2);
     expect(r.good).toContain('knight_mt');
@@ -39,10 +39,12 @@ test.describe('Minas Tirith group 1: units and sample army', () => {
     const { page } = app;
     const r = await page.evaluate(names => ({
       pts: Object.fromEntries(names.map(n => [n, UNITS[n] && UNITS[n].pts])),
-      inArmy: names.every(n => n in ARMY.MT.heroes)
+      inArmy: names.filter(n => n !== 'denethor').every(n => n in ARMY.MT.heroes),
+      denethorOut: !('denethor' in ARMY.MT.heroes)   // Denethor is not in the list until his Broken Mind is built
     }), Object.keys(HERO_PTS));
     expect(r.pts).toEqual(HERO_PTS);
     expect(r.inArmy).toBe(true);
+    expect(r.denethorOut).toBe(true);
   });
 
   test('a sample warband with the group 2 heroes can be placed', async ({ app }) => {
