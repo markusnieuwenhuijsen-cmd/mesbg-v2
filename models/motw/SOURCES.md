@@ -1,7 +1,7 @@
 # Men of the West models: sources
 
 These sculpts come from the Tabletop Simulator Steam Workshop collections in the index MESBG_models.json
-(Markus's PC, 2026-12-24). They were converted to GLB, textures kept, facing and bases adjusted in our files.
+(the project owner's PC, 2026-12-24). They were converted to GLB, textures kept, facing and bases adjusted in our files.
 The original makers and licences are not confirmed in the index (see the index README). Remove a file, or the
 whole folder, if a maker objects.
 

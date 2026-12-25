@@ -1,7 +1,7 @@
 /* Lothlórien (and Galadhrim) sculpted figures: the units of the Lothlórien and Galadhrim lists. See figmodel.js. */
 (function () {
   const { SETS } = window.FigFiles;
-  // the Galadhrim Warrior with a banner: Markus's own model, which carries its own banner (no banner is added in code)
+  // the Galadhrim Warrior with a banner: the project owner's own model, which carries its own banner (no banner is added in code)
   const gal_w = Object.assign({}, SETS, { banner: { far: 'models/gal_banner_far_512.glb', close: 'models/gal_banner_close_1k.glb' } });
   FigFiles.add({
     gal_w,
@@ -9,7 +9,7 @@
     lor_w: { archer: { far: 'models/lor_archer_far_512.glb', close: 'models/lor_archer_close_1k.glb' },
              spear: { far: 'models/lor_spear_far_512.glb', close: 'models/lor_spear_close_1k.glb' },
              sword: { far: 'models/lor_sword_far_512.glb', close: 'models/lor_sword_close_1k.glb' } },
-    // the Galadhrim Court Guard: Markus's own model (spear kind, as his gear); it no longer borrows the Galadhrim spear
+    // the Galadhrim Court Guard: the project owner's own model (spear kind, as his gear); it no longer borrows the Galadhrim spear
     guard_gc: { spear: { far: 'models/guard_gc_far_512.glb', close: 'models/guard_gc_close_1k.glb' } },
     // the Wood Elf Sentinel: its own bow model (the Sentinel always carries a bow)
     sentinel: { archer: { far: 'models/sentinel_far_512.glb', close: 'models/sentinel_close_1k.glb' } },
