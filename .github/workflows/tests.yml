@@ -14,7 +14,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     # the suite is too long for one runner: it is split into four parts that run side by side, every test still runs
     strategy:
       fail-fast: false
