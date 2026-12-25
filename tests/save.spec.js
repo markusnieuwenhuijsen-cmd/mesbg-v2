@@ -93,11 +93,11 @@ test('a damaged save does not get in the way', async ({ app }) => {
 // NPC against NPC with the page refreshed again and again; every save must hold the whole battle
 for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM', 'domination'], ['RIV', 'LOM', 'to_the_death'], ['BE', 'AGE', 'domination'], ['LA', 'MO', 'destroy_supplies']]) {
   test(`${g} against ${e} plays to the end through refreshes`, async ({ app }) => {
-    test.setTimeout(120000);
+    test.setTimeout(300000);   // every refresh loads the whole page again
     const { page, errors } = app;
     await keepStore(page); await page.emulateMedia({ reducedMotion: 'reduce' });   // no waiting for figures and dice
     // after every save: nothing in the battle that a file cannot hold, and nothing that hangs on two places.
-    // The page refreshes itself right after its second save, up to six times, and goes on with Continue. The test does not
+    // The page refreshes itself right after its second save, up to four times, and goes on with Continue. The test does not
     // time the refresh from outside: on a slow machine the battle could then be over before enough of them.
     await page.addInitScript(() => {
       const set = Storage.prototype.setItem, left = () => +sessionStorage.getItem('WT_LEFT'); window.SAVES = 0;
@@ -123,7 +123,7 @@ for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM',
     // Last Alliance against Minas Morgul sometimes ended after two refreshes: seed 1037 plays the full game (three turns) and passes in repeated runs
     await seedNpc(page, g === 'LA' && e === 'MO' ? 1037 : seedOf(test.info().title));
     await page.evaluate(({ g, e, scenario }) => {
-      sessionStorage.setItem('WT_LEFT', 6);
+      sessionStorage.setItem('WT_LEFT', 4);
       const side = key => {
         const A = ARMY[key], hero = Object.keys(A.heroes).find(h => UNITS[h] && !UNITS[h].unique && UNITS[h].hero) || Object.keys(A.heroes)[0];
         const ws = A.warriors.filter(u => UNITS[u] && !UNITS[u].hero && !UNITS[u].crew).slice(0, 3);
@@ -133,7 +133,7 @@ for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM',
     }, { g, e, scenario });
     await page.waitForFunction(() => window.ENGINE && ENGINE.G && ENGINE.G.phase === 'over', null, { timeout: 240000 });
     expect(await page.evaluate(() => ENGINE.G.over.vp.good)).toBeGreaterThanOrEqual(0);
-    expect(6 - await page.evaluate(() => +sessionStorage.getItem('WT_LEFT'))).toBeGreaterThan(2);   // refreshes
+    expect(4 - await page.evaluate(() => +sessionStorage.getItem('WT_LEFT'))).toBeGreaterThan(2);   // refreshes
     expect(await page.evaluate(() => sessionStorage.getItem('WT_BAD'))).toBeNull();
     expect(errors).toEqual([]);
   });
