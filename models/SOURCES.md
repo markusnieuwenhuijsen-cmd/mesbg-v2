@@ -154,7 +154,6 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | lom_gothmog_warg.glb | MESBG_Cleaned | Gothmog, Lieutenant of Sauron: Warg | 6bf66a39 | d79bf26a37e38b52 | 40 mm |
 | lom_ringwraith_fb.glb | MESBG_Cleaned | Ringwraith C: Armoured fell beast | 1ffd8ff4 | 72866ee09609a9bc | 60 mm |
 | lom_royal_mumak.glb | MESBG_Cleaned | Royal War Mumak: | 516c2be9 | 596ad41ef92a52fc | 160 mm |
-| lom_mumak.glb | MESBG_Cleaned | Mumak | 32e11b7a | 9208199d2d74ad05 | 160 mm |
 | lom_bn_marshal_horse.glb | MESBG_Cleaned | Black Númenórean Marshal: Armoured horse | 96463b21 | e3e37c13264d4997 | 40 mm |
 | lom_haradrim_taskmaster.glb | MESBG_Cleaned | Haradrim Taskmaster: | a1a36f03 | 662e982eeaa39766 | 25 mm |
 | lom_raza.glb | MESBG_Cleaned | Raza, Fang of the Serpent: | d1834739 | 5143fcc19efc6b5d | 25 mm |
@@ -235,3 +234,37 @@ The cavalry that was on a 25 mm base (and so drawn 1.6 times too large) was fixe
 | cor_ballista.glb | Corsair Ballista (turned 127° about Y) | models/MESBG_Cleaned/Corsair_Ballista__5e7d4703.glb | MESBG_Cleaned | 5e7d4703 |
 | cor_siege_veteran.glb | Corsair Siege Veteran (turned -135° about Y) | models/MESBG_Cleaned/Corsair_Siege_Veteran__e5564bbe.glb | MESBG_Cleaned | e5564bbe |
 | cor_siege_crew.glb | Corsair Siege Crew, listed in the pack's index as the same sculpt as the Mordor Orc Siege Crew (turned 180° about Y) | models/MESBG_Cleaned/Mordor_Orc_Siege_Crew__cf5cf56f.glb | MESBG_Cleaned | cf5cf56f |
+
+## Units that had no model yet (2026-12-25, tools fix_model.py and rotate_yaw.py)
+
+| File | Collection | Source model | Index id | Turned | Base |
+|---|---|---|---|---|---|
+| wh/chieftain_hero.glb | MESBG_Cleaned | Wild Man Chieftain | 38a6d6a2 | -90 | 25 mm |
+| wh/orc_shaman_warg.glb | MESBG_Cleaned | Isengard Orc Shaman: Warg | 4026f5a0 | -90 | 40 mm |
+| wh/uruk_shaman_armour.glb | MESBG_Cleaned | Uruk-hai Shaman: Armour | 7457a4ce | 180 | 25 mm |
+| wh/wildman_archer.glb | Bazuso | Wildman of Dunland w/ Bow | 4c481d2a | -90 | 25 mm |
+| wh/dun_war_banner.glb | MESBG_Cleaned | Dunlending Warrior: Banner | f4bf335d | 90 | 25 mm |
+| wh/troll_drum.glb | MESBG_Cleaned | Isengard Troll: Swap shield for war drum | 1d2896ce | 180 | 60 mm |
+| scouts/mauhur_hero.glb | MESBG_Cleaned | Mauhúr | 9d24cfdb | -90 | 25 mm |
+| scouts/uruk_drummer.glb | MESBG_Cleaned | Uruk-Hai Drummer | 36625bd3 | 180 | 25 mm |
+| scouts/grishnakh_hero.glb | MESBG_Cleaned | Grishnakh, Orc Captain | e8bc0646 | -135 | 25 mm |
+| scouts/snaga_hero.glb | MESBG_Cleaned | Snaga, Orc Captain | 7cf021a6 | 90 | 25 mm |
+| stormcaller_tts.glb | MESBG_Cleaned | Lothlórien Stormcaller | 3d97de35 | 180 | 25 mm |
+| riv_storm_tts.glb | MESBG_Cleaned | Rivendell Stormcaller | 0d53e0c3 | 180 | 25 mm |
+| guard_gc_banner_tts.glb | MESBG_Cleaned | Guard of the Galadhrim Court: Exchange Elven pike for banner and Elven hand weapon | f52bc40f | 180 | 25 mm |
+| riv_w_banner_tts.glb | MESBG_Cleaned | Rivendell Warrior: Banner | 27ab3c30 | 0 | 25 mm |
+| riv_knight_banner_tts.glb | MESBG_Cleaned | 1x Rivendell Knight: Exchange Elven lance for banner | f0c53624 | -90 | 40 mm |
+| bilbo_old_tts.glb | MESBG_Cleaned | Bilbo Baggins, Ageing Hobbit: The One Ring | 2935ddae | 180 | 25 mm |
+| mm_orc_warrior_banner.glb | LOTR_Evil | Orc Warrior w/ Banner | 5aa0792d | 0 | 25 mm |
+| age/great_beast.glb | MESBG_Cleaned | Great Beast of Gorgoroth | d545e438 | 90 | 106 mm |
+| age/war_catapult.glb | MESBG_Cleaned | Mordor War Catapult | 6e6d3f72 | -90 | 106 mm |
+| age/catapult_troll.glb | MESBG_Cleaned | Mordor Troll Catapult | 0b26a323 | 0 | 60 mm |
+| age/siege_bow.glb | MESBG_Cleaned | Mordor Siege Bow | 0416ecb9 | 90 | 40 mm |
+| age/siege_crew.glb | MESBG_Cleaned | Mordor Orc Siege Crew | cf5cf56f | 180 | 25 mm |
+| age/black_guard_banner.glb | MESBG_Cleaned | Black Guard of Barad-dûr: Exchange shield for banner | a28acb7e | -90 | 25 mm |
+
+Files that serve more than one unit or option: lom_royal_mumak.glb for both Mûmaks (the pack's other Mûmak is the same sculpt with a spoiled texture, removed),
+lom_siege_veteran.glb for both Siege Veterans, age/mordor_warg_archer.glb for every weapon of the Mordor Warg Rider, wh/wildman_sword.glb for every Wild Man except the bowman.
+Still built in code because the pack has no fitting model: The Tainted (on foot and on his horse), the Isengard Orc Shaman on foot, the Haradrim Commander, the Mahud Beastmaster Chieftain, the Mûmak War Leader and Ashrak.
+
+Leftover pieces of the pack's own brown base stuck out beside or through the grass on 25 files. They are no longer drawn (their triangles were made empty; textures and vertices are unchanged): age/catapult_troll, age/great_beast, age/mordor_cap_sword, age/muzgur, age/orc_commander, age/razgush, age/war_catapult, age/zagdush, cave_drake, lom_black_dragon, lom_black_dragon_banner, lom_gothmog_warg, lom_kataphrakt_captain, lom_raider_banner, lom_royal_mumak, mm_orc_captain, mm_witchking_horse, moria_cave_troll, moria_groblog, smaug, wh/chieftain_hero, wh/dun_war_banner, wh/grima_hero, wh/saruman_hero, wh/wildman_archer.

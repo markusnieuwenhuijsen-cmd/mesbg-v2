@@ -6977,7 +6977,7 @@ function frame() {
   });
   if (G) for (const m of G.models) if (m.on != null && m.alive) {
     const g = objs[m.id], bg = objs[m.on]; if (!g || !bg) continue;
-    const [lx, lz, ly] = seatOf(m), r = bg.rotation.y, c = Math.cos(r), sn = Math.sin(r);
+    const [lx, lz, ly] = (window.FigModel && FigModel.seat(m, G.models[m.on])) || seatOf(m), r = bg.rotation.y, c = Math.cos(r), sn = Math.sin(r);
     g.position.set(bg.position.x + lz * sn + lx * c, bg.position.y + ly, bg.position.z + lz * c - lx * sn); g.rotation.y = r;
   }
   placeBadges();
