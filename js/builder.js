@@ -14,8 +14,10 @@ const PRESETS = {
     { hero: 'cap_rohan', opts: ['heavy', 'sh'], f: [['w_rohan', 'shts', 2]] }
   ],
   KR: [
-    { hero: 'eomer', opts: ['ff'], f: [['w_rohan', 'shts', 4]] },
-    { hero: 'cap_rohan', opts: ['heavy', 'sh'], f: [['w_rohan', 'shts', 2]] }
+    { hero: 'eomer', opts: ['ff'], f: [['w_rohan', 'sh', 4]] },
+    { hero: 'cap_rohan', opts: ['heavy', 'sh'], f: [['w_rohan', 'sh', 2]] },
+    { hero: 'theoden', opts: [], f: [['rohan_outrider', '', 4], ['rider_rohan', '', 3]] },
+    { hero: 'deorwine', opts: [], f: [['w_rohan', 'sh', 6]] }
   ],
   LL: [
     { hero: 'galadriel', opts: [], f: [['gal_w', 'guard', 4], ['gal_w', 'bow', 2]] },
