@@ -324,6 +324,19 @@ function deployAuto() {
     wbs.forEach(wb => deployWarband(side, wb));
   }
 }
+/* A War Beast only moves straight ahead and nothing makes a tree step aside: it starts where it has the longest open way towards the enemy,
+   as near to its warband's share of the zone as that allows */
+function beastSpot(b, side, cx) {
+  const sg = edgeSg(side), was = [b.x, b.z]; let best = null;
+  for (let row = 0; row < 3; row++) for (let x = -20; x <= 20; x += 1) {
+    const z = sg * (HALF - zoneDepth() + b.r + .3 + row * 1.5);
+    if (!inZone(side, x, z, b.r) || blockedAt(x, z, b, 1)) continue;
+    b.x = x; b.z = z; let way = 0;
+    for (const t of [0, .2, -.2, .4, -.4, .6, -.6]) way = Math.max(way, tramplePath(b, (sg > 0 ? Math.PI : 0) + t, 16).dist * Math.cos(t));
+    const v = way - Math.abs(x - cx) * .15 - row * .5; if (!best || v > best.v) best = { x, z, v };
+  }
+  [b.x, b.z] = was; return best;
+}
 /* the default spot of one warband: its share of the zone's width, the Captain first and his warband round him */
 function deployWarband(side, wb) {
     const sg = edgeSg(side), wbs = [...new Set(G.models.filter(m => m.side === side).map(m => m.wb))], i = wbs.indexOf(wb);
@@ -338,6 +351,7 @@ function deployWarband(side, wb) {
       let ccx = cx, ccz = cz;
       // a Siege Engine is deployed wholly within 6" of its table edge, facing the enemy, with room behind it for its crew
       if (eng) { cap.rot = sg > 0 ? Math.PI : 0; for (let t = 0; t < 40; t++) { const x = cx + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * .8, z = sg * (HALF - eng.r - 1.3); if (!blockedAt(x, z, eng, 1)) { ccx = x; ccz = z; break; } } }
+      else if (flag(cap, 'warBeast')) { const p = beastSpot(cap, side, cx); if (p) { ccx = p.x; ccz = p.z; } }
       else if (big) search: for (let row = 0; row < 4; row++) for (let t = 0; t < 15; t++) {
         // the front edge first, straight ahead of the warband's spot, then a little to either side or further back, clear of terrain
         const x = cx + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * .8, z = sg * (HALF - zoneDepth() + cap.r + .3 + row * 1.5);

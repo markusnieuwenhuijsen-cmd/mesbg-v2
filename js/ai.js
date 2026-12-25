@@ -119,7 +119,7 @@ function chargeValue(m, e, side, spot) {
   v += W(side, 'advance') * .4;
   // charging also takes the initiative away: being charged where we stand would be worse
   v += W(side, 'threat') * Math.max(0, standingThreat(m, side)) * .3;
-  if (x.U(m).powers) v -= 1.2 * W(side, 'magic');
+  if (x.U(m).powers && !battleMage(m)) v -= 1.2 * W(side, 'magic');
   if (spot && !x.skipsTests(m) && x.crossings(m, spot.pts).length) v *= .45;   // a Jump or Climb Test: most rolls leave him short of the enemy
   if (spot && spot.tread) v -= spot.tread.reduce((t, o) => t + pW(3, x.S(o).d) * value(o, side) / Math.max(1, o.w), 0);   // Relentless Advance: friends it would hurt
   if (x.terrorOf(e, m)) v *= courageOdds(m);
@@ -229,6 +229,8 @@ function lorienValue(m, x0, z0, side) {
   return v;
 }
 /* ---------- positions ---------- */
+/* Elrond, the Witch-king and their like cast and then fight: they go forward with the line instead of standing back as a wizard does */
+const battleMage = m => { const s = E().S(m); return s.a >= 2 && s.f >= 5 && s.d >= 6; };
 function posValue(m, x0, z0, side, cost) {
   const x = E(), en = x.foesOf(side), fr = x.alive(side).filter(o => o !== m);
   const ghost = { x: x0, z: z0, r: m.r };
@@ -236,7 +238,7 @@ function posValue(m, x0, z0, side, cost) {
   let v = 0;
   const dN = en.length ? Math.min(...en.map(ed)) : 30;
   const Wm = m.gear.missile ? MISSILES[m.gear.missile] : null;
-  if (x.U(m).powers) {
+  if (x.U(m).powers && !battleMage(m)) {
     // casters want enemies inside their spell ranges, but not inside charge reach
     const heroes = en.filter(e => x.isHero(e) || x.isMonster(e));
     const dH = heroes.length ? Math.min(...heroes.map(ed)) : dN;
@@ -488,15 +490,16 @@ async function castFor(m, side, noVoice) {
   if (onEnemySupply(m, side)) return;
   const opts = spellOptions(m, side).filter(o => !(noVoice && o.voice)); if (!opts.length) return;
   const willNow = x.castWill(m);   // a Ringwraith never spends its last Will point
+  const dear = .25 * Math.min(1, 5 / Math.max(1, willNow)), most = willNow >= 12 ? 3 : willNow >= 8 ? 2 : 0;   // with Will to spare a dice costs little
   let best = null;
   for (const o of opts) {
     if (o.voice) { const sc = o.v * W(side, 'magic'); if (!best || sc > best.sc) best = Object.assign({ sc }, o); continue; }
     if (willNow < 1) continue;
-    const nd = m.fx.hchannel ? 1 : Math.min(willNow, o.cv >= 5 ? 2 : 1), p = m.fx.hchannel ? 1 : 1 - (1 - (7 - o.cv) / 6) ** nd;
-    const sc = o.v * p * W(side, 'magic') - nd * .25;
+    const nd = m.fx.hchannel ? 1 : Math.min(willNow, Math.max(most, o.cv >= 5 ? 2 : 1)), p = m.fx.hchannel ? 1 : 1 - (1 - (7 - o.cv) / 6) ** nd;
+    const sc = o.v * p * W(side, 'magic') - nd * dear;
     if (!best || sc > best.sc) best = Object.assign({ sc, nd }, o);
   }
-  if (!best || best.sc < .35) return;
+  if (!best || best.sc < (willNow >= 8 ? .15 : .35)) return;
   if (!await x.beginActivation(m)) return;
   if (best.voice) return x.voiceStart(m, best.voice);
   await x.castResolve(m, best.key, best.cv, best.nd, best.t);
@@ -551,6 +554,8 @@ async function movePhase(side) {
   // casters first
   // (a whole activation: a spell, the move, and if nothing was cast yet, a spell or Voice from the new spot)
   for (const m of x.alive(side).filter(m => x.U(m).powers)) { if (!x.canActivate(m, true)) { await activate(m, side, true); await pause(); } }
+  // War Beasts before the men on foot: nobody of their own is in the way yet
+  for (const m of x.alive(side).filter(m => x.flag(m, 'warBeast'))) { if (!x.canActivate(m, true)) { await activate(m, side, true); await pause(); } }
   // Beorn and Grimbeorn first: they change into Bears before they charge or move (Skin-changer)
   for (const m of x.alive(side).filter(m => x.flag(m, 'skinChanger') && wantForm(m))) { if (!x.canActivate(m, true)) { await activate(m, side, true); await pause(); } }
   // then the most valuable charges, one by one
@@ -577,6 +582,43 @@ async function movePhase(side) {
     await pause();
   }
   for (const m of later) { if (x.canActivate(m, true) && G.cur !== m.id) continue; await activate(m, side, true); await pause(); }
+}
+/* A War Beast must Trample: it pivots and then moves its full Move in a straight line, and terrain or whoever survives the Impact Hits stops it.
+   Every direction is worked out as it will really go; the most promising ones also with the Trample after it, so that it does not walk itself
+   fast among the trees. Returns the point to steer at. */
+function steerBeast(b, side) {
+  const x = E(), G = x.G, dist = x.moveBudget(b), [n0, str] = x.U(b).trample || [3, 6], hits = b.bup && b.bup.tusk ? 4 : n0;
+  const foes = x.foesOf(side).filter(e => e.on == null && !e.engine); if (!foes.length) return null;
+  const x0 = b.x, z0 = b.z, met = x.alive(x.other(side)).filter(o => x.touching(o, b)).map(o => o.id);
+  const run = (ang, far, done) => {
+    const p = x.tramplePath(b, ang, far, done); let v = 0, go = 1, ex = p.x, ez = p.z;
+    for (const h of p.met) {
+      const o = G.models[h.id];
+      if (h.done || h.beast) { if (go >= .5) { ex = h.x; ez = h.z; } go = 0; break; }
+      const wounds = hits * pW(str, x.partD(o, 'rider')), slain = Math.min(1, wounds / (o.w + o.F * .5)) ** 2;
+      v += (o.side === side ? -1.3 : 1) * go * value(o, side) * Math.min(1, wounds / Math.max(1, o.w + o.F * .5));
+      if (go >= .5 && go * slain < .5) { ex = h.x; ez = h.z; }
+      go *= slain;
+    }
+    return { v, x: ex, z: ez };
+  };
+  const near = () => Math.min(...foes.map(e => x.edge(b, e)));
+  const dirs = []; for (let k = 0; k < 36; k++) dirs.push(k / 36 * Math.PI * 2);
+  for (const e of foes) if (x.edge(b, e) <= dist * 2) dirs.push(Math.atan2(e.x - x0, e.z - z0));
+  let list = [], best = null;
+  try {
+    for (const a of dirs) {
+      const t = run(a, dist, met); b.x = t.x; b.z = t.z;
+      list.push({ a, x: t.x, z: t.z, v: t.v - near() * .12 + objValue(b, t.x, t.z, side) + noise(side) * .2 }); b.x = x0; b.z = z0;
+    }
+    list.sort((p, q) => q.v - p.v); list = list.filter((p, i) => list.findIndex(q => Math.hypot(p.x - q.x, p.z - q.z) < .5) === i).slice(0, 10);
+    for (const c of list) {
+      b.x = c.x; b.z = c.z; let next = -9;
+      for (let k = 0; k < 18; k++) { const t = run(k / 18 * Math.PI * 2, x.S(b).mv, []); b.x = t.x; b.z = t.z; next = Math.max(next, t.v - near() * .12); b.x = c.x; b.z = c.z; }
+      const v = c.v + next * .7; if (!best || v > best.v) best = { a: c.a, v };
+    }
+  } finally { b.x = x0; b.z = z0; }
+  return { x: x0 + Math.sin(best.a) * 10, z: z0 + Math.cos(best.a) * 10 };
 }
 /* Skin-changer: the NPC fights as a Bear (F7-8, S8, D8, Terror, Monstrous Charge, Crushing Strength, Move 8") and stays one */
 /* the crew of a Siege Engine stay in base contact with it while it stands */
@@ -611,6 +653,7 @@ async function activate(m, side, allowCharge, mayWait) {
   const x = E(), G = x.G;
   if (m.traitor && m.alive && !m.prone && !x.canActivate(m, true)) return traitorMove(m, side);
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
+  if (x.flag(m, 'warBeast')) { const p = !m.st.moved && steerBeast(m, side); if (p) await x.doMove(m, p.x, p.z, true); return; }
   if (x.U(m).powers && !m.st.cast) await castFor(m, side, true);
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
   if (x.flag(m, 'song') && !m.st.sang && x.canSing(m)) await singFor(m, side);
@@ -685,8 +728,10 @@ async function shootPhase(side) {
           v = pHit * pW(Wm.s, x.partD(e, 'rider')) * value(e, side) / (st ? Math.max(1, e.w / 2) : 1);
           if (x.U(m).engine.area && !st) v += x.alive().filter(o => o !== e && x.edge(o, e) <= 2).reduce((t, o) => t + (o.side === side ? -1.2 : .5) * pW(5, x.partD(o, 'rider')) * value(o, side) / Math.max(1, o.w), 0) * pHit;
         }
-        if (info.eng) v *= .45;
-        if (info.inway.some(o => o.side === side)) v -= .3;
+        // a friend who may be hit instead: one in the way, or one in the fight that is shot into
+        const own = o => pW(Wm.s, x.partD(o, 'rider')) * value(o, side) / Math.max(1, o.w);
+        if (info.eng) v = v * .45 - .5 * pHit * pass * Math.max(0, ...x.alive(side).filter(o => o !== m && x.touching(o, e)).map(own));
+        if (info.inway.some(o => o.side === side)) v -= Math.max(.3, pHit * .5 * Math.max(...info.inway.filter(o => o.side === side).map(own)));
         if (Wm.breath) { // a gout of fire: count everyone within 2" of the target, and never burn yourself
           const near = x.G.models.filter(o => o.alive && o !== e && x.edge(o, e) <= 2);
           // a model in the way may catch the fire instead: never risk the shooter or friends there either
@@ -804,6 +849,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     return out;
   },
   /* War Beasts and Siege Engines */
+  trampleTo: b => steerBeast(b, b.side),
   stampedeDir(b) {
     const x = E(); let best = null;
     for (let k = 0; k < 16; k++) {
