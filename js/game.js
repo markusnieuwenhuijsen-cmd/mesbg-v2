@@ -5470,7 +5470,7 @@ async function resolveDuel() {
     if (hcWin) { notes.push('Heroic Combat succeeds: the winners may move or charge again.');
       for (const id of hcWin) { const o = G.models[id]; o.st.hcMoved = G.turn; if (flag(o, 'cunningMind') && id !== hcHero.id) { o.st.cunning = 0; await cunningMind(o, 'gains from a friend’s Heroic Combat'); } } } }
   // Sam's Let him go (Fellowship): a successful Heroic Combat sends him to Frodo's Combat instead of the usual Heroic Combat move
-  if (hcWin && hcHero.uid === 'sam' && f.letGo) { hcWin = null; notes.push('Let him go or I\'ll have you, Longshanks!: Sam makes his Move to join Frodo\'s Combat.'); await letHimGo(hcHero, f.letGo); }
+  if (hcWin && hcHero.uid === 'sam' && f.letGo) { notes.push('Let him go or I\'ll have you, Longshanks!: Sam makes his Move to join Frodo\'s Combat.'); await letHimGo(hcHero, f.letGo); hcWin = hcWin.filter(id => id !== hcHero.id); if (!hcWin.length) hcWin = null; }   // the other winners move as in any Heroic Combat
   D.hcWin = hcWin;
   log(`${SIDE[win].naam} wins the Duel (${why}).`, win);
   tray('Duel', groups);
