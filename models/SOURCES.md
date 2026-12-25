@@ -194,4 +194,4 @@ models/cap_num_tts.glb is now the pack's Captain of Númenor on foot, without th
 
 ## Turned files (2026-12-25)
 Turned about the vertical axis with rotate_yaw.py, so that the chest faces the enemy in the game. Only the node transforms changed; mesh and texture bytes are the same.
-smaug.glb -90, moria_bs_spear.glb -90, cave_drake.glb 180, moria_balrog.glb 180, beorn.glb 180, beorn_bear.glb -120, grimbeorn_bear.glb 180, beorning.glb 180, beorning_gbow.glb 180 (degrees, relative to the file before this change).
+smaug.glb -90, moria_bs_spear.glb -90, cave_drake.glb 180, moria_balrog.glb 180, beorn.glb 180, beorn_bear.glb -120, grimbeorn_bear.glb 180, beorning.glb 180, beorning_gbow.glb 180, age/mordor_drummer.glb 180 (degrees, relative to the file before this change).

@@ -25,7 +25,8 @@
   const FILES = {};
   window.FigFiles = {
     SETS, BLUE_SETS,
-    add(table) { Object.assign(FILES, table); },
+    // two armies can share a unit: the kinds of both are kept, and where both have the same kind the last one counts
+    add(table) { for (const uid of Object.keys(table)) FILES[uid] = Object.assign({}, FILES[uid], table[uid]); },
     table: () => FILES
   };
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
@@ -103,10 +104,14 @@
     ready(uid) { return !!cache[uid]; },
     // a figure is drawn sculpted only if its kind of model is loaded and it stands on its own base
     applies(m) {
-      if (m.on != null || !cache[m.uid] || !cache[m.uid][kindOf(m)]) return false;
+      return m.on == null && !!cache[m.uid] && !!cache[m.uid][kindOf(m)] && FigModel.covers(m);
+    },
+    // true when the file table has a model for this figure with this gear (whether it has loaded or not)
+    covers(m) {
+      if (!FILES[m.uid] || !FILES[m.uid][kindOf(m)]) return false;
       // the banner bearer's model carries its own banner; every other banner figure stays code-built
       // a Galadhrim Knight with a banner, mounted, takes the sword and shield model; the banner is added on its pole
-      const own = (FILES[m.uid] && FILES[m.uid].own) || [];
+      const own = FILES[m.uid].own || [];
       return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !own.includes(k) && !(k === 'banner' && (kindOf(m) === 'banner' || bannedKnight(m))) && !(k === 'drum' && kindOf(m) === 'drum')));
     },
     // resolves when the files asked for so far have loaded (or failed)
