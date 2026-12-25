@@ -25,6 +25,10 @@ const PRESETS = {
     { hero: 'gandalf_grey', opts: [], f: [] },
     { hero: 'pippin_fp', opts: [], f: [] }
   ],
+  NUM: [
+    { hero: 'elendil', opts: [], f: [['num_w', 'shsp', 6], ['num_w', 'bow', 2]] },
+    { hero: 'isildur', opts: ['horse'], f: [['num_w', 'shsp', 4], ['num_w', 'sh', 3]] }
+  ],
   LL: [
     { hero: 'galadriel', opts: [], f: [['gal_w', 'guard', 4], ['gal_w', 'bow', 2]] },
     { hero: 'haldir', opts: ['bow'], f: [['gal_w', 'shsp', 4], ['gal_w', 'bow', 2], ['gal_w', 'banner', 1]] },
