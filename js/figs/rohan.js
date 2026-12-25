@@ -14,8 +14,8 @@
       mountedTs: one('rohan/rider_rohan_mounted_ts_c9398c48c24def01'), pick: m => m.mount && m.mount.alive && m.gear.missile2 && !m.gear.banner ? 'mountedTs' : null },
     erkenbrand: { own: ['horn'], mounted: one('rohan/erkenbrand_mounted_a9e7eb12'), hero: one('rohan/erkenbrand_hero_c50e488f') },
     // Éowyn: one sculpt without and one with shield and throwing spears, on foot and on horseback
-    eowyn: { hero: one('rohan/eowyn_hero_274d9f46ed5f3c78'), armed: one('rohan/eowyn_armed_64c522a0404c8400'), mounted: one('rohan/eowyn_mounted_4fe0fa98dbdb7360'), mountedArmed: one('rohan/eowyn_mounted_armed_e017f2de5493065e'),
-      pick: m => { const a = m.gear.shield || m.gear.missile; return m.mount && m.mount.alive ? (a ? 'mountedArmed' : 'mounted') : a ? 'armed' : 'hero'; } },
+    eowyn: { hero: one('rohan/eowyn_hero_274d9f46ed5f3c78'), armed: one('rohan/eowyn_armed_64c522a0404c8400'), mounted: one('rohan/eowyn_mounted_4fe0fa98dbdb7360'), mountedArmed: one('rohan/eowyn_mounted_armed_e017f2de5493065e'), mountedMerry: one('rohan/eowyn_mounted_merry_8f585786'),
+      pick: m => { const a = m.gear.shield || m.gear.missile; return m.pass && m.mount && m.mount.alive ? 'mountedMerry' : m.mount && m.mount.alive ? (a ? 'mountedArmed' : 'mounted') : a ? 'armed' : 'hero'; } },
     rohan_guard: { sword: one('rohan/rohan_guard_sword_ec975f1dd1f377a9'), ts: one('rohan/rohan_guard_ts_e20713d8ff8ae04b'), mounted: one('rohan/rohan_guard_mounted_e735229f742fc176'), mountedTs: one('rohan/rohan_guard_mounted_ts_36307608b2b73af3'),
       pick: m => m.mount && m.mount.alive ? (m.gear.missile ? 'mountedTs' : 'mounted') : m.gear.missile ? 'ts' : 'sword' },
     rohan_outrider: { hero: one('rohan/rohan_outrider_hero_b276212e34b9cb12'), mounted: one('rohan/rohan_outrider_mounted_836a329c78c19587') },

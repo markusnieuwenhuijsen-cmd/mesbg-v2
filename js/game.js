@@ -348,6 +348,7 @@ const flag = (m, f) => f === 'poisoned' && armyOf(m) === 'HAR' && U(m).flags.poi
   : f === 'harbinger' && armyOf(m) === 'HAR' && (m.uid === 'mumak' || m.uid === 'royal_mumak') ? 12   // War Beasts from the South (Harad): friendly Mûmakil are Harbingers of Evil (12")
   : U(m).flags[f] || (isCav(m) && MOUNTS[m.mount.key].flags && MOUNTS[m.mount.key].flags[f]) || (f === 'resistMagic' && armyOf(m) && armyResist(m) ? 1
   : f === 'blades' && armyOf(m) === 'MM' && (m.uid === 'mordor_cap' || m.uid === 'mordor_orc') ? 1   // The Dead City (Minas Morgul)
+  : f === 'resistMagic' && passOn(m) ? 1   // Pippin or Merry rides along
   : f === 'fearless' && m.greatTroll ? 1   // Greatest of the Trolls (The Black Gate)
   : f === 'woodland' && scoutMarch(m) ? 1
   : f === 'fearless' && armyOf(m) === 'FP' && frodoAlive(m.side) ? 1   // You have my sword: friendly Fellowship models are Fearless while Frodo lives
@@ -388,6 +389,7 @@ function hatredOf(w, t) {
 const orcTime = w => kwHas(w, 'Mordor Orc') && G.sides[w.side] && G.sides[w.side].orcTime === G.turn && alive(w.side).some(g => flag(g, 'timeOfOrc') && edge(g, w) <= 12);
 function S(m) {
   const u = U(m); let [mv, f, sh, s, d, a, w, c, i] = u.stats;
+  if (passOn(m) && m.pass.uid === 'merry') a = 3;   // Éowyn while Merry rides with her
   if (m.withered) s -= m.withered;   // Wither
   if (m.drained) c += m.drained;     // Drain Courage
   if (u.flags.endRace && G && G.models && G.models.some(o => o.alive && o.side !== m.side && touching(o, m) && kwHas(o, 'Man'))) f += 1;   // End the Race of Men
@@ -405,7 +407,7 @@ function S(m) {
   if (m.fx.enrage) { f += 2; s += 2; a += 2; }
   // Kingdom of Rohan: Arise, Riders of Rohan! (+1 Fight on a turn it Charges, within 12" of the army's General) and "Ride for ruin and the world's ending" (+1 Strength for Rohan Cavalry that Charge)
   if (m.st && m.st.charged && flag(m, 'arise') && isCav(m) && G && G.sides && G.sides[m.side] && G.sides[m.side].general != null) { const gen = G.models[G.sides[m.side].general]; if (gen && gen.alive && edge(gen, m) <= 12) f += 1; }
-  if (m.st && m.st.charged && (armyOf(m) === 'KR' || armyOf(m) === 'RE') && isCav(m) && kwHas(m, 'Rohan')) s += 1;
+  if (m.st && m.st.charged && ['KR', 'RE', 'RT'].includes(armyOf(m)) && isCav(m) && kwHas(m, 'Rohan')) s += 1;
   if (u.kw.includes('Moria Goblin') && G && G.sides && isDM(m.side) && G.models.some(b => b.alive && b.side === m.side && u !== U(b) && U(b).flags.goblinMastery && edge(b, m) <= 6)) f += 1;
   if (u.flags.manyTentacles && m.w <= 3) a = Math.min(a, 3);
   if (G && G.fx && G.fx.durburz === m.side && u.kw.includes('Moria Goblin')) mv += 2;
@@ -462,7 +464,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   let mount = null;
   for (const o of gearOpts) {
     if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
-    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd']) if (o[k]) gear[k] = 1;
+    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'merry', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd']) if (o[k]) gear[k] = 1;
     if (o.pike) gear.spear = 1;   // an Easterling halberd is a pike (it Supports as a spear) or a two-handed weapon
     if (o.armour) gear.armour = o.armour;
     if (o.noPike) gear.noPike = 1;
@@ -497,7 +499,8 @@ function makeModel(side, uid, wb, gearOpts, extra = {}) {
   }, extra);
   if (ux.length) m.ux = ux;
   if (u.flags.marauder) { m.w = m.wMax = 3; m.gob = { sh: 1, bows: 2 }; }
-  if (gear.pippin) { m.M += 1; m.W += 1; m.F += 2; m.fx.pippin = 1; }
+  const pk = gear.pippin ? 'pippin' : gear.merry ? 'merry' : null;
+  if (pk) { const [M, W, F] = UNITS[pk].mwf; m.pass = { uid: pk, w: UNITS[pk].stats[6], M, W, F, own: { M: m.M, W: m.W, F: m.F } }; m.M += M; m.W += W; m.F += F; }   // a Passenger: the rider may spend his points
   m.F0 = m.F;
   sizeModel(m); G.models.push(m); return m;
 }
@@ -547,7 +550,7 @@ function buildArmies(roster) {
       const own = G.models.filter(m => m.side === side), cap = G.models[sd.general] || own.find(m => m.captain);
       for (const m of own) { m.wb = cap.wb; if (m !== cap) m.captain = 0; }
     }
-    sd.start = G.models.filter(m => m.side === side && !m.engine).length + G.models.filter(m => m.side === side && m.fx.pippin).length;
+    sd.start = G.models.filter(m => m.side === side && !m.engine).length + G.models.filter(m => m.side === side && m.pass).length;
   }
   setupObjectives();
   deployAuto();
@@ -841,8 +844,10 @@ function dominance(m) {
   if ((flag(m, 'doorward') || (m.uid === 'rohan_guard' && alive(m.side).some(o => flag(o, 'doorward') && edge(o, m) <= 6))) && alive(m.side).some(o => o.uid === 'theoden')) d = Math.max(d, 2);
   if (G.sides[m.side].key === 'FI' && G.sides[m.side].broken) d = Math.max(d, 2);   // Resolute Rohirrim (Fords of Isen)
   const fire = fireObj(m.side); if (fire && Math.hypot(m.x - fire.x, m.z - fire.z) - m.r - fire.r <= 3 + 1e-6) d = Math.max(d, 2);
+  // "Forth Eorlingas!" (Riders of Théoden): Cavalry Warriors within 3" of Théoden or Éomer
+  if (G.sides[m.side].key === 'RT' && isCav(m) && !isHero(m) && alive(m.side).some(o => (o.uid === 'theoden' || o.uid === 'eomer') && edge(o, m) <= 3)) d = Math.max(d, 2);
   if (G.sides[m.side].key === 'MOTW' && !isCav(m) && !isMonster(m) && !flag(m, 'fly') && alive(m.side).some(o => o !== m && isHero(o) && edge(o, m) <= 3)) d = Math.max(d, 2);
-  return d;
+  return d + (passOn(m) ? 1 : 0);   // a Passenger is a model of his own
 }
 /* "Get a fire going": the Objective Marker Uglúk chose, while he is alive and on the battlefield */
 function fireObj(side) {
@@ -1435,6 +1440,40 @@ async function marauderLoss(t) {
 }
 /* the Warg is slain: every Goblin still riding dismounts as a Goblin Warrior and rolls on the Thrown Rider chart */
 /* the Goblins of a Warg Marauder on foot; at: where the first one is put when they dismount */
+/* ---------- Passengers (Rules Manual p.135) ----------
+   Pippin with Gandalf, Merry with Éowyn. While he rides, the Passenger is a part of the rider's model (m.pass) and the rider may spend his Might, Will
+   and Fate; the points spent first are counted as the Passenger's. He counts as a model of his own. Hits on the rider strike him on a 1-3. When the
+   rider Dismounts, is slain or loses his Mount, the Passenger becomes a model of his own. */
+const passOn = m => m.pass && isCav(m) ? m.pass : null;
+const passD = p => UNITS[p.uid].stats[4] + (p.uid === 'merry' ? 1 : 0);   // Merry has a shield
+const passLeft = (m, k) => Math.max(0, Math.min(m.pass[k], (m[k] || 0) - m.pass.own[k]));
+function takePassenger(m) {
+  const p = m.pass, left = { M: passLeft(m, 'M'), W: passLeft(m, 'W'), F: passLeft(m, 'F') };
+  for (const k of ['M', 'W', 'F']) m[k] -= left[k];
+  m.pass = null; delete m.gear[p.uid];
+  return Object.assign({}, p, left);
+}
+/* the Passenger gets down (or is thrown): a model of his own, next to where the Mount stands */
+function passengerOff(m) {
+  const cx = m.x, cz = m.z, R = m.r, p = takePassenger(m), n = makeModel(m.side, p.uid, m.wb, p.uid === 'merry' ? [UNITS.merry.opts.find(o => o.id === 'sh')] : []);
+  n.w = p.w; n.M = p.M; n.W = p.W; n.F = p.F; n.tier = 'independent'; n.rot = m.rot; n.x = cx + 30; n.z = cz;
+  spot: for (let ring = 0; ring < 6; ring++) for (let k = 0; k < 24; k++) { const d = R + n.r + .02 + ring * .8, a = k / 24 * Math.PI * 2, x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d; if (!blockedAt(x, z, n, 1) && clearOfFoes(n, x, z)) { n.x = x; n.z = z; break spot; } }
+  refigure(n); if (m.alive) refigure(m); G.ver++;
+  return n;
+}
+/* a Wound on a Passenger: his own Fate Points first */
+async function woundPassenger(t, src, groups, opt) {
+  const p = t.pass, who = UNITS[p.uid].name;
+  while (passLeft(t, 'F') > 0) {
+    if (!(await askFate(t, 'hero'))) break;
+    t.F--; const f = d6(), ok = f >= 4; groups.push({ label: `Fate ${who}`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' });
+    if (ok) { log(`${who} escapes a Wound thanks to Fate.`, t.side); return; }
+  }
+  p.w = opt.slay || opt.morgul ? 0 : p.w - 1;
+  if (p.w > 0) return log(`${who} is wounded (${p.w} left).`, t.side);
+  takePassenger(t); G.sides[t.side].passLost = (G.sides[t.side].passLost || 0) + 1; if (src) src.kills++;
+  log(`${who} is slain in the saddle behind ${nm(t)}.`, t.side); refigure(t); G.ver++;
+}
 function marauderSplit(t, at) {
   const g = t.gob, kit = [], cx = t.x, cz = t.z; t.gob = null;
   if (g.sh) kit.push('sh'); for (let i = 0; i < g.bows; i++) kit.push('bow');
@@ -2128,7 +2167,7 @@ async function courage(m, why, groups, opt = {}) {
 
 /* ================= Wounds ================= */
 function woundNeed(s, d) { const k = d - s; if (k <= -2) return [3]; if (k <= 0) return [4]; if (k <= 2) return [5]; if (k <= 4) return [6]; if (k === 5) return [6, 4]; if (k === 6) return [6, 5]; if (k === 7) return [6, 6]; return null; }
-function partD(t, part) { if (part === 'howdah') return t.howdah.d; if (part === 'mount') return MOUNTS[t.mount.key].d + (t.gob && t.gob.sh ? 1 : 0) + (t.fx.shieldwall && flag(t, 'gleaming') ? 1 : 0); let d = S(t).d; if (t.fx.shieldwall) d += 1; return d; }
+function partD(t, part) { if (part === 'pass' && passOn(t)) return passD(t.pass); if (part === 'howdah') return t.howdah.d; if (part === 'mount') return MOUNTS[t.mount.key].d + (t.gob && t.gob.sh ? 1 : 0) + (t.fx.shieldwall && flag(t, 'gleaming') ? 1 : 0); let d = S(t).d; if (t.fx.shieldwall) d += 1; return d; }
 /* Poisoned Attacks: re-roll To Wound rolls of a natural 1 (with a bow only for Poisoned Attacks (bow); a blowpipe is always poisoned);
    with the Betrayer's Master of Poisons active within 6" they re-roll every failed To Wound roll instead */
 function poisonNow(o) {
@@ -2200,6 +2239,7 @@ async function woundRoll(o) {
 }
 async function wound(t, part, src, groups, opt = {}) {
   if (!t.alive) return;
+  if (part === 'pass') { if (passOn(t)) await woundPassenger(t, src, groups, opt); return; }
   if (part === 'howdah') {
     if (!t.howdah || t.howdah.w <= 0) return;
     t.howdah.w--; log(`The Howdah of ${nm(t)} is struck (${t.howdah.w} Wound${t.howdah.w === 1 ? '' : 's'} left).`, t.side); G.ver++;
@@ -2286,6 +2326,7 @@ async function wound(t, part, src, groups, opt = {}) {
     goldDeath(t, src);
     if (src) t.slayer = src.id;   // Unbreakable Bond: the model that slew him is noted
     kill(t);
+    for (const n of G.models.filter(o => o.alive && o.st.passDue)) { n.st.passDue = 0; await thrownTest(n, groups); }
     if (flag(t, 'warBeast')) await beastSlain(t, groups);
   } else {
     log(`${nm(t)} is wounded (${t.w} left).`, t.side);
@@ -2341,9 +2382,14 @@ async function thrown(t, groups) {
   // Expert Rider (Rules Manual p.70 and the Cavalry rules): a Cavalry model with the rule may re-roll the dice on a Thrown Rider Test
   const expert = isCav(t) && flag(t, 'expertRider');
   if (t.mount && t.mount.alive) await mountLoosesRider(t, groups);
+  const pas = t.pass ? passengerOff(t) : null;   // his Passenger is thrown too
+  t.mount = null; sizeModel(t); refigure(t);
+  await thrownTest(t, groups);
+  if (pas) await thrownTest(pas, groups);
+}
+async function thrownTest(t, groups) {
   let r = d6();
   if (r < 6 && flag(t, 'expertRider')) { const r2 = d6(); groups.push({ label: `Expert Rider re-rolls the Thrown Rider Test: ${nm(t)}`, side: t.side, dice: [r, r2], ok: r2 === 6, res: 'the new roll stands' }); r = r2; }   // Expert Rider (Rules Manual p.125): re-roll any Thrown Rider Test
-  t.mount = null; sizeModel(t); refigure(t);
   if (r === 1) { groups.push({ label: `Thrown Rider ${nm(t)}`, side: t.side, dice: [r], ok: false, res: 'Knocked Flying' }); t.prone = 1; t.st.knocked = 1; setProne(t); await woundRoll({ str: 3, tgt: t, groups, label: 'Fall S3' }); }
   else if (r < 6) { groups.push({ label: `Thrown Rider ${nm(t)}`, side: t.side, dice: [r], ok: false, res: 'cannot act this turn' }); t.st.knocked = 1; }
   else groups.push({ label: `Thrown Rider ${nm(t)}`, side: t.side, dice: [r], ok: true, res: 'leaps into action' });
@@ -2359,7 +2405,7 @@ function kill(m, how) {
   if (!/flees/.test(how || '')) m.slain = 1;
   if (sel === m.id) sel = null;
   log(`${nm(m)} ${how || 'is slain'}.`, m.side);
-  if (m.fx.pippin) log('Pippin falls together with Gandalf.', m.side);
+  if (m.pass) passengerOff(m).st.passDue = 1;   // the rider is slain: his Passenger is thrown (Thrown Rider Test in wound)
   if (m.drumOf != null) takeUpDrum(m);
   if (m.gear.banner && !isHero(m)) passBanner(m);
   if (flag(m, 'narsil') && G.sides[m.side].key === 'LA' && G.models.some(o => o.side === m.side && o.alive && flag(o, 'shards'))) {
@@ -2433,7 +2479,7 @@ async function serpentTarget() {
 }
 async function newTurn() {
   G.turn++; G.fights = []; G.passed = {}; G.standFast = []; G.fx = {}; G.dec = {}; undo = []; G.cur = null; G.hcMove = null; G.hurlT = [];
-  for (const m of G.models) { m.st = {}; m.fx = { pippin: m.fx.pippin }; if (m.paralysed) m.fx.transfix = 1; if (m.stunT === G.turn) m.st.stunned = 1; m.freeM = 0; m.freeW = 0; }
+  for (const m of G.models) { m.st = {}; m.fx = {}; if (m.paralysed) m.fx.transfix = 1; if (m.stunT === G.turn) m.st.stunned = 1; m.freeM = 0; m.freeW = 0; }
   freePoints();
   if (G.turn === 1) await serpentTarget();
   G.powers = G.powers.filter(p => p.dur === 'e');
@@ -2504,7 +2550,7 @@ function unbrokenWhy(s) {
   if (casualties(s) <= G.sides[s].start * .5) return '';
   return `${G.sides[s].naam} is not Broken although more than half its models are lost: Dominion of the Balrog, the Balrog still has ${b.w} Wounds (6 or more).`;
 }
-function casualties(s) { return G.models.filter(m => m.side === s && !m.alive && !m.reserve && !m.engine).length + G.models.filter(m => m.side === s && m.fx.pippin && (!m.alive || !isCav(m))).length; }
+function casualties(s) { return G.models.filter(m => m.side === s && !m.alive && !m.reserve && !m.engine).length + (G.sides[s].passLost || 0); }
 
 /* ---------- heroic actions ---------- */
 const HEROIC = { move: ['Heroic Move', 'Heroic March', 'Heroic Resolve', 'Heroic Channelling'], shoot: ['Heroic Shoot', 'Heroic Accuracy'], fight: ['Heroic Combat', 'Heroic Strike', 'Heroic Strength', 'Heroic Defence', 'Heroic Challenge'] };
@@ -2525,7 +2571,7 @@ const HEROIC_TXT = {
 const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil') || (m.uid === 'lurtz' && armyOf(m) === 'LS') || (m.uid === 'eomer' && armyOf(m) === 'RE'));   // Riders of Éomer: "To the King!"
 /* Monstrous Rampage (Harad army bonus): a Hero atop a Mûmak may once per game declare a Heroic Combat for free */
 const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m.rampageUsed && m.on != null && !!G.models[m.on] && (G.models[m.on].uid === 'mumak' || G.models[m.on].uid === 'royal_mumak');
-function heroicCost(m, h) { if (h === 'Heroic Combat' && (freeCombat(m) || rampageFree(m, h))) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
+function heroicCost(m, h) { if ((h === 'Heroic Combat' && (freeCombat(m) || rampageFree(m, h))) || (m.st.death && (h === 'Heroic Combat' || h === 'Heroic Strike'))) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
 function canDeclare(m, h, phase) {
   if (!m.alive || !isHero(m) || m.fx.transfix || m.st.knocked || corrupted(m)) return false;
   if (!(UNIVERSAL.includes(h) || U(m).heroics.includes(h))) return false;
@@ -2999,6 +3045,7 @@ async function doSiegeShot(e, t) {
     const piercing = E.piercing && S(act).s <= 5;
     if (!flag(act, 'immovable') && !act.engine) { knockDown(act); groups.push({ label: `${nm(act)} is knocked Prone by the shot`, side: e.side, dice: [] }); }
     await woundRoll({ src, str: E.s, tgt: act, part: 'rider', slay: big ? 0 : 1, mult: big ? Math.floor(act.wMax / 2) : 0, noMight: !vet, groups, label: `Wound S${E.s} → ${nm(act)}` });
+    if (act.alive && passOn(act)) await woundRoll({ src, str: E.s, tgt: act, part: 'pass', slay: 1, noMight: !vet, groups, label: `Wound S${E.s} → ${UNITS[act.pass.uid].name}` });
     if (cav && act.alive && isCav(act)) await woundRoll({ src, str: E.s, tgt: act, part: 'mount', slay: 1, noMight: !vet, groups, label: `Wound S${E.s} → ${MOUNTS[act.mount.key].naam}` });
     if (piercing && act.alive) await flingBack(e, act, groups);
     // Area Effect: every other model within 2" suffers a Strength 5 hit and, if it survives, is knocked Prone
@@ -3441,6 +3488,19 @@ async function hammerhandHorn() {
     if (go) { e.hornBlown = G.turn; log(`${nm(e)} blows the Horn of the Hammerhand: enemies within 24″ have -1 on Courage Tests this turn.`, e.side); }
   }
 }
+/* "Death!" (Riders of Théoden): once per game at the start of a Fight Phase, an Active ability of Théoden: each friendly Rohan Hero within 12" of him may
+   declare a free Heroic Combat or Heroic Strike (if he has it) this phase */
+async function deathCry() {
+  for (const s of ['good', 'evil']) {
+    const sd = G.sides[s], t = alive(s).find(m => m.uid === 'theoden' && !hiddenM(m)); if (sd.key !== 'RT' || sd.death || !t || t.fx.transfix || t.paralysed) continue;
+    const hs = alive(s).filter(m => isHero(m) && kwHas(m, 'Rohan') && !hiddenM(m) && (m === t || edge(m, t) <= 12) && G.fights.some(f => f[s].includes(m.id) || f.sup[s].includes(m.id))); if (!hs.length) continue;
+    const go = isAI(s) ? hs.length >= Math.min(3, alive(s).filter(isHero).length)
+      : (await ask(`<h3>“Death!”</h3><p>Once per game: each friendly Rohan Hero within 12″ of Théoden may declare a free Heroic Combat or Heroic Strike this phase (now fighting: ${esc(hs.map(m => nm(m).split(',')[0]).join(', '))}). Use it now?</p><div class="btnrow"><button data-v="y">Death!</button><button class="seal" data-v="n">Not now</button></div>`, s)).v === 'y';
+    if (!go) continue;
+    sd.death = G.turn; for (const m of hs) m.st.death = 1;
+    log('“Death!”: Théoden lets the Heroes of Rohan declare a free Heroic Combat or Heroic Strike.', s);
+  }
+}
 /* Look to the Sun (Riders of Éomer): once per game, when his side starts to Activate in the Move Phase, while Gandalf is alive. Until the end of the
    turn enemies in or Supporting a Combat with friendly Cavalry that Charged this turn have -1 to their Duel Rolls (sunInEyes, in openCombat) */
 async function lookToTheSun(side) {
@@ -3849,7 +3909,7 @@ function canDismount(m) {
   return G.cur === m.id || !canActivate(m);
 }
 function dismountSpot(m, r, px, pz) {
-  const a0 = Math.atan2(px - m.x, pz - m.z), R = m.r + r + .01, probe = { r, id: m.id, side: m.side, height: U(m).look.height, st: {}, fx: {}, uid: m.uid };
+  const a0 = Math.atan2(px - m.x, pz - m.z), R = m.r + r + .01, probe = { r, id: m.id, side: m.side, height: U(m).look ? U(m).look.height : 1.3, st: {}, fx: {}, uid: m.uid };
   for (let k = 0; k < 36; k++) {
     const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 18, x = m.x + Math.sin(a) * R, z = m.z + Math.cos(a) * R;
     if (terrainBlock(x, z, r, 1) || Math.abs(x) > HALF - r || Math.abs(z) > HALF - r || levelAt(x, z) !== levelAt(m.x, m.z) || onEdge(probe, x, z)) continue;
@@ -3873,7 +3933,9 @@ async function doDismount(m, px, pz) {
       const v = isAI(m.side) ? 'bow' : (await ask(`<h3>Dismount</h3><p>On foot ${esc(nm(m))} can carry a shield or a bow, not both. Which one does he keep?</p><div class="btnrow"><button class="seal" data-v="shield">The shield</button><button data-v="bow">The bow</button></div>`, m.side)).v;
       if (v === 'shield') delete m.gear.missile; else delete m.gear.shield;
     }
+    const n = m.pass ? passengerOff(m) : null;   // the Passenger Dismounts too and can Move no further
     m.x = sp.x; m.z = sp.z; sizeModel(m); refigure(m);
+    if (n) { n.st.act = 2; n.st.dismounted = 1; if (Math.hypot(n.x - m.x, n.z - m.z) < n.r + m.r) { const q = dismountSpot(m, n.r, n.x + (n.x - m.x), n.z + (n.z - m.z)); if (q) { n.x = q.x; n.z = q.z; } } refigure(n); }
   }
   m.rot = sp.a; snap(m); undo.length = 0;
   for (const o of riders) { o.st.walked = rode; o.st.moved = 0; o.st.act = o === m ? 1 : 0; o.st.dismounted = 1; }
@@ -4497,7 +4559,7 @@ async function castResolve(m, key, cv, nd, tgt) {
 function afterCast(m) { if (m.st.moved) finishActivation(m); afterAction(); }
 async function resist(caster, t, best, groups, key) {
   let free = 0;
-  if (flag(t, 'resistMagic') || t.fx.pippin) free++;
+  if (flag(t, 'resistMagic')) free++;
   if (G.powers.some(p => p.key === 'fortify' && p.target === t.id)) free++;
   if (alive(t.side).some(o => o.fx.hresolve && edge(o, t) <= 6 && heroicFor(o, t))) free++;
   let paid = 0;
@@ -4895,7 +4957,8 @@ async function doShoot(m, e, opt = {}) {
       else { const n = MOUNTS[tgt.mount.key].monster ? 5 : 4; let r = d6(); if (r < n && accurate) r = d6();   // Heroic Accuracy / Take Aim: re-roll a failed test here too (Rules Manual p.67, p.82)
         groups.push({ label: `Rider or Mount? (${n}+ rider${n > 4 ? ', Monster mount' : ''})`, side: m.side, dice: [r], ok: r >= n, res: r >= n ? 'rider' : 'mount' }); part = r >= n ? 'rider' : 'mount'; }
     }
-    const partTxt = isCav(tgt) ? (part === 'mount' ? ` – the shot hits his ${MOUNTS[tgt.mount.key].naam}` : ' – the shot hits the rider') : '';
+    if (part === 'rider' && passOn(tgt)) { const r = d6(); if (r <= 3) part = 'pass'; groups.push({ label: `Rider or Passenger? (1-3 ${UNITS[tgt.pass.uid].name.split(' ')[0]})`, side: m.side, dice: [r], ok: true, res: part === 'pass' ? 'the Passenger' : 'the rider' }); }
+    const partTxt = part === 'pass' ? ` – the shot hits ${UNITS[tgt.pass.uid].name}` : isCav(tgt) ? (part === 'mount' ? ` – the shot hits his ${MOUNTS[tgt.mount.key].naam}` : ' – the shot hits the rider') : '';
     let mod = 0;
     if (flag(m, 'countLegolas') && alive('good').some(o => o.uid === 'gimli') && m.kills < (G.models.find(o => o.uid === 'gimli') || { kills: 0 }).kills) mod++;
     log(`${nm(m)} hits ${nm(tgt)}${tgt !== e ? ' (in the way)' : ''}${partTxt}.`, m.side);
@@ -4903,7 +4966,7 @@ async function doShoot(m, e, opt = {}) {
     else {
       const mult = flag(tgt, 'missingScale') && tgt === e && nat === 6 ? W.s : 0;
       if (mult) groups.push({ label: `Missing Scale: a natural 6 on the shot at ${nm(tgt)}`, side: m.side, dice: [] });
-      await woundRoll({ src: m, str: W.s, tgt, part, mod, mult, shot: 1, natReroll: !!(U(m).melee.noldorin && W.thrown), failReroll: pinSpears(m), groups, label: `Wound S${W.s} → ${part === 'mount' ? MOUNTS[tgt.mount.key].naam : nm(tgt)}` });
+      await woundRoll({ src: m, str: W.s, tgt, part, mod, mult, shot: 1, natReroll: !!(U(m).melee.noldorin && W.thrown), failReroll: pinSpears(m), groups, label: `Wound S${W.s} → ${part === 'pass' && tgt.pass ? UNITS[tgt.pass.uid].name : part === 'mount' ? MOUNTS[tgt.mount.key].naam : nm(tgt)}` });
     }
     if (W.drag && tgt.alive && !(W.fire && flag(tgt, 'fireImmune'))) dragTo(tgt, m);
     if (W.shieldThrow && tgt.alive && !tgt.prone && !isCav(tgt) && U(tgt).base === 25) { knockDown(tgt); groups.push({ label: `${nm(tgt)} is knocked Prone by the shield`, side: m.side, dice: [] }); log(`${nm(tgt)} is knocked Prone by the shield.`, m.side); }
@@ -4939,7 +5002,7 @@ function fireFx(a, b) {
   const balls = Array.from({ length: 9 }, (_, i) => { const g = new THREE.Mesh(new THREE.SphereGeometry(.18 + i * .05, 8, 6), mat); scene.add(g); return g; });
   tween(520, k => balls.forEach((g, i) => { const t = Math.max(0, Math.min(1, k * 1.6 - i * .07)); g.position.lerpVectors(p0, p1, t); g.scale.setScalar(.4 + t); }), () => { for (const g of balls) { scene.remove(g); g.geometry.dispose(); } mat.dispose(); });
 }
-function easier(str, t) { const a = woundNeed(str, partD(t, 'rider')), b = woundNeed(str, MOUNTS[t.mount.key].d); const sc = n => n ? n[0] * 10 + (n[1] || 0) : 99; return sc(b) < sc(a) ? 'mount' : 'rider'; }
+function easier(str, t) { const a = woundNeed(str, partD(t, 'rider')), b = woundNeed(str, MOUNTS[t.mount.key].d); const sc = n => n ? n[0] * 10 + (n[1] || 0) : 99; const c = passOn(t) ? sc(woundNeed(str, partD(t, 'pass'))) : 99; return c < sc(a) && c < sc(b) ? 'pass' : sc(b) < sc(a) ? 'mount' : 'rider'; }
 function arrowFx(a, b) {
   if (FAST) return;
   const p0 = eyeOf(a), p1 = new V(b.x, heightAt(b.x, b.z) + b.height * .6, b.z);
@@ -4964,6 +5027,7 @@ async function startFightPhase() {
   await crownFire();
   await wraithWills('fight');
   await timeOfTheOrc();
+  await deathCry();
   const dec = await declareHeroics('fight');
   for (const [id, h] of Object.entries(dec)) {
     const m = G.models[id];
@@ -5525,7 +5589,7 @@ async function resolveDuel() {
     if (w.fx.hstrength) str = Math.min(10, str * 2);
     if (w.fx.bladewrath) str = 6;
     const mod = D.use2h[w.id] ? 1 : 0;
-    const natReroll = !!w.fx.forFrodo || (!!w.fx.pippin && isCav(w)) || ((kwHas(w, 'Dunland') || w.uid === 'oathmaker') && alive('evil').some(o => o.uid === 'saruman') && G.sides.evil.key === 'WH')
+    const natReroll = !!w.fx.forFrodo || (!!passOn(w) && w.pass.uid === 'pippin') || ((kwHas(w, 'Dunland') || w.uid === 'oathmaker') && alive('evil').some(o => o.uid === 'saruman') && G.sides.evil.key === 'WH')
       || (flag(w, 'twin') && alive(w.side).some(o => o.uid === flag(w, 'twin') && edge(o, w) <= 3));
     const friendRe = flag(w, 'friendOf') && alive(w.side).some(o => o.uid === flag(w, 'friendOf') && edge(o, w) <= 3);
     const horseRe = kwHas(w, 'Dunland') && alive(w.side).some(o => flag(o, 'goForHorse') && edge(o, w) <= 3);
@@ -6280,6 +6344,7 @@ function renderCard() {
     if (canRing(m) && m.ringOn && !m.st.ringStuck) acts.push(`<button data-act="ringOff" title="Needs a Courage Test.">Take off the Ring</button>`);
     if (canChangeForm(m)) acts.push(`<button data-act="form" class="seal" title="Skin-changer: the ${formName(U(m).form)} is placed in base contact; Wounds, Might, Will and Fate stay the same. He then carries on with his Activation.">Change into a ${formName(U(m).form)}</button>`);
     if (fireOK(m)) acts.push(`<button data-act="fire" class="seal" title="Once per game: while Uglúk lives, friendly models within 3″ of this objective count as two (Dominant (2)).">Get a fire going</button>`);
+    if (m.pass && canDismount(m)) acts.push(`<button data-act="passoff" title="The Passenger is placed in base contact and can Move no further this phase. ${esc(nm(m).split(',')[0])} may go on.">${esc(UNITS[m.pass.uid].name.split(' ')[0])} gets down</button>`);
     if (canDismount(m)) acts.push(`<button data-act="dismount" aria-pressed="${G.dismount === m.id}" title="The rider is placed next to his mount and carries on on foot, with his own Move less what he rode. The mount leaves the battle for good.">${G.dismount === m.id ? 'Click where he steps down' : 'Dismount'}</button>`);
     if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
     if (groupable(m)) {
@@ -6328,6 +6393,7 @@ async function cardAct(act, m) {
   if (act === 'ringOff') await ringOff(m);
   if (act === 'carry') { m.st.carry = m.st.carry ? 0 : 1; G.ver++; refresh(); }
   if (act === 'done') { if (berserkTarget(m)) return flash(`${nm(m)} is Berserk: he can charge an enemy, so he must.`); finishActivation(m); afterAction(); }
+  if (act === 'passoff' && m.pass && canDismount(m)) { const n = passengerOff(m); n.st.act = 2; n.st.dismounted = 1; undo.length = 0; log(`${nm(n)} gets down from the ${MOUNTS[m.mount.key].naam}.`, m.side); refresh(); return; }
   if (act === 'dismount' && canDismount(m)) { G.dismount = G.dismount === m.id ? null : m.id; G.ver++; refresh(); if (G.dismount != null) flash(`Click on which side of the ${MOUNTS[m.mount.key].naam} ${nm(m)} steps down. Press the button again to stay mounted.`); }
   if (act === 'form') await changeForm(m);
   if (act === 'formation') selectFormation(m);
@@ -7193,7 +7259,7 @@ window.ENGINE = {
   bondKiller, issueChallenge, allianceMod, mType, doomOn, doomStop,
  poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
  courageAuto, thrown, canSpear,
-  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, lookToTheSun, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, forcedCharges, hammerhandHorn, corrupted, spendMight, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
+  get G() { return G; }, get TREE_FADE() { return TREE_FADE; }, lookToTheSun, deathCry, passengerOff, passLeft, doDismount, casualties, whipsFree, ringNeed, castWill, banishWill, willOfEvilEnd, temptationOfSauron, fellLight, kardushRites, crownFire, hordesOfMordor, riderOrMount, finishGame, unbrokenWhy, homeCam, camera, depPlaceObj, depDone, canDeployNow, hiddenM, objSpotWhy, edgeSg, depContinue, propHidden, fromTheDeep, brokenNow, heroicCost, canDeclare, letGoTarget, letHimGo, letHimGoDeclare, forcedCharges, hammerhandHorn, corrupted, spendMight, andFlame, burnAblaze, applyPower, woundRoll, kill, drumFor, dragTo, startShootPhase, refigure, riseWatcher, tentacleSpot, smother, isDrummer, drumPlaying, inRuins, burnSupplies, scoreVP, dominance, canSing, singSong, lorienMod, mirrorPrio, isAI, other, S, U, alive, edge, cdist, touching, engaged, hasCZ, canSee, los, findPath, chargeSpot, moveBudget, endTether,
   canActivate, canShoot, shotInfo, shootNeed, castable, canTarget, thrown, seesToCharge, canSee, hatredOf, dominance, voiceStart, courageBonus, shotsAllowed, doMove, doCharge, doShoot, standUp, beginActivation, finishActivation, castResolve, voiceStart, vineSpotFor, clickVine, askVineSpot,
   woundNeed, easier, isCav, isHero, isMonster, flag, kwHas, might, will, heightAt, inWood, inZone, blockedAt, terrorOf, courageAuto, courageBonus, partD, crossings, obstacle, LEDGES, DOORS, levelAt, doorOf, overSpot, linkOn, czStops, holders, landedFoe, skipsTests, kin, unmask, foesOf, barrierOf, canDismount, doDismount, throwStop, doBarge,
   doBackAway, dropSpot, barrierOf, pickBackAway, backAwayAll, crawl, polyLen, startHcMove, declareHeroics, peekHero, peekBack, askFate, askMight, castMenu, get selG() { return selG; },   // Back Away, Make Way and the Heroic Combat move (tests)

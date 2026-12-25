@@ -7,7 +7,7 @@ const { test, expect, startSmall, put } = require('./helpers');
 function load() {
   const ctx = { window: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'maps.js'), 'utf8'), ctx);
-  const src = ['data.js', 'data-mordor.js', 'data-harad.js', 'data-harad-army.js', 'data-rohan.js', 'data-fords-of-isen.js', 'data-riders-of-eomer.js', 'data-fellowship.js'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
+  const src = ['data.js', 'data-mordor.js', 'data-harad.js', 'data-harad-army.js', 'data-rohan.js', 'data-fords-of-isen.js', 'data-riders-of-eomer.js', 'data-riders-of-theoden.js', 'data-fellowship.js'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
   const data = vm.runInNewContext(src + '\n;({ ARMY, OPEN_LISTS })', {});
   return { MAPS: ctx.window.MAPS, ORDER: ctx.window.MAP_ORDER, ...data };
 }
