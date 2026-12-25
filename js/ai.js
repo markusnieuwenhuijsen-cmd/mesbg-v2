@@ -92,7 +92,7 @@ function attacksOf(m, charging, foes) {
   if (charging && x.flag(m, 'monstrousCharge')) a++;
   return a;
 }
-function strengthOf(m) { const x = E(); let s = x.S(m).s; if (x.U(m).melee.glamdring) s++; if (m.gear.sting) s++; return s; }
+function strengthOf(m) { const x = E(); if (x.flag(m, 'gauntlets')) return 10; let s = x.S(m).s; if (x.U(m).melee.glamdring) s++; if (m.gear.sting) s++; return s; }
 function defOf(m) { const x = E(); return x.S(m).d + (m.fx.shieldwall ? 1 : 0); }
 
 /* ---------- charges ---------- */
@@ -121,6 +121,7 @@ function chargeValue(m, e, side, spot) {
   v += W(side, 'threat') * Math.max(0, standingThreat(m, side)) * .3;
   if (x.U(m).powers) v -= 1.2 * W(side, 'magic');
   if (spot && !x.skipsTests(m) && x.crossings(m, spot.pts).length) v *= .45;   // a Jump or Climb Test: most rolls leave him short of the enemy
+  if (spot && spot.tread) v -= spot.tread.reduce((t, o) => t + pW(3, x.S(o).d) * value(o, side) / Math.max(1, o.w), 0);   // Relentless Advance: friends it would hurt
   if (x.terrorOf(e, m)) v *= courageOdds(m);
   if (G.fx.thunder === side || x.flag(m, 'fearful')) v *= courageOdds(m);
   return v;
@@ -248,7 +249,8 @@ function posValue(m, x0, z0, side, cost) {
     const ideal = Wm.r * .8;
     v -= Math.abs(dB - ideal) * .06 * W(side, 'advance');
     if (cost <= x.S(m).mv / 2 + 1e-6) v += W(side, 'shootHold') * (marks.some(e => ed(e) <= Wm.r) ? .8 : .2);
-  } else v -= dN * .09 * W(side, 'advance') * stance(side) + (dN > 12 ? (dN - 12) * .05 : 0);
+  } else if (x.flag(m, 'catapult') && dN > 14) { if (cost < .05) v += 2 * W(side, 'shootHold'); }   // the Catapult Troll stands and shoots until the enemy is near
+  else v -= dN * .09 * W(side, 'advance') * stance(side) + (dN > 12 ? (dN - 12) * .05 : 0);
   // threat of being charged next
   let threat = 0;
   const sm = x.S(m), myF = sm.f, myA = sm.a;
@@ -672,7 +674,7 @@ async function shootPhase(side) {
         const pHit = only6 ? 1 / 6 : (7 - Math.min(6, need)) / 6;
         const pass = .5 ** (info.l.pieces.length + info.inway.length);
         let v = pHit * pass * pW(Wm.s, x.partD(e, 'rider')) * value(e, side) / Math.max(1, e.w);
-        if (m.engine) {   // a Siege Engine: a Battlefield Target that is wounded is slain outright, and the Area Effect hits all round it
+        if (m.engine || x.flag(m, 'catapult')) {   // a Siege Engine: a Battlefield Target that is wounded is slain outright, and the Area Effect hits all round it
           const st = x.flag(e, 'warBeast') || x.flag(e, 'colossal') || (e.engine && x.U(e).engine.large);
           v = pHit * pW(Wm.s, x.partD(e, 'rider')) * value(e, side) / (st ? Math.max(1, e.w / 2) : 1);
           if (x.U(m).engine.area && !st) v += x.alive().filter(o => o !== e && x.edge(o, e) <= 2).reduce((t, o) => t + (o.side === side ? -1.2 : .5) * pW(5, x.partD(o, 'rider')) * value(o, side) / Math.max(1, o.w), 0) * pHit;

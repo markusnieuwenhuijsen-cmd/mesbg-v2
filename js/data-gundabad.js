@@ -1,7 +1,6 @@
 /* War Table – the Army of Gundabad (GUN), open for players. Profiles, points, tiers, wargear and rules from Tabletop Admiral
    (list "Army of Gundabad"), compared unit by unit on 2026-12-25; the engine side is in game.js (search for Gundabad).
-   Not in the list: the Gundabad Ogre, the Gundabad Catapult Troll, the Goblin Mercenaries (Tabletop Admiral has two different texts for
-   Mercenary Ambush). Loaded after data-harad-army.js. */
+   Not in the list: the Goblin Mercenaries (Tabletop Admiral has two different texts for Mercenary Ambush). Loaded after data-harad-army.js. */
 
 Object.assign(UNITS, {
   /* ===== Army of Gundabad ===== */
@@ -61,6 +60,25 @@ Object.assign(UNITS, {
     opts: [{ id: 'club', naam: 'Crushing Club', pts: 0, club: 1 }, { id: 'scythe', naam: 'Scythe Gauntlets', pts: 10, scythe: 1 }],
     look: { kind: 'troll', height: 2.3 }
   },
+  gundabad_ogre: {
+    name: 'Gundabad Ogre', side: 'evil', pts: 60, base: 50,
+    kw: ['Ogre', 'Gundabad', 'Infantry', 'Monster'], stats: [8, 5, 6, 6, 5, 3, 3, 7, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Hand weapon',
+    heroics: [], rules: ['Ancient Enemies (Dwarf)(Elf)', 'Dominant (3)', 'Terror', 'Relentless Advance'],
+    flags: { ancientEnemies: ['Dwarf', 'Elf'], terror: 1, monster: 1, relentless: ['Orc', 'Goblin', 'Bat'] },
+    opts: [], look: { kind: 'troll', height: 2.1 }
+  },
+  /* An Independent Hero without Might, Will or Fate. It is a model like any other that carries a Siege Engine: `engine` is the Catapult's own
+     profile, and the shot runs through the Siege Engine rules in game.js (search for carriesCatapult). */
+  gundabad_catapult_troll: {
+    name: 'Gundabad Catapult Troll', side: 'evil', hero: 1, pts: 180, base: 160,
+    kw: ['Troll', 'Gundabad', 'Infantry', 'Monster', 'Siege Engine'], stats: [6, 7, 4, 8, 8, 3, 5, 6, 7], mwf: [0, 0, 0],
+    melee: { type: 'hand' }, missile: 'trollcatapult', gear: 'Catapult (12"-96", Strength 10), metal gauntlets',
+    heroics: [], rules: ['Ancient Enemies (Dwarf)(Elf)', 'Dominant (5)', 'Large Target', 'Terror', 'Goblin Crew', 'Catapult', 'Arcing Shot', 'Area Effect', 'Metal Gauntlets'],
+    flags: { ancientEnemies: ['Dwarf', 'Elf'], largeTarget: 1, terror: 1, monster: 1, goblinCrew: 1, catapult: 1, gauntlets: 1 },
+    engine: { s: 10, min: 12, max: 96, arcing: 1, area: 1 },
+    opts: [], look: { kind: 'troll', height: 5 }
+  },
   gundabad_war_bat: {
     name: 'War Bat', side: 'evil', pts: 25, base: 40,
     kw: ['Bat', 'Gundabad', 'Infantry', 'Beast'], stats: [12, 3, 6, 4, 4, 2, 2, 7, 8], mwf: null,
@@ -97,9 +115,9 @@ Object.assign(UNITS, {
 Object.assign(UNITS, {
   goblin_merc_captain: {
     name: 'Goblin Mercenary Captain', side: 'evil', hero: 1, pts: 50, base: 25,
-    kw: ['Goblin', 'Gundabad', 'Infantry'], stats: [5, 3, 5, 4, 5, 2, 2, 7, 6], mwf: null,
+    kw: ['Goblin', 'Gundabad', 'Infantry'], stats: [5, 3, 5, 4, 5, 2, 2, 7, 6], mwf: [2, 1, 1],
     melee: { type: 'hand' }, gear: 'Armour, hand weapon',
-    heroics: [], rules: ['Cave Dweller', 'Chittering Hordes'], flags: { caveDweller: 1, chittering: 1 },
+    heroics: ['Heroic March'], rules: ['Cave Dweller', 'Chittering Hordes'], flags: { caveDweller: 1, chittering: 1 },
     opts: [], look: { kind: 'goblin', height: 1.1 }
   },
   goblin_merc: {
@@ -111,11 +129,13 @@ Object.assign(UNITS, {
   }
 });
 
+Object.assign(MISSILES, { trollcatapult: { naam: 'Catapult', r: 96, s: 10, siege: 1 } });
+
 Object.assign(ARMY, {
   GUN: {
     naam: 'Army of Gundabad', side: 'evil',
-    heroes: { azog: 'legend', bolg: 'valour', gundabad_orc_captain: 'fortitude', troll_brute: 'independent' },
-    warriors: ['gundabad_orc_warrior', 'gundabad_berserker', 'gundabad_troll', 'gundabad_war_bat'],
+    heroes: { azog: 'legend', bolg: 'valour', gundabad_orc_captain: 'fortitude', troll_brute: 'independent', gundabad_catapult_troll: 'independent' },
+    warriors: ['gundabad_orc_warrior', 'gundabad_berserker', 'gundabad_troll', 'gundabad_ogre', 'gundabad_war_bat'],
     regels: [
       ['Commander of Legions', 'If your General is Azog or Bolg, he gains Master of Battle (5+).'],
       ['“Here ends your filthy bloodline!”', 'Azog may re-roll failed To Wound rolls when making Strikes against Erebor models.'],
@@ -131,6 +151,10 @@ Object.assign(RULE_TEXT, {
   'General of the North': ['His Stand Fast reaches 12″, and friendly Orc Heroes can benefit from it too.', 1],
   'I am the Master': ['When he Strikes an enemy Hero he may choose that a natural 3+ always wounds, whatever the Defence.', 1],
   'The Bringer of Death': ['Counts the enemies he kills in Combat: Terror from two, Harbinger of Evil (12″) from five, Mighty Hero from eight.', 1],
+  'Relentless Advance': ['When it Charges it may move through friendly Orcs, Goblins and Bats: each of them suffers a Strength 3 hit, and any it ends its Move on top of is slain. War Table only does this when there is no clear way to the enemy.', 1],
+  'Goblin Crew': ['When it wins a Combat and has made its Strikes, the Goblins on its back make D6 more Strikes at Strength 3 (not after a Hurl or Barge, which end the Combat).', 1],
+  'Catapult': ['Range 12"-96", Strength 10, no crew needed. It may still shoot after moving, even its full Move, but then only hits on a natural 6. It may shoot while Engaged in Combat, but then a natural 1 To Hit costs the Troll a Wound. A target outside its 45° arc: it turns towards it and shoots at -1 To Hit.', 1],
+  'Metal Gauntlets': ['Its Strikes are made at Strength 10, and it may re-roll the Hurl distance.', 1],
   'Piercing Talons': ['+1 To Wound with Strikes in a turn in which it Charges.', 1],
   'Pluck': ['When it Charges, one enemy on a 25 mm base that it moved over is knocked Prone on a 4+.', 1]
 });
