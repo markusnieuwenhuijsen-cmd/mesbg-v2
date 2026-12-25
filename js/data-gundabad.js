@@ -1,0 +1,114 @@
+/* War Table – the Army of Gundabad (GUN), open for players. Profiles, points, tiers, wargear and rules from Tabletop Admiral
+   (list "Army of Gundabad"), compared unit by unit on 2026-12-25; the engine side is in game.js (search for Gundabad).
+   Not in the list: the Gundabad Ogre, the Gundabad Catapult Troll, the Goblin Mercenaries (Tabletop Admiral has two different texts for
+   Mercenary Ambush) and the Troll Brute (a War Beast; its rider
+   is "Orc Commander" and the beast "Troll Brute (Troll)" in Tabletop Admiral). Loaded after data-harad-army.js. */
+
+Object.assign(UNITS, {
+  /* ===== Army of Gundabad ===== */
+  azog: {
+    name: 'Azog, the Defiler', side: 'evil', hero: 1, unique: 1, pts: 175, base: 25,
+    kw: ['Orc', 'Gundabad', 'Infantry'], stats: [6, 7, 4, 5, 5, 3, 3, 5, 5], mwf: [3, 3, 1],
+    melee: { type: 'hand' }, gear: 'Hand weapons',
+    heroics: ['Heroic Challenge', 'Heroic March', 'Heroic Strength', 'Heroic Strike'], rules: ['Burly', 'General of the North', 'I am the Master'],
+    mustMount: { GUN: ['harm'] },   // Tabletop Admiral: Heavy Armour is required in this list
+    flags: { burly: 1, standFast: 12, standFastKw: 'Orc' },
+    opts: [{ id: 'harm', naam: 'Heavy armour', pts: 10, armour: 2 }, { id: 'flail', naam: 'Stone Flail', pts: 15, flail: 1, hahGear: 1 }],
+    look: { kind: 'orc', style: 'captain', height: 1.45 }
+  },
+  bolg: {
+    name: 'Bolg, Spawn of Azog', side: 'evil', hero: 1, unique: 1, pts: 175, base: 25,
+    kw: ['Orc', 'Gundabad', 'Infantry'], stats: [6, 7, 4, 5, 7, 3, 3, 5, 5], mwf: [3, 3, 1],
+    melee: { type: '2h' }, gear: 'Heavy armour, two-handed weapon',
+    heroics: ['Heroic Challenge', 'Heroic March', 'Heroic Strength', 'Heroic Strike'], rules: ['Ancient Enemies (Dwarf)(Elf)', 'Burly', 'The Bringer of Death'],
+    /* The Bringer of Death is in flag() in game.js. The Fell Warg (with Fell Sight) is a mount in data.js. */
+    flags: { ancientEnemies: ['Dwarf', 'Elf'], burly: 1 },
+    opts: [{ id: 'fellwarg', naam: 'Fell Warg', pts: 20, mount: 'fellwarg' }, { id: 'bow', naam: 'Orc Bow', pts: 5, missile: 'orcbow' }],
+    look: { kind: 'orc', style: 'captain', height: 1.45 }
+  },
+  gundabad_orc_captain: {
+    name: 'Gundabad Orc Captain', side: 'evil', hero: 1, pts: 60, base: 25, shieldBase: 1,
+    kw: ['Orc', 'Gundabad', 'Infantry'], stats: [6, 5, 5, 5, 7, 2, 2, 6, 7], mwf: [2, 1, 1],
+    melee: { type: 'hand' }, gear: 'Heavy armour, shield, hand weapon',
+    heroics: ['Heroic March'], rules: ['Ancient Enemies (Dwarf)(Elf)'], flags: { ancientEnemies: ['Dwarf', 'Elf'] },
+    opts: [], look: { kind: 'orc', style: 'captain', height: 1.3 }
+  },
+  gundabad_orc_warrior: {
+    name: 'Gundabad Orc Warrior', side: 'evil', pts: 9, base: 25, must: 1,
+    kw: ['Orc', 'Gundabad', 'Infantry'], stats: [6, 4, 5, 4, 5, 1, 1, 7, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon',
+    heroics: [], rules: ['Ancient Enemies (Dwarf)(Elf)'], flags: { ancientEnemies: ['Dwarf', 'Elf'] },
+    opts: [{ id: 'bsh', naam: 'Banner and shield', pts: 26, banner: 1, shield: 1 },
+           { id: 'banner', naam: 'Banner', pts: 25, banner: 1 },
+           { id: 'sh', naam: 'Shield', pts: 1, shield: 1 },
+           { id: 'sp', naam: 'Spear', pts: 1, spear: 1 }],
+    look: { kind: 'orc', style: 'orcWarrior', height: 1.2 }
+  },
+  gundabad_berserker: {
+    name: 'Gundabad Berserker', side: 'evil', pts: 15, base: 25,
+    kw: ['Orc', 'Gundabad', 'Infantry'], stats: [8, 4, 5, 4, 5, 2, 1, 4, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon',
+    heroics: [], rules: ['Ancient Enemies (Dwarf)(Elf)', 'Oblivious to Pain'],
+    flags: { ancientEnemies: ['Dwarf', 'Elf'], oblivious: 1 },
+    opts: [{ id: '2h', naam: 'Two-handed weapon', pts: 1, twoH: 1 }],
+    look: { kind: 'orc', style: 'orcWarrior', height: 1.25 }
+  },
+  gundabad_troll: {
+    name: 'Gundabad Troll', side: 'evil', pts: 120, base: 80, must: 1,
+    kw: ['Troll', 'Gundabad', 'Infantry', 'Monster'], stats: [6, 7, 4, 7, 8, 3, 4, 6, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Heavy armour',
+    heroics: [], rules: ['Ancient Enemies (Dwarf)(Elf)', 'Dominant (4)', 'Large Target', 'Terror'],
+    flags: { ancientEnemies: ['Dwarf', 'Elf'], largeTarget: 1, terror: 1, monster: 1 },
+    opts: [{ id: 'club', naam: 'Crushing Club', pts: 0, club: 1 }, { id: 'scythe', naam: 'Scythe Gauntlets', pts: 10, scythe: 1 }],
+    look: { kind: 'troll', height: 2.3 }
+  },
+  gundabad_war_bat: {
+    name: 'War Bat', side: 'evil', pts: 25, base: 40,
+    kw: ['Bat', 'Gundabad', 'Infantry', 'Beast'], stats: [12, 3, 6, 4, 4, 2, 2, 7, 8], mwf: null,
+    melee: { type: 'hand' }, gear: 'Razor-sharp teeth and talons',
+    heroics: [], rules: ['Fly', 'Piercing Talons', 'Pluck'],
+    flags: { fly: 1, piercingTalons: 1, pluck: 1 },
+    opts: [], look: { kind: 'crebain', height: 0.9 }
+  }
+});
+
+/* Goblin Mercenaries: not in the army yet. Mercenary Ambush (reserve arrival) is not built, so the Mercenaries stay out of the list. */
+Object.assign(UNITS, {
+  goblin_merc_captain: {
+    name: 'Goblin Mercenary Captain', side: 'evil', hero: 1, pts: 50, base: 25,
+    kw: ['Goblin', 'Gundabad', 'Infantry'], stats: [5, 3, 5, 4, 5, 2, 2, 7, 6], mwf: null,
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon',
+    heroics: [], rules: ['Cave Dweller', 'Chittering Hordes'], flags: { caveDweller: 1, chittering: 1 },
+    opts: [], look: { kind: 'goblin', height: 1.1 }
+  },
+  goblin_merc: {
+    name: 'Goblin Mercenary', side: 'evil', pts: 6, base: 25,
+    kw: ['Goblin', 'Gundabad', 'Infantry'], stats: [5, 2, 5, 3, 4, 1, 1, 8, 7], mwf: null,
+    melee: { type: 'hand' }, gear: 'Armour, hand weapon',
+    heroics: [], rules: ['Cave Dweller', 'Chittering Hordes'], flags: { caveDweller: 1, chittering: 1 },
+    opts: [], look: { kind: 'goblin', height: 1.0 }
+  }
+});
+
+Object.assign(ARMY, {
+  GUN: {
+    naam: 'Army of Gundabad', side: 'evil',
+    heroes: { azog: 'legend', bolg: 'valour', gundabad_orc_captain: 'fortitude' },
+    warriors: ['gundabad_orc_warrior', 'gundabad_berserker', 'gundabad_troll', 'gundabad_war_bat'],
+    regels: [
+      ['Commander of Legions', 'If your General is Azog or Bolg, he gains Master of Battle (5+).'],
+      ['“Here ends your filthy bloodline!”', 'Azog may re-roll failed To Wound rolls when making Strikes against Erebor models.'],
+      ['The Horn of Gorgoroth', 'Once per game, after Priority has been determined and while your General lives: until the end of the turn friendly Gundabad models gain +2 on Courage Tests and all enemy models suffer -2 (not cumulative with similar penalties).'],
+      ['Raise the Banners', 'Each turn, after Priority has been determined and while your General lives, you may raise one banner until the End Phase, never the same as last turn. Dol Guldur: friendly Gundabad models count as in range of a banner. Gundabad: friendly Gundabad Heroes may declare a Heroic March for free. Angmar: Gundabad models ignore a Wound on a natural 6, Berserkers on a 5+.']
+    ]
+  }
+});
+
+Object.assign(RULE_TEXT, {
+  'Ancient Enemies (Dwarf)(Elf)': ['Re-rolls 1s To Wound in Combat against Dwarves and against Elves.', 1],
+  'General of the North': ['His Stand Fast reaches 12″, and friendly Orc Heroes can benefit from it too.', 1],
+  'I am the Master': ['When he Strikes an enemy Hero he may choose that a natural 3+ always wounds, whatever the Defence.', 1],
+  'The Bringer of Death': ['Counts the enemies he kills in Combat: Terror from two, Harbinger of Evil (12″) from five, Mighty Hero from eight.', 1],
+  'Piercing Talons': ['+1 To Wound with Strikes in a turn in which it Charges.', 1],
+  'Pluck': ['When it Charges, one enemy on a 25 mm base that it moved over is knocked Prone on a 4+.', 1]
+});

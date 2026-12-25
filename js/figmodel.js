@@ -25,7 +25,8 @@
   const FILES = {};
   window.FigFiles = {
     SETS, BLUE_SETS,
-    add(table) { Object.assign(FILES, table); },
+    // two armies can share a unit: the kinds of both are kept, and where both have the same kind the last one counts
+    add(table) { for (const uid of Object.keys(table)) FILES[uid] = Object.assign({}, FILES[uid], table[uid]); },
     table: () => FILES
   };
   // gear that the sculpted figures do not show (a banner, horn or drum): those figures stay code-built
@@ -77,6 +78,8 @@
     if (m.mount && m.mount.alive && m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].mountedBanner) return 'mountedBanner';
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].beast && (MOUNTS[m.mount.key] || {}).look === 'fellbeast') return 'beast';
     if (m.mount && m.mount.alive && FILES[m.uid] && FILES[m.uid].mounted) return m.gear && m.gear.missile ? 'mounted' : (FILES[m.uid].mountedSh ? 'mountedSh' : 'mounted');
+    // a weapon option with its own sculpt (Azog's Stone Flail, the Gundabad Troll's Scythe Gauntlets)
+    for (const k of ['flail', 'scythe']) if (m.gear && m.gear[k] && FILES[m.uid] && FILES[m.uid][k]) return k;
     if (m.gear && m.gear.banner && FILES[m.uid] && FILES[m.uid].banner) return 'banner';
     // a drum on the gear: the drummer's own model carries the drum (its file is kind 'drum')
     if (m.gear && m.gear.drum && FILES[m.uid] && FILES[m.uid].drum) return 'drum';
@@ -89,6 +92,12 @@
     if (m.gear && m.gear.shield && FILES[m.uid] && FILES[m.uid].shield) return 'shield';
     return 'sword';
   }
+  // the units a figure can turn into during the battle, so their files are there in time: the other form of a
+  // Skin-changer, and the Goblin Warriors who are thrown from a Warg Marauder
+  function laterUnits(uid) {
+    const u = typeof UNITS !== 'undefined' && UNITS[uid];
+    return [u && u.form, uid === 'warg_marauder' && 'gob_w'].filter(Boolean);
+  }
   // how far the sculpted figure sinks into the table: its shared base then rests on the grass, not above it
   const SINK = 0;
   const FigModel = {
@@ -97,11 +106,15 @@
     ready(uid) { return !!cache[uid]; },
     // a figure is drawn sculpted only if its kind of model is loaded and it stands on its own base
     applies(m) {
-      if (m.on != null || !cache[m.uid] || !cache[m.uid][kindOf(m)]) return false;
+      return m.on == null && !!cache[m.uid] && !!cache[m.uid][kindOf(m)] && FigModel.covers(m);
+    },
+    // true when the file table has a model for this figure with this gear (whether it has loaded or not)
+    covers(m) {
+      if (!FILES[m.uid] || !FILES[m.uid][kindOf(m)]) return false;
       // the banner bearer's model carries its own banner; every other banner figure stays code-built
       // a Galadhrim Knight with a banner, mounted, takes the sword and shield model; the banner is added on its pole
-      const own = (FILES[m.uid] && FILES[m.uid].own) || [];
-      return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !own.includes(k) && !(k === 'banner' && (kindOf(m) === 'banner' || bannedKnight(m))) && !(k === 'drum' && kindOf(m) === 'drum')));
+      const own = FILES[m.uid].own || [];
+      return !(m.gear && NOT_SHOWN.some(k => m.gear[k] && !own.includes(k) && !(k === 'banner' && (kindOf(m) === 'banner' || kindOf(m) === 'mountedBanner' || bannedKnight(m))) && !(k === 'drum' && kindOf(m) === 'drum')));
     },
     // resolves when the files asked for so far have loaded (or failed)
     loaded: Promise.resolve(),
@@ -110,7 +123,7 @@
       // files cannot be fetched from file:// pages, so the code-built figures are used there (no error is logged)
       if (location.protocol === 'file:' || !window.THREE || !THREE.GLTFLoader) return Promise.resolve();
       const list = [];
-      for (const uid of [...new Set(uids)]) {
+      for (const uid of new Set([...uids, ...uids.flatMap(laterUnits)])) {
         if (!FILES[uid]) continue;
         for (const [kind, k] of Object.entries(FILES[uid])) if (kind !== 'own' && !(cache[uid] && cache[uid][kind])) list.push([uid, kind, k]);
       }
@@ -179,7 +192,7 @@
       close.visible = false;
       holder.add(far); holder.add(close);
       // the Lothlórien banner (the cloth is picked as in models.js), on the back of a sculpt that has none
-      if (m.gear && m.gear.banner && kind !== 'banner') bannerPole(holder, Object.assign({}, m.gear, { bannerKind: 'lorien' }));
+      if (m.gear && m.gear.banner && kind !== 'banner' && kind !== 'mountedBanner') bannerPole(holder, Object.assign({}, m.gear, { bannerKind: 'lorien' }));
       g.userData.lod = { far, close }; g.userData.holder = holder; g.userData.key = m.uid + '|' + kind; g.userData.r = r;
       g.userData.upgraded = !!c.close;
       live.add(g);
