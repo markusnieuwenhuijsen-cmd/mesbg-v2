@@ -3127,6 +3127,7 @@ function disableEngines() {
    A War Beast is a model of its own (flag warBeast) with a Commander riding it (m.on = the Beast's id, Beast.cmd = his id).
    Riders sit at fixed seats on the Beast, are never in base contact, have no Control Zone and never move themselves. */
 const ridersOf = b => G.models.filter(o => o.alive && o.on === b.id);
+window.WT_MODEL = id => G && G.models[id]; window.WT_RIDDEN = b => !!G && G.models.some(o => o.alive && o.on === b.id);   // for figmodel.js: the sculpt with or without a rider
 function seatOf(m) { const b = G.models[m.on], s = (b && U(b).seats) || [[0, 0, 2]]; if (!m.seat && b && U(b).neckSeat && U(m).look.style === 'mahud') return U(b).neckSeat; return s[Math.min(m.seat || 0, s.length - 1)]; }
 const baseY = m => heightAt(m.x, m.z) + (m.on != null && G && G.models[m.on] ? seatOf(m)[2] : 0);
 function syncAboard(b) {
@@ -6954,7 +6955,7 @@ window.startGame = (roster, opts = {}) => {
   }
   buildFigures(); $('hud').hidden = false;
   // sculpted models for the units of this battle, loaded after the battle has started; figures already on the table are rebuilt when they arrive
-  if (window.FigModel) { const gid0 = G.gid; FigModel.load(G.models.map(m => m.uid)).then(() => { if (G.gid !== gid0) return; objSig = null; G.models.forEach(m => { const o = objs[m.id]; if (o && !o.userData.lod && FigModel.applies(m)) refigure(m); }); }); }
+  if (window.FigModel) { const gid0 = G.gid; FigModel.load(G.models.map(m => m.uid)).then(() => { if (G.gid !== gid0) return; objSig = null; G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); }); }
   log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name} on ${MAP.name}, ${roster.limit} points.`);
   if (G.training) tray('Deployment', [{ label: 'The NPC trains against itself', side: 'n', dice: [] }]);
   homeCam(humanSide() || 'good');
@@ -6977,8 +6978,9 @@ window.WT_PORTRAIT = (side, uid, optIds = []) => {
   const key = side + '|' + uid + '|' + optIds.join(','), done = portraits.get(key);
   if (done) return done;
   // the sculpted model of this unit is still loading: draw the old figure now, and the new one when it has arrived
-  const pend = !!(window.FigModel && FigModel.pending(uid));
-  if (pend) FigModel.load([uid]).then(() => { portraits.delete(key); const img = document.querySelector('img.portrait[data-portrait="' + key + '"]'); if (img) img.src = WT_PORTRAIT(side, uid, optIds); });
+  const tb = window.FigFiles && FigFiles.table()[UNITS[uid].warBeast], pu = tb && tb.ridden ? UNITS[uid].warBeast : uid;   // a Troll Brute's entry shows the beast with its rider
+  const pend = !!(window.FigModel && FigModel.pending(pu));
+  if (pend) FigModel.load([pu]).then(() => { portraits.delete(key); const img = document.querySelector('img.portrait[data-portrait="' + key + '"]'); if (img) img.src = WT_PORTRAIT(side, uid, optIds); });
   if (!pRenderer) {
     pRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     pRenderer.setSize(160, 160); pRenderer.outputEncoding = THREE.sRGBEncoding; pRenderer.toneMapping = THREE.ACESFilmicToneMapping; pRenderer.toneMappingExposure = 1.15;
@@ -6992,7 +6994,7 @@ window.WT_PORTRAIT = (side, uid, optIds = []) => {
   const real = G, u = UNITS[uid];
   G = { models: [], fx: {} };
   let m;
-  try { m = makeModel(side, uid, 0, optIds.map(id => u.opts.find(o => o.id === id)).filter(Boolean)); } finally { G = real; }
+  try { m = pu !== uid ? makeModel(side, pu, 0, [], { ridden: 1 }) : makeModel(side, uid, 0, optIds.map(id => u.opts.find(o => o.id === id)).filter(Boolean)); } finally { G = real; }
   const fig = buildFigure(m); fig.rotation.y = .35; pScene.add(fig);
   const box = new THREE.Box3().setFromObject(fig), h = box.max.y - box.min.y;
   const big = h > 2.2 || m.mount, r = big ? h * .42 : h * .3, cy = box.max.y - (big ? h * .4 : h * .26);
@@ -7236,7 +7238,7 @@ window.WTGAME = {
     tray('Deployment', [{ label: 'Adjust your deployment, then press Deployment done', side: 'n', dice: [] }]);
     refresh();
     // the sculpted models for this battle's units: a guest never runs startGame, so load them here as the host does
-    if (window.FigModel) FigModel.load(G.models.map(m => m.uid)).then(() => { if (!G) return; objSig = null; G.models.forEach(m => { const o = objs[m.id]; if (o && !o.userData.lod && FigModel.applies(m)) refigure(m); }); });
+    if (window.FigModel) FigModel.load(G.models.map(m => m.uid)).then(() => { if (!G) return; objSig = null; G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); });
   },
   hostMsg: netHostMsg, guestMsg: netGuestMsg,
   testClick(mid, pt) { const model = mid != null ? G.models[mid] : null; if (isGuest()) { if (blocked()) { sel = mid; NETX.lookSel = mid; return; } NETX.lookSel = null; return NET.send({ t: 'click', mid, pt, shift: false }); } return clickAt(model, pt ? new V(pt.x, 0, pt.z) : null, false); },
