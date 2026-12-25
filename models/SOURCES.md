@@ -43,7 +43,7 @@ Each file: the sculpt's JPEG texture restored byte for byte (hash checked by too
 | moria_watcher.glb | The Watcher in the Water (130 mm; water in the base) | The_Watcher_in_the_Water__06a51c11.glb | 06a51c11 |
 | moria_warg_marauder.glb | Warg Marauder (the Warg with three riders, 25 mm) | Warg_Maruader__314cad97.glb | 314cad97 |
 
-Open: the Drum object (Moria Goblin Drum, 2ce8bc91) is not used; the drummer's model carries the drum. The captain and shaman bases still have a white rock slab that the base tool did not cut; to check.
+Open: the Drum object (Moria Goblin Drum, 2ce8bc91) is not used. The drum units' crews are the units 'drummer' (Goblin Drummer, moria_gob_drummer) and 'bs_drummer' (Blackshield Drum Bearer, moria_bs_drum); the game draws the crew, so the drum itself is not a figure. The captain and shaman bases still have a white rock slab that the base tool did not cut; to check.
 
 ## The Beornings (MESBG_Cleaned)
 
@@ -67,7 +67,7 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | mm_drummer.glb | MESBG_Cleaned | Mordor Orc Drummer | 38230734 | 260aae3957c8fc37 |
 | mm_kardush.glb | MESBG_Cleaned | Kardûsh the Firecaller | 9a7a70c0 | 64fd712320316174 |
 | mm_morannon_captain.glb | MESBG_Cleaned | Morannon Orc Captain | 9ea30087 | 322ded5ee64d1216 |
-| mm_morannon_warrior.glb | MESBG_Cleaned | Morannon Orc Warrior | fb5b6b8a | 03eb11b5bba1214c |
+| mm_morannon_warrior.glb | MESBG_Cleaned | Morannon Orc Warrior | fb5b6b8a | 03eb11b5bba1214c (turned 180°) |
 | mm_mordor_troll.glb | MESBG_Cleaned | Mordor Troll | dddf406c | 24c0dfab5ff6f598 |
 | mm_morgul_stalker.glb | MESBG_Cleaned | Morgul Stalker | efc34bfd | 50b6f526677edafa |
 | mm_orc_captain.glb | MESBG_Cleaned | Orc Commander (Mordor Orc Captain, proposal) | c9b65aef | 9c805c88058e0188 |
@@ -79,6 +79,69 @@ Alle bestanden komen uit de MESBG Models-map van Markus (collectie, naam, model-
 | mm_witchking_afb.glb | MESBG_Cleaned | The Witch-King of Angmar A: Armoured Fell Beast, Morgul Blade | 6055b420 | a836cedb316f7d16 |
 | mm_witchking_foot.glb | MESBG_Cleaned | The Witch-King of Angmar C: Morgul Blade, Two-handed weapon | b3415eff | e1873786f6c720a0 |
 | mm_witchking_horse.glb | MESBG_Cleaned | The Witch-King of Angmar A: Horse, Morgul Blade | bb65d5fd | 39f829b2c9b71b80 |
-| mm_orc_warrior.glb | LOTR_Evil | Orc Warrior | 8e0c6777 | 8862249696697db8 |
+| mm_orc_warrior.glb | LOTR_Evil | Orc Warrior | 8e0c6777 | 8862249696697db8 (turned 180°, output b2a257d9) |
 | bg_mouth.glb | MESBG_Cleaned | The Mouth of Sauron: | 84cc3e62 | fdd0fe281ee8e898 |
 | bg_troll_chief.glb | MESBG_Cleaned | Mordor Troll Chieftain: | 1523a8e0 | 34fd468a64d982c5 |
+
+
+## Legions of Mordor (lom_*)
+| File | Collection | Index name | Model id | SHA-256 (prefix) | Base |
+|---|---|---|---|---|---|
+| lom_golden_king.glb | MESBG_Cleaned | The Golden King of Abrakhan: | 1c7d4515 | f61492697db6a0a5 | 50 mm |
+| lom_haradrim_king.glb | MESBG_Cleaned | Haradrim King: | 050080ef | 05cb7cc18650a8f6 | 25 mm |
+| lom_haradrim_king_horse.glb | MESBG_Cleaned | Haradrim King: Horse | 3fef6644 | 4d48814231a0da8b | 40 mm |
+| lom_knight_umbar.glb | MESBG_Cleaned | The Knight of Umbar: | 46850278 | 97d81701ed22478f | 25 mm |
+| lom_knight_umbar_horse.glb | MESBG_Cleaned | The Knight of Umbar: Horse | 5d83c256 | 0158a2c494b5833e | 40 mm |
+| lom_betrayer.glb | MESBG_Cleaned | The Betrayer: | 86ef430a | dbd8cee927213276 | 25 mm |
+| lom_betrayer_horse.glb | MESBG_Cleaned | The Betrayer: Horse | bb9c8562 | 838a42ef9149e6a2 | 40 mm |
+| lom_undying.glb | MESBG_Cleaned | The Undying: | 5314ddbf | c21a71a0e4f06b89 | 25 mm |
+| lom_undying_horse.glb | MESBG_Cleaned | The Undying: Horse | f2fea02c | 654959cd9a83e7b1 | 40 mm |
+| lom_shadow_lord.glb | MESBG_Cleaned | The Shadow Lord: | 5d049b79 | 54fd68b5ad022df4 | 25 mm |
+| lom_shadow_lord_horse.glb | MESBG_Cleaned | The Shadow Lord: Horse | 23a47c5d | 6862a48b87fb3d14 | 40 mm |
+| lom_dark_marshal.glb | MESBG_Cleaned | The Dark Marshal: | d65cda2c | e86ed8f49773bdec | 25 mm |
+| lom_dark_marshal_horse.glb | MESBG_Cleaned | The Dark Marshal: Horse | 2fed7e53 | 681f4977c9540ee5 | 40 mm |
+| lom_dwimmerlaik.glb | MESBG_Cleaned | The Dwimmerlaik: | 7a368953 | 4a6dbeb4489650fe | 25 mm |
+| lom_dwimmerlaik_horse.glb | MESBG_Cleaned | The Dwimmerlaik: Horse | 33e5264e | 713089ef9b3fad1e | 40 mm |
+| lom_khamul.glb | MESBG_Cleaned | Nazgul of Dol Guldur (Khamul): | 5d95488b | 33336e94a03013a3 | 25 mm |
+| lom_khamul_horse.glb | MESBG_Cleaned | Khamûl the Easterling: Horse | 9e910209 | 3ef4d4e76e0e0417 | 40 mm |
+| lom_suladan.glb | MESBG_Cleaned | Suladan the Serpent Lord: | fde6a847 | d06486ddf34455fe | 25 mm |
+| lom_amdur.glb | MESBG_Cleaned | Amdur, Lord of Blades: | fbddb6f2 | d4a84b188ddcad61 | 25 mm |
+| lom_amdur_horse.glb | MESBG_Cleaned | Amdur, Lord of Blades: Armoured Horse | 9573eaec | f7ccaf93de41e38a | 40 mm |
+| lom_gothmog_warg.glb | MESBG_Cleaned | Gothmog, Lieutenant of Sauron: Warg | 6bf66a39 | d79bf26a37e38b52 | 40 mm |
+| lom_ringwraith_fb.glb | MESBG_Cleaned | Ringwraith C: Armoured fell beast | 1ffd8ff4 | 72866ee09609a9bc | 60 mm |
+| lom_royal_mumak.glb | MESBG_Cleaned | Royal War Mumak: | 516c2be9 | 596ad41ef92a52fc | 160 mm |
+| lom_mumak.glb | MESBG_Cleaned | Mumak | 32e11b7a | 9208199d2d74ad05 | 160 mm |
+| lom_bn_marshal_horse.glb | MESBG_Cleaned | Black Númenórean Marshal: Armoured horse | 96463b21 | e3e37c13264d4997 | 40 mm |
+| lom_haradrim_taskmaster.glb | MESBG_Cleaned | Haradrim Taskmaster: | a1a36f03 | 662e982eeaa39766 | 25 mm |
+| lom_raza.glb | MESBG_Cleaned | Raza, Fang of the Serpent: | d1834739 | 5143fcc19efc6b5d | 25 mm |
+| lom_hasharin.glb | MESBG_Cleaned | Hasharin: | 9083e4a0 | da2111f84a102a12 | 25 mm |
+| lom_war_priest.glb | MESBG_Cleaned | Easterling War Priest | 8d96c597 | 96ed4380b2488a0e | 25 mm |
+| lom_war_priest_horse.glb | MESBG_Cleaned | Easterling War Priest: Armoured Horse | 6a5b256d | 9ce147bd4c804180 | 40 mm |
+| lom_kataphrakt_captain.glb | MESBG_Cleaned | Easterling Kataphrakt Captain: | f4f156fd | 634b64ebac5e3928 | 25 mm |
+| lom_haradrim_chieftain.glb | MESBG_Cleaned | Haradrim Chieftain: | 5fab3333 | 2d96e4f328336ee4 | 25 mm |
+| lom_dragon_knight.glb | MESBG_Cleaned | Easterling Dragon Knight: | 06b99d3f | d5d361c85014d451 | 25 mm |
+| lom_dragon_knight_horse.glb | MESBG_Cleaned | Easterling Dragon Knight: Armoured Horse | 2c224ab6 | dabafe949af46bca | 40 mm |
+| lom_siege_veteran.glb | MESBG_Cleaned | Mordor Orc Siege Veteran: | a7bcebf6 | 48ccaf6a7bf29021 | 25 mm |
+| lom_watcher.glb | MESBG_Cleaned | Watcher of Karna: | ce8e19e0 | 56bdc44e07ea9fe7 | 25 mm |
+| lom_watcher_bow.glb | MESBG_Cleaned | Watcher of Kârna: Bow | 17128c73 | 1338b3e3812373f8 | 25 mm |
+| lom_merchant.glb | MESBG_Cleaned | Abrakhan Merchant Guard: | 115f257e | 796fcf5273503d67 | 25 mm |
+| lom_raider_banner.glb | MESBG_Cleaned | Haradrim Raider: Banner | 409120b4 | ce9cd50fb6f83fc5 | 25 mm |
+| lom_raider_bow.glb | MESBG_Cleaned | Haradrim Raider: Bow | e3e10765 | 5b48a8229648c4f6 | 25 mm |
+| lom_raider_spear.glb | MESBG_Cleaned | Haradrim Raider: War Spear | 80e86f09 | 86538c8f13e56b3d | 25 mm |
+| lom_bn_knight_banner.glb | MESBG_Cleaned | Black Numenorean Knight: Exchange lance for banner | 014f37c3 | cf17cd19af0d21f4 | 25 mm |
+| lom_easterling_kat.glb | MESBG_Cleaned | Easterling Kataphrakt: | f09cc17f | dfcac8987f89e682 | 25 mm |
+| lom_easterling_kat_banner.glb | MESBG_Cleaned | Easterling Kataphrakt: Banner | 7e8891b6 | 37ceaa3f2d5f56b5 | 25 mm |
+| lom_easterling_kat_drum.glb | MESBG_Cleaned | Easterling Kataphrakt: Exchange shield for war drum | c85f8149 | 7d23f7af9efe7206 | 25 mm |
+| lom_black_dragon.glb | MESBG_Cleaned | Black Dragon Warrior: | 13bc2406 | 4996ca7a3ceedcc3 | 25 mm |
+| lom_black_dragon_banner.glb | MESBG_Cleaned | Black Dragon Warrior: Exchange shield for banner | 0a159132 | 64e20fb2cb8dcaef | 25 mm |
+| lom_black_dragon_halberd.glb | MESBG_Cleaned | Black Dragon Warrior: Easterling Halberd | 543d4aaa | 4879e2d062f59eea | 25 mm |
+| lom_morannon_banner.glb | MESBG_Cleaned | Morannon Orc Warrior: Banner | 14675ec0 | 498e2f2d41aeee21 | 25 mm |
+| lom_mordor_troll_drum.glb | MESBG_Cleaned | Mordor Troll: War drum (Mordor) | 9ac7525a | 62b595ec6a873848 | 60 mm |
+| lom_easterling_warrior_banner.glb | MESBG_Cleaned | Easterling Warrior: Banner | f22931a7 | 39a94ce7d0f018f7 | 25 mm |
+| lom_easterling_warrior_halberd.glb | MESBG_Cleaned | Easterling Warrior: Easterling Halberd and shield | 9f418916 | 92066c87afcb889e | 25 mm |
+| lom_easterling_warrior_bow.glb | MESBG_Cleaned | Easterling Warrior: Bow | 6103d535 | 99290c2aa34136ee | 25 mm |
+| lom_haradrim_warrior.glb | LOTR_Evil | Haradrim Warrior | 3012cc8a | 3459bdf4c88662d5 | 25 mm |
+| lom_haradrim_warrior_banner.glb | MESBG_Cleaned | Haradrim Warrior: Banner | 75f61d4b | 7b1b3ab556a22c30 | 25 mm |
+| lom_haradrim_warrior_bow.glb | MESBG_Cleaned | Haradrim Warrior: Bow | 4df4c92c | 7f60c242f2f3b784 | 25 mm |
+| lom_haradrim_warrior_spear.glb | MESBG_Cleaned | Haradrim Warrior: Spear | f878d622 | 74ed2c1bb839c626 | 25 mm |
+| lom_easterling_captain.glb | MESBG_Cleaned | Easterling Captain: | 07677443 | 921f9550cfefbb78 | 25 mm |

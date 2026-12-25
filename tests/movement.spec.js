@@ -90,3 +90,15 @@ test('At the Double (Heroic March) adds 3" to the move', async ({ app }) => {
   const budget = await page.evaluate(id => { const m = ENGINE.G.models[id]; const before = ENGINE.moveBudget(m); m.st.atDouble = id; return [before, ENGINE.moveBudget(m)]; }, a);
   expect(budget).toEqual([6, 9]);
 });
+
+test('Difficult Terrain counts while any part of the base is in it, not only the centre (Rules Manual p.10)', async ({ app }) => {
+  const { page } = app;
+  const a = await put(page, W(0), -15.5, -14.5);
+  const r = await page.evaluate(id => {
+    const m = ENGINE.G.models[id], w = ENGINE.AREAS.find(q => q.kind === 'wood');
+    // a spot just outside the wood: the centre is clear, but the edge of the base reaches into it
+    const d = w.r + m.r * .5, x = w.x + d, z = w.z;
+    return { centreOpen: !ENGINE.areaAt(x, z), mul: ENGINE.costMul(m, x, z), farOpen: ENGINE.costMul(m, w.x + w.r + m.r * 3, w.z) };
+  }, a);
+  expect(r).toEqual({ centreOpen: true, mul: 2, farOpen: 1 });
+});
