@@ -25,9 +25,11 @@ test.describe('Numenor: army bonuses', () => {
     const { page } = app;
     const r = await page.evaluate(() => {
       const G = ENGINE.G, w = G.models.find(m => m.uid === 'num_w');
-      return ENGINE.courageBonus(w, 'test');
+      const num = ENGINE.courageBonus(w, 'test');
+      G.sides.good.key = 'LA'; const la = ENGINE.courageBonus(w, 'test'); G.sides.good.key = 'NUM';
+      return num - la;
     });
-    expect(r).toBeGreaterThanOrEqual(1);
+    expect(r).toBe(1);
   });
 
   test('The Line of Kings: the Unique General gains General Hunter', async ({ app }) => {
@@ -39,5 +41,16 @@ test.describe('Numenor: army bonuses', () => {
     });
     expect(r.elendil).toBe(true);
     expect(r.warrior).toBe(false);
+  });
+
+  test('The Line of Kings: Elendil as General must accept a Heroic Challenge, without being asked', async ({ app }) => {
+    const { page } = app;
+    const r = await page.evaluate(async () => {
+      const G = ENGINE.G, el = G.models.find(m => m.uid === 'elendil'), orc = G.models.find(m => m.uid === 'orc_cap');
+      el.general = 1;
+      await ENGINE.issueChallenge(orc, el);   // both sides are human: a question here would hang the test
+      return G.log.slice(0, 3).map(l => JSON.stringify(l)).join(' ');
+    });
+    expect(r).toContain('accepts');
   });
 });

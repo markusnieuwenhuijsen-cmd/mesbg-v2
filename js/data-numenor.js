@@ -1,4 +1,4 @@
-/* War Table – Numenor (army list). Units, profiles, points and option names from Tabletop Admiral (game data 2026.12.25, faction "Numenor"):
+/* War Table – Numenor (army list). Units, profiles, points and option names from Tabletop Admiral (game data 2026.12.23.00, faction "Numenor"):
    Elendil, Isildur, the Captain of Numenor and the Warrior of Numenor. They are the same units as in The Last Alliance and use the same
    figures and data (UNITS). Army rules: the three TTA army bonuses below. Rule texts are TTA's own definitions.
    Stats are [Move, Fight, Shoot, Strength, Defence, Attacks, Wounds, Courage, Intelligence]; mwf = [Might, Will, Fate]. */
@@ -11,7 +11,7 @@ const NUMENOR_BONUSES = {
   'The Line of Kings': 'If they have the Unique keyword, your General gains the General Hunter special rule. Additionally, your General must always accept a Heroic Challenge directed at them.'
 };
 
-/* Registration: The Numenor is open to players (OPEN_LISTS: numenor). Composition: a unique Numenor Hero (Elendil or Isildur). */
+/* Registration: open to players (OPEN_LISTS: numenor). TTA gives this army no composition rule. */
 Object.assign(ARMY, {
   NUM: {
     naam: 'Numenor', side: 'good',
@@ -20,8 +20,7 @@ Object.assign(ARMY, {
     regels: [
       ['Blood of Numenor', NUMENOR_BONUSES['Blood of Numenor']],
       ['The Resolve of Men', NUMENOR_BONUSES['The Resolve of Men']],
-      ['The Line of Kings', NUMENOR_BONUSES['The Line of Kings']],
-      ['Composition', 'The army must include a unique Numenor Hero (Elendil or Isildur). Warriors of Numenor are Numenor models.']
+      ['The Line of Kings', NUMENOR_BONUSES['The Line of Kings']]
     ]
   }
 });
