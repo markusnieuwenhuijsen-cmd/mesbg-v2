@@ -127,7 +127,8 @@ const scoutMarch = m => armyOf(m) === 'LS' || (armyOf(m) === 'US' && U(m).kw.inc
 const factionOf = m => (U(m).factionIn || {})[armyOf(m)];
 /* Defenders of Erebor: every model with the Iron Hills keyword has Erebor in its place */
 const ironToErebor = m => armyOf(m) === 'DE' && U(m).kw.includes('Iron Hills');
-const kwHas = (m, k) => (k === 'Iron Hills' || k === 'Erebor') && ironToErebor(m) ? k === 'Erebor' : U(m).kw.includes(k) || (!!U(m).factionIn && factionOf(m) === k);
+const kwHas = (m, k) => (k === 'Iron Hills' || k === 'Erebor') && ironToErebor(m) ? k === 'Erebor' : U(m).kw.includes(k) || (!!U(m).factionIn && factionOf(m) === k)
+  || (k === 'Erebor' && armyOf(m) === 'AE' && U(m).kw.includes('Dwarf'));   // Army of Erebor: friendly Dwarves gain the Erebor keyword
 
 /* outnumbered in its Combat (Rules Manual: Supporting models never count) */
 const slainTheoden = side => G && G.models ? G.models.find(o => o.side === side && o.uid === 'theoden' && !o.alive && o.slain) : null;

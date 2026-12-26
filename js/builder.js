@@ -83,6 +83,10 @@ const PRESETS = {
     { hero: 'eomer', opts: ['ffa', 'sh'], f: [['rider_rohan', '', 4], ['w_rohan', 'sh', 5]] },
     { hero: 'cap_da', opts: ['ahorse'], f: [['knight_da', 'ahorse', 8]] }
   ],
+  AE: [
+    { hero: 'dain_king', opts: [], f: [['iron_hills_warrior', 'shsp', 12]] },
+    { hero: 'thorin3', opts: [], f: [['iron_hills_warrior', 'shsp', 9]] }
+  ],
   AT: [
     { hero: 'thror', opts: [], f: [['grim_w', 'guardian', 4], ['erebor_w', 'shsp', 8], ['erebor_w', 'sh', 3]] },
     { hero: 'erebor_cap', opts: [], f: [['grim_w', '', 8], ['erebor_w', 'sh', 4]] }

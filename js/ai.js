@@ -1153,10 +1153,13 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
         const aD = ours.reduce((s, o) => s + attacksOf(o, o.st.charged, theirs), 0) + f.sup[side].length, bD = theirs.reduce((s, o) => s + attacksOf(o, o.st.charged, ours), 0) + f.sup[x.other(side)].length;
         const fa = Math.max(...ours.map(o => x.S(o).f)), fb = Math.max(...theirs.map(o => x.S(o).f));
         const pWin = duelWin(aD, fa, bD, fb), foeD = Math.min(...theirs.map(o => x.partD(o, 'rider')));
+        const others = r => en.some(e => !theirs.includes(e) && x.edge(m, e) <= r), wounds = theirs.reduce((s, o) => s + o.w, 0);
+        // “For Erebor!”: once per game for free, so keep it for a Combat he should win and clear, with another enemy in reach
+        if (x.ereborFree(m, 'Heroic Combat') && opts.includes('Heroic Combat') && pWin >= .6 && wounds <= Math.max(1, aD - 1) && wounds <= 3 && others(8)) { dec[m.id] = 'Heroic Combat'; continue; }
         if (fb >= fa) score('Heroic Strike', 1.2);
         if (pWin < .4 && m.w <= 2) score('Heroic Defence', 1.3);
         if (pW(strengthOf(m), foeD) <= 1 / 3 && pWin >= .45) score('Heroic Strength', 1.0);
-        if (pWin >= .7 && theirs.reduce((s, o) => s + o.w, 0) <= 2 && en.some(e => !theirs.includes(e) && x.edge(m, e) <= 6)) score('Heroic Combat', 1.1);
+        if (pWin >= .7 && wounds <= 2 && others(6)) score('Heroic Combat', 1.1);
       }
       if (phase === 'fight' && (x.flag(m, 'demon') || x.flag(m, 'narsil')) && opts.includes('Heroic Combat')) { dec[m.id] = 'Heroic Combat'; continue; }
       if (!pick) continue;
@@ -1165,7 +1168,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       if (val > .25) dec[m.id] = pick.h;
     }
     // a free Heroic Combat (Lurtz in his own army) is declared whenever nothing better was chosen
-    for (const { m, opts } of list) if (phase === 'fight' && !dec[m.id] && opts.includes('Heroic Combat') && x.heroicCost(m, 'Heroic Combat') === 0) dec[m.id] = 'Heroic Combat';
+    for (const { m, opts } of list) if (phase === 'fight' && !dec[m.id] && opts.includes('Heroic Combat') && x.heroicCost(m, 'Heroic Combat') === 0 && !x.ereborFree(m, 'Heroic Combat')) dec[m.id] = 'Heroic Combat';
     return dec;
   },
   /* A Bond Forged in War, The Heirs to the Kingdoms (Defenders of Erebor): take the free Heroic Combat when his side can slay all it fights */
