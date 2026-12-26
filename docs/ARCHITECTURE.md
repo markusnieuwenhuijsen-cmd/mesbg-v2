@@ -21,6 +21,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-champions.js` | Thorin, King Under the Mountain (`thorin_king`), and the twelve Champions of Erebor (`balin_ch` … `gloin_ch`), shared by the Erebor lists. A list opens one by naming it in its own `ARMY` entry. |
 | `js/data-erebor-reclaimed.js` | Adds Erebor Reclaimed (`ER`), which uses those Champions and the Iron Hills Dwarves of `js/data-dwarves.js`. |
 | `js/data-army-of-erebor.js` | Adds the Army of Erebor (`AE`): only a list. Dáin (`dain_king`) and Thorin III (`thorin3`) are in `js/data-dwarves.js`, the Champions in `js/data-champions.js`. |
+| `js/data-reclamation-of-moria.js` | Adds Reclamation of Moria (`RM`): Balin, King of Moria and Flói Stonehand; the other Dwarves are shared. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/maps.js` | The five battlefields: `MAPS`, `MAP_ORDER` (`classic`, `forest`, `ruins`, `pass`, `marsh`). Plain data: `name`, `theme`, `hills`, `walls`, `lowWalls`, `areas` (woods, water, marsh, rubble), `trees`, `rocks`, `doors`. |
 | `js/scenery.js` | How the scenery looks: leaves, stones, logs, rocks, grass, water, and the sky and hills round the table (`LANDS`, picked by `theme.cover`). Only dressing: sight and movement use the plain shapes in `js/game/01-terrain-scene.js`, which are in the scene but not drawn. `window.SCENERY`. |

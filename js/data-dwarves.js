@@ -5,11 +5,11 @@ Object.assign(UNITS, {
      both in js/game/02-state-setup.js. For Khazad-dûm it is the compulsory option with the throwing weapons. */
   dwarf_king: {
     name: 'Dwarf King', side: 'good', hero: 1, pts: 85, base: 25,
-    kw: ['Dwarf', 'Infantry'], factionIn: { IH: 'Iron Hills', KD: 'Khazad-dûm', AT: 'Erebor', AE: 'Erebor' }, stats: [5, 6, 4, 4, 8, 2, 2, 4, 4], mwf: [2, 2, 2],
+    kw: ['Dwarf', 'Infantry'], factionIn: { IH: 'Iron Hills', KD: 'Khazad-dûm', RM: 'Khazad-dûm', AT: 'Erebor', AE: 'Erebor' }, stats: [5, 6, 4, 4, 8, 2, 2, 4, 4], mwf: [2, 2, 2],
     melee: { type: 'hah' }, gear: 'Heavy Dwarf armour, hand-and-a-half weapon',
     heroics: ['Heroic March', 'Heroic Resolve'], rules: ['Dwarven Lords'], flags: {},
-    mustMount: { KD: ['tw'] },
-    opts: [{ id: 'tw', naam: 'Throwing weapons', pts: 0, missile: 'tweapon', onlyIn: ['KD'] }],
+    mustMount: { KD: ['tw'], RM: ['tw'] },
+    opts: [{ id: 'tw', naam: 'Throwing weapons', pts: 0, missile: 'tweapon', onlyIn: ['KD', 'RM'] }],
     look: { kind: 'dwarf', height: 1.0 }
   },
   /* ===== the Iron Hills units that the Erebor lists use too ===== */

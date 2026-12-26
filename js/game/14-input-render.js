@@ -47,6 +47,7 @@ async function clickAt(model, pt, shift) {
   if (G.compel && pt) { if (!mine(G.models[G.compel.caster].side)) return; return doCompel(pt.x, pt.z); }
   if (G.pick && !mine(G.models[G.pick.caster].side)) return;
   if (G.pick && G.pick.key.startsWith('song_') && model) { const c = G.models[G.pick.caster], k = G.pick.key.slice(5), why = songTarget(c, k, model); if (why) return flash(why); return singSong(c, k, model); }
+  if (G.pick && G.pick.key === 'lore' && model) { const c = G.models[G.pick.caster], why = loreTarget(c, model); if (why) return flash(why[0].toUpperCase() + why.slice(1) + '.'); return loremaster(c, model); }
   if (G.pick) {
     if (!model) return flash('Click a model as the target.');
     const c = G.models[G.pick.caster], why = canTarget(c, G.pick.key, model);
@@ -134,7 +135,7 @@ function hover(e) {
   if (busy || blocked()) return;
   if (G.lightning && pt) { const near = alive('evil').find(o => Math.hypot(o.x - pt.x, o.z - pt.z) - o.r < 12); prevG.add(loop3(pt.x, pt.z, 2, near ? 0xd8432f : 0xdfeaff, .9)); return tipShow(e, near ? `too close to ${nm(near)}` : 'lightning here', !!near); }
   if (G.compel && pt) { const t = G.models[G.compel.target], full = G.compel.full, p = findPath(t, pt.x, pt.z, full ? 'move' : 'charge'), half = full === 3 ? moveBudget(t) : full ? S(t).mv : Math.ceil(S(t).mv / 2), bad = p.err || p.cost > half; if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0x9fb8ff)); prevG.add(ghost(t, pt.x, pt.z, !bad)); return tipShow(e, p.err ? p.err : fmt(p.cost) + ' / ' + fmt(half), !!bad); }
-  if (G.pick && model) { const c = G.models[G.pick.caster], why = G.pick.key.startsWith('song_') ? songTarget(c, G.pick.key.slice(5), model) : canTarget(c, G.pick.key, model); return tipShow(e, `${nm(model)} · ${fmt(edge(c, model))}${why ? ' · ' + why : ''}`, !!why); }
+  if (G.pick && model) { const c = G.models[G.pick.caster], why = G.pick.key === 'lore' ? loreTarget(c, model) : G.pick.key.startsWith('song_') ? songTarget(c, G.pick.key.slice(5), model) : canTarget(c, G.pick.key, model); return tipShow(e, `${nm(model)} · ${fmt(edge(c, model))}${why ? ' · ' + why : ''}`, !!why); }
   const s = selM();
   if (G.phase === 'deploy' && G.dep && G.dep.stage === 'objectives' && pt && !model && mine(G.dep.who)) { const why = objSpotWhy(pt.x, pt.z); prevG.add(loop3(pt.x, pt.z, OBJR + .1, why ? 0xd8432f : 0xf3e3b5, .95)); prevG.add(loop3(pt.x, pt.z, OBJR + 3, why ? 0xd8432f : 0xf3e3b5, .35)); return tipShow(e, why ? `Not here: ${why}` : `Place objective ${G.obj.length + 1} here`, !!why); }
   if (G.phase === 'deploy' && G.dep && G.dep.stage === 'mirrors' && pt && !model && mine(G.dep.who)) { const why = mirrorWhy(G.dep.who, pt.x, pt.z); prevG.add(loop3(pt.x, pt.z, MIRR, why ? 0xd8432f : 0xf3e3b5, .95)); prevG.add(loop3(pt.x, pt.z, MIRR + 6, why ? 0xd8432f : 0xf3e3b5, .35)); return tipShow(e, why ? `Not here: ${why}` : 'Set a Dwarven Mirror down here', !!why); }

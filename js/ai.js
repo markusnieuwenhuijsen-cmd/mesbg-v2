@@ -586,6 +586,8 @@ async function movePhase(side) {
     await x.doCharge(pickM, pickC.e, true); await followUp(pickM, side); await pause();
     if (!pickM.st.act) pickM.st.act = 2;
   }
+  // Flói names an enemy (Loremaster) once the charges are made and it shows who will be struck or shot
+  for (const m of x.alive(side).filter(x.canLore)) { const t = loreChoice(m, side); if (t && await x.beginActivation(m)) { x.loremaster(m, t); await pause(); } }
   // then everyone else: heroes, fighters, spears last, archers last
   // A model boxed in by its own side (say the Balrog with Goblins all round it) waits until they have
   // moved out of the way, then gets a second go, instead of standing still all turn.
@@ -597,6 +599,17 @@ async function movePhase(side) {
     await pause();
   }
   for (const m of later) { if (x.canActivate(m, true) && G.cur !== m.id) continue; await activate(m, side, true); await pause(); }
+}
+/* Loremaster: the enemy worth the most to the friends within 6" of Flói who strike or shoot at it; null when it is not worth a Will point */
+function loreChoice(m, side) {
+  const x = E(), near = x.alive(side).filter(o => o === m || x.edge(o, m) <= 6); let best = null;
+  for (const t of x.foesOf(side)) {
+    if (x.loreTarget(m, t)) continue;
+    const hits = near.reduce((s, o) => s + (x.touching(o, t) ? attacksOf(o, o.st.charged, [t]) * .5 : o.gear.missile && !x.engaged(o) && !x.engaged(t) && x.edge(o, t) <= MISSILES[o.gear.missile].r ? .4 : 0), 0);
+    const v = hits / 6 * value(t, side) / Math.max(1, t.w) * (x.isHero(t) || x.isMonster(t) ? 1.5 : 1);
+    if (v > .25 && (!best || v > best.v)) best = { t, v };
+  }
+  return best && best.t;
 }
 /* A War Beast must Trample: it pivots and then moves its full Move in a straight line, and terrain or whoever survives the Impact Hits stops it.
    Every direction is worked out as it will really go; the most promising ones also with the Trample after it, so that it does not walk itself
@@ -1162,12 +1175,14 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       }
       if (phase === 'fight' && (x.flag(m, 'demon') || x.flag(m, 'narsil')) && opts.includes('Heroic Combat')) { dec[m.id] = 'Heroic Combat'; continue; }
       if (!pick) continue;
-      const cost = pick.h === 'Heroic March' ? Math.min(1, x.heroicCost(m, pick.h)) : 1, after = x.might(m) - cost;
+      const cost = pick.h === 'Heroic March' || pick.h === 'Heroic Defence' ? Math.min(1, x.heroicCost(m, pick.h)) : 1, after = x.might(m) - cost;
       const val = pick.v * W(side, 'heroicUse') - cost * (.35 + .25 * W(side, 'mightKeep')) - (after < 1 ? .25 : 0) + noise(side) * .2;
       if (val > .25) dec[m.id] = pick.h;
     }
     // a free Heroic Combat (Lurtz in his own army) is declared whenever nothing better was chosen
     for (const { m, opts } of list) if (phase === 'fight' && !dec[m.id] && opts.includes('Heroic Combat') && x.heroicCost(m, 'Heroic Combat') === 0 && !x.ereborFree(m, 'Heroic Combat')) dec[m.id] = 'Heroic Combat';
+    // Balin's Last Stand: a free Heroic Defence too
+    for (const { m, opts } of list) if (phase === 'fight' && !dec[m.id] && opts.includes('Heroic Defence') && x.heroicCost(m, 'Heroic Defence') === 0) dec[m.id] = 'Heroic Defence';
     return dec;
   },
   /* Cool-headed (Thorin III): answer a Heroic Strike in his own Combat with one of his own */
