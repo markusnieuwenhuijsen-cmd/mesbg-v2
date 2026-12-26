@@ -182,6 +182,12 @@ const PRESETS = {
     { hero: 'durin', opts: [], f: [['khazad_guard', 'hg', 6], ['dwarf_warrior', 'banner', 1], ['dwarf_warrior', 'sh', 1]] },
     { hero: 'dwarf_captain', opts: [], f: [['vault_warden_team', '', 2], ['dwarf_warrior', 'sh', 4], ['dwarf_warrior', 'bow', 2], ['dwarf_warrior', '2h', 2]] }
   ],
+  // Reclamation of Moria: Balin with his Khazad Guard, Flói beside them, and a Captain with a line of shields
+  RM: [
+    { hero: 'balin_moria', opts: [], f: [['khazad_guard', '', 6], ['dwarf_warrior', 'banner', 1], ['dwarf_warrior', 'sh', 3]] },
+    { hero: 'floi', opts: [], f: [['iron_guard', '', 3], ['dwarf_ranger', 'lbow', 3]] },
+    { hero: 'dwarf_captain', opts: [], f: [['dwarf_warrior', 'sh', 3], ['dwarf_warrior', '2h', 2]] }
+  ],
   // Gundabad: a second Hero, and two Ogres instead of one Troll
   GUN: [
     { hero: 'azog', opts: ['harm'], f: [['gundabad_ogre', null, 2], ['gundabad_orc_warrior', 'sh', 5], ['gundabad_orc_warrior', 'bsh', 1]] },
@@ -340,7 +346,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let pts = 0, models = 0, warriors = 0, bows = 0, throws = 0, cav = 0, eagles = 0;
   const seen = {};
   // lists whose General is fixed: Minas Morgul (the Witch-king), The Black Gate (a Mordor Troll Chieftain, a Hero of Valour)
-  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', IH: 'dain' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
+  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', IH: 'dain', RM: 'balin_moria' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
   wbs.forEach(w => {
     const u = UNITS[w.hero], tier = (A.genTier && w === fixedGen && A.genTier[w.hero]) || A.heroes[w.hero];
     pts += heroPts(w); models += 1 + entryModels(w.hero);
@@ -383,6 +389,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if ((key === 'FC' || key === 'GE') && !unitLegal(key, w.hero, f.uid)) err.push(f.uid === 'son_eorl' ? 'Sons of Eorl may only join Eorl’s warband.' : f.uid === 'citadel_guard' && UNITS[w.hero].kw.includes('Gondor') ? 'Citadel Guard may only join the warband of the King of Men.' : `${fu.name} may only join the warband of a ${allyKw(f.uid)} Hero.`);
       if (key === 'LOM' && !unitLegal(key, w.hero, f.uid)) err.push(lomWhy(w.hero, f.uid));
       if (key === 'MT' && !unitLegal(key, w.hero, f.uid)) err.push(mtWhy(w.hero, f.uid));
+      if (key === 'RM' && !unitLegal(key, w.hero, f.uid)) err.push('Khazad Guard may only join Balin’s warband.');
       if (key === 'KD' && f.uid === 'khazad_guard' && w.hero !== 'durin' && w !== kdKing(wbs)) err.push('Khazad Guard may only join the warband of Durin, or of a Dwarf King who is your General.');
     }
   });
@@ -421,6 +428,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (!fixedGen) err.push('Fields of Celebrant must include Eorl the Young, who is always the General.');
     if (wbs.filter(w => w.hero === 'king_men').length !== 1) err.push('Fields of Celebrant must include exactly one King of Men (Gondor).');
   }
+  if (key === 'RM' && !fixedGen) err.push('Reclamation of Moria must include Balin, who is always the General.');
   if (key === 'IH' && !fixedGen) err.push('The Iron Hills must include Dáin Ironfoot, who is always the General.');
   if (key === 'IH' && wbs.some(w => w.hero === 'murin') && !wbs.some(w => w.hero === 'drar')) warn.push('Drár comes along with Múrin for free: add him as a warband of his own.');
   if (key === 'BF' && !fixedGen) err.push('Breaking of the Fellowship must include Aragorn (Strider), who is always the General.');
@@ -530,7 +538,7 @@ const allyKw = uid => UNITS[uid].kw.includes('Rohan') ? 'Rohan' : 'Gondor';
 const allyLegal = (hero, uid) => uid === 'son_eorl' ? !!UNITS[hero].flags.leaderEorl : uid === 'citadel_guard' ? !!UNITS[hero].flags.leaderCitadel : allyKw(uid) === allyKw(hero);
 /* Khazad-dûm: without Durin a Dwarf King can be the General, and then he leads Khazad Guard. The King who has them is the one meant */
 const kdKing = wbs => wbs.some(w => w.hero === 'durin') ? null : wbs.find(w => w.hero === 'dwarf_king' && w.f.some(f => f.uid === 'khazad_guard')) || null;
-const unitLegal = (key, hero, uid) => uid === 'khazad_guard' ? hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+const unitLegal = (key, hero, uid) => uid === 'khazad_guard' ? key === 'RM' ? hero === 'balin_moria' : hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 const meter = (v, max) => `<span class="meter ${v > max ? 'over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i></span>`;
 /* which warband cards are open, by side and position */
 const openWb = { good: new Set(), evil: new Set() };

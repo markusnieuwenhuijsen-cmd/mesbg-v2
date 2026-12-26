@@ -157,6 +157,7 @@ window.WTGAME = {
 
 /* Engine interface for the NPC */
 window.ENGINE = {
+  canLore, loreTarget, loremaster, aimLore, loreMod, lastStandDefence,
   dwarfMirrors, mirrorWhy, setDwarfMirror, depPlaceMirror, autoDwarfMirrors, removeDwarfMirrors, byDwarfMirror,
   canAmbush, ambushPieces, ambushPlans, ambushMen, ambushEdge, mercenaryAmbush, nextMove, clickAt,
   hasMattock, toArms, mountainDweller, rerollPriority, hornOfGorgoroth, raiseTheBanners, courageBonus, secondBreakfast, bannerFor, mightDonor,

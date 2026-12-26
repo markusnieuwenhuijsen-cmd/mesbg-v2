@@ -182,13 +182,13 @@ const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil') || (m.uid === '
 const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m.rampageUsed && m.on != null && !!G.models[m.on] && G.models[m.on].cmd === m.id && (G.models[m.on].uid === 'mumak' || G.models[m.on].uid === 'royal_mumak');
 /* A Chance for Faramir … to show his Quality (Minas Tirith): once his army is Broken, a Heroic Resolve is free for him each turn */
 const qualityFree = (m, h) => h === 'Heroic Resolve' && m.uid === 'faramir' && !!G.sides[m.side].broken;
-function heroicCost(m, h) { if (qualityFree(m, h)) return 0; if (h === 'Heroic March' && raisedBanner(m.side, 'gundabad') && kwHas(m, 'Gundabad')) return 0;   // Raise the Banners: the Banner of Gundabad
+function heroicCost(m, h) { if (qualityFree(m, h) || (h === 'Heroic Defence' && lastStandDefence(m))) return 0; if (h === 'Heroic March' && raisedBanner(m.side, 'gundabad') && kwHas(m, 'Gundabad')) return 0;   // Raise the Banners: the Banner of Gundabad
   if (m.st.death && (h === 'Heroic Combat' || h === 'Heroic Strike')) return 0;   // “Death!” (Riders of Théoden)
   if (h === 'Heroic Move' && m.fury != null && m.fury === G.turn - 1) return 0;   // Beorn's Fury (Radagast's Alliance)
   if (h === 'Heroic Combat' && (freeCombat(m) || rampageFree(m, h))) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
 function canDeclare(m, h, phase) {
   if (!m.alive || !isHero(m) || m.fx.transfix || m.st.knocked || corrupted(m)) return false;
-  if (!(UNIVERSAL.includes(h) || U(m).heroics.includes(h))) return false;
+  if (!(UNIVERSAL.includes(h) || U(m).heroics.includes(h) || (h === 'Heroic Defence' && lastStandDefence(m)))) return false;
   if (h === 'Heroic Combat' && flag(m, 'chariot')) return false;   // a Hero who rides a Chariot cannot declare it (Rules Manual p.101)
   if (might(m) < heroicCost(m, h) && !rightHandOK(m, h)) return false;
   if (phase === 'move' && ['Heroic Move', 'Heroic March'].includes(h) && engaged(m)) return false;
@@ -263,7 +263,7 @@ async function declareHeroics(phase) {
   let docked = null;
   if (humanCols.length) {
     docked = $('modal').classList.contains('dock'); $('modal').classList.add('dock');   // the choice sits beside the table, as the fight panels do
-    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><button type="button" class="who heroName" data-peek="${m.id}" title="Show where he stands on the table">${esc(nm(m).split(',')[0])} <span aria-hidden="true">◎</span></button> <small title="${esc(mightTxt(m))}">${might(m)} Might${heroicCost(m) > 1 ? ' · costs 2 (Wormtongue)' : ''}${freeCombat(m) ? ' · Combat is free' : ''}</small></p>
+    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><button type="button" class="who heroName" data-peek="${m.id}" title="Show where he stands on the table">${esc(nm(m).split(',')[0])} <span aria-hidden="true">◎</span></button> <small title="${esc(mightTxt(m))}">${might(m)} Might${heroicCost(m) > 1 ? ' · costs 2 (Wormtongue)' : ''}${freeCombat(m) ? ' · Combat is free' : ''}${phase === 'fight' && lastStandDefence(m) ? ' · Defence is free (Balin’s Last Stand)' : ''}</small></p>
         <div class="pills" role="radiogroup" aria-label="Heroic Action for ${esc(nm(m))}"><label><input type="radio" name="h${m.id}" value="" checked><span>No</span></label>${HEROIC[phase].filter(h => canDeclare(m, h, phase)).map(h => `<label title="${esc(HEROIC_TXT[h] || '')}"><input type="radio" name="h${m.id}" value="${h}"><span>${h.replace('Heroic ', '')}</span></label>`).join('')}</div><p class="hdesc"></p></div>`).join('') : '<p class="muted">No Heroes able to act now.</p>'}
         ${s === 'good' && frodoOK ? `<label class="ch frodo"><input type="checkbox" name="forFrodo"> “For Frodo!” – Aragorn rallies his men (once per game)</label>` : ''}</div>`;
     const phaseTxt = `${phase[0].toUpperCase() + phase.slice(1)} phase · 1 Might each`;
@@ -298,7 +298,8 @@ async function declareHeroics(phase) {
     if (whipsFree(m, h, whips)) { log(`${nm(m)} declares ${h}; the Taskmaster's whip makes it free.`, m.side); continue; }
     if (rampageFree(m, h)) { m.rampageUsed = 1; m.st.rampage = 1; log(`${nm(m)} declares ${h} from atop the Mûmak: Monstrous Rampage makes it free (once per game).`, m.side); continue; }
     if (await rightHand(m, h)) continue;
-    spendMight(m, heroicCost(m, h)); log(`${nm(m)} declares ${h}.`, m.side);
+    const last = h === 'Heroic Defence' && lastStandDefence(m);
+    spendMight(m, heroicCost(m, h)); log(`${nm(m)} declares ${h}${last ? ' for free: Balin’s Last Stand' : ''}.`, m.side);
   }
   if (whips.length) tray('Whips of the Master', whips);
   await sapFortitude(dec);

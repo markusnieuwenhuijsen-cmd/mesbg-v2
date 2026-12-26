@@ -288,6 +288,10 @@ async function woundRoll(o) {
     if (flag(o.src, 'monsterBane') && isMonster(o.tgt)) o.mod = (o.mod || 0) + 1;   // Torozul (Mardin)
     if (flag(o.src, 'mountainFighter') && baseInDifficult(o.tgt)) o.mod = (o.mod || 0) + 1;   // Mountain Fighters (Dwarf Ranger)
   }
+  if (o.src && o.src.side !== o.tgt.side && !o.extra) {   // Reclamation of Moria
+    if (o.strike && armyOf(o.src) === 'RM' && (G.sides[o.src.side].broken || brokenNow(o.src.side))) o.mod = (o.mod || 0) + 1;   // A Desperate Defence
+    if (o.strike || o.shot) o.mod = (o.mod || 0) + loreMod(o.src, o.tgt);   // Loremaster (Flói)
+  }
   // Piercing Talons (War Bat): +1 To Wound when making Strikes in a turn in which it Charges
   if (o.strike && o.src && flag(o.src, 'piercingTalons') && o.src.st.charged) o.mod = (o.mod || 0) + 1;
   if (window.__wounds) window.__wounds.push({ src: o.src ? o.src.id : null, str: o.str, tgt: o.tgt ? o.tgt.id : null, mod: o.mod || 0 });   // read-only test hook
@@ -467,6 +471,7 @@ async function wound(t, part, src, groups, opt = {}) {
     if (src && src.alive && src.side !== t.side && G.phase === 'fight' && (flag(src, 'powerDeath') || flag(src, 'essenceLeech')) && src.W < (U(src).mwf || [0, 0])[1]) { src.W++; log(`${flag(src, 'powerDeath') ? 'Power from Death' : 'Essence Leech'}: ${nm(src)} regains a Will point.`, src.side); }
     if (src && src.alive && t.general && flag(src, 'herald')) src.heraldWon = 1;   // Herald of Victory: a 6" banner from now on
     goldDeath(t, src);
+    livingLore(t, src);
     if (src) t.slayer = src.id;   // Unbreakable Bond: the model that slew him is noted
     if (src && src.uid === 'bolg' && src.side !== t.side && G.phase === 'fight') src.deathN = (src.deathN || 0) + 1;   // The Bringer of Death: Bolg counts the enemies he kills in Combat
     kill(t);

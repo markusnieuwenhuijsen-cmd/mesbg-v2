@@ -1351,7 +1351,7 @@ function scoreVP() {
       if (broken(e)) add(broken(s) ? 1 : 3, broken(s) ? 'enemy Broken' : 'enemy Broken, we are not');
       if (G.scen === 'destroy_supplies') { if (!bn(e)) add(2, 'enemy has no banner left'); if (bn(s) > bn(e)) add(2, 'more banners than the enemy'); else if (bn(s)) add(1, 'own banner still flying'); }
     }
-    goldVP(vp, rows);
+    goldVP(vp, rows); reclaimVP(vp, rows);
     return { vp, rows };
   }
   for (const s of ['good', 'evil']) {
@@ -1364,7 +1364,7 @@ function scoreVP() {
     if (standing(e) <= G.sides[e].start * .25) add(3, 'enemy reduced to 25%');
     add(Math.min(3, G.models.filter(m => m.side === e && isHero(m) && !m.alive && !m.reserve).length), 'enemy Heroes slain');
   }
-  goldVP(vp, rows);
+  goldVP(vp, rows); reclaimVP(vp, rows);
   return { vp, rows };
 }
 /* ---------- the Book of Battles ---------- */

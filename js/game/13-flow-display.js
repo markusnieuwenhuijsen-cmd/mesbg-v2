@@ -67,7 +67,7 @@ function renderHint() {
   else if (G.phase === 'deploy') t = `Deployment: move your models within ${zoneDepth()}″ of your edge and within 6″ of their Captain. Click a model, then a spot; the Group button places several at once.`;
   else if (G.lightning) t = 'Conjure Lightning: click a point at least 12″ from your own models.';
   else if (G.compel) t = `${['Compel', 'Eldamar Madrigal', 'Temptation of Sauron', 'Sauron’s Will'][G.compel.full || 0]}: click where ${nm(G.models[G.compel.target])} must go.`;
-  else if (G.pick) t = `${G.pick.key.startsWith('song_') ? SONGS[G.pick.key.slice(5)][0] : POWERS[G.pick.key].naam}: click the target within ${G.pick.rng}″.`;
+  else if (G.pick) t = `${G.pick.key === 'lore' ? 'Loremaster' : G.pick.key.startsWith('song_') ? SONGS[G.pick.key.slice(5)][0] : POWERS[G.pick.key].naam}: click the target within ${G.pick.rng}″.`;
   else if (G.hcMove) t = G.hcMove.what === 'Barge' ? `Barge: ${nm(G.models[G.hcMove.ids[0]])} may move ${G.hcMove.mv}″ – click a spot, or an enemy to charge.` : 'Heroic Combat: click where the Hero goes, or an enemy to charge.';
   else if (G.phase === 'move') t = G.mv && G.mv.sub === 'heroic' ? `${nm(G.models[G.mv.hero])} acts first (Heroic Move), then his With Me group.` : (group.size > 1 ? (matchMedia('(pointer: coarse)').matches ? `Group of ${groupList().length}: tap the board to move them together. The Group button clears it.` : `Group of ${groupList().length}: click the board to move them together (Esc clears).`) : `${G.active === G.priority ? side + ' has Priority and activates first.' : side + ' activates.'} ${matchMedia('(pointer: coarse)').matches ? 'Tap a model, then the board to move or an enemy to charge.' : 'Pick a model, then click the board to move or an enemy to charge.'}`);
   else if (G.phase === 'shoot' && G.sh && G.sh.sub === 'heroic') t = `Heroic Shoot: ${nm(G.models[G.sh.hero])} shoots first${alive(G.active).some(m => m.st.loosed === G.sh.hero) ? ', with every friend he called (Loose!)' : ''}. Pick a shooter and a target, then press Heroic Shoot done.`;
@@ -141,6 +141,7 @@ function statusText(m) {
   const fx = [];
   if (m.fx.hstrike) fx.push(`Heroic Strike +${m.fx.hstrike}`); if (m.fx.hstrength) fx.push('Heroic Strength'); if (m.fx.hdefence) fx.push('Heroic Defence');
   if (flag(m, 'toArms') && G.sides[m.side].toArms === G.turn) fx.push('To Arms!: Erebor models within 3″ have +1 Strength');
+  if (m.st.lore != null) fx.push(`Loremaster: +1 To Wound against ${nm(G.models[m.st.lore])}`);
   if (m.fx.hresolve) fx.push('Heroic Resolve'); if (m.fx.hchannel) fx.push('Channelling'); if (m.fx.hmarch) fx.push('Heroic March'); if (m.fx.haccuracy) fx.push('Heroic Accuracy');
   if (gundabadHorn(m.side) && kwHas(m, 'Gundabad')) fx.push('Horn of Gorgoroth: +2 Courage'); if (gundabadHorn(other(m.side))) fx.push('Horn of Gorgoroth: -2 Courage');
   if (kwHas(m, 'Gundabad')) for (const k of Object.keys(TOWER)) if (raisedBanner(m.side, k)) fx.push(TOWER[k][0]);
@@ -167,6 +168,7 @@ function renderCard() {
   if (G.phase === 'move' && m.side === G.active && m.alive && mine(m.side) && !blocked()) {
     if (castable(m) === 'ok') acts.push(`<button data-act="cast">Cast a power</button>`);
     if (canSing(m)) acts.push(`<button data-act="sing">Sing a song</button>`);
+    if (canLore(m)) acts.push(`<button data-act="lore" title="Spend a Will point and choose an enemy within 12″ that he can see: friendly models within 6″ of him have +1 To Wound against it this turn.">Loremaster</button>`);
     if (m.prone && !canActivate(m)) acts.push(`<button data-act="stand" class="seal">Stand up</button>`);
     if (m.ablaze && !m.st.moved && (!canActivate(m) || G.cur === m.id)) acts.push(`<button data-act="smother" class="seal" title="Lie down (Prone) and give up this move to put out the flames.">Put out the flames</button>`);
     if (isDrummer(m) && !m.st.moved && !canActivate(m) && liveProps().some(o => o.id === m.drumOf && !o.carried && touchProp(m, o))) acts.push(`<button data-act="carry" aria-pressed="${!!m.st.carry}" title="Carry the Drum at half Move; it is set down behind him.">${m.st.carry ? 'Carrying the Drum' : 'Carry the Drum'}</button>`);
@@ -221,6 +223,7 @@ async function cardAct(act, m) {
   if (!m || !m.alive || !mine(m.side) || G.phase !== 'move' || m.side !== G.active) return;
   if (act === 'fire') await getFire(m);
   if (act === 'cast') await castMenu(m);
+  if (act === 'lore') await aimLore(m);
   if (act === 'sing') await songMenu(m);
   if (act === 'stand') await standUp(m);
   if (act === 'smother') await smother(m);

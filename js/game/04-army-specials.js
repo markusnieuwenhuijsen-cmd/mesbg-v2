@@ -384,6 +384,44 @@ async function songMenu(m) {
   G.pick = { caster: m.id, key: 'song_' + k, rng: 12, friend: k === 'hymn' };
   refresh();
 }
+/* ================= Reclamation of Moria ================= */
+/* Loremaster (Flói): once in his Activation, for a Will point, an enemy within 12" that he sees; friends within 6" of him have +1 To Wound against it until the turn ends */
+const canLore = m => !!flag(m, 'loremaster') && m.st.lore == null && m.alive && !m.fx.transfix && will(m) > 0 && G.phase === 'move' && m.side === G.active && (!canActivate(m) || G.cur === m.id);
+function loreTarget(m, t) {
+  if (t.side === m.side) return 'choose an enemy';
+  if (warded(t, m.side)) return 'protected by the Valar';
+  if (edge(m, t) > 12) return 'out of range (12″)';
+  return canSee(m, t) ? '' : 'no line of sight';
+}
+async function aimLore(m) {
+  if (!canLore(m) || !await beginActivation(m)) return;
+  G.pick = { caster: m.id, key: 'lore', rng: 12 }; refresh();
+}
+function loremaster(m, t) {
+  G.pick = null; spendWill(m, 1); m.st.lore = t.id; undo.length = 0; G.ver++;
+  log(`Loremaster: ${nm(m)} spends a Will point and names ${nm(t)}. Friendly models within 6″ of him have +1 To Wound against it this turn.`, m.side); refresh();
+}
+const loreMod = (m, t) => alive(m.side).some(f => f.st.lore === t.id && (f === m || edge(f, m) <= 6)) ? 1 : 0;
+/* The Living Lore (Flói): a friend slays an enemy Hero or Monster that he can see. Called while the slain model still stands */
+function livingLore(t, src) {
+  if (!src || src.side === t.side || !(isHero(t) || isMonster(t))) return;
+  for (const f of alive(src.side)) if (flag(f, 'livingLore') && f.W < U(f).mwf[1] && canSee(f, t)) { f.W++; log(`The Living Lore: ${nm(f)} regains a Will point.`, f.side); }
+}
+/* Balin's Last Stand: a Dwarf Hero who would be Trapped if he lost his Combat may declare a Heroic Defence for free */
+function lastStandDefence(m) {
+  if (armyOf(m) !== 'RM' || G.phase !== 'fight' || !isHero(m) || !kwHas(m, 'Dwarf')) return false;
+  const f = G.fights.find(f => !f.done && f[m.side].includes(m.id)); if (!f) return false;
+  if (m.prone) return true;
+  const B = barrierOf(f); if (B && B.safe && B.d.side === m.side) return false;   // a defender does not have to Back Away
+  return !backAwaySpot(m, f[other(m.side)].map(i => G.models[i]).filter(o => o.alive));
+}
+/* Reclaim Moria: 2 Victory Points more for the side that controls more markers at the end, never above 20 */
+function reclaimVP(vp, rows) {
+  for (const s of ['good', 'evil']) if (G.sides[s].key === 'RM') {
+    const held = k => objLive().filter(o => objHolder(o) === k).length, n = Math.min(2, 20 - vp[s]);
+    if (held(s) > held(other(s)) && n > 0) { vp[s] += n; rows[s].push(['Reclaim Moria: more objectives than the enemy', n]); }
+  }
+}
 /* ================= Moria, Dragons of the North, Desolator of the North ================= */
 /* Protect the Nest: one Nest Marker for each Cave Drake, placed by its player (here during deployment) anywhere on the table */
 function placeNests() {
