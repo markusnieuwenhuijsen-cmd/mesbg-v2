@@ -298,6 +298,7 @@ function posValue(m, x0, z0, side, cost) {
   if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || 3))) v += .2;
   else if (x.kwHas(m, 'Dwarf') && fr.some(o => x.flag(o, 'duBekar') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 3)) v += .2;   // Du Bekar (Thorin)
   else if (x.G.sides[side].key === 'AT' && fr.some(o => o.uid === 'thror' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 6)) v += .2;   // Army of Thrór: he counts as a banner
+  if (x.G.sides[side].key === 'DE' && fr.some(o => x.kwHas(o, x.kwHas(m, 'Dale') ? 'Erebor' : 'Dale') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 1)) v += .2;   // Long-standing Alliance
   if (x.flag(m, 'shieldwall') && m.gear.shield && fr.filter(o => x.flag(o, 'shieldwall') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1).length >= 2) v += .35;
   if (x.isCav(m) && x.inDifficult(x0, z0)) v -= .8;   // cavalry keep out of woods, marsh, water and rubble
   v -= lightningRisk(m, x0, z0, side, dN);
@@ -1169,6 +1170,11 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     // a free Heroic Combat (Lurtz in his own army) is declared whenever nothing better was chosen
     for (const { m, opts } of list) if (phase === 'fight' && !dec[m.id] && opts.includes('Heroic Combat') && x.heroicCost(m, 'Heroic Combat') === 0 && !x.ereborFree(m, 'Heroic Combat')) dec[m.id] = 'Heroic Combat';
     return dec;
+  },
+  /* A Bond Forged in War, The Heirs to the Kingdoms (Defenders of Erebor): take the free Heroic Combat when his side can slay all it fights */
+  royalBond(h, f) {
+    const x = E(), G = x.G, live = s => f[s].map(i => G.models[i]).filter(o => o.alive), ours = live(h.side), theirs = live(x.other(h.side));
+    return theirs.reduce((s, o) => s + o.w, 0) <= ours.reduce((s, o) => s + attacksOf(o, o.st.charged, theirs), 0) + f.sup[h.side].length;
   },
   /* Cool-headed (Thorin III): answer a Heroic Strike in his own Combat with one of his own */
   coolHeaded(m, now, opts, said) {

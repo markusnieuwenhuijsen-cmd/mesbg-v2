@@ -6,6 +6,10 @@ const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 
 /* Sample armies of about 500 points */
 const PRESETS = {
+  DE: [
+    { hero: 'dain_king', opts: [], f: [['iron_hills_warrior', 'shsp', 7], ['iron_hills_warrior', 'mattock', 1]] },
+    { hero: 'brand', opts: [], f: [['dale_warrior', 'shsp', 7], ['dale_warrior', 'bow', 5], ['dale_knight', '', 4]] }
+  ],
   IH: [
     { hero: 'dain', opts: [], f: [['iron_hills_warrior', 'shsp', 8], ['iron_hills_warrior', 'mattock', 4]] },
     { hero: 'iron_hills_captain', opts: [], f: [['iron_hills_goat_rider', '', 4], ['iron_hills_warrior', 'xbow', 3]] }
@@ -398,6 +402,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (key === 'BF' && !unitLegal(key, w.hero, f.uid)) err.push(f.uid === 'lor_w' ? 'Lothlórien Warriors may only join Haldir’s warband.' : `${fu.name} may only join Aragorn’s warband.`);
       if (key === 'TC' && !unitLegal(key, w.hero, f.uid)) err.push(f.uid === 'great_eagle' ? 'Great Eagles may only join Gwaihir’s warband.' : `${fu.name} may only join Thorin’s warband.`);
       if ((key === 'FC' || key === 'GE') && !unitLegal(key, w.hero, f.uid)) err.push(f.uid === 'son_eorl' ? 'Sons of Eorl may only join Eorl’s warband.' : f.uid === 'citadel_guard' && UNITS[w.hero].kw.includes('Gondor') ? 'Citadel Guard may only join the warband of the King of Men.' : `${fu.name} may only join the warband of a ${allyKw(f.uid)} Hero.`);
+      if (key === 'DE' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of ${UNITS[f.uid].kw.includes('Dale') ? 'a Dale' : 'an Erebor'} Hero.`);
       if (key === 'LOM' && !unitLegal(key, w.hero, f.uid)) err.push(lomWhy(w.hero, f.uid));
       if (key === 'MT' && !unitLegal(key, w.hero, f.uid)) err.push(mtWhy(w.hero, f.uid));
       if (key === 'KD' && f.uid === 'khazad_guard' && w.hero !== 'durin' && w !== kdKing(wbs)) err.push('Khazad Guard may only join the warband of Durin, or of a Dwarf King who is your General.');
@@ -414,6 +419,11 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     const uq = k => wbs.some(w => UNITS[w.hero].unique && UNITS[w.hero].kw.includes(k));
     if (!uq('Númenor')) err.push('The Last Alliance must include Elendil or Isildur.');
     if (!uq('Rivendell')) err.push('The Last Alliance must include a unique Rivendell Hero (Gil-galad, Elrond or Erestor).');
+  }
+  if (key === 'DE') {
+    const uq = dale => wbs.some(w => UNITS[w.hero].unique && UNITS[w.hero].kw.includes('Dale') === dale);
+    if (!uq(false)) err.push('Defenders of Erebor must include a unique Erebor Hero (such as Dáin or Thorin).');
+    if (!uq(true)) err.push('Defenders of Erebor must include Brand or Bard.');
   }
   if (key === 'LIN' && !wbs.some(w => w.hero === 'gilgalad')) err.push('Lindon must include Gil-galad, who is always the General.');
   if (key === 'COR' && !['dalamyr', 'corsair_captain'].some(h => wbs.some(w => w.hero === h))) err.push('A Corsair Fleets army must include a Corsair Captain, who is always the General (unless Dalamyr is taken).');
@@ -551,7 +561,7 @@ const allyKw = uid => UNITS[uid].kw.includes('Rohan') ? 'Rohan' : 'Gondor';
 const allyLegal = (hero, uid) => uid === 'son_eorl' ? !!UNITS[hero].flags.leaderEorl : uid === 'citadel_guard' ? !!UNITS[hero].flags.leaderCitadel : allyKw(uid) === allyKw(hero);
 /* Khazad-dûm: without Durin a Dwarf King can be the General, and then he leads Khazad Guard. The King who has them is the one meant */
 const kdKing = wbs => wbs.some(w => w.hero === 'durin') ? null : wbs.find(w => w.hero === 'dwarf_king' && w.f.some(f => f.uid === 'khazad_guard')) || null;
-const unitLegal = (key, hero, uid) => uid === 'khazad_guard' ? hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : key === 'TC' ? (uid === 'great_eagle') === (hero === 'gwaihir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+const unitLegal = (key, hero, uid) => uid === 'khazad_guard' ? hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : key === 'TC' ? (uid === 'great_eagle') === (hero === 'gwaihir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'DE' ? UNITS[uid].kw.includes('Dale') === UNITS[hero].kw.includes('Dale') : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 const meter = (v, max) => `<span class="meter ${v > max ? 'over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i></span>`;
 /* which warband cards are open, by side and position */
 const openWb = { good: new Set(), evil: new Set() };

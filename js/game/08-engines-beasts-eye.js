@@ -438,7 +438,7 @@ async function doTrample(b, tx, tz, opt = {}) {
   pts.push([ex, ez]);
   b.x = ex; b.z = ez; syncAboard(b); b.st.moved = Math.max(.001, Math.hypot(ex - x0, ez - z0)); G.ver++;
   animPath(b, pts);
-  if (stopBy && stopBy.alive && stopBy.side !== b.side && !flag(stopBy, 'warBeast')) { b.st.charged = 1; stopBy.rot = Math.atan2(b.x - stopBy.x, b.z - stopBy.z); snapRot(stopBy); }
+  if (stopBy && stopBy.alive && stopBy.side !== b.side && !flag(stopBy, 'warBeast')) { b.st.charged = 1; b.st.chargedAt = [stopBy.id]; stopBy.rot = Math.atan2(b.x - stopBy.x, b.z - stopBy.z); snapRot(stopBy); }
   const moved = fmt(Math.hypot(ex - x0, ez - z0));
   log(`${nm(b)} ${stampede ? 'stampedes' : 'tramples'} ${moved}${stopBy && stopBy.alive ? `, stopped by ${nm(stopBy)}` : path.why && !stopBy ? ` and stops (${path.why === 'edge' ? 'the board edge' : path.why})` : ''}.`, b.side);
   if (stampede && b.alive) {
@@ -554,7 +554,7 @@ async function chariotCharge(c, tx, tz, opt = {}) {
   }
   c.x = x; c.z = z; c.rot = rot; c.st.moved = Math.max(.001, polyLen(pts)); G.ver++; animPath(c, pts);
   const foe = stopBy && stopBy.side !== c.side && !stopBy.engine;
-  if (foe) { c.st.charged = 1; if (G.mv && G.mv.sub === 'heroic') c.st.hmCharge = 1; stopBy.rot = Math.atan2(c.x - stopBy.x, c.z - stopBy.z); snapRot(stopBy); }
+  if (foe) { c.st.charged = 1; c.st.chargedAt = [stopBy.id]; if (G.mv && G.mv.sub === 'heroic') c.st.hmCharge = 1; stopBy.rot = Math.atan2(c.x - stopBy.x, c.z - stopBy.z); snapRot(stopBy); }
   log(`${nm(c)} drives ${fmt(polyLen(pts))}${stopBy ? `, stopped by ${nm(stopBy)}` : path.why ? ` and stops (${path.why === 'edge' ? 'the board edge' : path.why})` : ''}.`, c.side);
   if (rough) {
     await rollGate(groups, c.side, 'Difficult Terrain', { text: `${nm(c)} suffers a Wound on a 1` });

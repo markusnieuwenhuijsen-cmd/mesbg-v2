@@ -20,6 +20,7 @@ async function startFightPhase() {
     if (h === 'Heroic Defence') m.fx.hdefence = 1;
     if (h === 'Heroic Combat') { const fm = m.on != null && G.models[m.on] ? G.models[m.on] : m; /* a rider fights through his War Beast */ const f = G.fights.find(f => !f.done && (f.good.includes(fm.id) || f.evil.includes(fm.id))); if (f) f.hc = (f.hc || []).concat(m.id); }
   }
+  for (const id of Object.keys(dec)) if (dec[id] === 'Heroic Combat' && G.models[id].st.bond != null) { const f = G.fights.find(f => !f.done && f.hc && f.hc.includes(+id)); if (f) joinAfter(f, G.models[id], G.models[id].st.bond, G.models[id].st.bondRule); }
   await letHimGoDeclare(dec);
   for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Challenge') await issueChallenge(G.models[id]);
   for (const m of alive()) { const bk = bondKiller(m); if (bk) await issueChallenge(m, bk); }   // Unbreakable Bond: a free Challenge against the slayer of the brother
@@ -268,7 +269,7 @@ function openCombat(f) {
     const twinOf = id => vals['twin' + id] || 'three';
     const shielding = { good: !!vals.shield_good, evil: !!vals.shield_evil };
     for (const side of ['good', 'evil']) { const tw = ms(side).filter(m => mType(m) === 'twin'); if (tw.length && tw.length === ms(side).length && tw.every(m => twinOf(m.id) === 'parry')) shielding[side] = true; }
-    const D = { f, dice: { good: [], evil: [] }, use2h: {}, shielding, notes: [], done, twin: {}, cno: cannotGetOut(f), unh: {}, auto: horn };
+    const D = { f, dice: { good: [], evil: [] }, use2h: {}, shielding, notes: [], done, twin: {}, cno: cannotGetOut(f), unh: {}, auto: horn, stoic: f.good.concat(f.evil).filter(i => flag(G.models[i], 'stoic') && !G.models[i].fx.transfix && wouldBeTrapped(G.models[i], f)) };
     if (horn) D.notes.push('Horn of Gondor: no Duel Roll is made, Boromir wins the Combat.');
     const wall = barrierOf(f); if (wall && wall.safe) D.notes.push(`${nm(wall.d)} defends the ${wall.what}: ${nm(wall.a)} needs a 4+ for every Strike to get past it, and is the one who Backs Away.`);
     for (const side of ['good', 'evil']) for (const m of ms(side)) if (vals['reck' + m.id] && flag(m, 'reckless') && !m.fx.transfix) { m.st.reckless = 1; D.notes.push(`Reckless Fighter: ${nm(m)} drops his guard (-1 Defence, +1 Strength) for this Combat.`); log(`${nm(m)} fights recklessly (-1 Defence, +1 Strength).`, side); }
@@ -383,6 +384,14 @@ function openCombat(f) {
       const low = own.reduce((a, b) => a.v <= b.v ? a : b), old = low.v, nat = d6();
       low.nat = nat; low.v = Math.max(1, nat - low.pen);
       D.notes.push(`The Bladelord’s Skill: ${nm(k)} re-rolls a ${old} → ${low.v}.`); log(`The Bladelord’s Skill: ${nm(k)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
+    }
+    // Stoic Fighter (Brand): Trapped if he lost, he re-rolls a single one of his Duel dice (the lowest that was not re-rolled yet)
+    for (const side of ['good', 'evil']) for (const k of ms(side).filter(m => D.stoic.includes(m.id))) {
+      const ld = leader(D); if (horn || !ld || ld === side) break;
+      const own = D.dice[side].filter(d => d.mid === k.id && !d.rr && !doomStop(d)); if (!own.length) continue;
+      const low = own.reduce((a, b) => a.v <= b.v ? a : b), old = low.v, nat = d6();
+      low.nat = nat; low.v = Math.max(1, nat - low.pen); low.rr = 1;
+      D.notes.push(`Stoic Fighter: ${nm(k)} re-rolls a ${old} → ${low.v}.`); log(`Stoic Fighter: ${nm(k)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
     }
     // Durin's Axe: he re-rolls a single one of his Duel dice (the lowest that was not re-rolled yet)
     for (const side of ['good', 'evil']) for (const k of ms(side).filter(m => m.alive && flag(m, 'durinsAxe') && !m.fx.transfix)) {
@@ -890,7 +899,8 @@ async function resolveDuel() {
       for (const id of hcWin) { const o = G.models[id]; o.st.hcMoved = G.turn; if (flag(o, 'cunningMind') && id !== hcHero.id) { o.st.cunning = 0; await cunningMind(o, 'gains from a friend’s Heroic Combat'); } } } }
   // Sam's Let him go (Fellowship): a successful Heroic Combat sends him to Frodo's Combat instead of the usual Heroic Combat move
   if (hcWin && f.letGo != null) for (const h of (f.letGoers || [hcHero.id]).map(id => G.models[id]).filter(h => h.alive && hcWin && hcWin.includes(h.id))) {
-    notes.push(`${(JOIN_COMBAT.find(J => J.uid === h.uid) || {}).rule}: ${nm(h)} makes his Move to join the Combat of ${nm(G.models[f.letGo])}.`); await letHimGo(h, f.letGo); hcWin = hcWin.filter(id => id !== h.id); if (!hcWin.length) hcWin = null;
+    const j = (f.letTo || {})[h.id] || { id: f.letGo, rule: (JOIN_COMBAT.find(J => J.uid === h.uid) || {}).rule };
+    notes.push(`${j.rule}: ${nm(h)} makes his Move to join the Combat of ${nm(G.models[j.id])}.`); await letHimGo(h, j.id); hcWin = hcWin.filter(id => id !== h.id); if (!hcWin.length) hcWin = null;
   }   // the other winners move as in any Heroic Combat
   D.hcWin = hcWin;
   // Monstrous Rampage (Harad): the Mûmak itself is affected by the Heroic Combat its rider declared, so it Tramples again
@@ -1062,7 +1072,7 @@ function stanceRe(w) {
   return !('mvdMove' in w.st ? w.st.mvdMove : w.st.moved);
 }
 /* Lord of the West: once per fight one failed To Wound roll may be re-rolled */
-function lordWest(D, w) { if (!flag(w, 'lordWest')) return null; D.lotw = D.lotw || {}; return D.lotw[w.id] = D.lotw[w.id] || { why: 'Lord of the West' }; }
+function lordWest(D, w) { const stoic = (D.stoic || []).includes(w.id); if (!flag(w, 'lordWest') && !stoic) return null; D.lotw = D.lotw || {}; return D.lotw[w.id] = D.lotw[w.id] || { why: stoic ? 'Stoic Fighter' : 'Lord of the West' }; }   // Stoic Fighter (Brand) works the same way
 /* Unarmed (-1 To Wound) and Battle Wisdom (+1 To Wound for Lothlórien Warriors near Celeborn) */
 function lorienMod(w) {
   let k = U(w).melee.unarmed ? -1 : 0;
@@ -1271,7 +1281,7 @@ async function hcMoveTo(m, x, z, e) {
     const foe = landedFoe(m, run); if (foe) { log(`${nm(m)} lands in the Control Zone of ${nm(foe)} and must charge.`, m.side); return hcMoveTo(m, 0, 0, foe); }
     m.st.hcWalked = 0; return hcMoveDone(m);
   }
-  m.st.hcWalked = 0; m.x = e ? p.x : x; m.z = e ? p.z : z; if (e) linkCharge(m, e, p); G.ver++;
+  m.st.hcWalked = 0; m.x = e ? p.x : x; m.z = e ? p.z : z; if (e) linkCharge(m, e, p); G.ver++; if (e) noteCharge(m, e);
   if (e && G.hcMove.what === 'Barge') m.st.charged = 1;
   animPath(m, p.pts); goldPickup(m, p.pts); log(`${nm(m)} ${e ? 'charges ' + nm(e) : 'moves'} after the ${G.hcMove.what === 'Barge' ? 'Barge' : 'Heroic Combat'}.`, m.side);
   if (p.tread && p.tread.length) await relentlessHits(m, p.pts, []);
@@ -1285,6 +1295,26 @@ const JOIN_COMBAT = [
   { uid: 'deorwine', flag: 'forTheoden', ward: 'theoden', rule: 'For Théoden!' },
   { uid: 'mardin', flag: 'durinsProtector', ward: 'durin', rule: 'Durin’s Protector' },
   { uid: 'dwarf_shieldbearer', flag: 'defenceKing', general: 'Dwarf', rule: 'In Defence of the King' }];   // general: the friend is the General, if he is of that people
+/* f.letGoers: the Heroes who go to a friend's Combat after this one; f.letTo: where each of them goes */
+function joinAfter(f, m, to, rule) { f.letGo = to; f.letGoers = (f.letGoers || []).concat(m.id); (f.letTo = f.letTo || {})[m.id] = { id: to, rule }; }
+/* A Bond Forged in War and The Heirs to the Kingdoms (Defenders of Erebor): while one of the pair would be Trapped, the other, in another Combat, may declare a
+   Heroic Combat for free, at any distance. If it succeeds he must Move to join his friend. Asked before all other Heroic Actions; m.st.bond is the friend */
+const ROYAL_BONDS = [{ pair: ['dain_king', 'brand'], rule: 'A Bond Forged in War' }, { pair: ['thorin3', 'bard2'], rule: 'The Heirs to the Kingdoms' }];
+async function royalBonds(dec) {
+  for (const s of ['good', 'evil']) if (G.sides[s].key === 'DE') for (const B of ROYAL_BONDS) for (const [i, uid] of B.pair.entries()) {
+    const h = alive(s).find(m => m.uid === uid), ward = alive(s).find(m => m.uid === B.pair[1 - i]); if (!h || !ward) continue;
+    const at = m => G.fights.find(f => !f.done && f[s].includes(m.id)), f = at(h), wf = at(ward);
+    if (!f || !wf || f === wf || !wouldBeTrapped(ward, wf)) continue;
+    h.st.bond = ward.id; h.st.bondRule = B.rule;
+    const go = canDeclare(h, 'Heroic Combat', 'fight') && (isAI(s) ? !window.AI || !AI.royalBond || AI.royalBond(h, f)
+      : (await ask(`<h3>${esc(B.rule)}</h3><p>${esc(nm(ward))} would be Trapped. ${esc(nm(h))} may declare a Heroic Combat for free. If he wins and every enemy in his Combat is slain, he must Move to join the Combat of ${esc(nm(ward).split(',')[0])}, or as close to him as he can. He then declares no other Heroic Action this phase.</p><div class="btnrow"><button class="seal" data-v="y">Declare it for free</button><button data-v="n">No</button></div>`, s)).v === 'y');
+    if (go) { dec[h.id] = 'Heroic Combat'; log(`${B.rule}: ${nm(ward)} would be Trapped, so the Heroic Combat of ${nm(h)} is free.`, s); } else { delete h.st.bond; delete h.st.bondRule; }
+  }
+}
+/* Long-standing Alliance (Defenders of Erebor): a Dale model within 1" of a friendly Erebor model, and the other way round */
+const longstanding = m => armyOf(m) === 'DE' && [['Dale', 'Erebor'], ['Erebor', 'Dale']].some(([a, b]) => kwHas(m, a) && alive(m.side).some(o => o !== m && kwHas(o, b) && edge(o, m) <= 1 + 1e-6));
+/* whom a model Charged this turn: the enemy it chose and every other it ended in base contact with (Wall of Blades asks) */
+function noteCharge(m, e) { m.st.chargedAt = [...new Set((m.st.chargedAt || []).concat(e.id, alive(other(m.side)).filter(o => touching(m, o)).map(o => o.id)))]; }
 async function letHimGoDeclare(dec) {
   for (const J of JOIN_COMBAT) for (const sam of alive('good').filter(m => m.uid === J.uid && flag(m, J.flag))) {   // an army may hold more than one Dwarf Shieldbearer
     const fro = alive('good').find(m => J.general ? m.general && kwHas(m, J.general) : m.uid === J.ward);
@@ -1293,7 +1323,7 @@ async function letHimGoDeclare(dec) {
     if (!f || f.good.includes(fro.id) || f.evil.includes(fro.id) || f.hc && f.hc.length && f.hc.includes(sam.id)) continue;
     const use = isAI('good') ? true : (await ask(`<h3>${esc(J.rule)}</h3><p>${esc(nm(sam))} may declare a free Heroic Combat in his own Combat. If he wins it and kills every enemy in it, he makes his Move to join the Combat of ${esc(nm(fro))}, or moves as close to him as he can.</p><div class="btnrow"><button class="seal" data-v="y">Declare it</button><button data-v="n">No</button></div>`, 'good')).v === 'y';
     if (!use) continue;
-    f.hc = (f.hc || []).concat(sam.id); f.letGo = fro.id; f.letGoers = (f.letGoers || []).concat(sam.id);
+    f.hc = (f.hc || []).concat(sam.id); joinAfter(f, sam, fro.id, J.rule);
     log(`${nm(sam)} declares a free Heroic Combat: "${J.rule}"`, 'good');
   }
 }
@@ -1333,7 +1363,13 @@ function endHcMove() {
   const again = G.hcMove && G.hcMove.what === 'Barge' ? G.hcMove.all : [];
   G.hcMove = null;
   const doneIds = new Set(G.fights.filter(f => f.done).flatMap(f => f.good.concat(f.evil)).filter(i => !again.includes(i))), prevDone = G.fights.filter(f => f.done);
+  const due = G.fights.filter(f => !f.done && f.hc && f.hc.length);
   pairCombats();
+  // the Heroic Combats still to be fought stay declared, in the Combat each of their Heroes is in now
+  for (const o of due) for (const id of o.hc) {
+    const n = G.fights.find(f => f.good.includes(id) || f.evil.includes(id)); if (!n || (n.hc || []).includes(id)) continue;
+    n.hc = (n.hc || []).concat(id); if ((o.letGoers || []).includes(id)) { const j = (o.letTo || {})[id]; joinAfter(n, G.models[id], j ? j.id : o.letGo, j && j.rule); }
+  }
   for (const f of G.fights) if (f.good.concat(f.evil).every(i => doneIds.has(i))) f.done = 1;
   G.fights = prevDone.concat(G.fights.filter(f => !f.done)).map((f, i) => Object.assign(f, { k: i }));
   refresh();
