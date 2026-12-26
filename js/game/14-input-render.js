@@ -66,7 +66,7 @@ async function clickAt(model, pt, shift) {
     if (model) G.propSel = null;
     if (model && shift && mine(model.side)) return toggleGroup(model);
     if (model && mine(model.side)) { if (group.size && !group.has(model.id)) clearGroup(); return select(model.id); }
-    if (s && pt && mine(s.side) && !model && canDeployNow(s)) return group.size > 1 && group.has(s.id) && groupList().length > 1 ? groupDeploy(pt.x, pt.z) : deployMove(s, pt.x, pt.z);
+    if (s && pt && mine(s.side) && !model && canDeployNow(s)) return group.size > 1 && group.has(s.id) && groupList().length > 1 ? groupDeploy(pt.x, pt.z) : (pt = besideFriend(s, pt), deployMove(s, pt.x, pt.z));
     return select(model ? model.id : null);
   }
   if (G.hcMove) {
@@ -103,6 +103,7 @@ async function clickAt(model, pt, shift) {
     const sn = !s.st.moved && (!canActivate(s) || G.cur === s.id) ? snapTarget(s, pt) : null;
     if (sn && sn.kind === 'charge' && seesToCharge(s, sn.o) && chargeSpot(s, sn.o, pt)) return doCharge(s, sn.o, false, pt);
     if (sn && sn.kind === 'support' && supportSpot(s, sn.o, pt)) return doSupport(s, sn.o, false, pt);
+    if (!s.st.moved && (!canActivate(s) || G.cur === s.id)) pt = besideFriend(s, pt);
     return doMove(s, pt.x, pt.z);
   }
   clearGroup(); select(null);
@@ -138,7 +139,7 @@ function hover(e) {
   if (!s || !s.alive || !mine(s.side)) return;
   if (G.phase === 'deploy' && pt && !model) {
     if (group.size > 1 && group.has(s.id) && groupList().length > 1) { const [cx, cz] = gCen(), dx = pt.x - cx, dz = pt.z - cz; for (const m of groupList()) { const x = m.x + dx, z = m.z + dz; prevG.add(ghost(m, x, z, inZone(m.side, x, z, m.r) && !terrainBlock(x, z, m.r))); } return tipShow(e, `Place the group of ${groupList().length}`); }
-    const ok = inZone(s.side, pt.x, pt.z, s.r) && !blockedAt(pt.x, pt.z, s); prevG.add(ghost(s, pt.x, pt.z, ok)); return;
+    const q = besideFriend(s, pt), ok = inZone(s.side, q.x, q.z, s.r) && !blockedAt(q.x, q.z, s); prevG.add(ghost(s, q.x, q.z, ok)); return;
   }
   if (G.hcMove && G.hcMove.ids.includes(s.id)) {
     // the same picture as in the Move Phase: the path, a ghost of the model where it ends, or the charge it makes
@@ -176,9 +177,9 @@ function hover(e) {
       if (c) { prevG.add(line3(groundLine(c.pts), 0x9fe08a), ghost(s, c.x, c.z, true), loop3(supT.x, supT.z, supT.r + .08, 0x9fe08a, .9)); tipShow(e, `Support ${nm(supT)} with the spear · ${fmt(c.cost)}`); }
       else tipShow(e, `No free spot behind ${nm(supT)} within reach`, true);
     } else if (pt && !model) {
-      const p = findPath(s, pt.x, pt.z, 'move'), b = moveBudget(s), t = !p.err ? endTether(s, pt.x, pt.z) : '', bad = p.err || p.cost > b + 1e-6 || t;
+      const q = besideFriend(s, pt), p = findPath(s, q.x, q.z, 'move'), b = moveBudget(s), t = !p.err ? endTether(s, q.x, q.z) : '', bad = p.err || p.cost > b + 1e-6 || t;
       if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0xf3e3b5));
-      prevG.add(ghost(s, pt.x, pt.z, !bad));
+      prevG.add(ghost(s, q.x, q.z, !bad));
       const cr = p.pts && !skipsTests(s) ? crossings(s, p.pts) : [], jump = cr.length ? (cr[0].kind === 'climb' ? 'Climb Test' : 'Jump Test') : '';
       const Wb = s.gear.missile && MISSILES[s.gear.missile], noShot = Wb && Wb.bow && !p.err && p.cost > S(s).mv / 2 + 1e-6;
       tipShow(e, p.err ? p.err : `${fmt(p.cost)} / ${fmt(b)}${noShot ? ' · cannot shoot after this' : Wb && Wb.bow ? ' · can still shoot' : ''}${t ? ' · ' + t : ''}${jump ? ' · ' + jump : ''}${p.pts && (() => { const a = p.pts.map(q => areaAt(q[0], q[1])).find(a => a && costMul(s, a.x, a.z) !== 1); return a ? ` · ${a.kind === 'wood' ? 'woods count' : TERRAIN_NAME[a.kind] + ' counts'} double` : ''; })()}`, !!bad);
