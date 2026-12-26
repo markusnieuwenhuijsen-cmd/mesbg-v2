@@ -1164,6 +1164,11 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     const x = E(), G = x.G, live = s => f[s].map(i => G.models[i]).filter(o => o.alive), ours = live(h.side), theirs = live(x.other(h.side));
     return theirs.reduce((s, o) => s + o.w, 0) <= ours.reduce((s, o) => s + attacksOf(o, o.st.charged, theirs), 0) + f.sup[h.side].length;
   },
+  /* Cool-headed (Thorin III): answer a Heroic Strike in his own Combat with one of his own */
+  coolHeaded(m, now, opts, said) {
+    const x = E(), f = x.G.fights.find(f => f[m.side].includes(m.id));
+    return f && opts.includes('Heroic Strike') && said.some(o => o.h === 'Heroic Strike' && f[x.other(m.side)].includes(o.m.id)) ? 'Heroic Strike' : now;
+  },
   /* Drums in the Deep: beat them once fights are close (3+ Moria Goblins within 8" of an enemy), or late in the game */
   drumsDeep(side) { const x = E(), foes = x.foesOf(side); return x.G.turn >= 8 || x.alive(side).filter(m => x.U(m).kw.includes('Moria Goblin') && foes.some(o => x.edge(m, o) <= 8)).length >= 3; },
   /* Invoke the Bruinen: the best spot once it catches enough (worth about one model swept away), or anything from turn 8 */

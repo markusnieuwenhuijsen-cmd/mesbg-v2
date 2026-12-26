@@ -22,3 +22,5 @@ From the project owner's MESBG pack (Tabletop Simulator collections, makers not 
 | ih_goat_mattock.glb | Iron Hills Goat Rider with Mattock | MESBG_Cleaned | ab1739a1 | 180 | 40 mm |
 | ih_ballista.glb | Iron Hills Ballista | MESBG_Cleaned | c9b7a41a | 0 | 100 mm |
 | ih_chariot.glb | Iron Hills Captain on Iron Hills Chariot | MESBG_Cleaned | 56f631a6 | -90 | oval, 170x105 mm (counts as 138 mm round in the game) |
+| dain_king.glb | Dáin Ironfoot, King Under the Mountain | MESBG_Cleaned | 261cdc5d | 180 | 25 mm |
+| thorin3.glb | Thorin III Stonehelm | MESBG_Cleaned | db3817a2 | 180 | 25 mm |

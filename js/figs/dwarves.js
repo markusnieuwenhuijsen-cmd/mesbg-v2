@@ -4,6 +4,8 @@
   const riding = m => m.mount && m.mount.alive;
   FigFiles.add({
     dwarf_king: { hero: one('dwarf_king') },
+    dain_king: { hero: one('dain_king') },
+    thorin3: { hero: one('thorin3') },
     dain: { hero: one('dain'), mounted: one('dain_boar') },
     iron_hills_captain: { hero: one('ih_captain'), mattock: one('ih_captain_mattock'), pick: m => m.gear.mattock ? 'mattock' : 'hero' },
     // the banner bearer's sculpt has a shield; the Warrior without options has the shield bearer's
