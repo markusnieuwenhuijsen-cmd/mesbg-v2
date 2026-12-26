@@ -40,6 +40,20 @@ async function masterOfBattle(dec, phase, groups) {
   }
   return free;
 }
+/* Cool-headed (Thorin III Stonehelm): when an enemy declared a Heroic Action after him, he may change the type of his own.
+   `at` says when each Hero declared (a higher number is later); a Hero without a number answered through Master of Battle, after everyone */
+async function coolHeaded(dec, phase, at) {
+  const when = id => at[id] == null ? Infinity : at[id];
+  for (const m of alive().filter(o => flag(o, 'coolHeaded') && dec[o.id])) {
+    const later = Object.keys(dec).filter(id => G.models[id].side !== m.side && when(id) > when(m.id)); if (!later.length) continue;
+    const now = dec[m.id], opts = HEROIC[phase].filter(h => h !== now && canDeclare(m, h, phase)); if (!opts.length) continue;
+    const said = later.map(id => ({ m: G.models[id], h: dec[id] }));
+    const h = isAI(m.side) ? (window.AI && AI.coolHeaded ? AI.coolHeaded(m, now, opts, said) : now)
+      : (await ask(`<h3>Cool-headed</h3><p>${said.map(o => `${esc(nm(o.m))} declares ${o.h}`).join(', ')}. ${esc(nm(m))} declared ${now}. He may change it.</p><div class="btnrow col"><button class="seal" data-v="">Keep ${now}</button>${opts.map(o => `<button data-v="${o}">${o}</button>`).join('')}</div>`, m.side)).v;
+    if (!opts.includes(h)) continue;
+    dec[m.id] = h; log(`Cool-headed: ${nm(m)} changes his ${now} into ${h}.`, m.side);
+  }
+}
 /* Sap Fortitude: an enemy Hero within 6" of the Dwimmerlaik using it must pass an Intelligence Test or its Heroic Action is cancelled */
 /* Imposing Presence (the Mûmak War Leader on his Royal War Mûmak): the first enemy Heroic Move each turn within 12" of the Mûmak
    is cancelled on a 4+, and its Might point is lost */
@@ -576,18 +590,20 @@ async function obstacleTests(m, pts, charging) {
   m.st.jumped = 1;   // whoever Jumps or Climbs cannot shoot this turn
   if (skipsTests(m)) return res;
   const cut = j => pts.slice(0, s[j].i).concat([[s[j].x, s[j].z]]), groups = [];
-  const bonus = (flag(m, 'supremeAgility') ? 2 : 0) + (flag(m, 'caveDweller') ? 1 : 0), why = [flag(m, 'supremeAgility') && '+2 Supreme Agility', flag(m, 'caveDweller') && '+1 Cave Dweller'].filter(Boolean).join(', ');
-  const mtn = mountainDweller(m);
+  const bonus = (flag(m, 'supremeAgility') ? 2 : 0) + (flag(m, 'caveDweller') ? 1 : 0), why = [flag(m, 'supremeAgility') && '+2 Supreme Agility', flag(m, 'caveDweller') && '+1 Cave Dweller'].filter(Boolean);
+  const mtn = mountainDweller(m), old = flag(m, 'venerable');
+  if (old) why.push('Venerable: the lowest of two dice');
+  const roll = () => Math.min(6, (old ? Math.min(d6(), d6()) : d6()) + bonus);
   for (const c of cs) {
     const T = c.kind === 'jump' ? 'Jump Test' : 'Climb Test', over = c.what === 'ledge' ? (c.down ? 'down the ledge' : 'up the ledge') : 'over the ' + c.what;
     await rollGate(groups, m.side, T, { text: `${nm(m)} ${over}: 1 fails, 2-5 across and stops, 6 carries on` });
-    let r = Math.min(6, d6() + bonus);
-    if (r === 6 && flag(m, 'lumbering')) { groups.push({ label: `Lumbering: ${nm(m)} re-rolls the 6`, side: m.side, dice: [6] }); r = Math.min(6, d6() + bonus); }
-    if (r === 1 && mtn) { groups.push({ label: `Mountain Dweller: ${nm(m)} re-rolls the ${T}`, side: m.side, dice: [1] }); r = Math.min(6, d6() + bonus); }
-    if (r === 1 && c.kind === 'jump' && isCav(m) && flag(m, 'expertRider')) { const r2 = Math.min(6, d6() + bonus); groups.push({ label: `Expert Rider re-rolls the ${T}: ${nm(m)}`, side: m.side, dice: [r2], ok: r2 > 1, res: 'the new roll stands' }); r = r2; }   // Expert Rider (Rules Manual p.125): re-roll any Jump Test
+    let r = roll();
+    if (r === 6 && flag(m, 'lumbering')) { groups.push({ label: `Lumbering: ${nm(m)} re-rolls the 6`, side: m.side, dice: [6] }); r = roll(); }
+    if (r === 1 && mtn) { groups.push({ label: `Mountain Dweller: ${nm(m)} re-rolls the ${T}`, side: m.side, dice: [1] }); r = roll(); }
+    if (r === 1 && c.kind === 'jump' && isCav(m) && flag(m, 'expertRider')) { const r2 = roll(); groups.push({ label: `Expert Rider re-rolls the ${T}: ${nm(m)}`, side: m.side, dice: [r2], ok: r2 > 1, res: 'the new roll stands' }); r = r2; }   // Expert Rider (Rules Manual p.125): re-roll any Jump Test
     if (r === 1 && isHero(m)) r = await askMight(m, r, 2, T);
     else if (r === 5 && charging && isHero(m)) r = await askMight(m, r, 6, T);
-    groups.push({ label: `${T}: ${nm(m)} ${over}${why ? ` (${why})` : ''}`, side: m.side, dice: [r], ok: r > 1, res: r === 1 ? (c.kind === 'climb' ? 'falls' : 'stumbles') : r < 6 ? 'across, stops' : 'carries on' });
+    groups.push({ label: `${T}: ${nm(m)} ${over}${why.length ? ` (${why.join(', ')})` : ''}`, side: m.side, dice: [r], ok: r > 1, res: r === 1 ? (c.kind === 'climb' ? 'falls' : 'stumbles') : r < 6 ? 'across, stops' : 'carries on' });
     if (r === 6) continue;
     let j = c.j;
     const bad = q => onEdge(m, q.x, q.z);
@@ -616,7 +632,7 @@ async function afterObstacle(m, run) {
 }
 /* across an Obstacle and now inside a Control Zone: the closest such enemy must be charged, if the rest of the Move allows it */
 function landedFoe(m, run) {
-  if (!run.landed || !m.alive || m.st.atDouble != null || engaged(m)) return null;
+  if (!run.landed || !m.alive || noMarchCharge(m) || engaged(m)) return null;
   return alive(other(m.side)).filter(e => hasCZ(e) && !unseen(m, e) && edge(m, e) < 1 && !czStops(e, m.x, m.z, m)).sort((a, b) => edge(m, a) - edge(m, b)).find(e => chargeSpot(m, e)) || null;
 }
 /* a charge over a Barrier, or at a model in a Doorway, is remembered for as long as both stand where they are */
@@ -802,7 +818,7 @@ async function doCharge(m, e, forAI, pref) {
   if (cried(m)) return flash(`Piercing Cry: ${nm(m)} cannot charge this turn.`);
   if (m.arrived === G.turn) return flash(`${nm(m)} has just risen From the Deep and cannot charge this turn.`);
   if (m.st.atDouble != null && m.st.atDouble !== m.id && flag(m, 'cunningMind') && !m.st.act) { m.st.atDouble = null; log(`Cunning Mind: ${nm(m)} ignores the Heroic March and acts as normal.`, m.side); }
-  if (m.st.atDouble != null) return flash('No charging while At the Double.');
+  if (noMarchCharge(m)) return flash('No charging while At the Double.');
   const mc = mustCharge(m);
   if (mc && mc !== e) { if (forAI || isAI(m.side)) e = mc; else return flash(`${nm(m)} accepted a Heroic Challenge and must charge ${nm(mc)}.`); }
   const lust = mc ? [] : lustTargets(m);
@@ -998,7 +1014,7 @@ const bzWhy = m => lordsWill(m) ? 'must do his lord’s will' : m.st.mindless ? 
    Returns the enemies he can charge, the nearest first. */
 const hotTemper = m => !!flag(m, 'fieryTemper') && m.kills > 0;   // Fiery Temper (Dáin): once he has killed an enemy
 function forcedCharges(m) {
-  if (!(flag(m, 'recklessCharge') || hotTemper(m) || m.priceGrief || (armyOf(m) === 'RO' && isCav(m)) || (isCav(m) && G.sides[m.side].eorl === G.turn)) || !m.alive || m.st.moved || m.prone || m.fx.hmarch || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || m.st.noMove || m.st.stunned) return [];
+  if (!(flag(m, 'recklessCharge') || hotTemper(m) || m.priceGrief || (armyOf(m) === 'RO' && isCav(m)) || (isCav(m) && G.sides[m.side].eorl === G.turn)) || !m.alive || m.st.moved || m.prone || noMarchCharge(m) || engaged(m) || m.arrived === G.turn || m.st.noMove || m.st.stunned) return [];
   const list = [];
   for (const e of foesOf(m.side)) {
     if (e.ringOn || e.traitor || e.on != null || e.engine || edge(m, e) > moveBudget(m) + .2 || !seesToCharge(m, e)) continue;
@@ -1011,7 +1027,7 @@ function berserkTarget(m) {
   // Unbreakable Bond (Elladan / Elrohir): once the brother is slain, the model must Charge an enemy if it can, and prefers the model that slew him
   const brother = flag(m, 'twin') ? G.models.find(o => o.uid === flag(m, 'twin') && o.side === m.side && !o.alive) : null;
   const bond = !!brother;
-  if (!(flag(m, 'berserk') || bond || m.st.mindless || lordsWill(m)) || !m.alive || m.st.formed || m.st.moved || m.prone || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || cried(m) || m.st.noMove) return null;
+  if (!(flag(m, 'berserk') || bond || m.st.mindless || lordsWill(m)) || !m.alive || m.st.formed || m.st.moved || m.prone || noMarchCharge(m) || engaged(m) || m.arrived === G.turn || cried(m) || m.st.noMove) return null;
   let best = null, killer = null;
   for (const e of foesOf(m.side)) {
     if (e.ringOn || edge(m, e) > moveBudget(m) + .2 || !seesToCharge(m, e)) continue;

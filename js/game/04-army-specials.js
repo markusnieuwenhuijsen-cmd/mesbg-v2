@@ -545,9 +545,11 @@ function resoluteFighter(l) {
 /* ================= Thorin's Company ================= */
 const COMPANY = 'Thorin’s Company';
 const isCompany = m => kwHas(m, COMPANY);
-/* Family Ties: the living Heroes of the same family within 3" */
+/* whom a rule of a Dwarf is for: Thorin's Company, or the word that his flag holds (the Champions of Erebor: 'Erebor') */
+const circleOf = (holder, f) => { const v = flag(holder, f); return typeof v === 'string' ? v : COMPANY; };
+/* Family Ties (`familyTies` in the ARMY entry): the living Heroes of the same family within 3" */
 const family = m => {
-  if (!G || !G.sides || armyOf(m) !== 'TC') return [];
+  if (!G || !G.sides || !(ARMY[armyOf(m)] || {}).familyTies) return [];
   const ids = FAMILIES.find(f => f.includes(m.uid));
   return ids ? alive(m.side).filter(o => o !== m && ids.includes(o.uid) && !hiddenM(o) && edge(o, m) <= 3 + 1e-6) : [];
 };
@@ -630,7 +632,7 @@ async function companyRerolls(D, ms) {
     }
     const oin = alive(side).find(m => flag(m, 'portents') && !m.fx.transfix && !hiddenM(m));
     while (oin && will(oin) > 0 && leader(D) !== side) {
-      const low = lowest(m => isHero(m) && isCompany(m) && edge(m, oin) <= 6 + 1e-6); if (!low) break;
+      const low = lowest(m => isHero(m) && kwHas(m, circleOf(oin, 'portents')) && edge(m, oin) <= 6 + 1e-6); if (!low) break;
       if (isAI(side)) { if (low.v > 3 || best(D, other(side)) >= 6 && topF(D, side) < topF(D, other(side))) break; }   // against a 6 of a better fighter no dice helps
       else if ((await ask(`<h3>Reading the Portents</h3><p>${esc(SIDE[side].naam)}’s best dice is <b>${best(D, side)}</b> against <b>${best(D, other(side))}</b>. Shall ${esc(nm(oin))} spend a Will Point (${will(oin)} left) so that ${esc(nm(G.models[low.mid]))} re-rolls a ${low.v}?</p><div class="btnrow"><button class="seal" data-v="y">Re-roll the ${low.v}</button><button data-v="n">No</button></div>`, side)).v !== 'y') break;
       spendWill(oin, 1); re(low, 'Reading the Portents', side);
@@ -638,7 +640,7 @@ async function companyRerolls(D, ms) {
   }
 }
 /* A Good Sort: Dori within 3" of Ori or Nori */
-const goodSort = m => !!flag(m, 'goodSort') && !!G && !!G.models && alive(m.side).some(o => (o.uid === 'ori' || o.uid === 'nori') && !hiddenM(o) && edge(o, m) <= 3 + 1e-6);
+const goodSort = m => !!flag(m, 'goodSort') && !!G && !!G.models && alive(m.side).some(o => ['ori', 'nori', 'ori_ch', 'nori_ch'].includes(o.uid) && !hiddenM(o) && edge(o, m) <= 3 + 1e-6);
 /* "Loyalty, honour, a willing heart" (Thorin): the Company within 6" of him re-rolls a natural 1 To Wound in Strikes */
 const willingHeart = m => isCompany(m) && alive(m.side).some(o => flag(o, 'willingHeart') && !hiddenM(o) && edge(o, m) <= 6 + 1e-6);
 /* Embedded Axe (Bifur): one Strength 4 Strike instead of his Strikes; a Wound frees the axe */
@@ -673,8 +675,8 @@ async function hearingTrumpet(dec, phase, groups, free) {
 }
 /* Healing Herbs (Oin) and Raising Spirits (Bombur): once per turn during his Activation. The Activation counts as going on until another model acts. */
 const inActivation = m => G.phase === 'move' && m.alive && m.side === G.active && !m.fx.transfix && (G.cur === m.id || !canActivate(m, true) || (m.st.act === 2 && G.lastAct === m.id && G.cur == null && !m.st.knocked));
-const herbTargets = m => !flag(m, 'healingHerbs') || m.st.herbs || !inActivation(m) ? [] : alive(m.side).filter(o => isHero(o) && isCompany(o) && !flag(o, 'chariot') && o.w < o.wMax && (o === m || touching(o, m)));
-const spiritTargets = m => !flag(m, 'raisingSpirits') || m.st.spirits || !inActivation(m) ? [] : alive(m.side).filter(o => isHero(o) && isCompany(o) && o.W < (U(o).mwf || [0, 0])[1] && edge(o, m) <= 3 + 1e-6);
+const herbTargets = m => !flag(m, 'healingHerbs') || m.st.herbs || !inActivation(m) ? [] : alive(m.side).filter(o => isHero(o) && kwHas(o, circleOf(m, 'healingHerbs')) && !flag(o, 'chariot') && o.w < o.wMax && (o === m || touching(o, m)));
+const spiritTargets = m => !flag(m, 'raisingSpirits') || m.st.spirits || !inActivation(m) ? [] : alive(m.side).filter(o => isHero(o) && kwHas(o, circleOf(m, 'raisingSpirits')) && o.W < (U(o).mwf || [0, 0])[1] && edge(o, m) <= 3 + 1e-6);
 async function companyCare(m, kind) {
   const herbs = kind === 'herbs', list = herbs ? herbTargets(m) : spiritTargets(m); if (!list.length) return;
   const title = herbs ? 'Healing Herbs' : 'Raising Spirits';
@@ -695,7 +697,7 @@ async function companyCare(m, kind) {
 }
 /* the NPC uses both before its side ends its Activations */
 async function npcCare() {
-  if (!isAI(G.active) || G.sides[G.active].key !== 'TC') return;
+  if (!isAI(G.active)) return;
   for (const m of alive(G.active)) for (const k of ['herbs', 'spirits']) {
     if (!(k === 'herbs' ? flag(m, 'healingHerbs') : flag(m, 'raisingSpirits')) || engaged(m)) continue;
     const act = m.st.act, last = G.lastAct, cur = G.cur;
@@ -703,15 +705,16 @@ async function npcCare() {
     await companyCare(m, k); G.lastAct = last; if (G.cur !== m.id) G.cur = cur;
   }
 }
-/* Chronicler (Ori): a friend of the Company within 6" and sight of Ori who slays an enemy Hero or Monster regains a point */
+/* Chronicler (Ori): a friend within 6" and sight of Ori, a Dwarf of the Company or an Erebor Hero, who slays an enemy Hero or Monster regains a point */
 async function chronicler(src, t) {
-  if (!isCompany(src) || src.side === t.side || !(isHero(t) || isMonster(t))) return;
-  const ori = alive(src.side).find(o => flag(o, 'chronicler') && !hiddenM(o)); if (!ori) return;
+  if (src.side === t.side || !(isHero(t) || isMonster(t))) return;
+  const ori = alive(src.side).find(o => flag(o, 'chronicler') && !hiddenM(o)), circle = ori && circleOf(ori, 'chronicler');
+  if (!ori || !kwHas(src, circle) || (circle !== COMPANY && !isHero(src))) return;
   const near = o => o === ori || (edge(o, ori) <= 6 + 1e-6 && canSee(ori, o)), gone = o => { const b = U(o).mwf || [0, 0, 0]; return ['M', 'W', 'F'].filter((k, i) => o[k] < b[i]); };
   if (!near(src)) return;
   let who = src;
   if (!isHero(src) || !gone(src).length) {
-    const l = alive(src.side).filter(o => o !== src && isHero(o) && isCompany(o) && near(o) && gone(o).length); if (!l.length) return;
+    const l = alive(src.side).filter(o => o !== src && isHero(o) && kwHas(o, circle) && near(o) && gone(o).length); if (!l.length) return;
     who = isAI(src.side) ? l.sort((a, b) => U(b).pts - U(a).pts)[0] : G.models[+(await ask(`<h3>Chronicler</h3><p>${esc(nm(ori))} writes down the deed of ${esc(nm(src))}, who has lost nothing himself. Who regains a point?</p><div class="btnrow col">${whoBtns(l)}</div>`, src.side)).v] || l[0];
   }
   const ks = gone(who); let k = ks[0];
@@ -719,7 +722,7 @@ async function chronicler(src, t) {
   who[k]++; G.ver++; log(`Chronicler: ${nm(who)} regains a ${PT[k]} Point.`, src.side);
 }
 /* Steadfast (Bofur): a friendly Hero of the Company within 3" that is affected by an enemy Magical Power or special rule ignores it on a 3+ */
-const steadfastBy = t => t && t.alive && isHero(t) && isCompany(t) ? alive(t.side).find(o => flag(o, 'steadfast') && !hiddenM(o) && edge(o, t) <= 3 + 1e-6) : null;
+const steadfastBy = t => t && t.alive && isHero(t) ? alive(t.side).find(o => flag(o, 'steadfast') && kwHas(t, circleOf(o, 'steadfast')) && !hiddenM(o) && edge(o, t) <= 3 + 1e-6) : null;
 async function steadfast(t, why, groups) {
   const b = steadfastBy(t); if (!b) return false;
   await rollGate(null, t.side, 'Steadfast', { text: `${nm(t)} ignores ${why}`, need: 3 });
@@ -728,3 +731,15 @@ async function steadfast(t, why, groups) {
   log(`Steadfast: ${nm(t)} ${ok ? 'ignores' : 'does not shake off'} ${why} (rolled ${r}).`, t.side);
   return ok;
 }
+/* ================= Champions of Erebor and Erebor Reclaimed ================= */
+/* "The Dwarves, they're rallying" (`rallying` in the ARMY entry): every Infantry Hero may declare a Heroic March, and Infantry that takes part in one can still Charge */
+const rallies = m => !!(ARMY[armyOf(m)] || {}).rallying && kwHas(m, 'Infantry') && !isCav(m);
+const noMarchCharge = m => (m.st.atDouble != null || !!m.fx.hmarch) && !rallies(m);
+/* "To the King!" (`toTheKing`): only Infantry Heroes at the beginning of the game (set in buildArmies) */
+const toTheKing = m => !!(G.sides[m.side] && G.sides[m.side].onlyHeroes) && !!(ARMY[armyOf(m)] || {}).toTheKing;
+/* Protect the Young (Ori): other friendly Erebor Heroes within 6" fight two-handed without the -1 on the Duel Roll */
+const protectedYoung = m => isHero(m) && alive(m.side).some(o => o !== m && flag(o, 'protectYoung') && kwHas(m, circleOf(o, 'protectYoung')) && !hiddenM(o) && edge(o, m) <= 6 + 1e-6);
+/* two-handed without the -1 */
+const freeTwoHanded = m => !!flag(m, 'burly') || protectedYoung(m);
+/* The King's Axemen (Dwalin): only within 3" of Thorin, chosen at the beginning of a Combat */
+const axemenNear = m => !!flag(m, 'kingsAxemen') && !m.fx.transfix && alive(m.side).some(o => o.uid === flag(m, 'kingsAxemen') && !hiddenM(o) && edge(o, m) <= 3 + 1e-6);

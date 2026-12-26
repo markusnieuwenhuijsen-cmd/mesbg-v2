@@ -186,8 +186,8 @@ function renderCard() {
     if (G.phase === 'move' && G.cur === m.id) for (const o of horseOffers(m)) acts.push(`<button data-act="gethorse:${o.id}" title="Back on your horses: they change places and he rides on. This ends his Move.">Take the horse of the ${esc(nm(o))}</button>`);
     if (canDismount(m)) acts.push(`<button data-act="dismount" aria-pressed="${G.dismount === m.id}" title="The rider is placed next to his mount and carries on on foot, with his own Move less what he rode. The mount leaves the battle for good.">${G.dismount === m.id ? 'Click where he steps down' : 'Dismount'}</button>`);
     if (crewFor(m)) acts.push(`<button data-act="crew" class="seal" title="Dwarven Crew: he ends his Activation here and leaves the table as a casualty; the Chariot regains one Wound.">Join the crew of the Chariot</button>`);
-    if (herbTargets(m).length) acts.push(`<button data-act="herbs" title="Once per turn: a friend of the Company in base contact regains a Wound on a 4+.">Healing Herbs</button>`);
-    if (spiritTargets(m).length) acts.push(`<button data-act="spirits" title="Once per turn: a friend of the Company within 3″ regains a Will Point on a 4+.">Raising Spirits</button>`);
+    if (herbTargets(m).length) acts.push(`<button data-act="herbs" title="Once per turn: a friendly Hero of his people in base contact regains a Wound on a 4+.">Healing Herbs</button>`);
+    if (spiritTargets(m).length) acts.push(`<button data-act="spirits" title="Once per turn: a friendly Hero of his people within 3″ regains a Will Point on a 4+.">Raising Spirits</button>`);
     if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
     if (groupable(m)) {
       const n = groupList().length;

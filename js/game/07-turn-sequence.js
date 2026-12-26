@@ -177,7 +177,7 @@ const HEROIC_TXT = {
   'Heroic Defence': 'He is only wounded on a natural 6 this Fight phase.',
   'Heroic Challenge': 'Names an enemy Hero of the same or a higher tier within 6″: +1 Attack and +1 To Wound against him while they fight, and 1 Might back for slaying him. If he accepts, he gets the same, and both must charge each other until one falls.'
 };
-const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil') || (m.uid === 'lurtz' && armyOf(m) === 'LS') || (m.uid === 'eomer' && armyOf(m) === 'RE'));   // Riders of Éomer: "To the King!"
+const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil') || (m.uid === 'lurtz' && armyOf(m) === 'LS') || (m.uid === 'eomer' && armyOf(m) === 'RE') || (flag(m, 'ancestralFury') && m.st.charged && !isCav(m)));   // Ancestral Fury: Thorin, King Under the Mountain.   // Riders of Éomer: "To the King!"
 /* Monstrous Rampage (Harad army bonus): a Hero atop a Mûmak may once per game declare a Heroic Combat for free */
 const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m.rampageUsed && m.on != null && !!G.models[m.on] && G.models[m.on].cmd === m.id && (G.models[m.on].uid === 'mumak' || G.models[m.on].uid === 'royal_mumak');
 /* A Chance for Faramir … to show his Quality (Minas Tirith): once his army is Broken, a Heroic Resolve is free for him each turn */
@@ -193,7 +193,7 @@ function canDeclare(m, h, phase, free) {
   if (h === 'Heroic Combat' && flag(m, 'chariot')) return false;   // a Hero who rides a Chariot cannot declare it (Rules Manual p.101)
   if (h === 'Heroic Move' && flag(m, 'lumbering')) return false;   // Lumbering (Bombur)
   const byWill = marchWill(m, h);   // March to the Lonely Mountain (Thorin's Company)
-  if (!free && !byWill && !(UNIVERSAL.includes(h) || U(m).heroics.includes(h) || (h === 'Heroic Defence' && lastStandDefence(m)))) return false;
+  if (!free && !byWill && !(UNIVERSAL.includes(h) || U(m).heroics.includes(h) || (h === 'Heroic March' && rallies(m)) || (h === 'Heroic Defence' && lastStandDefence(m)))) return false;
   if (!free && !byWill && might(m) < heroicCost(m, h) && !rightHandOK(m, h)) return false;
   if (phase === 'move' && ['Heroic Move', 'Heroic March'].includes(h) && engaged(m)) return false;
   if (h === 'Heroic Shoot') return phase === 'shoot' && !engaged(m) && (!shootBar(m) || (!m.ringOn && looseList(m).length > 0));   // only offered when it lets somebody shoot
@@ -252,7 +252,7 @@ function peekBack() {
 }
 $('box').addEventListener('click', e => { const b = e.target.closest('[data-peek]'); if (b) peekHero(+b.dataset.peek); });
 async function declareHeroics(phase) {
-  const cols = {}, dec = {};
+  const cols = {}, dec = {}, at = {};   // at: the order in which they declared (coolHeaded)
   for (const s of ['good', 'evil']) cols[s] = alive(s).filter(m => HEROIC[phase].some(h => canDeclare(m, h, phase)));
   const frodoOK = phase === 'fight' && G.sides.good.key === 'MOTW' && !G.sides.good.forFrodo && alive('good').some(m => m.uid === 'aragorn');
   let frodo = false;
@@ -260,14 +260,14 @@ async function declareHeroics(phase) {
   const aiNotes = [];
   for (const s of ['good', 'evil']) if (isAI(s) && window.AI) {
     const d = AI.heroics(phase, s, cols[s].map(m => ({ m, opts: HEROIC[phase].filter(h => canDeclare(m, h, phase)) })));
-    for (const [id, h] of Object.entries(d)) { dec[id] = h; aiNotes.push(`${nm(G.models[id])}: ${h}`); }
+    for (const [id, h] of Object.entries(d)) { dec[id] = h; at[id] = 0; aiNotes.push(`${nm(G.models[id])}: ${h}`); }
     if (s === 'good' && frodoOK && AI.forFrodo()) frodo = true;
   }
   const humanCols = ['good', 'evil'].filter(s => !isAI(s) && (cols[s].length || (s === 'good' && frodoOK)));
   let docked = null;
   if (humanCols.length) {
     docked = $('modal').classList.contains('dock'); $('modal').classList.add('dock');   // the choice sits beside the table, as the fight panels do
-    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><button type="button" class="who heroName" data-peek="${m.id}" title="Show where he stands on the table">${esc(nm(m).split(',')[0])} <span aria-hidden="true">◎</span></button> <small title="${esc(mightTxt(m))}">${might(m)} Might${heroicCost(m) > 1 ? ' · costs 2 (Wormtongue)' : ''}${freeCombat(m) ? ' · Combat is free' : ''}${phase === 'fight' && lastStandDefence(m) ? ' · Defence is free (Balin’s Last Stand)' : ''}</small></p>
+    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><button type="button" class="who heroName" data-peek="${m.id}" title="Show where he stands on the table">${esc(nm(m).split(',')[0])} <span aria-hidden="true">◎</span></button> <small title="${esc(mightTxt(m))}">${might(m)} Might${heroicCost(m) > 1 ? ' · costs 2 (Wormtongue)' : ''}${freeCombat(m) ? ' · Combat is free' : ''}${phase === 'fight' && lastStandDefence(m) ? ' · Defence is free (Balin’s Last Stand)' : ''}${flag(m, 'coolHeaded') ? ' · free on a 5+' : ''}</small></p>
         <div class="pills" role="radiogroup" aria-label="Heroic Action for ${esc(nm(m))}"><label><input type="radio" name="h${m.id}" value="" checked><span>No</span></label>${HEROIC[phase].filter(h => canDeclare(m, h, phase)).map(h => `<label title="${esc(HEROIC_TXT[h] || '')}"><input type="radio" name="h${m.id}" value="${h}"><span>${h.replace('Heroic ', '')}</span></label>`).join('')}</div><p class="hdesc"></p></div>`).join('') : '<p class="muted">No Heroes able to act now.</p>'}
         ${s === 'good' && frodoOK ? `<label class="ch frodo"><input type="checkbox" name="forFrodo"> “For Frodo!” – Aragorn rallies his men (once per game)</label>` : ''}</div>`;
     const phaseTxt = `${phase[0].toUpperCase() + phase.slice(1)} phase · 1 Might each`;
@@ -279,7 +279,7 @@ async function declareHeroics(phase) {
         const r = await ask(`<h3>Heroic actions?</h3>
           <p class="sub">${SIDE[s].naam} · ${phaseTxt}${firstTxt ? ' · ' + firstTxt : ''}</p>${said.length ? `<p class="npcsay">${esc(SIDE[other(s)].naam)} declares: ${said.map(esc).join(' · ')}</p>` : ''}
           <div class="her one">${colHTML(s, true)}</div><div class="btnrow"><button class="seal" data-v="ok">Confirm</button></div>`, s);
-        for (const m of cols[s]) { const h = r.vals['h' + m.id]; if (h) { dec[m.id] = h; said.push(`${nm(m)}: ${h}`); } }
+        for (const m of cols[s]) { const h = r.vals['h' + m.id]; if (h) { dec[m.id] = h; at[m.id] = 1 + order.indexOf(s); said.push(`${nm(m)}: ${h}`); } }
         if (r.vals.forFrodo) { frodo = true; said.push('For Frodo!'); }
         if (!said.length) said.push('nothing');
       }
@@ -287,7 +287,7 @@ async function declareHeroics(phase) {
     const r = await ask(`<h3>Heroic actions?</h3><p class="sub">${phaseTxt}${firstTxt ? ' · ' + firstTxt : ''}</p>
       ${aiNotes.length ? `<p class="npcsay">The NPC declares: ${aiNotes.map(esc).join(' · ')}</p>` : isAI(other(humanCols[0])) ? '<p class="npcsay">The NPC declares nothing.</p>' : ''}
       <div class="her ${humanCols.length === 1 ? 'one' : ''}">${humanCols.map(s => colHTML(s, humanCols.length === 1)).join('')}</div><div class="btnrow"><button class="seal" data-v="ok">Confirm</button></div>`);
-    for (const s of humanCols) for (const m of cols[s]) { const h = r.vals['h' + m.id]; if (h) dec[m.id] = h; }
+    for (const s of humanCols) for (const m of cols[s]) { const h = r.vals['h' + m.id]; if (h) { dec[m.id] = h; at[m.id] = 1; } }
     if (r.vals.forFrodo) frodo = true;
     }
   }
@@ -296,12 +296,18 @@ async function declareHeroics(phase) {
   const whips = [], mob = [], free = await masterOfBattle(dec, phase, mob);
   if (mob.length) tray('Master of Battle', mob);
   const heard = []; await hearingTrumpet(dec, phase, heard, free); if (heard.length) tray('Hearing Trumpet', heard);
+  await coolHeaded(dec, phase, at);
   for (const [id, h] of Object.entries(dec)) {
     const m = G.models[id];
     if (free.has(+id)) continue;
     if (whipsNear(m, h)) await rollGate(whips, m.side, 'Whips of the Master', { text: 'The Heroic Action is free', need: 4 });
     if (whipsFree(m, h, whips)) { log(`${nm(m)} declares ${h}; the Taskmaster's whip makes it free.`, m.side); continue; }
     if (rampageFree(m, h)) { m.rampageUsed = 1; m.st.rampage = 1; log(`${nm(m)} declares ${h} from atop the Mûmak: Monstrous Rampage makes it free (once per game).`, m.side); continue; }
+    if (flag(m, 'coolHeaded') && heroicCost(m, h) > 0) {
+      const need = flag(m, 'coolHeaded'); await rollGate(null, m.side, 'Cool-headed', { text: `${nm(m)}: his ${h} is free`, need });
+      const r = d6(), ok = r >= need; tray('Cool-headed', [{ label: `Cool-headed: ${nm(m)}'s ${h} (${need}+)`, side: m.side, dice: [r], ok, res: ok ? 'free' : 'Might spent' }]);
+      if (ok) { log(`${nm(m)} declares ${h}; Cool-headed: it is free.`, m.side); continue; }
+    }
     if (await rightHand(m, h)) continue;
     if (await payMarch(m, h)) continue;
     // Family Ties: two relatives may have counted on the same Might Point

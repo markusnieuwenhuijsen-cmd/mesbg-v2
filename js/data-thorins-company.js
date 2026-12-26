@@ -62,7 +62,7 @@ Object.assign(UNITS, {
 });
 Object.assign(ARMY, {
   TC: {
-    naam: 'Thorin’s Company', side: 'good',
+    naam: 'Thorin’s Company', side: 'good', familyTies: 1,
     heroes: { thorin: 'legend', gwaihir: 'valour' },
     // the other Heroes only join Thorin's Warband. Tabletop Admiral names no Heroic tier for them in this list, so they have the tiers of its other lists
     // with the same profiles (Rangers of Mirkwood; The Fellowship and Radagast's Alliance for the two Wizards)

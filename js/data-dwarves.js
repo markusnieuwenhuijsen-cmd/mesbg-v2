@@ -52,6 +52,23 @@ Object.assign(UNITS, {
     heroics: [], rules: ['Devastating Charge (War goat)'], flags: {},
     opts: [{ id: 'mattock', naam: 'Mattock instead of war spear', pts: 0, twoH: 1, mattock: 1, noSpear: 1, noLance: 1 }],
     look: { kind: 'dwarf', height: 1.0 }
+  },
+  /* ===== the later Kings of Erebor: Army of Erebor and Defenders of Erebor ===== */
+  dain_king: {
+    name: 'Dáin Ironfoot, King Under the Mountain', side: 'good', hero: 1, unique: 1, pts: 130, base: 25,
+    kw: ['Dwarf', 'Erebor', 'Infantry'], stats: [5, 6, 4, 4, 8, 3, 3, 3, 4], mwf: [3, 3, 1],
+    melee: { type: '2h', masterForged: 1 }, gear: 'Heavy Dwarf armour, Barazantathûl (a Master-forged two-handed weapon)',
+    heroics: ['Heroic Challenge', 'Heroic Resolve', 'Heroic Strength', 'Heroic Strike'],
+    rules: ['Fearless', 'Venerable', 'King Under the Mountain (Dáin)'], flags: { fearless: 1, venerable: 1, standFast: 99, standFastKw: 'Erebor' },
+    opts: [], look: { kind: 'dwarf', height: 1.0 }
+  },
+  thorin3: {
+    name: 'Thorin III Stonehelm', side: 'good', hero: 1, unique: 1, pts: 110, base: 25, shieldBase: 1,
+    kw: ['Dwarf', 'Erebor', 'Infantry'], stats: [5, 6, 4, 4, 9, 3, 2, 4, 5], mwf: [3, 3, 3],
+    melee: { type: 'hand' }, gear: 'Heavy Dwarf armour, shield, hand weapon',
+    heroics: ['Heroic Defence', 'Heroic Strength', 'Heroic Strike'],
+    rules: ['Cool-headed'], flags: { coolHeaded: 5 },
+    opts: [], look: { kind: 'dwarf', height: 1.0 }
   }
 });
 Object.assign(MOUNTS, {
@@ -65,5 +82,8 @@ Object.assign(RULE_TEXT, {
   'Fearsome Charge': ['If he Charges, he has Terror until the end of the turn.', 1],
   'Headbutt': ['When he wins a Duel but does not slay every enemy in the Combat, he picks one on a 25 mm base: on a 5+ it is knocked Prone.', 1],
   'Devastating Charge (War goat)': ['When it Charges, roll a D6 for every enemy of the size of a Man or smaller that it touches: on a 5+ it is Knocked to the Ground. A War goat is also a Mountain Dweller.', 1],
+  'Venerable': ['For a Jump, Climb or Leap Test he rolls two D6 and the lowest counts.', 1],
+  'King Under the Mountain (Dáin)': ['Dáin’s Stand Fast covers the whole battlefield, and friendly Erebor Dwarf Heroes benefit from it too.', 1],
+  'Cool-headed': ['Whenever Thorin declares a Heroic Action, roll a D6: on a 5+ it is free. If an enemy declares a Heroic Action after him, he may change his own into another one.', 1],
   'Dwarven Lords': ['He has the Faction of most Dwarves in his army, and a rule with it: Erebor – Ancient Enemies (Orc), he re-rolls 1s To Wound in Combat against Orcs; Iron Hills – Fearless; Khazad-dûm – throwing weapons.', 1]
 });

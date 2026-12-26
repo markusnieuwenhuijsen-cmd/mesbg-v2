@@ -19,12 +19,13 @@ const begin = async (page, sides) => {
 test('Balin, Flói and the list are those of Tabletop Admiral', async ({ app }) => {
   const r = await app.page.evaluate(() => {
     const f = k => { const u = UNITS[k]; return [u.pts, u.stats, u.mwf, u.heroics, u.unique, u.legacy, u.base].join('|'); };
-    return { balin: f('balin_moria'), floi: f('floi'), heroes: ARMY.RM.heroes, warriors: ARMY.RM.warriors, throwing: UNITS.dwarf_king.mustMount.RM,
+    return { balin: f('balin_moria'), floi: f('floi'), heroes: ARMY.RM.heroes, champions: ['ori_ch', 'oin_ch'].map(k => { const u = UNITS[k]; return [u.pts, u.stats, u.mwf, u.heroics].join('|'); }), warriors: ARMY.RM.warriors, throwing: UNITS.dwarf_king.mustMount.RM,
       open: LISTS.filter(l => OPEN_LISTS[l.id] === 'RM').map(l => l.name), texts: ['balin_moria', 'floi'].flatMap(k => UNITS[k].rules).filter(n => !RULE_TEXT[n]) };
   });
   expect(r.balin).toBe('110|5,6,4,4,8,2,2,4,4|3,3,1|Heroic Defence,Heroic March,Heroic Resolve,Heroic Strike|1|1|25');
   expect(r.floi).toBe('75|5,4,4,4,6,2,2,5,4|1,3,1|Heroic Resolve|1|1|25');
-  expect(r.heroes).toEqual({ balin_moria: 'legend', dwarf_king: 'valour', floi: 'fortitude', kings_champion: 'fortitude', dwarf_captain: 'fortitude', dwarf_shieldbearer: 'minor' });
+  expect(r.heroes).toEqual({ balin_moria: 'legend', dwarf_king: 'valour', floi: 'fortitude', kings_champion: 'fortitude', dwarf_captain: 'fortitude', ori_ch: 'fortitude', oin_ch: 'fortitude', dwarf_shieldbearer: 'minor' });
+  expect(r.champions).toEqual(['50|5,4,3,3,7,2,2,6,6|2,2,2|Heroic Defence', '60|5,4,4,4,8,2,2,4,6|1,5,1|Heroic Defence']);
   expect(r.warriors).toEqual(['dwarf_warrior', 'khazad_guard', 'iron_guard', 'dwarf_ranger']);
   expect(r).toMatchObject({ throwing: ['tw'], open: ['Reclamation of Moria'], texts: [] });
 });
@@ -137,13 +138,26 @@ test('Longbeard and Durin’s Axe work for Balin, and the Dwarf King is a Khazad
   expect(errors).toEqual([]);
 });
 
+test('Ori and Óin have both keywords here; Chronicler works for them and not for Balin', async ({ app }) => {
+  const { page, errors } = app;
+  await begin(page, rm([wb('balin_moria'), wb('ori_ch'), wb('oin_ch')], TROLLS));
+  const r = await page.evaluate(async () => {
+    away(); const o = at('ori_ch', 0, 0, 15), n = at('oin_ch', 0, 2, 15), b = at('balin_moria', 0, 4, 15), out = {};
+    out.kw = [o, n].map(m => ['Erebor', 'Khazad-dûm'].map(k => ENGINE.kwHas(m, k)));
+    const slay = async (src, i) => { for (const m of [o, n, b]) { m.M = ENGINE.U(m).mwf[0]; m.W = ENGINE.U(m).mwf[1]; m.F = ENGINE.U(m).mwf[2]; } src.W--; const w = src.W, t = at('gundabad_troll', 0, 0, 8); t.alive = 1; t.w = 1; ENGINE.G.ctrl.good = 'ai'; await ENGINE.wound(t, 'rider', src, []); return src.W - w; };
+    out.back = [await slay(n), await slay(b)]; return out;
+  });
+  expect(r).toEqual({ kw: [[true, true], [true, true]], back: [1, 0] });
+  expect(errors).toEqual([]);
+});
+
 for (const [scenario, evil] of [['domination', TROLLS], ['destroy_supplies', MO]]) test(`NPC game with every kind of unit, ${scenario}`, async ({ app }, info) => {
   test.setTimeout(240000);
   const { page, errors } = app; await seedNpc(page, seedOf(info.title));
-  const sides = rm([wb('balin_moria', [['khazad_guard', '', 4]]), wb('floi', [['iron_guard', '', 2], ['dwarf_ranger', 'lbow', 2]]), wb('dwarf_king', [], ['tw']), wb('kings_champion', [['dwarf_warrior', 'sh', 2]]), wb('dwarf_shieldbearer')], evil);
+  const sides = rm([wb('balin_moria', [['khazad_guard', '', 4]]), wb('floi', [['iron_guard', '', 2], ['dwarf_ranger', 'lbow', 2]]), wb('dwarf_king', [], ['tw']), wb('kings_champion', [['dwarf_warrior', 'sh', 2]]), wb('dwarf_shieldbearer'), wb('ori_ch'), wb('oin_ch')], evil);
   const r = await page.evaluate(({ sides, scenario }) => new Promise((res, rej) => {
     const t = setTimeout(() => rej(new Error('stuck in phase ' + (ENGINE.G && ENGINE.G.phase))), 200000);
-    window.startGame({ limit: 1100, scenario, sides, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 6 }, { fast: true, training: true, onOver: o => { clearTimeout(t); res({ win: o.win, vp: o.vp.good, floi: ENGINE.G.models.find(m => m.uid === 'floi').W }); } });
+    window.startGame({ limit: 1200, scenario, sides, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 6 }, { fast: true, training: true, onOver: o => { clearTimeout(t); res({ win: o.win, vp: o.vp.good, floi: ENGINE.G.models.find(m => m.uid === 'floi').W }); } });
   }), { sides, scenario });
   expect(['good', 'evil', null]).toContain(r.win);
   expect(r.vp).toBeLessThanOrEqual(20);

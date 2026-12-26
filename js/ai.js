@@ -75,7 +75,8 @@ function value(m, side) {
   const x = E(), u = x.U(m);
   // a War Beast, a Siege Engine and their crew are worth what their entry costs
   let pts = u.pts;
-  if (m.cmd != null && x.G.models[m.cmd]) pts = x.U(x.G.models[m.cmd]).pts;
+  if (m.cmd != null && u.val) pts = u.val;   // Bofur's Troll Brute: Bofur has points of his own
+  else if (m.cmd != null && x.G.models[m.cmd]) pts = x.U(x.G.models[m.cmd]).pts;
   else if (m.engine && m.vet != null && x.G.models[m.vet]) pts = x.U(x.G.models[m.vet]).pts;
   else if (!pts && m.siegeOf != null) pts = 6;
   else if (!pts && u.val) pts = u.val;   // the Heralds and the Vault Warden Team: their points are in the entry they come with
@@ -137,7 +138,7 @@ function standingThreat(m, side) {
 }
 function bestCharge(m, side) {
   const x = E(); let best = null;
-  if (m.st.atDouble != null || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
+  if (x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
   for (const e of x.foesOf(side)) {
     if (x.edge(m, e) > x.moveBudget(m) + .2) continue;
     if (!x.canSee(m, e)) continue;
@@ -295,6 +296,7 @@ function posValue(m, x0, z0, side, cost) {
   if (x.canSpear(m) && fr.some(o => x.engaged(o) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1)) v += W(side, 'support') * 1.4;
   if (!x.isHero(m)) { const cap = fr.find(o => o.captain && o.wb === m.wb); if (cap && Math.hypot(cap.x - x0, cap.z - z0) - cap.r - m.r <= 6) v += W(side, 'leader') * .35; }
   if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || 3))) v += .2;
+  else if (x.kwHas(m, 'Dwarf') && fr.some(o => x.flag(o, 'duBekar') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 3)) v += .2;   // Du Bekar (Thorin)
   else if (x.G.sides[side].key === 'AT' && fr.some(o => o.uid === 'thror' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 6)) v += .2;   // Army of Thrór: he counts as a banner
   if (x.flag(m, 'shieldwall') && m.gear.shield && fr.filter(o => x.flag(o, 'shieldwall') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1).length >= 2) v += .35;
   if (x.isCav(m) && x.inDifficult(x0, z0)) v -= .8;   // cavalry keep out of woods, marsh, water and rubble
@@ -845,13 +847,15 @@ function combatOptions(side, ours, theirs, f) {
   for (const m of ours) {
     const t = x.mType(m);
     if (t === 'hah' && m.gear.grasper) { /* Dwalin: the extra Attack of Grasper & Keeper is worth more than +1 To Wound */ }
-    else if (t === 'hah' && x.flag(m, 'burly')) out['two' + m.id] = true; // Burly: two-handed costs nothing on the Duel roll
+    else if (t === 'hah' && x.freeTwoHanded(m)) out['two' + m.id] = true; // Burly, Protect the Young: two-handed costs nothing on the Duel roll
     else if (t === 'hah' && !x.U(m).flags.bane && theirs.some(o => x.kwHas(o, x.baneOf(m)))) { }   // Aragorn's Elven dagger does D3 Wounds to an Uruk-hai: he keeps to one hand
     else if (t === 'hah' && pWin > .62 && pW(strengthOf(m), foeD) < .5) out['two' + m.id] = true;
     if (t === 'gimli' && pW(x.S(m).s, foeD) <= 1 / 3) out['gim' + m.id] = '2h';
     if (x.flag(m, 'unhinged') && m.st.charged && pWin >= .5) out['unh' + m.id] = true;
     // Reckless Fighter: -1 Defence, +1 Strength, when the extra Strength wounds more easily and the foes find him no easier to wound
     if (x.flag(m, 'reckless')) { const st = x.S(m), foeS = Math.max(0, ...theirs.map(o => x.S(o).s)); if (pW(st.s + 1, foeD) > pW(st.s, foeD) && (pWin > .5 || pW(foeS, st.d - 1) <= pW(foeS, st.d))) out['reck' + m.id] = true; }
+    // The King's Axemen: the extra Strength against the D3 Defence, when he is likely to win
+    if (x.axemenNear(m) && pWin > .6 && pW(strengthOf(m) + 1, foeD) > pW(strengthOf(m), foeD)) out['axe' + m.id] = true;
     if (t === 'twin') out['twin' + m.id] = pWin < .3 && bD >= aD + 2 ? 'parry' : pW(x.S(m).s, foeD) <= 1 / 3 && pWin > .55 ? 'hah' : 'three';
   }
   const canShield = ours.every(m => (m.gear.shield || x.U(m).shieldBase || m.gear.lightShield || m.gear.woodSpear || (x.flag(m, 'pikeShield') && m.gear.pike)) && !x.isCav(m));
@@ -1139,7 +1143,12 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
         // March to the Lonely Mountain (Thorin's Company): paid with Will, by one Dwarf for everybody around him
         const byWill = opts.includes('Heroic March') && x.marchWill(m, 'Heroic March');
         if (dN > x.S(m).mv * 2 + 2 && byWill) { if (x.will(m) >= 2 && !m.fx.hmarch && !Object.entries(dec).some(([i, h]) => h === 'Heroic March' && x.edge(G.models[i], m) <= 5)) dec[m.id] = 'Heroic March'; continue; }
-        if (dN > x.S(m).mv * 2 + 2 && (x.might(m) >= 2 || x.heroicCost(m, 'Heroic March') === 0)) score('Heroic March', 1.1);
+        // "The Dwarves, they're rallying" (Erebor Reclaimed): one Hero marches for everybody around him, also to Charge from further away
+        if (x.rallies(m) && opts.includes('Heroic March')) {
+          const near = x.alive(side).filter(o => o === m || x.edge(o, m) <= 6), marching = near.some(o => dec[o.id] === 'Heroic March');
+          const reach = near.filter(o => x.rallies(o) && !x.engaged(o) && (d => d > x.S(o).mv && d <= x.S(o).mv + 3)(Math.min(99, ...en.map(e => x.edge(o, e))))).length;
+          if (!marching && x.might(m) >= 2 && (reach >= 2 || (near.length >= 4 && dN > x.S(m).mv * 2 + 2))) score('Heroic March', reach >= 2 ? 1.25 : 1.1);
+        } else if (dN > x.S(m).mv * 2 + 2 && (x.might(m) >= 2 || x.heroicCost(m, 'Heroic March') === 0)) score('Heroic March', 1.1);
         if (G.priority !== side && dN <= x.moveBudget(m) + 1) { if (m.st.freeMove && opts.includes('Heroic Move')) { dec[m.id] = 'Heroic Move'; continue; } score('Heroic Move', 1.3); }
         if (x.U(m).powers && x.will(m) >= 1 && dN <= 14) score('Heroic Channelling', .9 * W(side, 'magic'));
       } else if (phase === 'shoot') {
@@ -1172,6 +1181,11 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     // Balin's Last Stand: a free Heroic Defence too
     for (const { m, opts } of list) if (phase === 'fight' && !dec[m.id] && opts.includes('Heroic Defence') && x.heroicCost(m, 'Heroic Defence') === 0) dec[m.id] = 'Heroic Defence';
     return dec;
+  },
+  /* Cool-headed (Thorin III): answer a Heroic Strike in his own Combat with one of his own */
+  coolHeaded(m, now, opts, said) {
+    const x = E(), f = x.G.fights.find(f => f[m.side].includes(m.id));
+    return f && opts.includes('Heroic Strike') && said.some(o => o.h === 'Heroic Strike' && f[x.other(m.side)].includes(o.m.id)) ? 'Heroic Strike' : now;
   },
   /* Drums in the Deep: beat them once fights are close (3+ Moria Goblins within 8" of an enemy), or late in the game */
   drumsDeep(side) { const x = E(), foes = x.foesOf(side); return x.G.turn >= 8 || x.alive(side).filter(m => x.U(m).kw.includes('Moria Goblin') && foes.some(o => x.edge(m, o) <= 8)).length >= 3; },
