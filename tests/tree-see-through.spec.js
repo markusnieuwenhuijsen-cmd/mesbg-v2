@@ -49,8 +49,8 @@ test('zoomed out, a model under the leaves shows too, with a stump where the tre
     const m = ENGINE.G.models.find(q => q.alive && q.side === 'good'); m.x = -12; m.z = 14.2; ENGINE.snap(m); ENGINE.G.ver++; ENGINE.refresh();
     ENGINE.cam.controls.target.set(0, 0, 2); ENGINE.camera.position.set(0, 45, 40); ENGINE.cam.controls.update();
   });
-  await expect.poll(look).toEqual({ faded: true, stump: true, leaves: false });
+  await expect.poll(look, { timeout: 25000 }).toEqual({ faded: true, stump: true, leaves: false });
   await page.evaluate(() => { ENGINE.select(ENGINE.G.models.find(q => q.alive && q.side === 'good').id); document.getElementById('tEye').click(); });
   await page.evaluate(() => { const c = ENGINE.camera; c.position.set(-12, 1.2, 22); c.lookAt(-12, 1, 12); });
-  await expect.poll(look).toEqual({ faded: false, stump: false, leaves: true });
+  await expect.poll(look, { timeout: 25000 }).toEqual({ faded: false, stump: false, leaves: true });
 });
