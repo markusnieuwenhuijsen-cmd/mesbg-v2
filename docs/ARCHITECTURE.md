@@ -18,6 +18,8 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data.js` | Rules data. `BOOKS`, `LISTS` (every army list, playable or locked), `OPEN_LISTS` (playable list key → army code), `SCENARIOS`, `TIERS` (Hero tiers), `MISSILES`, `MOUNTS`, `UNITS` (profiles by unit id), `ARMY` (per army code: name, side, Heroes with their tier, warrior units, rule texts), `RULE_TEXT`, `POWERS` (spell and power texts), `STATUS`. |
 | `js/data-mordor.js` | Adds to the same objects: Minas Morgul (`MM`), The Black Gate (`BG`), Army of the Great Eye (`AGE`), the Nazgûl and the Mordor units. |
 | `js/data-khazad-dum.js` | Adds the Kingdom of Khazad-dûm (`KD`) and its Dwarf units. |
+| `js/data-champions.js` | Thorin, King Under the Mountain (`thorin_king`), and the twelve Champions of Erebor (`balin_ch` … `gloin_ch`), shared by the Erebor lists. A list opens one by naming it in its own `ARMY` entry. |
+| `js/data-erebor-reclaimed.js` | Adds Erebor Reclaimed (`ER`), which uses those Champions and the Iron Hills Dwarves of `js/data-dwarves.js`. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/maps.js` | The five battlefields: `MAPS`, `MAP_ORDER` (`classic`, `forest`, `ruins`, `pass`, `marsh`). Plain data: `name`, `theme`, `hills`, `walls`, `lowWalls`, `areas` (woods, water, marsh, rubble), `trees`, `rocks`, `doors`. |
 | `js/scenery.js` | How the scenery looks: leaves, stones, logs, rocks, grass, water, and the sky and hills round the table (`LANDS`, picked by `theme.cover`). Only dressing: sight and movement use the plain shapes in `js/game/01-terrain-scene.js`, which are in the scene but not drawn. `window.SCENERY`. |
@@ -25,6 +27,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/models.js` | Builds the code-made 3D figures: bodies, helmets, shields, banners, horses, and `STYLES` per unit look. `buildFigure(m)` draws one model. Also sets `MATS`/textures. |
 | `js/figmodel.js` | Loads the sculpted GLB figures from `models/`. `FigFiles` lists which files a unit set uses. `FigModel.load(ids)` loads only the units in the battle. Until a file has loaded, the code-made figure from `models.js` is used. |
 | `js/figs/khazad-dum.js` | The sculpted files of the Kingdom of Khazad-dûm (`models/kd/`). |
+| `js/figs/champions.js` | The sculpted files of the Champions of Erebor (`models/champions/`). |
 | `js/figs/lothlorien.js`, `js/figs/rivendell.js` | Declare which sculpted files belong to the Lothlórien/Galadhrim and Rivendell/Lindon units (`SETS`, `BLUE_SETS`). |
 | `js/models-mordor.js`, `js/models-eye.js`, `js/models-harad.js` | Figure builders for the Mordor, Great Eye and Harad units. They share helpers through `window.MORDOR3D`. |
 | `js/game/01-…` to `16-…` | The rules engine and the table, in sixteen parts that share their names (see below). |
