@@ -209,25 +209,26 @@ groundMat.onBeforeCompile = sh => {
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTablePos = position; vTableN = normal;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
     varying vec3 vTablePos; varying vec3 vTableN;
-    uniform sampler2D grain; uniform vec3 hillTop, hillSlope; uniform float hillK, hillShade; float groundRelief;
-    float relief(vec2 p) { return texture2D(grain, p * .31).g * .6 + texture2D(grain, p * .83).r * .4; }`)
+    uniform sampler2D grain; uniform vec3 hillTop, hillSlope; uniform float hillK, hillShade; float groundRelief;`)
     .replace('#include <map_fragment>', `#include <map_fragment>
     {
-      vec2 tp = vTablePos.xz;
-      float broad = texture2D(grain, mat2(.8, .6, -.6, .8) * tp * .045).b, fine = relief(tp);
+      // one reading of the grain for flat ground, a second one only on a hill: the ground fills most of the screen, so this must stay cheap
+      vec2 tp = vTablePos.xz; vec4 g0 = texture2D(grain, tp * .37);
+      float fine = g0.g * .55 + g0.r * .45, h = vTablePos.y;
       groundRelief = fine;
-      diffuseColor.rgb *= (.72 + .56 * broad) * (.45 + 1.1 * fine);
-      float h = vTablePos.y, slope = length(vTableN.xz) / max(vTableN.y, .01);
-      float onHill = smoothstep(.04, .3, h);
-      diffuseColor.rgb = mix(diffuseColor.rgb, hillTop * (.55 + .9 * fine), hillK * smoothstep(.1, 1.5, h) * .6);
-      diffuseColor.rgb *= 1. + onHill * clamp(dot(vTableN.xz, vec2(-.77, .63)) * hillShade, -.5, .35);
-      float lift = (h - ${HILL_FOOT} + (broad - .5) * .3 + (fine - .5) * .1) / ${HILL_STEP};
-      float up = fract(lift) * ${HILL_STEP} / max(slope, .12), below = (1. - fract(lift)) * ${HILL_STEP} / max(slope, .12);   // inches along the slope to the step below and above
-      float face = lift > 0. ? 1. - smoothstep(.1, .34, up) : 0., lip = lift > 0. ? 1. - smoothstep(.0, .3, abs(up - .42)) : 0.;
-      float steep = smoothstep(.04, .14, slope);
-      diffuseColor.rgb = mix(diffuseColor.rgb, hillSlope * (.5 + fine), hillK * face * steep);
-      diffuseColor.rgb *= 1. + .3 * lip * steep * hillK;
-      diffuseColor.rgb *= 1. - .22 * steep * hillK * (lift > -1. ? 1. - smoothstep(.0, .5, below) : 0.);
+      diffuseColor.rgb *= .45 + 1.1 * fine;
+      if (h > .02) {
+        float broad = textureLod(grain, tp * .045, 0.).b, slope = length(vTableN.xz) / max(vTableN.y, .01);
+        diffuseColor.rgb = mix(diffuseColor.rgb, hillTop * (.55 + .9 * fine), hillK * smoothstep(.1, 1.5, h) * .6);
+        diffuseColor.rgb *= 1. + smoothstep(.04, .3, h) * clamp(dot(vTableN.xz, vec2(-.77, .63)) * hillShade, -.5, .35);
+        float lift = (h - ${HILL_FOOT} + (broad - .5) * .3 + (fine - .5) * .1) / ${HILL_STEP}, steep = smoothstep(.04, .14, slope) * hillK;
+        float up = fract(lift) * ${HILL_STEP} / max(slope, .12), below = (1. - fract(lift)) * ${HILL_STEP} / max(slope, .12);   // inches along the slope to the step below and above
+        if (lift > 0.) {
+          diffuseColor.rgb = mix(diffuseColor.rgb, hillSlope * (.5 + fine), steep * (1. - smoothstep(.1, .34, up)));
+          diffuseColor.rgb *= 1. + .3 * steep * (1. - smoothstep(0., .3, abs(up - .42)));
+        }
+        if (lift > -1.) diffuseColor.rgb *= 1. - .22 * steep * (1. - smoothstep(0., .5, below));
+      }
     }`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     {
@@ -389,7 +390,7 @@ function buildTerrain() {
   if (th.tuftN) scatter(th.tuftN, makeTuft(), M(th.tuft || th.grass, { flatShading: true, roughness: 1, side: THREE.DoubleSide }), () => {
     const x = (terrRnd() - .5) * (BOARD - 1), z = (terrRnd() - .5) * (BOARD - 1), a = areaAt(x, z);
     if (a || bare.some(b => b.rx < HALF && Math.hypot((x - b.x) / b.rx, (z - b.z) / b.rz) < 1) || !free(x, z, .2)) return null;
-    return [x, groundAt(x, z) - .02, z, .6 + terrRnd() * .7, .2]; });
+    return [x, groundAt(x, z) - .02, z, .6 + terrRnd() * .7, .2]; }).receiveShadow = false;   // too thin to see a shadow on, and reading shadows is slow
   scatter(260, new THREE.DodecahedronGeometry(.1, 0), rockMat, () => {
     const x = (terrRnd() - .5) * (BOARD - 1), z = (terrRnd() - .5) * (BOARD - 1);
     return areaAt(x, z) || !free(x, z, .15) ? null : [x, groundAt(x, z) + .01, z, .4 + terrRnd() * .9, 3, .7]; });
