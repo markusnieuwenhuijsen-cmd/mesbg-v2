@@ -1,10 +1,11 @@
 /* Army of Thrór: sculpted GLB files in models/thror/ (sources and rights in models/thror/SOURCES.md). See figmodel.js.
-   Young Thorin has no sculpt with the Oakenshield, so he stays code-built. */
+   Young Thorin has no sculpt of his own: he uses the older Thorin with the Oakenshield, the file of Thorin's Company. */
 (function () {
   const one = f => ({ far: 'models/thror/' + f + '.glb', close: 'models/thror/' + f + '.glb' });
   FigFiles.add({
     thror: { hero: one('thror_19c06866') },
     thrain: { hero: one('thrain_e4dca4ee') },
+    young_thorin: { hero: { far: 'models/thorins-company/thorin_oakenshield_bac1d963.glb', close: 'models/thorins-company/thorin_oakenshield_bac1d963.glb' } },
     young_balin: { hero: one('young_balin_2f7e5ffc') },
     young_dwalin: { hero: one('young_dwalin_1b26d8e9') },
     erebor_cap: { hero: one('erebor_captain_95a21c1f') },
