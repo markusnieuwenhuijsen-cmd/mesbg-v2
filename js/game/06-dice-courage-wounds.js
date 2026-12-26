@@ -331,7 +331,10 @@ async function woundRoll(o) {
   const modTxt = !hd && o.mod ? `, ${o.mod > 0 ? '+' : ''}${o.mod} already added to the dice` : '';
   o.groups.push({ label: `${o.label}${blades ? ` (Blades of the Dead: D${D})` : ''} (${hd ? 'natural 6 only' : need.join('/') + '+'}${modTxt})`, side: o.src ? o.src.side : 'n', dice, ok, res: ok ? 'wound' : 'no wound' });
   if (ok && o.strike && o.src && flag(o.src, 'udun') && !flag(tgt, 'fireImmune')) tgt.st.udun = 1;
+  // Grasper & Keeper: a natural 6 that is not prevented deals 2 Wounds
+  const woundsLeft = () => part === 'mount' ? (isCav(tgt) ? tgt.mount.w : 0) : part === 'pass' ? (tgt.pass ? tgt.pass.w : 0) : part === 'howdah' ? (tgt.howdah ? tgt.howdah.w : 0) : tgt.w, before = woundsLeft();
   if (ok) await wound(tgt, part, o.src, o.groups, { slay: o.slay, morgul: o.morgul });
+  if (ok && o.grasper && a.nat === 6 && tgt.alive && woundsLeft() > 0 && woundsLeft() < before) { o.groups.push({ label: 'Grasper & Keeper: a natural 6 – a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups); }
   // Crown of Morgul: on the turn his blade burns, any model Wounded by the Witch-king's Strikes is Set Ablaze
   if (ok && o.strike && o.src && o.src.crownLit === G.turn && tgt.alive && !tgt.ablaze) {
     if (flag(tgt, 'fireImmune')) o.groups.push({ label: `${nm(tgt)}: immune to fire`, side: tgt.side, dice: [] });
