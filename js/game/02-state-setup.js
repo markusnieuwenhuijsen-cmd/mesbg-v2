@@ -89,6 +89,7 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : (f === 'woodland' || f === 'mountain') && armyOf(m) === 'FP' ? 1   // Traverse the Wilderness: Woodland Creature and Mountain Dweller
   : f === 'generalHunter' && m.uid === 'lurtz' && armyOf(m) === 'LS' ? 1
   : f === 'generalHunter' && m.general && (U(m).flags.tribalKing || (armyOf(m) === 'NUM' && U(m).unique)) ? 1   // The Line of Kings (Numenor): the Unique General gains General Hunter
+  : f === 'burly' && m.gear.burly ? 1   // Hearthguard (Khazad-dûm)
   : f === 'fearless' && m.uid === 'dwarf_king' && factionOf(m) === 'Iron Hills' ? 1   // Dwarven Lords
   : f === 'ancientEnemies' && m.uid === 'dwarf_king' && factionOf(m) === 'Erebor' ? 'Orc'   // Dwarven Lords
   : f === 'resistMagic' && m.on != null && G.models[m.on] && sigilsOn(G.models[m.on]) ? 1 : undefined);
@@ -152,6 +153,7 @@ function S(m) {
   else if ((m.gear.shield || m.gear.shieldThrown) && flag(m, 'shieldThrow')) d += 1;   // Lurtz: the Shield Throw text says he keeps the +1 Defence of his shield (data.js)
   if (u.shieldBase && m.noShield) d -= 1;
   if (m.gear.armour) d += m.gear.armour;
+  if (u.flags.heraldsDuty && G && G.models) d += G.models.filter(o => o !== m && o.alive && o.side === m.side && o.wb === m.wb && flag(o, 'heraldsDuty') && baseTouch(o, m)).length;   // The Herald's Duty (King's Champion Group)
   if (u.flags.pride && G.models.some(o => o.alive && o.uid === 'imrahil' && o.side === m.side && edge(o, m) <= 3)) f += 1;
   if (u.flags.ridersOfEorl && G.models.some(o => o.alive && o.uid === 'eorl' && o.side === m.side && edge(o, m) <= 6)) f += 1;   // Riders of Eorl
   if (m.uid === 'eomer' && m.st && m.st.charged && armyOf(m) === 'GE') f += 1;   // Éomer's Wrath (The Grief of Éomer)
@@ -225,7 +227,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   let mount = null;
   for (const o of gearOpts) {
     if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
-    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'merry', 'redshield', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd', 'flail', 'club', 'scythe', 'mattock', 'oakenshield', 'grasper', 'ringDurin']) if (o[k]) gear[k] = 1;
+    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'merry', 'redshield', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd', 'flail', 'club', 'scythe', 'mattock', 'oakenshield', 'grasper', 'ringDurin', 'burly']) if (o[k]) gear[k] = 1;
     if (o.pike) gear.spear = 1;   // an Easterling halberd is a pike (it Supports as a spear) or a two-handed weapon
     if (o.armour) gear.armour = o.armour;
     if (o.noPike) gear.noPike = 1;
@@ -294,12 +296,14 @@ function buildArmies(roster) {
         for (const [cu, n] of u.siege.crew) for (let k = 0; k < n; k++) makeModel(side, cu, i, cu === 'catapult_troll' && drum ? [{ id: 'drum', drum: 1 }] : [], { siegeOf: e.id });
       }
       if (u.companion) makeModel(side, u.companion, i, opts.filter(o => o && o.both), { tier: A.heroes[w.hero] });
+      for (const id of u.group || []) makeModel(side, id, i, [], { tier: A.heroes[w.hero] });   // an entry that brings more models (the King's Champion Group)
       for (const f of w.f) for (let k = 0; k < f.n; k++) {
         const fu = UNITS[f.uid];
         if (fu.crew) {
           const drum = { id: 200 + G.models.length, kind: 'drum', drumKind: fu.drumKind, owner: side, x: 0, z: 0, r: fu.drumKind === 'blackshield' ? .3 : .55, w: 3, d: 10, carried: fu.drumKind === 'blackshield' ? 1 : 0 };
           for (let c = 0; c < fu.crew[1]; c++) { const cm = makeModel(side, fu.crew[0], i, [], { drumOf: drum.id, crewRole: c ? 'bearer' : 'drummer' }); if (!c) cm.drumHolder = drum; }
-        } else makeModel(side, f.uid, i, f.opt ? [UNITS[f.uid].opts.find(o => o.id === f.opt)] : [], A.tiers && A.tiers[f.uid] ? { tier: A.tiers[f.uid] } : {});
+        } else if (fu.team) for (const id of fu.team) makeModel(side, id, i, []);   // one choice, more models (the Vault Warden Team)
+        else makeModel(side, f.uid, i, f.opt ? [UNITS[f.uid].opts.find(o => o.id === f.opt)] : [], A.tiers && A.tiers[f.uid] ? { tier: A.tiers[f.uid] } : {});
       }
       // the crew of a War Mûmak's Howdah: up to 12 Haradrim Warriors ride in it (the Mûmak War Leader's other followers deploy outside)
       if (u.warBeast && u.howdahCrew) G.models.filter(m => m.side === side && m.wb === i && u.howdahCrew.includes(m.uid)).slice(0, 12).forEach((m, k) => { m.on = cap.on; m.seat = k + 1; });
@@ -375,6 +379,11 @@ function deployWarband(side, wb) {
       const atGun = new Set();
       if (eng) for (const m of ms.filter(m => m.siegeOf === eng.id)) for (const deg of [90, -90, 135, -135, 180, 60, -60, 110, -110, 155, -155]) {
         const a = eng.rot + deg * Math.PI / 180, x = ccx + Math.sin(a) * (eng.r + m.r + .02), z = ccz + Math.cos(a) * (eng.r + m.r + .02);
+        if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); atGun.add(m); break; }
+      }
+      // the Heralds of a King's Champion start touching him (The Herald's Duty)
+      for (const m of ms.filter(m => m !== cap && flag(m, 'heraldsDuty') && flag(cap, 'heraldsDuty'))) for (const deg of [90, -90, 135, -135, 45, -45, 180, 0]) {
+        const a = deg * Math.PI / 180, x = cap.x + Math.sin(a) * (cap.r + m.r + .02), z = cap.z + Math.cos(a) * (cap.r + m.r + .02);
         if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); atGun.add(m); break; }
       }
       let k = 0;

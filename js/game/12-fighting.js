@@ -273,7 +273,7 @@ function openCombat(f) {
         if (ms(other(side)).some(t => touching(m, t) && chalFoe(m, t))) a++;
         if (shielding[side]) a *= 2;
         const twoH = use2h(m.id); a -= grasperOff(m, twoH) * (shielding[side] ? 2 : 1); D.use2h[m.id] = twoH; if (m.gear.flail) m.st.flail = twoH ? 1 : 0;
-        const pen = twoH && !U(m).melee.masterForged && mType(m) !== 'gimli' && !flag(m, 'burly') ? 1 : 0, bpen = (m.gear.banner && !flag(m, 'noBannerPen') ? 1 : 0) + (U(m).melee.unarmed ? 1 : 0) + (D.unh[m.id] ? 1 : 0) + sunInEyes(m, ms(other(side)));
+        const pen = twoH && !U(m).melee.masterForged && mType(m) !== 'gimli' && !flag(m, 'burly') ? 1 : 0, bpen = (m.gear.banner && !flag(m, 'noBannerPen') ? 1 : 0) + (U(m).melee.unarmed ? 1 : 0) + (D.unh[m.id] ? 1 : 0) + sunInEyes(m, ms(other(side))) + bareIronShield(m, f);
         if (!horn) for (let i = 0; i < a; i++) { const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: pen + bpen, v: nat === 6 && pen && !U(m).melee.unarmed ? 6 : Math.max(1, nat - pen - bpen) }); }
         if (!horn && flag(m, 'sebastian')) { const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: 0, v: nat, seb: 1 }); D.notes.push(`Sebastian: ${nm(m).split(',')[0]} rolls one more dice, which Might cannot change.`); }
       }
@@ -285,13 +285,22 @@ function openCombat(f) {
       const nat = d6(); d.nat = nat; d.v = nat === 6 && D.use2h[d.mid] ? 6 : Math.max(1, nat - d.pen);
       D.notes.push(`The red dawn: ${nm(m)} re-rolls a 1 → ${d.v}.`);
     }
+    // The Stubbornness of Dwarves (Khazad-dûm): before any other re-roll, a side that rolled fewer dice re-rolls one, the lowest of a Khazad-dûm model
+    for (const side of ['good', 'evil']) {
+      if (horn || G.sides[side].key !== 'KD' || D.dice[other(side)].length <= D.dice[side].length) continue;
+      const ld = leader(D); if (!ld || ld === side) continue;
+      const pool = D.dice[side].filter(d => kwHas(G.models[d.mid], 'Khazad-dûm') && !doomStop(d)); if (!pool.length) continue;
+      const low = pool.reduce((a, b) => a.v <= b.v ? a : b), old = low.v, nat = d6();
+      low.nat = nat; low.v = nat === 6 && D.use2h[low.mid] ? 6 : Math.max(1, nat - low.pen); low.rr = 1;
+      D.notes.push(`The Stubbornness of Dwarves: ${nm(G.models[low.mid])} re-rolls a ${old} → ${low.v}.`); log(`The Stubbornness of Dwarves: ${nm(G.models[low.mid])} re-rolls a Duel dice (${old} → ${low.v}).`, side);
+    }
     // read-only test hook: the Duel Roll dice of this Combat, per side (not part of the game state)
     window.__duelDice = { good: D.dice.good.map(d => ({ mid: d.mid, v: d.v })), evil: D.dice.evil.map(d => ({ mid: d.mid, v: d.v })) };
     for (const side of ['good', 'evil']) {
       const r = ms(side).find(m => flag(m, 'swiftParry') && !m.fx.transfix), foe = other(side);
       if (!r || !D.dice[foe].length) continue;
       const hi = D.dice[foe].reduce((a, b) => a.v >= b.v ? a : b), myBest = Math.max(...D.dice[side].map(d => d.v), 0);
-      if (hi.v < myBest || hi.v < 4) continue;   // Rules Manual/TTA: Rúmil MAY force the re-roll; a re-roll of a 1-3 only risks a worse dice (average 3.5)
+      if (hi.v < myBest || hi.v < 4 || hi.rr) continue;   // Rules Manual/TTA: Rúmil MAY force the re-roll; a re-roll of a 1-3 only risks a worse dice (average 3.5)
       const old = hi.v, nat = d6(); hi.nat = nat; hi.v = nat === 6 && D.use2h[hi.mid] ? 6 : Math.max(1, nat - hi.pen);
       D.notes.push(`Swift Parry: ${nm(r)} makes the enemy re-roll a ${old} → ${hi.v}.`); log(`Swift Parry: ${nm(r)} makes the enemy re-roll a ${old} (now ${hi.v}).`, side);
     }
@@ -299,7 +308,7 @@ function openCombat(f) {
     for (let k = 0; k < 2; k++) {
       const ld = leader(D), lose = ld === 'good' ? 'evil' : ld === 'evil' ? 'good' : null;
       if (!lose || used[lose]) break;
-      const may = drumFor(f, lose) ? null : bannerFor(f, lose), pool = D.dice[lose].filter(d => !may || may.has(d.mid));
+      const may = drumFor(f, lose) ? null : bannerFor(f, lose), pool = D.dice[lose].filter(d => (!may || may.has(d.mid)) && !d.rr);
       if (!(may || drumFor(f, lose)) || !pool.length) break;
       const low = pool.reduce((a, b) => a.v <= b.v ? a : b), old = low.v;
       if (doomStop(low)) { D.notes.push(`${nm(G.models[low.mid])}: Sense of impending doom: no re-roll of a 1.`); break; }
@@ -360,12 +369,25 @@ function openCombat(f) {
       low.nat = nat; low.v = Math.max(1, nat - low.pen);
       D.notes.push(`The Bladelord’s Skill: ${nm(k)} re-rolls a ${old} → ${low.v}.`); log(`The Bladelord’s Skill: ${nm(k)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
     }
+    // Durin's Axe: he re-rolls a single one of his Duel dice (the lowest that was not re-rolled yet)
+    for (const side of ['good', 'evil']) for (const k of ms(side).filter(m => m.alive && flag(m, 'durinsAxe') && !m.fx.transfix)) {
+      const ld = leader(D); if (horn || !ld || ld === side) break;
+      const own = D.dice[side].filter(d => d.mid === k.id && !d.rr && !doomStop(d)); if (!own.length) continue;
+      const low = own.reduce((a, b) => a.v <= b.v ? a : b), old = low.v, nat = d6();
+      low.nat = nat; low.v = nat === 6 ? 6 : Math.max(1, nat - low.pen); low.rr = 1;
+      D.notes.push(`Durin’s Axe: ${nm(k)} re-rolls a ${old} → ${low.v}.`); log(`Durin’s Axe: ${nm(k)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
+    }
     G.duel = D;
     aiDuelMight();
     if (!horn && ['good', 'evil'].some(s => !isAI(s))) renderDuel();
     else await resolveDuel();
   });
 }
+/* Iron Shield (Khazad-dûm): -1 on the Duel Roll of its bearer, unless a model with a Foe Spear Supports him */
+const bareIronShield = (m, f) => flag(m, 'ironShield') && !f.sup[m.side].some(i => G.models[i].alive && flag(G.models[i], 'foeSpear') && supportsHim(f, i, m)) ? 1 : 0;
+const supportsHim = (f, i, m) => f.supOf && f.supOf[i] != null ? f.supOf[i] === m.id : touching(G.models[i], m);
+/* a Foe Spear behind an Iron Shield: +1 To Wound against Monsters */
+const foeSpearMod = (s, t, f) => flag(s, 'foeSpear') && isMonster(t) && f[s.side].some(i => G.models[i].alive && flag(G.models[i], 'ironShield') && supportsHim(f, s.id, G.models[i])) ? 1 : 0;
 /* Galadriel's locks (Breaking of the Fellowship): three times per game Gimli may re-roll one of his Duel dice. The player is asked, the NPC does it while it loses. */
 async function galadrielsLocks(D, ms) {
   for (const side of ['good', 'evil']) for (const h of ms(side).filter(m => m.locks > 0 && !m.fx.transfix)) while (h.locks > 0) {
@@ -788,7 +810,7 @@ async function resolveDuel() {
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || strikable(sl).sort((a, b) => a.w - b.w)[0]; if (!t) break;
     if (!await pastBarrier(s, t)) continue;
     const nT = trapped.has(t.id) ? 2 : 1;   // Rules Manual p.51: a Trapped model takes two To Wound rolls per Strike, the Supporting spear's single Strike included
-    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f), natReroll: !!s.gear.lorienGuard || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneOf(s) && kwHas(t, baneOf(s)) ? baneOf(s) : null, strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
+    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + foeSpearMod(s, t, f), natReroll: !!s.gear.lorienGuard || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneOf(s) && kwHas(t, baneOf(s)) ? baneOf(s) : null, strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
   }
   // pushed over the edge of a drop (Rules Manual p.33-34): the Strikes came first, now the model falls (p.17)
   for (const { l, sp } of falls) {
@@ -823,8 +845,9 @@ async function resolveDuel() {
     if (hcWin) { notes.push('Heroic Combat succeeds: the winners may move or charge again.');
       for (const id of hcWin) { const o = G.models[id]; o.st.hcMoved = G.turn; if (flag(o, 'cunningMind') && id !== hcHero.id) { o.st.cunning = 0; await cunningMind(o, 'gains from a friend’s Heroic Combat'); } } } }
   // Sam's Let him go (Fellowship): a successful Heroic Combat sends him to Frodo's Combat instead of the usual Heroic Combat move
-  const join = f.letGo != null && hcHero ? JOIN_COMBAT.find(J => J.uid === hcHero.uid) : null;
-  if (hcWin && join) { notes.push(`${join.rule}: ${nm(hcHero)} makes his Move to join the Combat of ${nm(G.models[f.letGo])}.`); await letHimGo(hcHero, f.letGo); hcWin = hcWin.filter(id => id !== hcHero.id); if (!hcWin.length) hcWin = null; }   // the other winners move as in any Heroic Combat
+  if (hcWin && f.letGo != null) for (const h of (f.letGoers || [hcHero.id]).map(id => G.models[id]).filter(h => h.alive && hcWin && hcWin.includes(h.id))) {
+    notes.push(`${(JOIN_COMBAT.find(J => J.uid === h.uid) || {}).rule}: ${nm(h)} makes his Move to join the Combat of ${nm(G.models[f.letGo])}.`); await letHimGo(h, f.letGo); hcWin = hcWin.filter(id => id !== h.id); if (!hcWin.length) hcWin = null;
+  }   // the other winners move as in any Heroic Combat
   D.hcWin = hcWin;
   // Monstrous Rampage (Harad): the Mûmak itself is affected by the Heroic Combat its rider declared, so it Tramples again
   const ramp = f.hc ? f.hc.map(id => G.models[id]).find(h => h.alive && h.side === win && h.st.rampage && h.on != null && G.models[h.on].alive && winners.includes(G.models[h.on])) : null;
@@ -1200,21 +1223,23 @@ async function hcMoveTo(m, x, z, e) {
   if (p.tread && p.tread.length) await relentlessHits(m, p.pts, []);
   hcMoveDone(m);
 }
-/* A free Heroic Combat to reach a friend (TTA): "Let him go or I'll have you, Longshanks!" (Sam, for Frodo) and "For Théoden!" (Déorwine). If the friend is
+/* A free Heroic Combat to reach a friend (TTA): "Let him go or I'll have you, Longshanks!" (Sam, for Frodo) "For Théoden!" (Déorwine), Durin's Protector (Mardin) and In Defence of the King (Dwarf Shieldbearer). If the friend is
    Engaged and within 6", and the Hero is in another Combat, he may declare it in his own Combat. If he wins and kills every enemy in it, his Heroic Combat
    Move joins the friend's Combat, or if that is not possible, brings him as close to the friend as possible. */
 const JOIN_COMBAT = [
   { uid: 'sam', flag: 'letgo', ward: 'frodo', rule: "Let him go or I'll have you, Longshanks!" },
-  { uid: 'deorwine', flag: 'forTheoden', ward: 'theoden', rule: 'For Théoden!' }];
+  { uid: 'deorwine', flag: 'forTheoden', ward: 'theoden', rule: 'For Théoden!' },
+  { uid: 'mardin', flag: 'durinsProtector', ward: 'durin', rule: 'Durin’s Protector' },
+  { uid: 'dwarf_shieldbearer', flag: 'defenceKing', general: 'Dwarf', rule: 'In Defence of the King' }];   // general: the friend is the General, if he is of that people
 async function letHimGoDeclare(dec) {
-  for (const J of JOIN_COMBAT) {
-    const sam = alive('good').find(m => m.uid === J.uid && flag(m, J.flag)), fro = alive('good').find(m => m.uid === J.ward);
+  for (const J of JOIN_COMBAT) for (const sam of alive('good').filter(m => m.uid === J.uid && flag(m, J.flag))) {   // an army may hold more than one Dwarf Shieldbearer
+    const fro = alive('good').find(m => J.general ? m.general && kwHas(m, J.general) : m.uid === J.ward);
     if (!sam || !fro || sam.fx.transfix || sam.paralysed || dec[sam.id] || !engaged(fro) || edge(fro, sam) > 6) continue;
     const f = G.fights.find(x => !x.done && (x.good.includes(sam.id) || x.evil.includes(sam.id)));
     if (!f || f.good.includes(fro.id) || f.evil.includes(fro.id) || f.hc && f.hc.length && f.hc.includes(sam.id)) continue;
     const use = isAI('good') ? true : (await ask(`<h3>${esc(J.rule)}</h3><p>${esc(nm(sam))} may declare a free Heroic Combat in his own Combat. If he wins it and kills every enemy in it, he makes his Move to join the Combat of ${esc(nm(fro))}, or moves as close to him as he can.</p><div class="btnrow"><button class="seal" data-v="y">Declare it</button><button data-v="n">No</button></div>`, 'good')).v === 'y';
     if (!use) continue;
-    f.hc = (f.hc || []).concat(sam.id); f.letGo = fro.id;
+    f.hc = (f.hc || []).concat(sam.id); f.letGo = fro.id; f.letGoers = (f.letGoers || []).concat(sam.id);
     log(`${nm(sam)} declares a free Heroic Combat: "${J.rule}"`, 'good');
   }
 }
@@ -1271,6 +1296,7 @@ async function endPhase() {
   await burnAblaze();
   await breakDrums();
   disableEngines();
+  removeDwarfMirrors();
   await mirrorFate();
   willOfEvilEnd();
   await greatEyeRing();
