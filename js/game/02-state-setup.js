@@ -123,7 +123,8 @@ function armyResist(m) {
 const scoutMarch = m => armyOf(m) === 'LS' || (armyOf(m) === 'US' && U(m).kw.includes('Uruk-hai'));
 /* factionIn: a unit whose Faction depends on the army it is in (Dwarven Lords: the Dwarf King) */
 const factionOf = m => (U(m).factionIn || {})[armyOf(m)];
-const kwHas = (m, k) => U(m).kw.includes(k) || (!!U(m).factionIn && factionOf(m) === k);
+const kwHas = (m, k) => U(m).kw.includes(k) || (!!U(m).factionIn && factionOf(m) === k)
+  || (k === 'Erebor' && armyOf(m) === 'AE' && U(m).kw.includes('Dwarf'));   // Army of Erebor: friendly Dwarves gain the Erebor keyword
 
 /* outnumbered in its Combat (Rules Manual: Supporting models never count) */
 const slainTheoden = side => G && G.models ? G.models.find(o => o.side === side && o.uid === 'theoden' && !o.alive && o.slain) : null;

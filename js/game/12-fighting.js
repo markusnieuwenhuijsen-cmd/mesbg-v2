@@ -143,6 +143,10 @@ const chargeBonus = m => !!(m.st.charged && (flag(m, 'monstrousCharge') || flag(
 /* Yanad Durinul (The Iron Hills): friendly Infantry in base contact with two or more other friendly Infantry re-roll natural 1s To Wound in Strikes */
 const onFoot = m => m.on == null && !m.engine && !isCav(m) && !flag(m, 'chariot') && !flag(m, 'warBeast');
 const yanad = w => armyOf(w) === 'IH' && onFoot(w) && alive(w.side).filter(o => o !== w && onFoot(o) && touching(o, w)).length >= 2;
+/* Army of Erebor. Wall of Steel: a Supporting model has +1 To Wound in Strikes. Like Father, Like Son: Gimli and Glóin within 3" of each other re-roll failed To Wound rolls in Strikes */
+const wallOfSteel = s => armyOf(s) === 'AE' ? 1 : 0;
+const FATHER_SON = { gimli: 'gloin_ch', gloin_ch: 'gimli' };
+const fatherSon = w => armyOf(w) === 'AE' && !!FATHER_SON[w.uid] && alive(w.side).some(o => o.uid === FATHER_SON[w.uid] && edge(o, w) <= 3);
 const cavCharging = (m, foes) => isCav(m) && m.st.charged && !m.st.overCharge && !m.st.chargeTerrain && !m.fx.transfix && foes.every(o => !isCav(o) && kwHas(o, 'Infantry')) && !readied(foes);
 /* opens a fight and returns a promise that resolves when it is closed */
 /* ---------- showing a fight on the board ---------- */
@@ -791,7 +795,7 @@ async function resolveDuel() {
     const mod = D.use2h[w.id] ? 1 : 0;
     const natReroll = !!w.fx.forFrodo || (!!passOn(w) && w.pass.uid === 'pippin') || ((kwHas(w, 'Dunland') || w.uid === 'oathmaker') && alive('evil').some(o => o.uid === 'saruman') && G.sides.evil.key === 'WH')
       || (flag(w, 'twin') && alive(w.side).some(o => o.uid === flag(w, 'twin') && edge(o, w) <= 3));
-    const friendRe = flag(w, 'friendOf') && alive(w.side).some(o => o.uid === flag(w, 'friendOf') && edge(o, w) <= 3);
+    const friendRe = fatherSon(w) || flag(w, 'friendOf') && alive(w.side).some(o => o.uid === flag(w, 'friendOf') && edge(o, w) <= 3);
     const horseRe = kwHas(w, 'Dunland') && alive(w.side).some(o => flag(o, 'goForHorse') && edge(o, w) <= 3);
     let attacks = (mb && isCav(w) ? U(w).stats[5] : S(w).a) - grasperOff(w, D.use2h[w.id]);
     if (ud.type === 'gimli' && !D.use2h[w.id]) attacks = 3;
@@ -850,7 +854,7 @@ async function resolveDuel() {
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || strikable(sl).sort((a, b) => a.w - b.w)[0]; if (!t) break;
     if (!await pastBarrier(s, t)) continue;
     const nT = trapped.has(t.id) ? 2 : 1;   // Rules Manual p.51: a Trapped model takes two To Wound rolls per Strike, the Supporting spear's single Strike included
-    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + foeSpearMod(s, t, f), natReroll: !!s.gear.lorienGuard || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneVs(s, t), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
+    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + foeSpearMod(s, t, f) + wallOfSteel(s), natReroll: !!s.gear.lorienGuard || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneVs(s, t), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
   }
   // pushed over the edge of a drop (Rules Manual p.33-34): the Strikes came first, now the model falls (p.17)
   for (const { l, sp } of falls) {
