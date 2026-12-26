@@ -42,12 +42,14 @@ const begin = async (page, sides, map) => { await startSmall(page, { sides, map 
 test('every unit has the profile, points, tier and options of Tabletop Admiral', async ({ app }) => {
   const r = await app.page.evaluate(ids => ({
     units: Object.fromEntries(ids.map(k => { const u = UNITS[k]; return [k, [u.pts, u.stats, u.mwf || '', ARMY.KD.heroes[k] || '', u.opts.map(o => `${o.id} ${o.pts}`)].join('|')]; })),
+    king: [ARMY.KD.heroes.dwarf_king, UNITS.dwarf_king.mustMount.KD],
     texts: ids.flatMap(k => UNITS[k].rules).filter(n => !RULE_TEXT[n]),
     open: LISTS.filter(l => OPEN_LISTS[l.id] === 'KD').map(l => l.name), bases: [...new Set(ids.map(k => UNITS[k].base))],
     engine: UNITS.kd_ballista.engine, bows: ['dwarfbow', 'dwarflongbow'].map(k => [MISSILES[k].r, MISSILES[k].s]),
     listed: Object.keys(ARMY.KD.heroes).concat(ARMY.KD.warriors).sort()
   }), Object.keys(TTA));
   expect(r.units).toEqual(TTA);
+  expect(r.king).toEqual(['valour', ['tw']]);
   expect(r.texts).toEqual([]);
   expect(r.open).toEqual(['Kingdom of Khazad-dum']);
   expect(r.bases.sort()).toEqual([25, 40]);
@@ -58,8 +60,10 @@ test('every unit has the profile, points, tier and options of Tabletop Admiral',
 
 test('the builder counts the group and the team, and guards the Khazad Guard, the gear and the limits', async ({ app }) => {
   const r = await app.page.evaluate(() => {
+    const chkKing = (...w) => { const c = WTB.check('good', { good: w.map(([hero, ...f]) => ({ hero, opts: hero === 'dwarf_king' ? ['tw'] : [], f: f.map(([uid, opt, n]) => ({ uid, opt, n })) })) }, { good: 'KD' }, 2000); return { gen: c.gen, err: c.err }; };
     const chk = (...w) => { const c = WTB.check('good', { good: w.map(([hero, ...f]) => ({ hero, opts: [], f: f.map(([uid, opt, n]) => ({ uid, opt, n })) })) }, { good: 'KD' }, 2000); return { pts: c.pts, models: c.models, warriors: c.warriors, err: c.err, gen: c.gen, bows: c.bows, lim: c.bowLimit }; };
     return {
+      king: chkKing(['mardin'], ['dwarf_king', ['khazad_guard', '', 3]]), kingAndDurin: chkKing(['durin'], ['dwarf_king', ['khazad_guard', '', 3]]).err, kingHg: chkKing(['mardin'], ['dwarf_king', ['khazad_guard', 'hg', 3]]).err,
       group: chk(['kings_champion', ['dwarf_warrior', 'sh', 10]]), tooMany: chk(['kings_champion', ['dwarf_warrior', 'sh', 11]]).err,
       team: chk(['dwarf_captain', ['vault_warden_team', '', 6]]), teams7: chk(['dwarf_captain', ['vault_warden_team', '', 7]]).err,
       guard: chk(['durin', ['khazad_guard', 'hg', 3]]), stray: chk(['durin'], ['dwarf_captain', ['khazad_guard', '', 1]]).err, noHg: chk(['durin'], ['mardin', ['dwarf_warrior', '', 1]]).err,
@@ -67,6 +71,9 @@ test('the builder counts the group and the team, and guards the Khazad Guard, th
       ballista: chk(['dwarf_ballista'], ['dwarf_captain']), twoDurins: chk(['durin'], ['durin']).err, captains: chk(['dwarf_captain'], ['dwarf_captain'], ['dwarf_shieldbearer'], ['dwarf_shieldbearer']).err
     };
   });
+  expect(r.king).toEqual({ gen: 'Dwarf King', err: [] });   // he leads Khazad Guard, so he is the General
+  expect(r.kingAndDurin).toEqual([expect.stringContaining('Khazad Guard may only join')]);
+  expect(r.kingHg.length).toBe(1);
   expect(r.group).toMatchObject({ pts: 230, models: 13, err: [] });
   expect(r.tooMany).toEqual([expect.stringContaining('at most 10 followers, now 11')]);
   expect(r.team).toMatchObject({ pts: 215, models: 13, warriors: 12, err: [] });
@@ -256,10 +263,10 @@ test('the player sets down both mirrors by hand once both sides have deployed', 
 for (const [scenario, evil] of [['to_the_death', TROLLS], ['domination', MO]]) test(`NPC game with the King's Champion, Vault Wardens and the Ballista, ${scenario}`, async ({ app }, info) => {
   test.setTimeout(240000);
   const { page, errors } = app; await seedNpc(page, seedOf(info.title));
-  const sides = kd([wb('durin', [['khazad_guard', 'hg', 3]]), wb('mardin', [['vault_warden_team', '', 2], ['dwarf_ranger', 'lbow', 1], ['iron_guard', '', 2]]), wb('kings_champion', [['dwarf_warrior', '2h', 2]]), wb('dwarf_shieldbearer'), wb('dwarf_ballista')], evil);
+  const sides = kd([wb('durin', [['khazad_guard', 'hg', 3]]), wb('mardin', [['vault_warden_team', '', 2], ['dwarf_ranger', 'lbow', 1], ['iron_guard', '', 2]]), wb('kings_champion', [['dwarf_warrior', '2h', 2]]), wb('dwarf_shieldbearer'), wb('dwarf_king', [], ['tw']), wb('dwarf_ballista')], evil);
   const over = await page.evaluate(({ sides, scenario }) => new Promise((res, rej) => {
     const t = setTimeout(() => rej(new Error('stuck in phase ' + (ENGINE.G && ENGINE.G.phase))), 200000);
-    window.startGame({ limit: 1000, scenario, sides, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 6 }, { fast: true, training: true, onOver: o => { clearTimeout(t); res({ win: o.win, up: ENGINE.G.sides.good.mirrorsUp }); } });
+    window.startGame({ limit: 1100, scenario, sides, ctrl: { good: 'ai', evil: 'ai' }, maxTurns: 6 }, { fast: true, training: true, onOver: o => { clearTimeout(t); res({ win: o.win, up: ENGINE.G.sides.good.mirrorsUp }); } });
   }), { sides, scenario });
   expect(['good', 'evil', null]).toContain(over.win);
   expect(over.up).toBe(2);

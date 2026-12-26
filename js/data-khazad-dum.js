@@ -141,7 +141,7 @@ Object.assign(MISSILES, {
 Object.assign(ARMY, {
   KD: {
     naam: 'Kingdom of Khazad-dûm', side: 'good',
-    heroes: { durin: 'legend', mardin: 'valour', kings_champion: 'fortitude', dwarf_captain: 'fortitude', dwarf_shieldbearer: 'fortitude', dwarf_ballista: 'minor' },
+    heroes: { durin: 'legend', mardin: 'valour', dwarf_king: 'valour', kings_champion: 'fortitude', dwarf_captain: 'fortitude', dwarf_shieldbearer: 'fortitude', dwarf_ballista: 'minor' },
     warriors: ['dwarf_warrior', 'khazad_guard', 'iron_guard', 'dwarf_ranger', 'vault_warden_team'],
     regels: [
       ['“The wealth of Moria lay not in gold or jewels, but in Mithril”', 'Friendly models may re-roll To Wound rolls of a natural 1 when making Strikes.'],
