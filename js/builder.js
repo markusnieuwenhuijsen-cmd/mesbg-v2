@@ -91,6 +91,10 @@ const PRESETS = {
     { hero: 'dain_king', opts: [], f: [['iron_hills_warrior', 'shsp', 12]] },
     { hero: 'thorin3', opts: [], f: [['iron_hills_warrior', 'shsp', 9]] }
   ],
+  ED: [
+    { hero: 'thror', opts: [], f: [['erebor_w', 'shsp', 8], ['grim_w', '', 6]] },
+    { hero: 'girion', opts: [], f: [['dale_warrior', 'shsp', 8], ['dale_warrior', 'bow', 6]] }
+  ],
   AT: [
     { hero: 'thror', opts: [], f: [['grim_w', 'guardian', 4], ['erebor_w', 'shsp', 8], ['erebor_w', 'sh', 3]] },
     { hero: 'erebor_cap', opts: [], f: [['grim_w', '', 8], ['erebor_w', 'sh', 4]] }
@@ -399,7 +403,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       // Rivendell: with Elrond in the army, Rivendell Knights do not count towards the Bow Limit
       // Kingdom of Rohan, Riders of Éomer and Riders of Théoden (TTA Composition): Riders of Rohan do not count towards the Bow Limit
       if (mis && MISSILES[mis].bow && !fu.hero && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond')) && !(['KR', 'RE', 'RT', 'RH', 'RO'].includes(key) && f.uid === 'rider_rohan')) bows += f.n;
-      if (!fu.hero && [o && o.missile, o && o.missile2, key === 'AT' && fu.missile].some(k => k && MISSILES[k].thrown)) throws += f.n;   // a Grim Hammer always carries throwing weapons
+      if (!fu.hero && [o && o.missile, o && o.missile2, ['AT', 'ED'].includes(key) && fu.missile].some(k => k && MISSILES[k].thrown)) throws += f.n;   // a Grim Hammer always carries throwing weapons
       if (fu.cavalry) cav += f.n;
       if (fu.flags.eagle) eagles += f.n;
       if (key === 'MOTW' && f.uid === 'great_eagle' && w.hero !== 'gwaihir') err.push('Great Eagles may only join Gwaihir’s warband.');
@@ -412,7 +416,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (key === 'BF' && !unitLegal(key, w.hero, f.uid)) err.push(f.uid === 'lor_w' ? 'Lothlórien Warriors may only join Haldir’s warband.' : `${fu.name} may only join Aragorn’s warband.`);
       if (key === 'TC' && !unitLegal(key, w.hero, f.uid)) err.push(f.uid === 'great_eagle' ? 'Great Eagles may only join Gwaihir’s warband.' : `${fu.name} may only join Thorin’s warband.`);
       if ((key === 'FC' || key === 'GE') && !unitLegal(key, w.hero, f.uid)) err.push(f.uid === 'son_eorl' ? 'Sons of Eorl may only join Eorl’s warband.' : f.uid === 'citadel_guard' && UNITS[w.hero].kw.includes('Gondor') ? 'Citadel Guard may only join the warband of the King of Men.' : `${fu.name} may only join the warband of a ${allyKw(f.uid)} Hero.`);
-      if (key === 'DE' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of ${UNITS[f.uid].kw.includes('Dale') ? 'a Dale' : 'an Erebor'} Hero.`);
+      if ((key === 'DE' || key === 'ED') && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of ${UNITS[f.uid].kw.includes('Dale') ? 'a Dale' : 'an Erebor'} Hero.`);
       if (key === 'LOM' && !unitLegal(key, w.hero, f.uid)) err.push(lomWhy(w.hero, f.uid));
       if (key === 'MT' && !unitLegal(key, w.hero, f.uid)) err.push(mtWhy(w.hero, f.uid));
       if (key === 'RM' && !unitLegal(key, w.hero, f.uid)) err.push('Khazad Guard may only join Balin’s warband.');
@@ -420,9 +424,12 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     }
   });
   // Harad: up to half of the warriors may carry bows (Tabletop Admiral adjustLimits, bow 50%)
-  const bowLimit = Math.ceil(warriors * (key === 'HAR' ? 1 / 2 : 1 / 3)), thrLimit = Math.ceil(warriors / (key === 'FI' || key === 'AT' ? 2 : 3));   // Fords of Isen and Army of Thrór: up to half may carry throwing weapons
-  if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (${key === 'HAR' ? 'half' : 'a third'} of the warriors).`);
-  if (throws > thrLimit) err.push(`Too many throwing weapons: ${throws}, at most ${thrLimit}.`);
+  // Erebor & Dale: up to half of the Dale Warriors may have a bow, and up to half of the Erebor Warriors throwing weapons
+  const folk = kw => wbs.reduce((s, w) => s + w.f.reduce((a, f) => a + (!UNITS[f.uid].hero && UNITS[f.uid].kw.includes(kw) ? f.n : 0), 0), 0);
+  const bowLimit = key === 'ED' ? Math.ceil(folk('Dale') / 2) : Math.ceil(warriors * (key === 'HAR' ? 1 / 2 : 1 / 3));
+  const thrLimit = key === 'ED' ? Math.ceil(folk('Erebor') / 2) : Math.ceil(warriors / (key === 'FI' || key === 'AT' ? 2 : 3));   // Fords of Isen and Army of Thrór: up to half may carry throwing weapons
+  if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (${key === 'ED' ? 'half of the Dale Warriors' : (key === 'HAR' ? 'half' : 'a third') + ' of the warriors'}).`);
+  if (throws > thrLimit) err.push(`Too many throwing weapons: ${throws}, at most ${thrLimit}${key === 'ED' ? ' (half of the Erebor Warriors)' : ''}.`);
   if (pts > limit) err.push(`${pts} points is more than the limit of ${limit}.`);
   if (!wbs.length) err.push('Add at least one warband.');
   if (key === 'MOTW') { if (!wbs.some(w => w.hero === 'aragorn')) err.push('Men of the West must include Aragorn, King Elessar.'); if (cav && eagles) err.push('Cavalry and Eagles cannot be combined in this army.'); }
@@ -430,6 +437,10 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     const uq = k => wbs.some(w => UNITS[w.hero].unique && UNITS[w.hero].kw.includes(k));
     if (!uq('Númenor')) err.push('The Last Alliance must include Elendil or Isildur.');
     if (!uq('Rivendell')) err.push('The Last Alliance must include a unique Rivendell Hero (Gil-galad, Elrond or Erestor).');
+  }
+  if (key === 'ED') {
+    if (!wbs.some(w => w.hero === 'girion')) err.push('Erebor & Dale must include Girion, Lord of Dale.');
+    if (!wbs.some(w => UNITS[w.hero].unique && UNITS[w.hero].kw.includes('Erebor'))) err.push('Erebor & Dale must include a unique Erebor Hero (Thrór, Thráin, or the young Thorin, Balin or Dwalin).');
   }
   if (key === 'DE') {
     const uq = dale => wbs.some(w => UNITS[w.hero].unique && UNITS[w.hero].kw.includes('Dale') === dale);
@@ -574,7 +585,7 @@ const allyKw = uid => UNITS[uid].kw.includes('Rohan') ? 'Rohan' : 'Gondor';
 const allyLegal = (hero, uid) => uid === 'son_eorl' ? !!UNITS[hero].flags.leaderEorl : uid === 'citadel_guard' ? !!UNITS[hero].flags.leaderCitadel : allyKw(uid) === allyKw(hero);
 /* Khazad-dûm: without Durin a Dwarf King can be the General, and then he leads Khazad Guard. The King who has them is the one meant */
 const kdKing = wbs => wbs.some(w => w.hero === 'durin') ? null : wbs.find(w => w.hero === 'dwarf_king' && w.f.some(f => f.uid === 'khazad_guard')) || null;
-const unitLegal = (key, hero, uid) => uid === 'khazad_guard' ? key === 'RM' ? hero === 'balin_moria' : hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : key === 'TC' ? (uid === 'great_eagle') === (hero === 'gwaihir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'DE' ? UNITS[uid].kw.includes('Dale') === UNITS[hero].kw.includes('Dale') : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+const unitLegal = (key, hero, uid) => uid === 'khazad_guard' ? key === 'RM' ? hero === 'balin_moria' : hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : key === 'TC' ? (uid === 'great_eagle') === (hero === 'gwaihir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'DE' || key === 'ED' ? UNITS[uid].kw.includes('Dale') === UNITS[hero].kw.includes('Dale') : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 const meter = (v, max) => `<span class="meter ${v > max ? 'over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i></span>`;
 /* which warband cards are open, by side and position */
 const openWb = { good: new Set(), evil: new Set() };

@@ -228,6 +228,8 @@ function spendMight(m, n) {
     }
     // Legendary Hero (Eorl): the first Might Point he spends each turn is free on a 4+
     if (flag(m, 'legendaryHero') && m.legend !== G.turn) { m.legend = G.turn; const r = d6(); log(`Legendary Hero: ${nm(m)} rolls ${r}${r >= 4 ? '; the Might point is free' : ''}.`, m.side); if (r >= 4) continue; }
+    // Great Prosperity (Erebor & Dale): a Might Point of a friendly Hero is free on a natural 6
+    if (armyOf(m) === 'ED' && isHero(m)) { const r = d6(); log(`Great Prosperity: ${nm(m)} rolls ${r}${r === 6 ? '; the Might point is free' : ''}.`, m.side); if (r === 6) continue; }
     m.M--;
     // Superior Intellect: each Might point spent comes back on a 4+
     if (flag(m, 'intellect')) { const r = d6(); if (r >= 4) { m.M++; log(`Superior Intellect: ${nm(m)} rolls ${r} and keeps the Might point.`, m.side); } else log(`Superior Intellect: ${nm(m)} rolls ${r}; the Might point is spent.`, m.side); }
