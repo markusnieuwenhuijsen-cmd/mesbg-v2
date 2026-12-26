@@ -142,6 +142,7 @@ function statusText(m) {
   if (G.phase === 'shoot' && m.gear.missile) { const r = canShoot(m); bits.push(r && r !== 'not their turn' ? r : r ? '' : 'can shoot'); }
   const fx = [];
   if (m.fx.hstrike) fx.push(`Heroic Strike +${m.fx.hstrike}`); if (m.fx.hstrength) fx.push('Heroic Strength'); if (m.fx.hdefence) fx.push('Heroic Defence');
+  if (flag(m, 'toArms') && G.sides[m.side].toArms === G.turn) fx.push('To Arms!: Erebor models within 3″ have +1 Strength');
   if (m.fx.hresolve) fx.push('Heroic Resolve'); if (m.fx.hchannel) fx.push('Channelling'); if (m.fx.hmarch) fx.push('Heroic March'); if (m.fx.haccuracy) fx.push('Heroic Accuracy');
   if (gundabadHorn(m.side) && kwHas(m, 'Gundabad')) fx.push('Horn of Gorgoroth: +2 Courage'); if (gundabadHorn(other(m.side))) fx.push('Horn of Gorgoroth: -2 Courage');
   if (kwHas(m, 'Gundabad')) for (const k of Object.keys(TOWER)) if (raisedBanner(m.side, k)) fx.push(TOWER[k][0]);

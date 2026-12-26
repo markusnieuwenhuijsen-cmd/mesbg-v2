@@ -126,7 +126,7 @@ async function askFate(t, what) {
   const onMount = what !== 'hero', pts = what === 'mount' ? t.mount.F : what === 'hero' ? fateOf(t) : t.F, wl = onMount ? t.mount.w : t.w;
   const whom = onMount ? `${esc(nm(t))}’s ${esc(MOUNTS[t.mount.key].naam)}` : esc(nm(t));
   const r = await ask(`<h3>Spend Fate?</h3><p>${whom} is about to suffer a Wound (${wl} Wound${wl === 1 ? '' : 's'} left).</p>
-    <p>Spend a Fate point${what === 'rider' ? ` of ${esc(nm(t))}’s own (Horse Lord)` : ''} and roll a D6: on a 4+ the Wound is prevented. (${pts} Fate left${what === 'hero' && pts > t.F ? `, ${pts - t.F} of it of his family` : ''})</p>
+    <p>Spend a Fate point${what === 'rider' ? ` of ${esc(nm(t))}’s own (Horse Lord)` : ''} and roll a D6: on a ${!onMount && flag(t, 'arkenstone') ? '3+ the Wound is prevented, and on a 4+ the Fate point is not spent' : '4+ the Wound is prevented'}. (${pts} Fate left${what === 'hero' && pts > t.F ? `, ${pts - t.F} of it of his family` : ''})</p>
     <div class="btnrow"><button class="seal" data-v="y">Yes, roll Fate</button><button data-v="n">No, take the Wound</button></div>`, t.side);
   if (r.v !== 'y') log(`${nm(t)} does not spend Fate.`, t.side);
   return r.v === 'y';
@@ -285,6 +285,8 @@ async function woundRoll(o) {
   if (o.strike && o.src && o.src.st.charged && isCav(o.src) && G.sides[o.src.side].eorl === G.turn) o.failReroll = true;   // The Charge of Eorl (Fields of Celebrant)
   if (o.strike && o.src && o.src.st.charged && armyOf(o.src) === 'GE' && kwHas(o.src, 'Gondor')) o.natReroll = true;   // Ride of Dol Amroth (The Grief of Éomer)
   if (o.strike && o.src && armyOf(o.src) === 'FC' && kwHas(o.src, 'Gondor') && byObjective(o.src)) o.natReroll = true;   // Gondor's Last Defence (Fields of Celebrant)
+  if (o.strike && o.src && armyOf(o.src) === 'AT' && kwHas(o.src, 'Erebor') && inZone(o.src.side, o.src.x, o.src.z, -o.src.r)) o.natReroll = true;   // Erebor Treasure Hoard (Army of Thrór): any part of the base in the deployment zone counts as within
+  if (o.strike && o.src && o.src.st.fury) o.failReroll = true;   // Dwarven Fury (young Dwalin)
   if (o.strike && o.src && flag(o.src, 'recklessCharge') && o.src.st.charged) o.failReroll = true;   // Reckless Charge (Théodred)
   // I shall kill you if you touch him (Éowyn): re-roll 1s near Théoden, and every failed roll against the model that slew him
   if (o.strike && o.src && flag(o.src, 'touchHim')) {
@@ -409,11 +411,13 @@ async function wound(t, part, src, groups, opt = {}) {
   if (greatResilience(t, groups)) return;
   while (fateOf(t) > 0) {
     if (!(await askFate(t, 'hero'))) break;
+    const need = flag(t, 'arkenstone') ? 3 : 4;   // the Arkenstone passes Fate on a 3+
     spendFate(t); let f = d6(); if (flag(t, 'narya') && f < 4) f = d6();
     if (f < 4 && (flag(t, 'nenya') || flag(t, 'vilya'))) { groups.push({ label: `${flag(t, 'vilya') ? 'Vilya' : 'Nenya'}: ${nm(t)} re-rolls Fate`, side: t.side, dice: [f] }); f = d6(); }
     if (f === 1 && t.gear.mithril) { groups.push({ label: `Mithril Coat: ${nm(t)} re-rolls a Fate roll of 1`, side: t.side, dice: [f] }); f = d6(); }
-    if (f < 4) f = await askMight(t, f, 4, 'Fate roll');
-    const ok = f >= 4; groups.push({ label: `Fate ${nm(t)}`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' });
+    if (f < need) f = await askMight(t, f, need, 'Fate roll');
+    const ok = f >= need, free = need === 3 && f >= 4; if (free) t.F++;   // and on a 4 or better the Fate point is not spent
+    groups.push({ label: `Fate ${nm(t)}${need === 3 ? ' (the Arkenstone, 3+)' : ''}`, side: t.side, dice: [f], ok, res: ok ? free ? 'saved, the Fate point is free' : 'saved' : 'failed' });
     if (ok) { log(`${nm(t)} escapes a Wound thanks to Fate.`, t.side); return; }
   }
   // Eternal Willpower (the Undying): his Will points can be spent as Fate points (never the last one: Will of Evil)

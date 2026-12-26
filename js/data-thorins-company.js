@@ -20,7 +20,7 @@ Object.assign(UNITS, {
   balin: companyDwarf('Balin the Dwarf', 40, [5, 4, 4, 4, 5, 1, 2, 4, 4], [1, 3, 2], ['Heroic Defence', 'Heroic Resolve'], {
     melee: { type: 'hah' }, gear: 'Armour, hand-and-a-half weapon', rules: ['Longbeard'], flags: { longbeard: 1 } }),
   dwalin: companyDwarf('Dwalin the Dwarf', 95, [5, 6, 4, 5, 6, 2, 2, 4, 5], [2, 2, 2], ['Heroic Strength', 'Heroic Strike'], {
-    melee: { type: 'hah' }, grasper: 1, gear: 'Armour, Grasper & Keeper, two-handed weapon', rules: ['Burly', 'Fearless', 'Weapon Master'], flags: { burly: 1, fearless: 1, weaponMaster: 1 } }),
+    melee: { type: 'hah' }, grasper: 1, gear: 'Armour, Grasper & Keeper, two-handed weapon', rules: ['Burly', 'Fearless', 'Weapon Master', 'Grasper & Keeper'], flags: { burly: 1, fearless: 1, weaponMaster: 1 } }),
   fili: companyDwarf('Fili the Dwarf', 50, [5, 5, 3, 4, 5, 2, 2, 5, 6], [2, 1, 2], ['Heroic Strength', 'Heroic Strike'], {
     missile: 'tweapon', gear: 'Light armour, hand weapons, throwing weapons', rules: ['Combat Synergy'], flags: { synergy: 'kili' } }),
   kili: companyDwarf('Kili the Dwarf', 50, [5, 5, 3, 4, 5, 2, 2, 5, 6], [2, 1, 2], ['Heroic Accuracy', 'Heroic Strike'], {
@@ -29,7 +29,7 @@ Object.assign(UNITS, {
     melee: { type: 'hah' }, spear: 1, missile: 'stones2', gear: 'Light armour, hand weapon, Boar Spear (a spear or a two-handed weapon)',
     rules: ['Throw Stones (8", S2)', 'Embedded Axe'], flags: { embeddedAxe: 1 } }),
   bofur: companyDwarf('Bofur the Dwarf', 45, [5, 4, 4, 4, 5, 2, 2, 5, 6], [2, 1, 2], ['Heroic Resolve'], {
-    melee: { type: '2h', mattock: 1 }, gear: 'Light armour, mattock', rules: ['Steadfast'], flags: { steadfast: 1 } }),
+    melee: { type: '2h', mattock: 1 }, gear: 'Light armour, mattock', rules: ['Steadfast', 'Mattock'], flags: { steadfast: 1 } }),
   bombur: companyDwarf('Bombur the Dwarf', 45, [5, 4, 4, 4, 4, 2, 3, 6, 6], [1, 3, 2], ['Heroic Defence'], {
     gear: 'Cleaver (hand weapon)', rules: ['Dominant (2)', 'Lumbering', 'Raising Spirits'], flags: { lumbering: 1, raisingSpirits: 1 }, look: { kind: 'dwarf', height: 1.02, broad: 1 } }),
   ori: companyDwarf('Ori the Dwarf', 40, [5, 3, 3, 3, 4, 1, 2, 6, 6], [1, 2, 2], ['Heroic Accuracy'], {
@@ -77,8 +77,6 @@ Object.assign(OPEN_LISTS, { thorin_s_company: 'TC' });
 Object.assign(RULE_TEXT, {
   'Throw Stones (8", S2)': ['If the model did not move it may throw a stone (8", S2).', 1],
   '“Loyalty, honour, a willing heart”': ['Friendly Thorin’s Company models within 6" re-roll a natural 1 To Wound when making Strikes. Thorin’s Company Heroes also benefit from his Stand Fast.', 1],
-  'Longbeard': ['After the roll for Priority Balin may spend a Will Point: his player rolls again.', 1],
-  'Weapon Master': ['Carries more than one weapon and chooses which to use in every Combat; he never counts as unarmed.', 1],
   'Combat Synergy': ['At the start of any phase, before Heroic Actions, Kili and Fili may swap places when they are within 1" of each other. On a turn in which they did, each may re-roll one D6 of a Duel Roll in the Fight Phase.', 1],
   'Embedded Axe': ['When he wins a Duel, Bifur may headbutt one enemy in the Combat instead of making Strikes: one Strength 4 Strike, not doubled against a Trapped model. If it Wounds, the axe comes free: at the start of each later Move Phase he may take an Intelligence Test, and if he passes he may declare a Heroic Move for free that turn.', 1],
   'Steadfast': ['When a friendly Thorin’s Company Hero within 3" of Bofur is affected by an enemy Magical Power or special rule he rolls a D6: on a 3+ he ignores it. Resist Tests come first.', 1],

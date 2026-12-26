@@ -229,6 +229,15 @@ async function chargeOfEorl(side) {
     : (await ask(`<h3>The Charge of Eorl</h3><p>Once per game: until the end of the turn your Cavalry must Charge when they Move, if able, and re-roll failed To Wound rolls in Strikes if they Charged (${ready.length} rider${ready.length === 1 ? '' : 's'} within reach of an enemy now). Use it this turn?</p><div class="btnrow"><button data-v="y">The Charge of Eorl</button><button class="seal" data-v="n">Not now</button></div>`, side)).v === 'y';
   if (go) { sd.eorl = G.turn; log('The Charge of Eorl: until the end of the turn his Cavalry must Charge if able, and re-roll failed To Wound rolls if they Charged.', side); }
 }
+/* To Arms! (young Thorin): once per game at the start of his Activation. Until the end of the turn friendly Erebor models within 3" of him have +1 Strength (S) */
+async function toArms(m) {
+  const near = alive(m.side).filter(o => kwHas(o, 'Erebor') && !hiddenM(o) && (o === m || edge(o, m) <= 3)), foes = alive(other(m.side)).filter(o => !hiddenM(o));
+  const ready = near.filter(o => engaged(o) || foes.some(e => edge(e, o) <= S(o).mv));
+  if (!foes.some(e => edge(e, m) <= 24)) return;   // nobody near enough for this turn: do not ask
+  const go = isAI(m.side) ? ready.length >= 3
+    : (await ask(`<h3>To Arms!</h3><p>Once per game: until the end of the turn all friendly Erebor models within 3″ of ${esc(nm(m))} have +1 Strength (${near.length} now within 3″, ${ready.length} of them in combat or within reach of an enemy). Use it this turn?</p><div class="btnrow"><button data-v="y">To Arms!</button><button class="seal" data-v="n">Not now</button></div>`, m.side)).v === 'y';
+  if (go) { G.sides[m.side].toArms = G.turn; G.ver++; log(`To Arms! Until the end of the turn Erebor models within 3″ of ${nm(m)} have +1 Strength.`, m.side); }
+}
 const sunInEyes = (m, foes) => { const o = other(m.side); return G.sides[o].sun === G.turn && foes.some(c => isCav(c) && c.st.charged) ? 1 : 0; };
 /* Piercing Cry (The Eagles): once per game at the start of a Move Phase, while Gwaihir lives. Enemies within 6" of him then cannot Charge this turn */
 const cried = m => m.noCharge === G.turn;
@@ -410,6 +419,7 @@ async function beginActivation(m, charging) {
   if (G.sides[m.side].broken && isHero(m) && engaged(m)) { m.st.act = 2; if (G.cur === m.id) G.cur = null; log(`${nm(m)} calls Stand Fast from combat (Heroic Resolve).`, m.side); refresh(); return false; }
   m.st.act = 1; G.cur = m.id;
   if (mindlessTest(m) && !await mindlessKillers(m, charging)) return false;
+  if (flag(m, 'toArms') && !G.sides[m.side].toArms) await toArms(m);
   if (gifted(m, 'frodo') && !m.st.light) { await rollGate(null, m.side, 'Light of Eärendil', { text: nm(m), need: 3 }); lightOfEarendil(m); }
   if (m.ringOn && !m.st.ringWill && !flag(m, 'notAwoken')) { m.st.ringWill = 1; if (!await sauronsWill(m)) return false; }
   if (G.mv.sub === 'heroic' && G.mv.hero === m.id) {
