@@ -22,7 +22,7 @@ async function aiStep() {
     if (G.phase === 'deploy' && G.dep) {
       const D = G.dep;
       if (D.stage === 'objectives' && isAI(D.who)) { const sp = aiObjSpot(D.who); if (sp) depPlaceObj(D.who, sp[0], sp[1]); }
-      else if (D.stage === 'warbands' && D.cur && isAI(D.cur.side)) depDone(D.cur.side);
+      else if (D.stage === 'warbands' && D.cur && isAI(D.cur.side)) depDone(D.cur.side, true);   // its warband stands where the engine put it: a spot the terrain leaves no room for must not stop the battle
     }
     else if (G.phase === 'deploy') await advance();
     else if (G.phase === 'move') { await AI.movePhase(G.active); await advance(); }
@@ -112,7 +112,7 @@ function statusText(m) {
     bits.push(`supports ${nm(f)} with its ${m.gear.pike ? 'pike' : 'spear'}`); }
   else if (G.phase === 'move' && supportReach(m).length && m.side === G.active) bits.push('can reach a friend in combat to support');
   const Wb = m.gear.missile && MISSILES[m.gear.missile];
-  if (Wb && (Wb.bow || Wb.sling) && G.phase === 'move' && m.side === G.active) bits.push(m.st.moved > S(m).mv / 2 + 1e-6 ? 'moved too far to shoot' : `may move up to ${fmt(S(m).mv / 2)} and still shoot`);
+  if (Wb && (Wb.bow || Wb.sling) && !Wb.rapidBolt && G.phase === 'move' && m.side === G.active) bits.push(m.st.moved > S(m).mv / 2 + 1e-6 ? 'moved too far to shoot' : `may move up to ${fmt(S(m).mv / 2)} and still shoot`);
   if (m.paralysed) bits.push('Paralysed: does nothing until it recovers (a 6 in the End Phase)');
   else if (m.fx.transfix) bits.push('Transfixed');
   if (m.gob && isCav(m)) bits.push(`${m.gob.bows} Goblin${m.gob.bows === 1 ? '' : 's'} with a bow${m.gob.sh ? ' and the shield Goblin' : ''} on the Warg`);
@@ -240,6 +240,7 @@ async function cardAct(act, m) {
   if (act.startsWith('gethorse:')) { const o = horseOffers(m).find(o => o.id === +act.slice(9)); if (o) { takeHorse(m, o); finishActivation(m); } refresh(); return; }
   if (act === 'dismount' && canDismount(m)) { G.dismount = G.dismount === m.id ? null : m.id; G.ver++; refresh(); if (G.dismount != null) flash(`Click on which side of the ${MOUNTS[m.mount.key].naam} ${nm(m)} steps down. Press the button again to stay mounted.`); }
   if (act === 'form') await changeForm(m);
+  if (act === 'crew' && crewFor(m)) { joinCrew(m); afterAction(); }
   if (act === 'formation') selectFormation(m);
   if (act === 'ungroup') { clearGroup(); refresh(); }
 }
@@ -400,6 +401,7 @@ function updateRings() {
 function updateSelVis() {
   clearG(selG); if (!G) return;
   if (G.phase === 'deploy') for (const s of ['good', 'evil']) { const z = edgeSg(s) * (HALF - zoneDepth() + (zoneDepth() >= HALF ? .12 : 0)); selG.add(line3([[-24, z], [24, z]].map(([x, zz]) => new V(x, heightAt(x, zz) + .08, zz)), SIDE[s].hex, .8)); }
+  for (const t of twirls()) selG.add(line3(groundLine([[t.x1, t.z1], [t.x2, t.z2]]), 0xffc760, .9), loop3(t.x2, t.z2, .5, 0xffc760, .95));   // The Old Twirly Whirlies
   for (const p of G.powers) if (['dismay', 'blinding'].includes(p.key) && G.models[p.caster].alive) { const c = G.models[p.caster]; selG.add(loop3(c.x, c.z, 6 + c.r, p.key === 'blinding' ? 0xfff6c8 : 0x8a5bd0, .6)); }
   const m = selM(); if (!m || !m.alive || tool === 'eye' || !mine(m.side)) return;
   if (G.phase === 'move' && (!canActivate(m) || G.cur === m.id) && !m.st.moved) {

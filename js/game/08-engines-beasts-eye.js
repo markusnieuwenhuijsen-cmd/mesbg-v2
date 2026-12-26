@@ -82,16 +82,34 @@ function rapidShots(e, groups) {
   groups.push({ label: `Rapid Fire: ${nm(e)}${dice.length > 1 ? ' (Swift Reload: the highest of two)' : ''}`, side: e.side, dice, ok: true, res: `${n} shot${n > 1 ? 's' : ''}` });
   log(`${nm(e)}: Rapid Fire, ${n} shot${n > 1 ? 's' : ''} this turn.`, e.side);
 }
+/* The Old Twirly Whirlies (Iron Hills Ballista): until the end of the turn a line runs from the Ballista to the model it hit (G.twirl). A shot of Strength 6 or
+   lower may not cross it or aim at a model within 3" of it; one of Strength 7 or higher that hits is cancelled on a 5+ (twirlRoll) */
+const twirls = () => (G.twirl || []).filter(t => t.turn === G.turn);
+function segDist(px, pz, a) { const dx = a.x2 - a.x1, dz = a.z2 - a.z1, k = Math.max(0, Math.min(1, ((px - a.x1) * dx + (pz - a.z1) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(px - a.x1 - dx * k, pz - a.z1 - dz * k); }
+function twirlCross(m, e) {
+  const side = (ax, az, bx, bz, px, pz) => (bx - ax) * (pz - az) - (bz - az) * (px - ax);
+  return twirls().some(t => segDist(e.x, e.z, t) - e.r <= 3 + 1e-6 ||
+    (side(t.x1, t.z1, t.x2, t.z2, m.x, m.z) * side(t.x1, t.z1, t.x2, t.z2, e.x, e.z) <= 0 && side(m.x, m.z, e.x, e.z, t.x1, t.z1) * side(m.x, m.z, e.x, e.z, t.x2, t.z2) <= 0));
+}
+async function twirlRoll(m, e, groups) {
+  if (!twirlCross(m, e)) return false;
+  await rollGate(groups, other(m.side), 'The Old Twirly Whirlies', { text: `The shot of ${nm(m)} is cancelled`, need: 5 });
+  const r = d6(), ok = r >= 5;
+  groups.push({ label: `The Old Twirly Whirlies: the shot of ${nm(m)} (5+ cancelled)`, side: other(m.side), dice: [r], ok, res: ok ? 'cancelled' : 'gets through' });
+  if (ok) log(`The Old Twirly Whirlies: the shot of ${nm(m)} is caught in the air.`, m.side);
+  return ok;
+}
 function engineCanShoot(e) {
   const k = engOf(e).large ? 2 : 1;
   if ((e.st.shots || 0) >= (engOf(e).rapid && e.st.rapid || 1)) return 'has already shot';
+  if (e.st.looseDone) return 'had its chance with the Heroic Shoot';
   if (e.st.moved) return 'was moved this turn';
   if (alive(other(e.side)).some(o => baseTouch(o, e))) return 'an enemy is in base contact with it';
   if (siegeFiring(e).length < k) return `needs ${k} crew in base contact who are not in a fight`;
   return '';
 }
-/* the 45° Arc of Sight straight ahead of the engine */
-function inArc(e, t) { const a = Math.atan2(t.x - e.x, t.z - e.z), d = Math.hypot(t.x - e.x, t.z - e.z) || 1, w = Math.PI / 8 + Math.atan(t.r / d); let k = a - e.rot; while (k > Math.PI) k -= Math.PI * 2; while (k < -Math.PI) k += Math.PI * 2; return Math.abs(k) <= w; }
+/* the 45° Arc of Sight straight ahead of the engine (half: how many degrees to either side) */
+function inArc(e, t, half = 22.5) { const a = Math.atan2(t.x - e.x, t.z - e.z), d = Math.hypot(t.x - e.x, t.z - e.z) || 1, w = half * Math.PI / 180 + Math.atan(t.r / d); let k = a - e.rot; while (k > Math.PI) k -= Math.PI * 2; while (k < -Math.PI) k += Math.PI * 2; return Math.abs(k) <= w; }
 function siegeInfo(e, t) {
   const E = engOf(e);
   if (E.rapid) {   // it shoots as a normal missile weapon does, but still only within its Arc of Sight
@@ -172,6 +190,7 @@ async function doSiegeShot(e, t) {
   groups.push({ label: `${nm(e)} shoots (${Math.min(6, need)}+${turned && !only6 ? ', turned this turn' : ''}) · ${crewTxt}`, side: e.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
   if (own && nat === 1 && engaged(e)) { groups.push({ label: `The Catapult malfunctions: ${nm(e)} suffers a Wound`, side: e.side, dice: [] }); log(`The Catapult malfunctions in the press of the fight: ${nm(e)} suffers a Wound.`, e.side); await wound(e, 'rider', null, groups); }
   if (!hit) { log(`${nm(e)}'s shot goes wide.`, e.side); tray('Siege Engine', groups); busy = false; afterAction(); return true; }
+  if (await twirlRoll(e, t, groups)) { tray('Siege Engine', groups); busy = false; afterAction(); return true; }
   // a Battlefield Target: roll on the Scatter Table
   let act = t;
   if (!siegeTarget(t)) {
@@ -199,6 +218,7 @@ async function doSiegeShot(e, t) {
   if (act && E.arcing && part === 'rider' && act.howdah && act.howdah.w > 0) { const r = d6(), ok = r >= 4; groups.push({ label: 'In The Way: the Howdah', side: e.side, dice: [r], ok, res: ok ? 'past it' : 'the Howdah' }); if (!ok) part = 'howdah'; }
   if (!act) { log(`${nm(e)}'s shot is stopped on the way.`, e.side); tray('Siege Engine', groups); busy = false; afterAction(); return true; }
   log(`${nm(e)} hits ${part === 'howdah' ? 'the Howdah of ' : ''}${nm(act)}${act !== t ? ' (the shot scattered)' : ''}.`, e.side);
+  if (flag(e, 'twirly')) { (G.twirl = twirls()).push({ turn: G.turn, x1: e.x, z1: e.z, x2: act.x, z2: act.z }); log(`The Old Twirly Whirlies: no shot of Strength 6 or lower may cross the line from the Ballista to ${nm(act)}, or aim within 3″ of it, this turn.`, e.side); }
   const src = vet || e;
   if (heads) {
     // Severed Heads: no To Wound roll; the target and every enemy within 3" take a Courage Test or flee
@@ -423,6 +443,140 @@ async function doTrample(b, tx, tz, opt = {}) {
   busy = false;
   if (!opt.quiet) afterAction();
   return true;
+}
+/* ================= Chariots (Rules Manual 2024, p.98-101) =================
+   A Chariot is one model (flag chariot, and immovable). U.impact = [hits, Strength]. m.foot: the Hero who rides it (boardChariot).
+   chariotPath works out one Chariot Charge towards a point: pivot up to 45°, straight on, and after each full 4" of Move another pivot of up to 45°.
+   Without `through` it stops where it comes closest to the point; with it (an enemy was picked) it goes on past the point for its full Move. */
+const wrapA = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
+/* its base is longer than wide: between walls and trees it needs no more room to either side than half its width (U.wide, in mm) */
+const driveHalf = c => (U(c).wide || U(c).base) / 50;
+const OBSTACLES = ['wall', 'low wall', 'ledge'];
+/* A Chariot stops at every wall and tree, so the straight line to a place says little. This gives a function (x, z) that tells how far it still has to drive from there, round
+   the terrain, to the nearest place where goal(x, z) is true (NaN: no way there). Worked out on a grid of 1"; used by the NPC and for the default deployment. */
+const driveGrid = { g: null, key: '', free: null };   // the terrain stays the same for a whole battle
+function driveField(c, goal) {
+  const N = HALF * 2 + 1, half = driveHalf(c), at = (i, j) => i * N + j, key = [c.r, half, WALLS.length, LOWWALLS.length, TREES.length, ROCKS.length].join();
+  if (driveGrid.g !== G || driveGrid.key !== key) {
+    driveGrid.g = G; driveGrid.key = key;
+    driveGrid.free = Array.from({ length: N * N }, (_, k) => { const x = Math.floor(k / N) - HALF, z = k % N - HALF; return Math.max(Math.abs(x), Math.abs(z)) <= HALF - c.r && !terrainBlock(x, z, half, 1); });
+  }
+  const free = driveGrid.free, far = new Float32Array(N * N).fill(NaN), rings = [[]];   // rings[d]: the places d tenths of an inch away
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (free[at(i, j)] && goal(i - HALF, j - HALF)) { far[at(i, j)] = 0; rings[0].push([i, j]); }
+  for (let d = 0; d < rings.length; d++) for (const [i, j] of rings[d] || []) if (far[at(i, j)] === d) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const p = i + a, q = j + b, nd = d + (a && b ? 14 : 10); if (p < 0 || q < 0 || p >= N || q >= N || !free[at(p, q)] || far[at(p, q)] <= nd) continue;
+    far[at(p, q)] = nd; (rings[nd] = rings[nd] || []).push([p, q]);
+  }
+  return (x, z) => { let v = NaN; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const i = Math.round(x + HALF) + a, j = Math.round(z + HALF) + b, w = i < 0 || j < 0 || i >= N || j >= N ? NaN : far[at(i, j)] / 10; if (w >= 0 && !(v <= w)) v = w; } return v; };
+}
+function chariotPath(c, tx, tz, through) {
+  const half = driveHalf(c);
+  const step = .1, met = [], seen = new Set(alive().filter(o => o !== c && o.on == null && edge(o, c) <= .06).map(o => o.id)), track = [];
+  let x = c.x, z = c.z, rot = c.rot, left = moveBudget(c), leg = 0, why = '', rough = 0, passed = false, dist = 0;
+  const pts = [[x, z]];
+  while (left > 1e-6) {
+    if (leg <= 1e-6) {
+      if (!passed) { const d = wrapA(Math.atan2(tx - x, tz - z) - rot); rot = wrapA(rot + Math.max(-Math.PI / 4, Math.min(Math.PI / 4, d))); }
+      if (track.length) pts.push([x, z]);
+      leg = 4;
+    }
+    const nx = x + Math.sin(rot) * step, nz = z + Math.cos(rot) * step;
+    if (Math.abs(nx) > HALF - c.r || Math.abs(nz) > HALF - c.r) { why = 'edge'; break; }
+    const tb = terrainBlock(nx, nz, half, 1) || terrainBlock(nx + Math.sin(rot) * (c.r - half), nz + Math.cos(rot) * (c.r - half), half, 1); if (tb) { why = tb; break; }
+    const pr = (G.props || []).find(o => !o.gone && !o.carried && !FLATPROP.includes(o.kind) && Math.hypot(nx - o.x, nz - o.z) < o.r + c.r - .02); if (pr) { why = propName(pr); break; }
+    const mul = costMul(c, nx, nz); if (step * mul > left + 1e-6) break;
+    for (const o of alive()) if (o !== c && o.on == null && !seen.has(o.id) && !hiddenM(o) && Math.hypot(nx - o.x, nz - o.z) - o.r - c.r < .05) { seen.add(o.id); met.push({ id: o.id, x, z, rot, n: track.length, rough }); }
+    x = nx; z = nz; left -= step * mul; leg -= step * mul; dist += step; if (mul > 1) rough = 1;
+    if (Math.hypot(tx - x, tz - z) < .15) passed = true;
+    track.push({ x, z, rot, dist, rough, d: Math.hypot(tx - x, tz - z), k: pts.length });
+  }
+  if (!track.length) return { x: c.x, z: c.z, rot, pts, met: [], why, rough: 0, dist: 0 };
+  let end = track.length - 1;
+  if (!through) { for (let i = 0; i < track.length; i++) if (track[i].d < track[end].d - 1e-6) end = i; if (end < track.length - 1) why = ''; }
+  const t = track[end];
+  return { x: t.x, z: t.z, rot: t.rot, pts: pts.slice(0, t.k).concat([[t.x, t.z]]), met: met.filter(h => h.n <= end + 1), why, rough: t.rough, dist: t.dist };
+}
+/* where a click sends it, for the picture under the mouse and for the charge itself: [x, z, through] */
+const chariotAim = (model, pt) => model ? [model.x, model.z, true] : [pt.x, pt.z, false];
+const canDrive = c => flag(c, 'chariot') && !c.st.moved && (!canActivate(c) || G.cur === c.id);
+/* is there any way to go at all? (a Chariot must Move if it is able to) */
+const chariotCanMove = c => [0, -1, 1].some(k => { const a = c.rot + k * Math.PI / 4; return chariotPath(c, c.x + Math.sin(a) * 20, c.z + Math.cos(a) * 20, true).dist >= .5; });
+/* the player's click: a warning when friends or an Obstacle are in the way, and a choice when the point lies behind it */
+async function chariotOrder(c, model, pt) {
+  const [tx, tz, through] = chariotAim(model, pt), off = Math.abs(wrapA(Math.atan2(tx - c.x, tz - c.z) - c.rot)), p = chariotPath(c, tx, tz, through);
+  const friends = p.met.map(h => G.models[h.id]).filter(o => o.side === c.side), crash = OBSTACLES.includes(p.why);
+  if (off > Math.PI / 4 + .01 || friends.length || crash || p.dist < .05) {
+    const v = (await ask(`<h3>${esc(nm(c).split(',')[0])}: Chariot Charge</h3>
+      <p>${off > Math.PI / 4 + .01 ? 'That spot is more than 45° to the side: it can only wheel round 45° at a time. ' : ''}${friends.length ? `It drives into friends: ${[...new Set(friends.map(o => esc(nm(o))))].join(', ')} suffer${friends.length > 1 ? '' : 's'} its Impact Hits. ` : ''}${crash ? `It crashes into the ${p.why} and suffers three Strength 6 hits. ` : ''}It may also stand still and turn to face any way.</p>
+      <div class="btnrow col">${p.dist < .05 ? '' : `<button class="seal" data-v="go">Drive ${fmt(p.dist)}</button>`}<button data-v="turn">Stand still and turn to face there</button><button data-v="x">Cancel</button></div>`, c.side)).v;
+    if (v === 'x') return;
+    if (v === 'turn') return chariotTurn(c, tx, tz);
+  }
+  return chariotCharge(c, tx, tz, { through });
+}
+/* it forgoes its Chariot Charge and pivots to face any direction */
+async function chariotTurn(c, tx, tz, opt = {}) {
+  const why = canActivate(c, opt.forAI); if (why) return flash(`${nm(c)}: ${why}.`);
+  if (c.st.moved || !await beginActivation(c)) return;
+  c.rot = Math.atan2(tx - c.x, tz - c.z); snapRot(c); c.st.moved = .001; undo.length = 0; G.ver++;
+  log(`${nm(c)} stands still and turns.`, c.side); finishActivation(c); if (!opt.quiet) afterAction();
+  return true;
+}
+async function chariotCharge(c, tx, tz, opt = {}) {
+  const no = canActivate(c, opt.forAI); if (no) return flash(`${nm(c)}: ${no}.`);
+  if (c.st.moved) return flash(`${nm(c)} has already moved.`);
+  if (!await beginActivation(c)) return;
+  const path = chariotPath(c, tx, tz, opt.through), [n, str] = U(c).impact, groups = [], x0 = c.x, z0 = c.z;
+  busy = true; undo.length = 0;
+  let { x, z, rot, pts, rough } = path, stopBy = null;
+  await rollGate(groups, c.side, 'Chariot Charge', { text: `${nm(c)} drives off${path.met.length ? `: ${n} Strength ${str} hits on whoever it meets` : ''}`, n: path.met.length ? n : 0 });
+  for (const hit of path.met) {
+    const o = G.models[hit.id]; if (!o.alive) continue;
+    log(`${nm(c)} drives into ${nm(o)}.`, c.side);
+    const cav = isCav(o);
+    for (let i = 0; i < n && o.alive; i++) await woundRoll({ src: c, str, tgt: o, part: 'rider', noMight: 1, groups, label: `Impact S${str} → ${nm(o)}` });
+    if (cav && o.alive && isCav(o)) for (let i = 0; i < n && isCav(o); i++) await woundRoll({ src: c, str, tgt: o, part: 'mount', noMight: 1, groups, label: `Impact S${str} → ${MOUNTS[o.mount.key].naam}` });
+    if (o.alive) { stopBy = o; x = hit.x; z = hit.z; rot = hit.rot; rough = hit.rough; break; }
+  }
+  if (stopBy) {   // it stops in base contact with the survivor
+    const d = Math.hypot(stopBy.x - x, stopBy.z - z) || 1, k = (c.r + stopBy.r + .01) / d, ex = stopBy.x + (x - stopBy.x) * k, ez = stopBy.z + (z - stopBy.z) * k;
+    if (!terrainBlock(ex, ez, driveHalf(c), 1) && !alive().some(o => o !== c && o !== stopBy && o.on == null && Math.hypot(o.x - ex, o.z - ez) < o.r + c.r)) { x = ex; z = ez; }
+    const at = path.pts.findIndex((q, i) => i && Math.hypot(q[0] - x0, q[1] - z0) > Math.hypot(x - x0, z - z0)); pts = path.pts.slice(0, at < 1 ? path.pts.length - 1 : at).concat([[x, z]]);
+  }
+  c.x = x; c.z = z; c.rot = rot; c.st.moved = Math.max(.001, polyLen(pts)); G.ver++; animPath(c, pts);
+  const foe = stopBy && stopBy.side !== c.side && !stopBy.engine;
+  if (foe) { c.st.charged = 1; if (G.mv && G.mv.sub === 'heroic') c.st.hmCharge = 1; stopBy.rot = Math.atan2(c.x - stopBy.x, c.z - stopBy.z); snapRot(stopBy); }
+  log(`${nm(c)} drives ${fmt(polyLen(pts))}${stopBy ? `, stopped by ${nm(stopBy)}` : path.why ? ` and stops (${path.why === 'edge' ? 'the board edge' : path.why})` : ''}.`, c.side);
+  if (rough) {
+    await rollGate(groups, c.side, 'Difficult Terrain', { text: `${nm(c)} suffers a Wound on a 1` });
+    let r = d6(); if (r === 1 && isHero(c)) r = await askMight(c, r, 2, 'Difficult Terrain roll');
+    groups.push({ label: `Difficult Terrain: ${nm(c)} (a Wound on a 1)`, side: c.side, dice: [r], ok: r > 1, res: r > 1 ? 'drives through' : 'a Wound' });
+    if (r === 1) await wound(c, 'rider', null, groups);
+  }
+  if (!stopBy && OBSTACLES.includes(path.why)) for (let i = 0; i < 3 && c.alive && flag(c, 'chariot'); i++) await woundRoll({ str: 6, tgt: c, noMight: 1, groups, label: `Crashes into the ${path.why} S6 → ${nm(c)}` });
+  await flushThrown(groups);
+  if (groups.length) tray('Chariot Charge', groups);
+  finishActivation(c); busy = false;
+  if (!opt.quiet) afterAction();
+  return true;
+}
+/* A wrecked Chariot leaves the Hero who rode it behind, Knocked Flying: Prone, unable to act, and a Strength 3 hit. He keeps his own Wounds */
+async function chariotWrecked(t, groups) {
+  const who = t.foot;
+  log(`The Chariot of ${nm(t)} is wrecked.`, t.side);
+  Object.assign(t, { uid: who.uid, w: who.w, wMax: who.wMax, gear: who.gear }); delete t.foot;
+  sizeModel(t); refigure(t);
+  t.prone = 1; t.st.knocked = 1; t.st.charged = 0; setProne(t); G.ver++;
+  groups.push({ label: `${UNITS[who.uid].name} is thrown from the wreck: Knocked Flying`, side: t.side, dice: [] });
+  await woundRoll({ str: 3, tgt: t, noMight: 1, groups, label: `Knocked Flying S3 → ${nm(t)}` });
+}
+/* Dwarven Crew: an Iron Hills Warrior who ends his Activation touching a damaged Chariot may join its crew */
+const crewFor = m => m.uid !== 'iron_hills_warrior' || G.phase !== 'move' || !m.alive || m.prone || engaged(m) || m.side !== G.active ? null
+  : G.cur === m.id || (m.st.act === 2 && G.lastAct === m.id && G.cur == null) || !canActivate(m) ? alive(m.side).find(o => flag(o, 'chariot') && o.w < o.wMax && touching(o, m)) || null : null;
+function joinCrew(m) {
+  const c = crewFor(m); if (!c) return;
+  finishActivation(m); undo.length = 0; c.w++; log(`Dwarven Crew: ${nm(m)} climbs aboard; ${nm(c)} regains a Wound (${c.w}/${c.wMax}).`, m.side);
+  kill(m, 'joins the crew of the Chariot'); G.ver++;
 }
 /* Stampede (p.97): the opponent turns the Beast to face any direction and it Tramples its full Move */
 async function runStampede(b) {

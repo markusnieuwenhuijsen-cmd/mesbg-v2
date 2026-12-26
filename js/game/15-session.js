@@ -47,7 +47,8 @@ window.WT_PORTRAIT = (side, uid, optIds = []) => {
   const key = side + '|' + uid + '|' + optIds.join(','), done = portraits.get(key);
   if (done) return done;
   // the sculpted model of this unit is still loading: draw the old figure now, and the new one when it has arrived
-  const tb = window.FigFiles && FigFiles.table()[UNITS[uid].warBeast], pu = tb && tb.ridden ? UNITS[uid].warBeast : uid;   // a Troll Brute's entry shows the beast with its rider
+  const tb = window.FigFiles && FigFiles.table()[UNITS[uid].warBeast], car = optIds.map(id => (UNITS[uid].opts || []).find(o => o.id === id)).find(o => o && o.chariot),
+    pu = tb && tb.ridden ? UNITS[uid].warBeast : car ? car.chariot : uid;   // a Troll Brute's entry shows the beast with its rider, and a Hero on a Chariot is one model with it
   const pend = !!(window.FigModel && FigModel.pending(pu));
   if (pend) FigModel.load([pu]).then(() => { portraits.delete(key); const img = document.querySelector('img.portrait[data-portrait="' + key + '"]'); if (img) img.src = WT_PORTRAIT(side, uid, optIds); });
   if (!pRenderer) {
@@ -63,7 +64,7 @@ window.WT_PORTRAIT = (side, uid, optIds = []) => {
   const real = G, u = UNITS[uid];
   G = { models: [], fx: {} };
   let m;
-  try { m = pu !== uid ? makeModel(side, pu, 0, [], { ridden: 1 }) : makeModel(side, uid, 0, optIds.map(id => u.opts.find(o => o.id === id)).filter(Boolean)); } finally { G = real; }
+  try { m = pu !== uid && !car ? makeModel(side, pu, 0, [], { ridden: 1 }) : makeModel(side, uid, 0, optIds.map(id => u.opts.find(o => o.id === id)).filter(Boolean)); } finally { G = real; }
   const fig = buildFigure(m); fig.rotation.y = .35; pScene.add(fig);
   const box = new THREE.Box3().setFromObject(fig), h = box.max.y - box.min.y;
   const big = h > 2.2 || m.mount, r = big ? h * .42 : h * .3, cy = box.max.y - (big ? h * .4 : h * .26);

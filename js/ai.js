@@ -89,7 +89,7 @@ function attacksOf(m, charging, foes) {
   const x = E(); let a = x.S(m).a;
   if (x.U(m).melee.type === 'gimli') a = 3;
   if (charging && x.isCav(m) && foes.every(o => !x.isCav(o))) a++;
-  if (charging && x.flag(m, 'monstrousCharge')) a++;
+  if (charging && (x.flag(m, 'monstrousCharge') || x.flag(m, 'chariot'))) a++;
   return a;
 }
 function strengthOf(m) { const x = E(); if (x.flag(m, 'gauntlets')) return 10; let s = x.S(m).s; if (x.U(m).melee.glamdring) s++; if (m.gear.sting) s++; return s; }
@@ -556,6 +556,7 @@ async function movePhase(side) {
   // (a whole activation: a spell, the move, and if nothing was cast yet, a spell or Voice from the new spot)
   for (const m of x.alive(side).filter(m => x.U(m).powers)) { if (!x.canActivate(m, true)) { await activate(m, side, true); await pause(); } }
   // War Beasts before the men on foot: nobody of their own is in the way yet
+  for (const m of x.alive(side).filter(m => x.flag(m, 'chariot'))) { if (!x.canActivate(m, true)) { await driveChariot(m); await pause(); } }
   for (const m of x.alive(side).filter(m => x.flag(m, 'warBeast'))) { if (!x.canActivate(m, true)) { await activate(m, side, true); await pause(); } }
   // Beorn and Grimbeorn first: they change into Bears before they charge or move (Skin-changer)
   for (const m of x.alive(side).filter(m => x.flag(m, 'skinChanger') && wantForm(m))) { if (!x.canActivate(m, true)) { await activate(m, side, true); await pause(); } }
@@ -621,6 +622,45 @@ function steerBeast(b, side) {
   } finally { b.x = x0; b.z = z0; }
   return { x: x0 + Math.sin(best.a) * 10, z: z0 + Math.cos(best.a) * 10 };
 }
+/* A Chariot: the way that hurts the enemy most. Every direction is driven as it will really go (chariotPath), at full length and half way; friends in the way
+   and Obstacles count against it. A place also counts for how near the next drive can bring it to the enemy. With nothing to gain it stands still and turns: to where it
+   can shoot and drive on from. */
+async function driveChariot(c) {
+  const x = E(), side = c.side; if (c.st.moved || (x.canActivate(c, true) && x.G.cur !== c.id)) return;
+  const [n, str] = x.U(c).impact, foes = x.foesOf(side).filter(e => e.on == null && !e.engine), step = Math.PI / 12; if (!foes.length) return x.chariotTurn(c, c.x + Math.sin(c.rot), c.z + Math.cos(c.rot), { forAI: true, quiet: true });
+  const x0 = c.x, z0 = c.z, r0 = c.rot, put = (px, pz, r) => { c.x = px; c.z = pz; c.rot = r; }, ways = x.driveField(c, (px, pz) => foes.some(e => Math.hypot(px - e.x, pz - e.z) < c.r + e.r + .8));
+  const inRange = () => foes.filter(e => x.edge(c, e) <= 24 && x.inArc(c, e, 45)).length;
+  const far = (px, pz) => { const w = ways(px, pz); return w >= 0 ? w : 40 + Math.min(...foes.map(e => Math.hypot(px - e.x, pz - e.z))); };
+  // from this place with this facing: how far it is from the enemy after the next drive
+  const ahead = () => { const px = c.x, pz = c.z, r = c.rot; return Math.min(far(px, pz), ...[-3, 0, 3].map(k => { const p = x.chariotPath(c, px + Math.sin(r + k * step) * 20, pz + Math.cos(r + k * step) * 20, true); return p.met.some(h => x.G.models[h.id].side !== side) ? 0 : far(p.x, p.z); })); };
+  const place = () => Math.min(4, inRange()) * .15 - ahead() * .1 + objValue(c, c.x, c.z, side);
+  const score = p => {
+    let v = 0, go = 1, ex = p.x, ez = p.z, er = p.rot;
+    for (const h of p.met) {
+      const o = x.G.models[h.id], need = o.w + o.F * .5, wounds = n * pW(str, x.partD(o, 'rider')), slain = Math.min(1, wounds / need) ** 1.5;
+      v += (o.side === side ? -1.6 : 1) * go * value(o, side) * Math.min(1, wounds / need);
+      if (go >= .5 && go * slain < .5) {
+        ex = h.x; ez = h.z; er = h.rot;
+        if (o.side !== side) { const pack = foes.filter(e => e !== o && x.cdist(e, o) - e.r - o.r < 1.2).slice(0, 4), them = [o, ...pack]; v += (duelWin(x.S(c).a + 1, x.S(c).f, them.reduce((s, e) => s + x.S(e).a, 0), Math.max(...them.map(e => x.S(e).f))) - .45) * 3; }
+      }
+      go *= slain;
+    }
+    if (p.rough) v -= value(c, side) / c.wMax / 6;
+    if (go > .5 && ['wall', 'low wall', 'ledge'].includes(p.why)) v -= 3 * pW(6, x.S(c).d) * value(c, side) / c.wMax;
+    put(ex, ez, er); v += place(); put(x0, z0, r0);
+    return v + noise(side) * .2;
+  };
+  let best = null, still = null;
+  const tryAt = (tx, tz, through) => { const p = x.chariotPath(c, tx, tz, through); if (p.dist < .3) return; const v = score(p); if (!best || v > best.v) best = { v, tx, tz, through }; };
+  try {
+    for (const e of foes) if (x.edge(c, e) <= x.moveBudget(c) + 4) tryAt(e.x, e.z, true);
+    for (let k = -6; k <= 6; k++) for (const d of [3, 6, 20]) { const a = r0 + k * step; tryAt(x0 + Math.sin(a) * d, z0 + Math.cos(a) * d, d === 20); }
+    // standing still: every way it can face; a turn without driving counts as .4 lost
+    for (let k = 0; k < 12; k++) { put(x0, z0, r0 + k * Math.PI / 6); const v = place() - .4; if (!still || v > still.v) still = { v, tx: x0 + Math.sin(c.rot) * 10, tz: z0 + Math.cos(c.rot) * 10 }; }
+  } finally { put(x0, z0, r0); }
+  if (!best || still.v > best.v) return x.chariotTurn(c, still.tx, still.tz, { forAI: true, quiet: true });
+  return x.chariotCharge(c, best.tx, best.tz, { forAI: true, quiet: true, through: best.through });
+}
 /* Skin-changer: the NPC fights as a Bear (F7-8, S8, D8, Terror, Monstrous Charge, Crushing Strength, Move 8") and stays one */
 /* the crew of a Siege Engine stay in base contact with it while it stands */
 function keepCrew(m) { const x = E(); if (m.siegeOf == null) return false; const e = x.G.models[m.siegeOf]; return !!(e && e.alive && x.edge(m, e) <= .1); }
@@ -654,6 +694,7 @@ async function activate(m, side, allowCharge, mayWait) {
   const x = E(), G = x.G;
   if (m.traitor && m.alive && !m.prone && !x.canActivate(m, true)) return traitorMove(m, side);
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
+  if (x.flag(m, 'chariot')) return driveChariot(m);
   if (x.flag(m, 'warBeast')) { const p = !m.st.moved && steerBeast(m, side); if (p) await x.doMove(m, p.x, p.z, true); return; }
   if (x.U(m).powers && !m.st.cast) await castFor(m, side, true);
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
@@ -880,6 +921,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     return out;
   },
   /* War Beasts and Siege Engines */
+  driveChariot,
   trampleTo: b => steerBeast(b, b.side),
   stampedeDir(b) {
     const x = E(); let best = null;

@@ -627,6 +627,7 @@ function linkCharge(m, e, spot) {
   m.st.overCharge = 1;
 }
 async function doMove(m, x, z, forAI, quiet) {
+  if (flag(m, 'chariot')) return chariotCharge(m, x, z, { forAI, quiet });
   if (flag(m, 'warBeast')) return doTrample(m, x, z, { forAI });
   const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
   if (m.st.moved) return flash(`${nm(m)} has already moved.`);
@@ -638,7 +639,7 @@ async function doMove(m, x, z, forAI, quiet) {
   if (lust.length) { if (forAI || isAI(m.side)) return doCharge(m, lust[0], forAI); return flash(`Lust for Gold: ${nm(m)} must charge ${lust.map(nm).join(' or ')}, who carr${lust.length > 1 ? 'y' : 'ies'} his gold.`); }
   const bz = berserkTarget(m);
   const fc = bz ? [] : forcedCharges(m);
-  if (fc.length) { if (forAI || isAI(m.side)) return doCharge(m, fc[0], forAI); return flash(`${flag(m, 'recklessCharge') ? 'Reckless Charge' : m.priceGrief ? 'The Price of Grief' : G.sides[m.side].eorl === G.turn ? 'The Charge of Eorl' : 'Now for wrath, now for ruin'}: ${nm(m)} can charge an enemy, so he must.`); }
+  if (fc.length) { if (forAI || isAI(m.side)) return doCharge(m, fc[0], forAI); return flash(`${flag(m, 'recklessCharge') ? 'Reckless Charge' : hotTemper(m) ? 'Fiery Temper' : m.priceGrief ? 'The Price of Grief' : G.sides[m.side].eorl === G.turn ? 'The Charge of Eorl' : 'Now for wrath, now for ruin'}: ${nm(m)} can charge an enemy, so he must.`); }
   if (bz) { if (forAI || isAI(m.side)) return doCharge(m, bz, forAI); return flash(`${nm(m)} ${bzWhy(m)}: he can charge an enemy, so he must.`); }
   const p = findPath(m, x, z, 'move');
   if (p.err) return flash('Cannot go there: ' + p.err);
@@ -774,7 +775,20 @@ async function pluck(m, e, pts, groups) {
   tray('Pluck', groups);
   if (ok) { await knockOver(pick, groups, m); log(`${nm(pick)} is plucked off its feet by ${nm(m)}.`, m.side); }
 }
+/* Devastating Charge (War goat): when it Charges, a D6 for every enemy of the size of a Man or smaller it is now fighting: on a 5+ Knocked to the Ground */
+async function devastatingCharge(m, groups) {
+  const foes = alive(other(m.side)).filter(o => touching(o, m) && !o.prone && !isCav(o) && !isMonster(o) && !flag(o, 'chariot') && U(o).base <= 25);
+  if (!foes.length) return;
+  const g = [];
+  await rollGate(g, m.side, 'Devastating Charge', { text: foes.map(nm).join(', '), need: 5, n: foes.length });
+  for (const o of foes) {
+    const r = d6(), ok = r >= 5; g.push({ label: `Devastating Charge: ${nm(o)} (5+)`, side: m.side, dice: [r], ok, res: ok ? 'knocked down' : 'keeps standing' });
+    if (ok) { await knockOver(o, g, m); if (o.prone) log(`${nm(o)} is Knocked to the Ground by the charge of ${nm(m)}.`, m.side); }
+  }
+  tray('Devastating Charge', g);
+}
 async function doCharge(m, e, forAI, pref) {
+  if (flag(m, 'chariot')) return chariotCharge(m, e.x, e.z, { forAI, through: true });
   if (flag(m, 'warBeast')) return doTrample(m, e.x, e.z, { forAI });
   if (e.on != null) return flash(`${nm(e)} rides a War Beast and cannot be charged.`);
   if (ownFriend(m.side, e)) return flash(`Broken Mind: ${nm(e)} is still a friend of ${SIDE[m.side].naam}, who cannot charge him.`);
@@ -848,7 +862,7 @@ async function doCharge(m, e, forAI, pref) {
     if (threw && !m.alive) return afterAction();
     if (threw && !e.alive) { log(`${nm(e)} falls before the charge: ${nm(m)} may still move or charge another enemy (${fmt(moveBudget(m))} left).`, m.side); G.ver++; refresh(); return afterAction(); }
     if (threw && touching(m, e)) {
-      m.st.charged = 1; m.st.moved = (m.st.walked || 0) + .001; m.st.chargeTerrain = inDifficult(m.x, m.z); if (G.mv && G.mv.sub === 'heroic') m.st.hmCharge = 1;
+      m.st.charged = 1; m.st.moved = (m.st.walked || 0) + .001; m.st.chargeTerrain = roughCharge(m); if (G.mv && G.mv.sub === 'heroic') m.st.hmCharge = 1;
       m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); G.ver++;
       log(`${nm(e)} is dragged into base contact: the charge is made without ${nm(m)} taking a step.`, m.side);
       if (!U(m).powers || m.st.cast) finishActivation(m);
@@ -871,13 +885,14 @@ async function doCharge(m, e, forAI, pref) {
   unmask(m, 'charges');
   const whirl = [e, ...(spot.also || [])].filter(t => t.alive && G.sides[t.side].key === 'LA' && kwHas(t, 'Rivendell') && !isCav(t) && !engaged(t) && !t.st.whirled);
   undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), t: { id: e.id, rot: e.rot }, clean: !groups.length && !threw && !whirl.length && !m.st.jumped && !was });
-  m.x = spot.x; m.z = spot.z; m.st.moved = was + spot.cost || .001; m.st.charged = 1; m.st.chargeTerrain = inDifficult(m.x, m.z); if (G.mv && G.mv.sub === 'heroic') m.st.hmCharge = 1;
+  m.x = spot.x; m.z = spot.z; m.st.moved = was + spot.cost || .001; m.st.charged = 1; m.st.chargeTerrain = roughCharge(m); if (G.mv && G.mv.sub === 'heroic') m.st.hmCharge = 1;
   m.rot = Math.atan2(e.x - m.x, e.z - m.z); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); linkCharge(m, e, spot); G.ver++;
   animPath(m, spot.pts);
   log(`${nm(m)} charges ${nm(e)}${spot.also && spot.also.length ? ' and ' + spot.also.map(nm).join(' and ') : ''} (${fmt(spot.cost)})${spot.over || (G.links || []).some(L => L.a === m.id && linkOn(L)) ? ', who defends his position' : ''}.`, m.side);
   goldPickup(m, spot.pts);
   if (spot.tread && spot.tread.length) { undo[undo.length - 1].clean = false; await relentlessHits(m, spot.pts, groups); }
   if (takeShards(m)) undo[undo.length - 1].clean = false;
+  if (flag(m, 'devastating')) await devastatingCharge(m, groups);
   if (flag(m, 'pluck')) await pluck(m, e, spot.pts, groups);
   if (whirl.length) await whirlOfSteel(m, whirl);
   if (flag(m, 'fellLight')) { undo[undo.length - 1].clean = false; await fellLight(m); }
@@ -981,8 +996,9 @@ async function changeForm(m, pref) {
 const bzWhy = m => lordsWill(m) ? 'must do his lord’s will' : m.st.mindless ? 'fails his Intelligence Test (Mindless Killers)' : 'is Berserk';
 /* Reckless Charge (Théodred), all Cavalry of Ride Out ("Now for wrath, now for ruin, and the red dawn") and, once Théoden or Éowyn has fallen, The Price of Grief (Éomer): when he Moves he must Charge if possible.
    Returns the enemies he can charge, the nearest first. */
+const hotTemper = m => !!flag(m, 'fieryTemper') && m.kills > 0;   // Fiery Temper (Dáin): once he has killed an enemy
 function forcedCharges(m) {
-  if (!(flag(m, 'recklessCharge') || m.priceGrief || (armyOf(m) === 'RO' && isCav(m)) || (isCav(m) && G.sides[m.side].eorl === G.turn)) || !m.alive || m.st.moved || m.prone || m.fx.hmarch || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || m.st.noMove || m.st.stunned) return [];
+  if (!(flag(m, 'recklessCharge') || hotTemper(m) || m.priceGrief || (armyOf(m) === 'RO' && isCav(m)) || (isCav(m) && G.sides[m.side].eorl === G.turn)) || !m.alive || m.st.moved || m.prone || m.fx.hmarch || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || m.st.noMove || m.st.stunned) return [];
   const list = [];
   for (const e of foesOf(m.side)) {
     if (e.ringOn || e.traitor || e.on != null || e.engine || edge(m, e) > moveBudget(m) + .2 || !seesToCharge(m, e)) continue;

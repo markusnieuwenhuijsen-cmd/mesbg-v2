@@ -34,7 +34,7 @@ function backLineOk(m, x0, z0, x1, z1) {
 const clearOfFoes = (m, x, z) => !alive(other(m.side)).some(e => !kin(m, e) && Math.hypot(x - e.x, z - e.z) - e.r - m.r <= .06);
 // where a friend standing in the way can step to, the least distance it must, so the loser's line is open
 /* Make Way (Rules Manual p.51): up to 1", also when Prone; not when Engaged or kept from moving. Barge: up to the full 3" */
-const canMakeWay = o => !engaged(o) && o.on == null && !o.engine && !flag(o, 'warBeast') && !o.fx.transfix && !o.paralysed && !o.st.knocked;
+const canMakeWay = o => !engaged(o) && o.on == null && !o.engine && !flag(o, 'warBeast') && !flag(o, 'chariot') && !o.fx.transfix && !o.paralysed && !o.st.knocked;
 function makeWaySpot(o, l, x1, z1, taken, max = 1) {
   const dx = x1 - l.x, dz = z1 - l.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
   const dirs = [[-uz, ux], [uz, -ux], [ux, uz]];
@@ -518,7 +518,7 @@ function cutsRect(w, x0, z0, x1, z1) {
    a ledge does the same for whoever stands at its edge, unless it is taller than the attacker (then he cannot be charged from below). */
 const barrierFor = (m, h) => h >= m.height / 2 - 1e-6;
 const atWall = (e, w) => { const dx = Math.max(w[0] - e.x, 0, e.x - w[2]), dz = Math.max(w[1] - e.z, 0, e.z - w[3]); const d = Math.hypot(dx, dz); return d > 0 && d <= e.r + .12; };
-const canDefend = e => e.alive && !e.prone && e.on == null && !e.engine && !flag(e, 'warBeast');
+const canDefend = e => e.alive && !e.prone && e.on == null && !e.engine && !flag(e, 'warBeast') && !flag(e, 'chariot');
 const defendsWall = (e, w, m) => canDefend(e) && barrierFor(m, w[4]) && e.height * .88 > w[4] && atWall(e, w);
 function defendsLedge(e, m) {   // the ledge on whose edge e stands above m, or null
   if (!LEDGES.length || !canDefend(e)) return null;
@@ -583,6 +583,8 @@ function overSpot(m, e) {
   }
   return best;
 }
+/* did it Charge within Difficult Terrain? (no Extra Attack, no lance) A War goat is at home among the rocks: rubble does not count for it */
+const roughCharge = m => { const a = areaAt(m.x, m.z); return !!a && !(a.kind === 'rubble' && isCav(m) && (MOUNTS[m.mount.key].flags || {}).mountain); };
 function costMul(m, x, z) {
   const vine = G && G.powers.some(p => p.key === 'vines' && G.models[p.caster].side !== m.side && Math.hypot(x - p.x, z - p.z) <= 3.5 + m.r);
   if (flag(m, 'fly') || flag(m, 'spectralWalk')) return 1;   // Spectral Walk: never slowed by Difficult Terrain
@@ -595,8 +597,8 @@ function costMul(m, x, z) {
   if (flag(m, 'swift') && area.kind !== 'water') return 1;   // Swift Movement: not slowed, except by water features
   // Woodland Creatures move through woods as open ground, but not through marsh, water or rubble
   if (area.kind === 'wood' && (isCav(m) ? MOUNTS[m.mount.key].woodland : flag(m, 'woodland'))) return vine ? 2 : 1;
-  // Mountain Dwellers move through rocky Difficult Terrain (the rubble) as open ground; the rule does not help the Mount
-  if (area.kind === 'rubble' && !isCav(m) && mountainDweller(m)) return vine ? 2 : 1;
+  // Mountain Dwellers move through rocky Difficult Terrain (the rubble) as open ground; the rule does not help the Mount, unless it has it itself (War goat)
+  if (area.kind === 'rubble' && (isCav(m) ? (MOUNTS[m.mount.key].flags || {}).mountain : mountainDweller(m))) return vine ? 2 : 1;
   if (isCav(m)) return MOUNTS[m.mount.key].mearas ? 2 : 4; return 2;
 }
 /* The half-inch grid a route is searched on. A cell is worked out when the search first asks for it, and what blocks it apart from the

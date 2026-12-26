@@ -10,7 +10,9 @@ async function startShootPhase() {
   await andFlame();
   for (const m of alive().filter(m => flag(m, 'tentacles'))) { await rollGate(null, m.side, 'Grasping Tentacles', { text: `${nm(m)}: D6 shots` }); m.st.tentN = d6(); tray('Shoot Phase · Grasping Tentacles', [{ label: `${nm(m)}: D6 shots`, side: m.side, dice: [m.st.tentN], ok: true, res: `${m.st.tentN} shot${m.st.tentN > 1 ? 's' : ''}` }]); }
   for (const m of alive().filter(m => flag(m, 'trollChain'))) m.gear.missile = m.st.moved ? 'chain' : 'trollstones';
-  const queue = await heroicOrder(Object.entries(dec).filter(([, h]) => h === 'Heroic Shoot').map(([id]) => +id), 'Heroic Shoot');
+  // The Old Twirly Whirlies: the Iron Hills Ballista declares a Heroic Shoot every turn, for free
+  const twirly = alive().filter(e => e.engine && flag(e, 'twirly') && !engineCanShoot(e) && alive(other(e.side)).some(t => t.on == null && !siegeInfo(e, t).err)).map(e => e.id);
+  const queue = await heroicOrder(Object.entries(dec).filter(([, h]) => h === 'Heroic Shoot').map(([id]) => +id).concat(twirly), 'Heroic Shoot');
   G.sh = { sub: queue.length ? 'heroic' : 'normal', queue, hero: null };
   G.active = G.priority;
   if (queue.length) await nextHeroicShooter();
@@ -36,7 +38,7 @@ async function nextHeroicShooter() {
       for (const o of list) { o.st.loosed = id; if (flag(o, 'cunningMind')) await cunningMind(o, 'shoots with a friend’s Heroic Action'); }
       log(`${nm(h)} shouts: Loose! ${list.length} friend${list.length > 1 ? 's' : ''} may shoot with him.`, h.side);
     }
-    if (!loose && shootBar(h)) { log(`${nm(h)} has nobody to shoot with him.`, h.side); continue; }
+    if (!loose && !h.engine && shootBar(h)) { log(`${nm(h)} has nobody to shoot with him.`, h.side); continue; }
     refresh(); return;
   }
 }
@@ -45,11 +47,12 @@ function endHeroicShoot() {
   const id = G.sh.hero, h = G.models[id]; if (h) h.st.looseDone = 1;
   for (const m of alive()) if (m.st.loosed === id) m.st.looseDone = 1;
 }
-const shotsAllowed = m => flag(m, 'orcArchers') ? (m.howdah ? m.howdah.w : 0) : m.gob && isCav(m) ? m.gob.bows : flag(m, 'tentacles') ? (m.st.tentN || 0) : flag(m, 'deadlyShot') ? 3 : flag(m, 'expertShot') ? 2 : m.gear.missile === 'sling' && !m.st.moved ? 2 : 1;
+const shotsAllowed = m => flag(m, 'orcArchers') ? (m.howdah ? m.howdah.w : 0) : m.gob && isCav(m) ? m.gob.bows : flag(m, 'tentacles') ? (m.st.tentN || 0) : flag(m, 'deadlyShot') ? 3 : flag(m, 'expertShot') ? 2 : rapidBolt(m) ? m.st.rapid || 1 : m.gear.missile === 'sling' && !m.st.moved ? 2 : 1;
+const rapidBolt = m => !!(m.gear.missile && MISSILES[m.gear.missile].rapidBolt);   // the Iron Hills Chariot's Bolt Thrower: D6 shots, rolled with the first one
 function combatOf(m) { return G.models.filter(o => o.alive && o.side !== m.side && touching(o, m)).map(o => o.id).sort().join(','); }
 function canShoot(m) {
   if (G.phase !== 'shoot' || m.side !== G.active || !m.alive) return 'not their turn';
-  if (m.engine) return G.sh && G.sh.sub === 'heroic' ? 'only the Hero and those he called shoot now' : engineCanShoot(m);
+  if (m.engine) return G.sh && G.sh.sub === 'heroic' && G.sh.hero !== m.id && m.st.loosed !== G.sh.hero ? 'only the Hero and those he called shoot now' : engineCanShoot(m);
   if (G.sh && G.sh.sub === 'heroic' && m.id !== G.sh.hero && m.st.loosed !== G.sh.hero) return 'only the Hero and those he called shoot now';
   return shootBar(m);
 }
@@ -70,11 +73,11 @@ function shootBar(m) {
   if (m.on != null && G.models[m.on] && G.models[m.on].cmd === m.id) return 'commands the War Beast (a Commander never shoots)';
   if (m.on != null && G.models[m.on] && G.models[m.on].st.stampeded) return 'its War Beast stampeded this turn';
   if (m.st.rappelled) return 'climbed down from the Howdah this turn';
-  if (engaged(m) && !flag(m, 'deadlyShot') && !flag(m, 'tentacles') && !hunt && !carriesCatapult(m)) return 'is in combat';
+  if (engaged(m) && !flag(m, 'deadlyShot') && !flag(m, 'tentacles') && !hunt && !carriesCatapult(m) && !rapidBolt(m)) return 'is in combat';
   if (m.st.jumped) return 'jumped a wall';
   if (W.stones && m.st.moved) return 'stones only after standing still';
   if (W.still && m.st.moved) return 'a crossbow cannot shoot after moving';
-  if ((W.bow || W.sling) && !hunt && m.st.moved > S(m).mv / 2 + 1e-6) return 'moved more than half';
+  if ((W.bow || W.sling) && !hunt && !W.rapidBolt && m.st.moved > S(m).mv / 2 + 1e-6) return 'moved more than half';
   if (flag(m, 'orcArchers') && m.st.stampeded) return 'the Great Beast stampeded this turn';
   return '';
 }
@@ -82,10 +85,12 @@ function shotInfo(m, e) {
   if (m.engine || carriesCatapult(m)) return siegeInfo(m, e);
   const W = MISSILES[m.gear.missile], l = los(m, e), r = edge(m, e);
   let err = kin(m, e) ? `${nm(e.traitor ? e : m)} is taken for a friend (A Traitor Within)` : ownFriend(m.side, e) ? `${nm(e)} is still a friend (Broken Mind)` : '';
-  const eng = engaged(e) && !touching(m, e);
+  const eng = engaged(e) && (!touching(m, e) || (W.rapidBolt && alive(m.side).some(o => o !== m && touching(o, e))));   // the Chariot may shoot at what it fights, but not when a friend fights it too
   if (err) ;
   else if (r > W.r) err = `out of range (${W.r}″)`;
   else if (!l.vis) err = 'no line of sight';
+  else if (W.rapidBolt && !inArc(m, e, 45)) err = 'more than 45° to its left or right';
+  else if (W.s <= 6 && !W.siege && twirls().length && twirlCross(m, e)) err = 'The Old Twirly Whirlies are in the air there';
   else if (eng && m.side === 'good' && !flag(m, 'pinpoint') && !flag(e, 'colossal')) err = 'Good never shoots into a fight';
   else if (eng && flag(m, 'pinpoint') && (m.st.shots || 0) > 0) err = 'Pinpoint Shot must be his only shot this phase';
   const dx = e.x - m.x, dz = e.z - m.z, L2 = dx * dx + dz * dz;
@@ -99,6 +104,7 @@ function shotInfo(m, e) {
     .filter(q => q.t * L > m.r && (1 - q.t) * L > e.r * .5 && q.t < 1 && q.d < q.o.r + (m.r * (1 - q.t) + e.r * q.t))
     .filter(q => !(q.o.side === m.side && touching(q.o, m) && q.o.r <= m.r && !engaged(q.o)))
     .filter(q => !(eng && combat.has(q.o.id)))
+    .filter(q => !(W.rapidBolt && touching(q.o, m) && q.o.side !== m.side))   // no In The Way Tests for models it is in Combat with
     .filter(q => !flag(e, 'largeTarget') || isMonster(q.o) || q.o.engine)   // Large Target: only Monsters, Siege Engines and War Beasts can be In The Way
     .sort((a, b) => a.t - b.t).map(q => q.o);
   if (!err && m.side === 'good' && inway.some(o => armySide(o) === 'good' || G.models.some(f => f.alive && f.side === 'good' && touching(f, o)))) err = 'a friend is in the way';
@@ -112,7 +118,7 @@ const pinSpears = m => !!flag(m, 'pinpointSpears') && m.gear.missile === 'tspear
 function shootNeed(m, e) {
   if (carriesCatapult(m)) return { need: S(m).sh + (inArc(m, e) ? 0 : 1) + (warded(e, m.side) ? 1 : 0), only6: m.st.moved > 0, movePen: false };
   let need = m.engine && engOf(m).rapid ? crewShoot(m, siegeFiring(m)) : flag(m, 'orcArchers') && m.howdah ? m.howdah.sh : S(m).sh;
-  const movePen = m.st.moved > 0 && !pinSpears(m) && !(flag(m, 'deadlyShot') && !isCav(m)) && !flag(m, 'tentacles') && !flag(m, 'orcArchers');
+  const movePen = m.st.moved > 0 && !rapidBolt(m) && !pinSpears(m) && !(flag(m, 'deadlyShot') && !isCav(m)) && !flag(m, 'tentacles') && !flag(m, 'orcArchers');
   if (movePen) need++;
   if (e.gear.cloak && !isCav(e)) need++;
   if (warded(e, m.side)) need++;   // Protection of the Valar
@@ -143,9 +149,9 @@ async function doShoot(m, e, opt = {}) {
   // a Bolt Thrower: its crew fire it, it keeps its facing, and its Siege Veteran may use his Might To Hit and To Wound (Rules Manual, Siege Veteran)
   const crew = m.engine ? siegeFiring(m) : [], by = m.engine ? vetOf(m, crew) || m : m;
   { const q = shootNeed(m, e); await rollGate(groups, m.side, `${nm(m)} shoots`, { text: `at ${nm(e)}${q.movePen ? ', after moving' : ''}`, need: q.only6 ? 6 : Math.min(6, q.need) }); }
-  if (m.engine && !m.st.rapid) rapidShots(m, groups);
+  if ((m.engine || rapidBolt(m)) && !m.st.rapid) rapidShots(m, groups);
   m.st.shots = (m.st.shots || 0) + 1; m.st.shot = 1; for (const c of crew) c.st.shot = 1;
-  if (!m.engine) { m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m); }
+  if (!m.engine && !rapidBolt(m)) { m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m); }
   const { need, only6, movePen } = shootNeed(m, e);
   if (W.breath) fireFx(m, e); else arrowFx(m, e);
   let h = d6();
@@ -160,8 +166,8 @@ async function doShoot(m, e, opt = {}) {
   const hit = nat === 6 || (!only6 && h >= need);
   // Smoke Bombs: a natural 1 To Hit means Dalamyr's supply has run out for the rest of the game
   if (W.smoke && nat === 1) { m.gear.missile = m.gear.missile2 || null; delete m.gear.missile2; m.smokeOut = 1; log(`${nm(m)} rolls a 1 with the Smoke Bombs: his supply has run out.`, m.side); }
-  groups.push({ label: `${nm(m)} shoots (${only6 ? '6 only' : need + '+'})${movePen ? ' after moving' : m.engine && m.st.rotated ? ' after turning' : ''}${m.engine ? `, shot ${m.st.shots} of ${m.st.rapid}` : ''}`, side: m.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
-  let tgt = hit ? e : null;
+  groups.push({ label: `${nm(m)} shoots (${only6 ? '6 only' : need + '+'})${movePen ? ' after moving' : m.engine && m.st.rotated ? ' after turning' : ''}${m.engine || rapidBolt(m) ? `, shot ${m.st.shots} of ${m.st.rapid}` : ''}`, side: m.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
+  let tgt = hit && !(W.s > 6 && await twirlRoll(m, e, groups)) ? e : null;
   const wayNeed = flag(m, 'masterArcher') ? 2 : 4;   // Master Archer (King's Huntsman): only a natural 1 fails an In The Way Test
   const accurate = m.fx.haccuracy || pinSpears(m) || !m.engine && alive(m.side).some(o => o.fx.haccuracy && edge(o, m) <= 6);
   const pin = info.eng && flag(m, 'pinpoint'), pointBlank = touching(m, e) && flag(m, 'deadlyShot');

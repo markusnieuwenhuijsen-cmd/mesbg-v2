@@ -2,7 +2,7 @@
 /* ---------- group movement ---------- */
 const group = new Set();
 let groupMode = false, undoGrp = null, grpSeq = 0;
-const groupable = m => G && m && m.alive && mine(m.side) && (G.phase === 'deploy' ? !isAI(m.side) && canDeployNow(m) : G.phase === 'move' && m.side === G.active && !m.st.moved && !m.prone && !engaged(m) && (!canActivate(m) || G.cur === m.id));
+const groupable = m => G && m && m.alive && mine(m.side) && (G.phase === 'deploy' || !flag(m, 'chariot')) && (G.phase === 'deploy' ? !isAI(m.side) && canDeployNow(m) : G.phase === 'move' && m.side === G.active && !m.st.moved && !m.prone && !engaged(m) && (!canActivate(m) || G.cur === m.id));
 const gCen = () => { const l = groupList(); return l.length ? [l.reduce((a, m) => a + m.x, 0) / l.length, l.reduce((a, m) => a + m.z, 0) / l.length] : [0, 0]; };
 const groupSide = () => { const f = [...group].map(i => G.models[i]).find(Boolean); return f && f.side; };
 const groupList = () => [...group].map(i => G.models[i]).filter(groupable);
@@ -102,7 +102,7 @@ function snapTarget(s, pt) {
    the shooter steps up behind the friend, or the friend steps in front of the shooter. The click stays as it is when the spot in contact is
    not free, is out of reach, or would cost the shooter his shot. */
 function besideFriend(s, pt) {
-  if (!pt || s.engine || s.on != null || s.prone || flag(s, 'warBeast')) return pt;
+  if (!pt || s.engine || s.on != null || s.prone || flag(s, 'warBeast') || flag(s, 'chariot')) return pt;
   const gapTo = o => Math.hypot(pt.x - o.x, pt.z - o.z) - o.r - s.r;
   const past = (a, b) => !!a.gear.missile && b.r <= a.r;   // a may shoot past b
   const o = alive(s.side).filter(o => o !== s && !o.engine && o.on == null && !hiddenM(o) && !engaged(o) && (past(s, o) || past(o, s)) && Math.abs(gapTo(o)) < .2)
@@ -157,6 +157,11 @@ async function nextMove() {
     await doTrample(b, p.x, p.z, { forAI: true, quiet: true });
   }
   await npcCare();
+  // and a Chariot must drive, or turn on the spot, if it can Move at all
+  for (const c of alive(G.active).filter(c => flag(c, 'chariot') && !c.st.moved && c.st.act !== 2 && (G.mv.sub !== 'heroic' || c.st.withMe === G.mv.hero) && (G.cur === c.id || !canActivate(c, true)) && chariotCanMove(c))) {
+    if (!isAI(c.side)) { setSelFor(c.side, c.id); return flash(`${nm(c)} must Move if it can: click where it drives to. To keep it here, click behind it and let it turn on the spot.`); }
+    if (window.AI && AI.driveChariot) await AI.driveChariot(c);
+  }
   await endSideActivation(); letGoMad(true);
   if (G.mv.sub === 'heroic') {
     const h = G.models[G.mv.hero];

@@ -114,10 +114,10 @@
     return 'sword';
   }
   // the units a figure can turn into during the battle, so their files are there in time: the other form of a
-  // Skin-changer, and the Goblin Warriors who are thrown from a Warg Marauder
+  // Skin-changer, the Goblin Warriors who are thrown from a Warg Marauder, and the Captain who is thrown from his Chariot
   function laterUnits(uid) {
     const u = typeof UNITS !== 'undefined' && UNITS[uid];
-    return [u && u.form, uid === 'warg_marauder' && 'gob_w'].filter(Boolean);
+    return [u && u.form, uid === 'warg_marauder' && 'gob_w', uid === 'iron_hills_captain_chariot' && 'iron_hills_captain'].filter(Boolean);
   }
   // how far the sculpted figure sinks into the table: its shared base then rests on the grass, not above it
   const SINK = 0;
