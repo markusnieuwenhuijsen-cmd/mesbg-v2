@@ -18,6 +18,8 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data.js` | Rules data. `BOOKS`, `LISTS` (every army list, playable or locked), `OPEN_LISTS` (playable list key → army code), `SCENARIOS`, `TIERS` (Hero tiers), `MISSILES`, `MOUNTS`, `UNITS` (profiles by unit id), `ARMY` (per army code: name, side, Heroes with their tier, warrior units, rule texts), `RULE_TEXT`, `POWERS` (spell and power texts), `STATUS`. |
 | `js/data-mordor.js` | Adds to the same objects: Minas Morgul (`MM`), The Black Gate (`BG`), Army of the Great Eye (`AGE`), the Nazgûl and the Mordor units. |
 | `js/data-khazad-dum.js` | Adds the Kingdom of Khazad-dûm (`KD`) and its Dwarf units. |
+| `js/data-dale.js` | The Men of Dale, shared by the lists that have them. |
+| `js/data-defenders-of-erebor.js` | Adds Defenders of Erebor (`DE`). |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/maps.js` | The five battlefields: `MAPS`, `MAP_ORDER` (`classic`, `forest`, `ruins`, `pass`, `marsh`). Plain data: `name`, `theme`, `hills`, `walls`, `lowWalls`, `areas` (woods, water, marsh, rubble), `trees`, `rocks`, `doors`. |
 | `js/scenery.js` | How the scenery looks: leaves, stones, logs, rocks, grass, water, and the sky and hills round the table (`LANDS`, picked by `theme.cover`). Only dressing: sight and movement use the plain shapes in `js/game/01-terrain-scene.js`, which are in the scene but not drawn. `window.SCENERY`. |
