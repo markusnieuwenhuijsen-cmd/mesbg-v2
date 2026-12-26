@@ -97,6 +97,25 @@ function snapTarget(s, pt) {
   if (e) return { kind: 'charge', o: e };
   return null;
 }
+/* A shooter may shoot past a friend in base contact, no bigger than he is and not in a fight (shotInfo; a gap of up to 1.5 mm counts as contact).
+   That is only a pixel or two on the screen, so a click within .2" of base contact with such a friend is moved into contact. It works both ways:
+   the shooter steps up behind the friend, or the friend steps in front of the shooter. The click stays as it is when the spot in contact is
+   not free, is out of reach, or would cost the shooter his shot. */
+function besideFriend(s, pt) {
+  if (!pt || s.engine || s.on != null || s.prone || flag(s, 'warBeast')) return pt;
+  const gapTo = o => Math.hypot(pt.x - o.x, pt.z - o.z) - o.r - s.r;
+  const past = (a, b) => !!a.gear.missile && b.r <= a.r;   // a may shoot past b
+  const o = alive(s.side).filter(o => o !== s && !o.engine && o.on == null && !hiddenM(o) && !engaged(o) && (past(s, o) || past(o, s)) && Math.abs(gapTo(o)) < .2)
+    .sort((a, b) => Math.abs(gapTo(a)) - Math.abs(gapTo(b)))[0];
+  if (!o || (gapTo(o) >= 0 && gapTo(o) <= .05)) return pt;
+  const d = Math.hypot(pt.x - o.x, pt.z - o.z), k = (o.r + s.r + .01) / d, q = { x: o.x + (pt.x - o.x) * k, z: o.z + (pt.z - o.z) * k };
+  if (Math.abs(levelAt(q.x, q.z) - levelAt(o.x, o.z)) >= .3) return pt;
+  if (G.phase === 'deploy') return inZone(zoneSide(s), q.x, q.z, s.r) && !blockedAt(q.x, q.z, s) ? q : pt;
+  const p = findPath(s, q.x, q.z, 'move'); if (p.err || p.cost > moveBudget(s) + 1e-6 || endTether(s, q.x, q.z)) return pt;
+  const half = S(s).mv / 2 + 1e-6;
+  if (s.gear.missile && MISSILES[s.gear.missile].bow && p.cost > half) { const p0 = findPath(s, pt.x, pt.z, 'move'); if (!p0.err && p0.cost <= half) return pt; }
+  return q;
+}
 async function standUp(m, forAI) {
   if (m.paralysed) return flash(`${nm(m)} is Paralysed and cannot stand up.`);
   if (canActivate(m, forAI) && G.cur !== m.id) return flash(canActivate(m, forAI));
