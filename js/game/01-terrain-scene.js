@@ -145,7 +145,13 @@ function paintGround(x, S, th) {
   }
   const [bk, blo, bhi, bA] = th.blade;
   for (let i = 0; i < (th.bladeN || 26000); i++) { const g = blo + R() * bhi; x.fillStyle = `rgba(${g * bk[0] | 0},${g * bk[1] | 0},${g * bk[2] | 0},${bA})`; const X = R() * S, Y = R() * S, a = areaAt(X / u - HALF, Y / u - HALF); if (a && a.kind !== 'wood') continue; x.fillRect(X, Y, 1.2 * k, (2 + R() * 3) * k); }
-  const fl = th.flowers || []; for (let i = 0; fl.length && i < (th.flowerN || 900); i++) { x.fillStyle = fl[i % fl.length]; x.beginPath(); x.arc(R() * S, R() * S, 1.1 * k, 0, 7); x.fill(); }
+  const fl = th.flowers || []; for (let i = 0; fl.length && i < (th.flowerN || 900) * .3; i++) { x.fillStyle = fl[i % fl.length]; x.beginPath(); x.arc(R() * S, R() * S, 1.1 * k, 0, 7); x.fill(); }
+  // the ground is darker close under whatever stands on it
+  x.save(); x.shadowColor = 'rgba(14,12,6,.62)'; x.fillStyle = 'rgba(14,12,6,.35)'; x.shadowBlur = .55 * u;
+  for (const w of [...WALLS, ...LOWWALLS, ...LEDGES]) x.fillRect(px(w[0]), px(w[1]), (w[2] - w[0]) * u, (w[3] - w[1]) * u);
+  for (const [a, b, r] of ROCKS) { x.beginPath(); x.arc(px(a), px(b), r * .92 * u, 0, 7); x.fill(); }
+  x.restore();
+  for (const [a, b, kind] of TREES) spot(px(a), px(b), (kind === 2 ? .9 : 1.7) * u, [[0, 'rgba(16,14,6,.6)'], [.3, 'rgba(16,14,6,.34)'], [1, 'rgba(16,14,6,0)']]);
   for (let i = 0; i < look.pebbles; i++) pebble(rnd() * S, rnd() * S, (.025 + rnd() * rnd() * .1) * u);
 }
 /* what the ground of a map is made of (theme.cover): worn patches, ruts, banks, fallen leaves, stones; and for the hills the
@@ -240,15 +246,20 @@ groundMat.onBeforeCompile = sh => {
 };
 const ground = new THREE.Mesh(gGeo, groundMat); ground.receiveShadow = true; scene.add(ground);
 scene.add(part(new THREE.BoxGeometry(BOARD + 1.6, 1, BOARD + 1.6), new THREE.MeshStandardMaterial({ map: woodTex, roughness: .6 }), 0, -.52, 0));
-{ const t = part(new THREE.BoxGeometry(140, 2, 110), new THREE.MeshStandardMaterial({ map: woodTex, color: 0x9a8a7a, roughness: .7 }), 0, -2.05, 0); t.castShadow = false; scene.add(t); }
+{ const t = part(new THREE.BoxGeometry(140, 2, 110), SCENERY.melt(new THREE.MeshStandardMaterial({ map: woodTex, color: 0x9a8a7a, roughness: 1 })), 0, -2.05, 0); t.castShadow = false; scene.add(t); }
+const landDome = SCENERY.dome(); scene.add(landDome);   // the sky and the hills round the table
 const hemi = new THREE.HemisphereLight(0xeae4d2, 0x3a2c20, .55); scene.add(hemi);
 
 const losMeshes = [];
 const addLos = (o, label, pid) => { o.userData.label = label; o.userData.pid = pid; losMeshes.push(o); };
-const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: .9 }), rockMat = new THREE.MeshStandardMaterial({ map: rockTex, roughness: .95, flatShading: true });
+const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: .9 }), rockMat = new THREE.MeshStandardMaterial({ map: rockTex, roughness: .95, flatShading: true }), cragMat = new THREE.MeshLambertMaterial({ map: rockTex, vertexColors: true, bumpMap: rockTex, bumpScale: .03 });
 const terrG = new THREE.Group(); scene.add(terrG);
 const tAdd = o => { terrG.add(o); return o; };
+/* The plain shapes that block sight (addLos) are not drawn themselves: js/scenery.js draws stones, logs and leaves in the same
+   outline. A shape that is not visible still counts for sight lines, because a Raycaster does not look at .visible. */
+const undrawn = o => { o.visible = false; return o; };
 function wallMeshes(list, kind, pre, th) {
+  const blocks = [], logs = [], hedge = [];
   list.forEach(([x0, z0, x1, z1, h, look], i) => {
     const pid = pre + i, long = (x1 - x0) > (z1 - z0), len = long ? x1 - x0 : z1 - z0, thick = long ? z1 - z0 : x1 - x0, n = Math.max(1, Math.round(len / .45)), seg = len / n;
     for (let j = 0; j < n; j++) {
@@ -256,21 +267,42 @@ function wallMeshes(list, kind, pre, th) {
       const cx = long ? x0 + seg * (j + .5) : (x0 + x1) / 2, cz = long ? (z0 + z1) / 2 : z0 + seg * (j + .5);
       // the blocks overlap a little: a hairline crack between two of them must not let a sight line through
       const m = part(new THREE.BoxGeometry(long ? seg * 1.06 : thick * 1.1, hh, long ? thick * 1.1 : seg * 1.06), look === 'hedge' ? M(th.bush, { flatShading: true, roughness: 1 }) : look === 'barricade' ? M(j % 2 ? 0x7a5a3a : 0x6a4c30, { flatShading: true, roughness: 1 }) : stoneMat, cx, heightAt(cx, cz) + hh / 2 - .05, cz);
-      m.rotation.y = (terrRnd() - .5) * .06; tAdd(m); addLos(m, look || kind, pid);
-      if (look === 'barricade') { const s = part(new THREE.CylinderGeometry(.035, .06, h * 1.5, 5), M(0x6b4a2e, { roughness: 1 }), cx, heightAt(cx, cz) + h * .55, cz); s.rotation.set(long ? (j % 2 ? .6 : -.6) : 0, 0, long ? 0 : (j % 2 ? .6 : -.6)); tAdd(s); }
-      if (look === 'hedge') for (let k = 0; k < 5; k++) { const s = part(new THREE.IcosahedronGeometry(.17 + terrRnd() * .12, 0), M(k % 2 ? th.bush : th.moss, { flatShading: true, roughness: 1 }), cx + (terrRnd() - .5) * seg, heightAt(cx, cz) + h * (.25 + terrRnd() * .65), cz + (terrRnd() < .5 ? -1 : 1) * .14); s.rotation.set(terrRnd() * 3, terrRnd() * 3, 0); tAdd(s); }
-      if (kind === 'ruin' && terrRnd() < .35) tAdd(part(new THREE.BoxGeometry(seg * .9, .06, thick * 1.2), M(th.moss, { roughness: 1 }), cx, heightAt(cx, cz) + hh - .02, cz));
+      m.rotation.y = (terrRnd() - .5) * .06; tAdd(undrawn(m)); addLos(m, look || kind, pid);
+      if (look === 'hedge') hedge.push([cx, heightAt(cx, cz) + hh * .5, cz, 1.05, 0, 1.15]);
+      else if (look !== 'barricade') { const g = m.geometry.parameters; blocks.push({ x: cx, y: m.position.y, z: cz, w: g.width, h: g.height, d: g.depth, ry: m.rotation.y, long, i: j }); }
+      if (look === 'hedge') for (let k = 0; k < 5; k++) { const r = .17 + terrRnd() * .12, x = cx + (terrRnd() - .5) * seg, y = heightAt(cx, cz) + h * (.25 + terrRnd() * .65), z = cz + (terrRnd() < .5 ? -1 : 1) * .14; terrRnd(); terrRnd(); hedge.push([x, y, z, r / .3, 0, 1]); }
+      if (kind === 'ruin') terrRnd();   // the moss is part of the stones now; the roll keeps the heights of the walls after it as they were
     }
+    if (look === 'barricade') logs.push({ x0, z0, x1, z1, h, y: heightAt });
   });
+  if (blocks.length) tAdd(SCENERY.masonry(blocks, th.stone, th.moss, th.cover === 'snow' ? 5 : 1.8, kind === 'ruin' ? .24 : .2, kind === 'ruin' ? 3 : 4));
+  if (logs.length) tAdd(SCENERY.barricade(logs, 5));
+  // scatter rolls too: the seed is put back, so the trees that block sight come out the same with or without a hedge
+  if (hedge.length) { const keep = seed; let i = 0; scatter(hedge.length, SCENERY.bushGeo(), SCENERY.bushMat(th.bush), () => hedge[i++] || null, 1); seed = keep; }
 }
 /* a ledge: a block of rock or masonry with a flat top, its sides rough enough to climb */
 const topMeshes = [];
+/* the flat top: flagstones in the city, snow in the mountains, turf elsewhere */
+function ledgeTopMat(th, w, d) {
+  const rnd = paintRnd(41), city = th.cover === 'city', snow = th.cover === 'snow', tex = canvasTex(512, (x, S) => {
+    const base = new THREE.Color(th.ledgeTop || th.moss).convertLinearToSRGB(), tone = (v, a = 1) => `rgba(${[base.r, base.g, base.b].map(c => Math.min(255, c * 255 * v) | 0).join()},${a})`, ux = S / w, uz = S / d;
+    x.fillStyle = tone(city ? .5 : 1); x.fillRect(0, 0, S, S);
+    if (city) for (let j = 0, z = 0; z < d; j++, z += .62) for (let a = j % 2 ? -.45 : 0; a < w; a += .9) { x.fillStyle = tone(.92 + rnd() * .3); x.fillRect(a * ux + 2, z * uz + 2, .9 * ux - 4, .62 * uz - 4); x.fillStyle = 'rgba(255,250,235,.12)'; x.fillRect(a * ux + 2, z * uz + 2, .9 * ux - 4, 3); }
+    for (let i = 0; i < 420; i++) { const r = 6 + rnd() * 34, a = rnd() * S, b = rnd() * S, g = x.createRadialGradient(a, b, 0, a, b, r), v = snow ? .86 + rnd() * .16 : .6 + rnd() * .7; g.addColorStop(0, tone(v, .3)); g.addColorStop(1, tone(v, 0)); x.fillStyle = g; x.fillRect(a - r, b - r, r * 2, r * 2); }
+    for (let i = 0; i < 9000; i++) { x.fillStyle = tone(snow ? .85 + rnd() * .2 : .55 + rnd() * .85, .5); x.fillRect(rnd() * S, rnd() * S, 2, city || snow ? 2 : 2 + rnd() * 4); }
+  });
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }); m.addEventListener('dispose', () => tex.dispose()); return m;
+}
 function ledgeMeshes(th) {
   topMeshes.length = 0;
   for (const [x0, z0, x1, z1, h] of LEDGES) {
     const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, y = groundAt(cx, cz);
     tAdd(part(new THREE.BoxGeometry(w, h + .5, d), stoneMat, cx, y + h / 2 - .25, cz));
-    const top = tAdd(part(new THREE.BoxGeometry(w + .06, .06, d + .06), M(th.ledgeTop || th.moss, { roughness: 1 }), cx, y + h - .02, cz)); top.castShadow = false; topMeshes.push(top);
+    const sides = [], nx = Math.round(w / .8), nz = Math.round(d / .8);   // dressed stones all round
+    for (const s of [-1, 1]) { for (let i = 0; i < nx; i++) sides.push({ x: x0 + w * (i + .5) / nx, y: y + h / 2 - .06, z: cz + s * (d / 2 - .12), w: w / nx, h: h - .02, d: .3, ry: 0, long: true, i });
+      for (let i = 0; i < nz; i++) sides.push({ x: cx + s * (w / 2 - .12), y: y + h / 2 - .06, z: z0 + d * (i + .5) / nz, w: .3, h: h - .02, d: d / nz, ry: 0, long: false, i }); }
+    tAdd(SCENERY.masonry(sides, th.stone, th.moss, 1.8, .36, 8));
+    const top = tAdd(part(new THREE.BoxGeometry(w + .06, .06, d + .06), ledgeTopMat(th, w, d), cx, y + h - .02, cz)); top.userData.ownMat = true; top.castShadow = false; topMeshes.push(top);
     // footholds: stones sticking out of the sides
     const n = Math.round((w + d) * 1.6);
     for (let i = 0; i < n; i++) {
@@ -284,25 +316,29 @@ const TREE_FADE = [];   // per tree: its meshes and rough size, so a tree in the
 function treeMeshes(th) {
   TREE_FADE.length = 0;
   TREES.forEach(([x, z, kind], i) => {
-    const pid = 't' + i, y = heightAt(x, z), from = terrG.children.length;
+    const pid = 't' + i, y = heightAt(x, z), from = terrG.children.length, seedT = 100 + i;
+    // the plain crown that blocks sight is only drawn while the tree is see-through; otherwise its leaves are (fair)
+    const fair = list => { for (const o of list) tAdd(o).userData.fair = true; };
     const done = () => {   // this tree gets its own materials, so it can fade without the others
-      const parts = terrG.children.slice(from);
+      const parts = terrG.children.slice(from).filter(o => !o.userData.fair); parts.fair = terrG.children.slice(from).filter(o => o.userData.fair);
       for (const o of parts) { o.material = o.material.clone(); o.userData.ownMat = true; }
       TREE_FADE.push({ x, z, y, r: kind === 1 ? 1.8 : kind === 2 ? .6 : 1.6, top: kind === 2 ? 3 : kind === 1 ? 3.6 : 4.8, parts, faded: false });
     };
     if (kind === 2) {   // a dead tree: bare grey trunk and crooked branches
       const tm = M(0x4a443c, { roughness: 1, flatShading: true });
-      const tr = part(new THREE.CylinderGeometry(.1, .28, 2.6, 7), tm, x, y + 1.3, z); tr.rotation.z = (terrRnd() - .5) * .2; tAdd(tr); addLos(tr, 'tree', pid);
+      const tr = part(new THREE.CylinderGeometry(.1, .28, 2.6, 7), tm, x, y + 1.3, z); tr.rotation.z = (terrRnd() - .5) * .2; tAdd(tr); addLos(tr, 'tree', pid); const boughs = [];
       for (let k = 0; k < 4; k++) { const a = k * 1.7 + terrRnd(), L = .9 + terrRnd() * .7, b = part(new THREE.CylinderGeometry(.04, .09, L, 5), tm, x + Math.cos(a) * L * .35, y + 1.5 + k * .3, z + Math.sin(a) * L * .35);
-        b.rotation.set(Math.sin(a) * .9, 0, -Math.cos(a) * .9); tAdd(b); addLos(b, 'tree', pid); }
+        b.rotation.set(Math.sin(a) * .9, 0, -Math.cos(a) * .9); tAdd(b); addLos(b, 'tree', pid);
+        const dir = new V(0, 1, 0).applyEuler(b.rotation); boughs.push({ from: b.position.clone().addScaledVector(dir, L * .1), dir, len: L * .75 }); }
+      fair([SCENERY.twigs(boughs, 0x4a443c, seedT), SCENERY.limbs(x, y, z, 2, 0x4a443c, seedT)]);
       done(); return;
     }
-    const tr = part(new THREE.CylinderGeometry(.16, .3, 2.1, 8), M(th.trunk, { roughness: 1 }), x, y + 1.05, z); tAdd(tr); addLos(tr, 'tree', pid);
+    const tr = part(new THREE.CylinderGeometry(.16, .3, 2.1, 8), M(new THREE.Color(th.trunk).lerp(new THREE.Color(0x6a5c4c), .35).multiplyScalar(1.7).getHex(), { map: SCENERY.barkTex, roughness: 1 }), x, y + 1.05, z), tiers = [], blobs = []; tAdd(tr); addLos(tr, 'tree', pid); fair([SCENERY.limbs(x, y, z, kind, th.trunk, seedT)]);
     if (kind === 0 || kind === 3) [[1.5, 1.5, 1.6], [1.15, 1.35, 2.4], [.78, 1.15, 3.1], [.42, .8, 3.7]].forEach(([r, h, yy], k) => {
-      const c = part(new THREE.ConeGeometry(r, h * 1.3, 9), M(th.leaves[0][(i + k) % 3], { flatShading: true, roughness: .9 }), x, y + yy + .3, z); c.rotation.y = terrRnd() * 3; tAdd(c); addLos(c, 'tree', pid);
-      if (kind === 3) { const s = part(new THREE.ConeGeometry(r * .78, h * .55, 9), M(0xeef2f6, { flatShading: true, roughness: .8 }), x, y + yy + .3 + h * .42, z); s.rotation.y = c.rotation.y; tAdd(s); }
+      const c = part(new THREE.ConeGeometry(r, h * 1.3, 9), M(th.leaves[0][(i + k) % 3], { flatShading: true, roughness: .9 }), x, y + yy + .3, z); c.rotation.y = terrRnd() * 3; tAdd(undrawn(c)); addLos(c, 'tree', pid); tiers.push({ at: c.position, r, h: h * 1.3 });
     });
-    else for (let k = 0; k < 5; k++) { const r = .7 + terrRnd() * .5, a = k * 1.3; const b = part(new THREE.IcosahedronGeometry(r, 1), M(th.leaves[1][k % 3], { flatShading: true, roughness: .9 }), x + Math.cos(a) * .6, y + 2.3 + terrRnd() * .9, z + Math.sin(a) * .6); tAdd(b); addLos(b, 'tree', pid); }
+    else for (let k = 0; k < 5; k++) { const r = .7 + terrRnd() * .5, a = k * 1.3; const b = part(new THREE.IcosahedronGeometry(r, 1), M(th.leaves[1][k % 3], { flatShading: true, roughness: .9 }), x + Math.cos(a) * .6, y + 2.3 + terrRnd() * .9, z + Math.sin(a) * .6); tAdd(undrawn(b)); addLos(b, 'tree', pid); blobs.push({ at: b.position, r }); }
+    fair(kind === 1 ? SCENERY.crown(blobs, th.leaves[1], seedT) : SCENERY.pine(tiers, th.leaves[0], kind === 3, seedT));
     done();
   });
 }
@@ -326,71 +362,65 @@ function seeThroughTrees() {
     if (hide === t.faded && op === t.op) continue;
     const changed = hide !== t.faded;
     t.faded = hide; t.op = op;
+    if (changed) { for (const o of t.parts.fair) o.visible = !hide; for (const o of t.parts) if (o.userData.label && o.geometry.type !== 'CylinderGeometry') o.visible = hide; }
     for (const o of t.parts) { const mt = o.material; mt.transparent = hide; mt.opacity = op; mt.depthWrite = !hide; if (changed) mt.needsUpdate = true; }
   }
 }
-function scatter(N, geo, mat, at, shadow) {   // many small things in one draw call; at() gives [x, y, z, scale] or null
-  const im = new THREE.InstancedMesh(geo, mat, N), dd = new THREE.Object3D(); let n = 0;
+function scatter(N, geo, mat, at, shadow, colour) {   // many small things in one draw call; at() gives [x, y, z, scale] or null
+  const im = new THREE.InstancedMesh(geo, mat, N), dd = new THREE.Object3D(), own = paintRnd(N), tint = new THREE.Color(); let n = 0;
   for (let i = 0; i < N * 5 && n < N; i++) { const p = at(); if (!p) continue;
-    dd.position.set(p[0], p[1], p[2]); dd.rotation.set((terrRnd() - .5) * (p[4] || 0), terrRnd() * 3, (terrRnd() - .5) * (p[4] || 0)); dd.scale.set(p[3], p[3] * (p[5] || 1), p[3]); dd.updateMatrix(); im.setMatrixAt(n++, dd.matrix); }
-  im.count = n; im.castShadow = !!shadow; im.receiveShadow = true; return tAdd(im);
-}
-/* a tuft of grass: seven thin blades leaning outwards. */
-function makeTuft() {
-  const v = []; for (let i = 0; i < 7; i++) { const a = i * .9, c = Math.cos(a), s = Math.sin(a), r = .03 + i % 3 * .02, h = .16 + i % 4 * .045, w = .018;
-    v.push(c * r - s * w, 0, s * r + c * w, c * r + s * w, 0, s * r - c * w, c * (r + .09), h, s * (r + .09)); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g;
+    dd.position.set(p[0], p[1], p[2]); dd.rotation.set((terrRnd() - .5) * (p[4] || 0), terrRnd() * 3, (terrRnd() - .5) * (p[4] || 0)); dd.scale.set(p[3], p[3] * (p[5] || 1), p[3]); dd.updateMatrix(); im.setMatrixAt(n, dd.matrix); im.setColorAt(n++, colour ? tint.set(colour[own() * colour.length | 0]) : tint.setRGB(1 + (own() - .5) * .1, 1, 1 + (own() - .5) * .1).multiplyScalar(.78 + own() * .4)); }
+  im.count = n; im.castShadow = !!shadow; im.receiveShadow = !!shadow; return tAdd(im);   // reading shadows is slow, so only the larger things do
 }
 /* build the chosen map: ground, walls, trees, rocks, water and dressing, and the light that suits it */
 function buildTerrain() {
   const th = MAP.theme;
   for (const c of [...terrG.children]) { terrG.remove(c); c.geometry && c.geometry.dispose(); if (c.userData.ownMat) c.material.dispose(); }
-  losMeshes.length = 0; seed = 7;
+  losMeshes.length = 0; seed = 7; SCENERY.mown();
   if (groundMat.map) groundMat.map.dispose();
   groundMat.map = canvasTex(2048, (x, S) => paintGround(x, S, th)); groundMat.needsUpdate = true;
   const look = GROUND_LOOK[th.cover] || GROUND_LOOK.grass; groundU.hillTop.value.set(look.top); groundU.hillSlope.value.set(look.slope); groundU.hillK.value = look.hill; groundU.hillShade.value = look.shade || 1.5;
   const p = gGeo.attributes.position;
   for (let i = 0; i < p.count; i++) { const h = groundAt(p.getX(i), p.getZ(i)); p.setY(i, h); }
   p.needsUpdate = true; gGeo.computeVertexNormals(); gGeo.computeBoundingSphere(); gGeo.computeBoundingBox();
-  stoneMat.color.set(th.stone); rockMat.color.set(th.stone);
+  stoneMat.color.set(th.stone); rockMat.color.set(th.stone); cragMat.color.set(th.stone);
   const L = th.light; hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2]; sun.color.set(L.sun[0]); sun.intensity = L.sun[1];
-  scene.background.set(L.fog[0]); scene.fog.color.set(L.fog[0]); scene.fog.near = L.fog[1]; scene.fog.far = L.fog[2];
+  SCENERY.land(landDome, th.cover); scene.background.set(L.fog[0]); scene.fog.color.set(L.fog[0]); scene.fog.near = L.fog[1]; scene.fog.far = L.fog[2];
   wallMeshes(WALLS, 'ruin', 'w', th); wallMeshes(LOWWALLS, 'low wall', 'l', th); ledgeMeshes(th);
   for (const d of th.debris || []) for (let i = 0; i < d.n; i++) { const a = terrRnd() * 6.28, x = d.x + Math.cos(a) * (d.rx[0] + terrRnd() * (d.rx[1] - d.rx[0])), z = d.z + Math.sin(a) * (d.rz[0] + terrRnd() * (d.rz[1] - d.rz[0])), s = .12 + terrRnd() * .22;
     if (terrainBlock(x, z, .1)) continue; const r = part(new THREE.DodecahedronGeometry(s), stoneMat, x, heightAt(x, z) + s * .4, z); r.rotation.set(terrRnd() * 3, terrRnd() * 3, 0); tAdd(r); }
   treeMeshes(th);
-  ROCKS.forEach(([x, z, r, tall], i) => { const k = part(new THREE.DodecahedronGeometry(r, 1), rockMat, x, heightAt(x, z) + r * .4 * (tall ? tall / .72 : 1), z); k.scale.set(1, tall || .72, 1); k.rotation.y = terrRnd() * 3; tAdd(k); addLos(k, 'rock', 'r' + i);
-    if (th.snowCaps && r > 1.2) { const s = part(new THREE.DodecahedronGeometry(r * .72, 1), M(0xeef2f6, { roughness: .8 }), x, k.position.y + r * (tall || .72) * .78, z); s.scale.set(1, .4, 1); s.rotation.y = k.rotation.y; tAdd(s); } });
+  ROCKS.forEach(([x, z, r, tall], i) => { const k = part(new THREE.DodecahedronGeometry(r, 1), rockMat, x, heightAt(x, z) + r * .4 * (tall ? tall / .72 : 1), z); k.scale.set(1, tall || .72, 1); k.rotation.y = terrRnd() * 3; tAdd(undrawn(k)); addLos(k, 'rock', 'r' + i); });
+  if (ROCKS.length) tAdd(SCENERY.rocks(losMeshes.filter(o => o.userData.label === 'rock').map(k => ({ x: k.position.x, y: k.position.y, z: k.position.z, r: k.geometry.parameters.radius, tall: k.scale.y, ry: k.rotation.y })), cragMat, th.cover === 'snow' ? 0xeef2f6 : th.moss, th.cover === 'snow' ? 7 : 1.6, 9));
   // water and marsh: a dark glossy skin over the pools, reeds round the edges
-  for (const a of AREAS) {
-    if (a.kind !== 'water' && a.kind !== 'marsh') continue;
-    const m = new THREE.Mesh(new THREE.CircleGeometry(a.r * .92, 28), M(a.kind === 'water' ? th.water || 0x2c5a6e : th.marsh || 0x1f2a22, { roughness: .12, metalness: .1, transparent: true, opacity: a.kind === 'water' ? .55 : .7, depthWrite: false }));
-    m.rotation.x = -Math.PI / 2; m.position.set(a.x, heightAt(a.x, a.z) + .03, a.z); m.receiveShadow = true; m.renderOrder = 1; tAdd(m);
-  }
   const wet = AREAS.filter(a => a.kind === 'water' || a.kind === 'marsh');
-  if (wet.length) scatter(wet.length * 40, new THREE.ConeGeometry(.035, .7, 3), M(th.reeds || 0x6b8a3a, { flatShading: true }), () => {
+  if (wet.length) tAdd(SCENERY.water(wet, a => a.kind === 'water' ? th.water || 0x2c5a6e : th.marsh || 0x1f2a22, heightAt, HALF));
+  if (wet.length) scatter(wet.reduce((n, a) => n + Math.round(a.r * 13), 0), SCENERY.reedGeo(), SCENERY.grassMat(th.reeds || 0x6b8a3a), () => {
     const a = wet[Math.floor(terrRnd() * wet.length)], ang = terrRnd() * 6.28, d = a.r * (.55 + terrRnd() * .5), x = a.x + Math.cos(ang) * d, z = a.z + Math.sin(ang) * d;
-    return Math.abs(x) > 23.6 || Math.abs(z) > 23.6 || terrainBlock(x, z, .1, 1) ? null : [x, heightAt(x, z) + .3, z, .7 + terrRnd() * .7, .4]; });
+    return Math.abs(x) > 23.6 || Math.abs(z) > 23.6 || terrainBlock(x, z, .1, 1) ? null : [x, heightAt(x, z) - .03, z, .6 + terrRnd() * .55, .2]; });
   if (th.wisps) wet.filter((a, i) => i % 2 === 0).forEach(a => { const w = new THREE.Mesh(new THREE.SphereGeometry(.09, 8, 6), M(0xd6f2c8, { emissive: 0x9fe8a0, emissiveIntensity: 1.6 })); w.position.set(a.x + (terrRnd() - .5) * a.r, heightAt(a.x, a.z) + .5 + terrRnd() * .4, a.z + (terrRnd() - .5) * a.r); tAdd(w); });
   const rub = AREAS.filter(a => a.kind === 'rubble');
   if (rub.length) scatter(rub.length * 34, new THREE.DodecahedronGeometry(.2, 0), stoneMat, () => {
     const a = rub[Math.floor(terrRnd() * rub.length)], ang = terrRnd() * 6.28, d = a.r * Math.sqrt(terrRnd()) * .95, x = a.x + Math.cos(ang) * d, z = a.z + Math.sin(ang) * d;
     return terrainBlock(x, z, .1, 1) ? null : [x, heightAt(x, z) + .05, z, .5 + terrRnd() * 1.1, 3, .6]; }, 1);
   const bare = th.bare || [];
-  scatter(th.grassN, new THREE.ConeGeometry(.05, .26, 3), M(th.grass, { flatShading: true }), () => {
+  SCENERY.grows(scatter(th.grassN, SCENERY.tuftGeo(11, .34, .24, 5), SCENERY.grassMat(th.tuft || th.grass), () => {
     const x = (terrRnd() - .5) * (BOARD - 1), z = (terrRnd() - .5) * (BOARD - 1), a = areaAt(x, z);
     if (bare.some(b => Math.hypot((x - b.x) / b.rx, (z - b.z) / b.rz) < 1) || terrainBlock(x, z, .2, 1) || (a && a.kind !== 'wood')) return null;
-    return [x, heightAt(x, z) + .1, z, .6 + terrRnd() * .9, .5]; });
+    return [x, heightAt(x, z) - .02, z, .6 + terrRnd() * .7, .2]; }));
   const woods = AREAS.filter(a => a.kind === 'wood');
-  if (woods.length) scatter(woods.reduce((s, a) => s + Math.round(a.r * 13.5), 0), new THREE.IcosahedronGeometry(.32, 0), M(th.bush, { flatShading: true }), () => {
+  if (woods.length) scatter(woods.reduce((s, a) => s + Math.round(a.r * 13.5), 0), SCENERY.bushGeo(), SCENERY.bushMat(th.bush), () => {
     const a = woods[Math.floor(terrRnd() * woods.length)], ang = terrRnd() * 6.28, d = a.r * (.6 + terrRnd() * .5), x = a.x + Math.cos(ang) * d, z = a.z + Math.sin(ang) * d;
     return terrainBlock(x, z, .3, 1) || Math.abs(x) > 23 || Math.abs(z) > 23 ? null : [x, heightAt(x, z) + .15, z, .6 + terrRnd() * .8, 0, .7]; }, 1);
   /* small dressing, no rules: tufts of grass on open ground, and stones, more of them on the slopes of the hills */
   const free = (x, z, r) => !terrainBlock(x, z, r, 1) && !levelAt(x, z);
-  if (th.tuftN) scatter(th.tuftN, makeTuft(), M(th.tuft || th.grass, { flatShading: true, roughness: 1, side: THREE.DoubleSide }), () => {
+  if (th.tuftN) SCENERY.grows(scatter(th.tuftN * 1.7 | 0, SCENERY.tuftGeo(8, .24, .17), SCENERY.grassMat(th.tuft || th.grass), () => {
     const x = (terrRnd() - .5) * (BOARD - 1), z = (terrRnd() - .5) * (BOARD - 1), a = areaAt(x, z);
     if (a || bare.some(b => b.rx < HALF && Math.hypot((x - b.x) / b.rx, (z - b.z) / b.rz) < 1) || !free(x, z, .2)) return null;
-    return [x, groundAt(x, z) - .02, z, .6 + terrRnd() * .7, .2]; }).receiveShadow = false;   // too thin to see a shadow on, and reading shadows is slow
+    return [x, groundAt(x, z) - .02, z, .6 + terrRnd() * .7, .2]; }));
+  if ((th.flowers || []).length) SCENERY.grows(scatter((th.flowerN || 900) * .45 | 0, SCENERY.flowerGeo(), SCENERY.grassMat(0xffffff), () => {
+    const x = (terrRnd() - .5) * (BOARD - 1), z = (terrRnd() - .5) * (BOARD - 1);
+    return areaAt(x, z) || bare.some(b => Math.hypot((x - b.x) / b.rx, (z - b.z) / b.rz) < 1) || !free(x, z, .2) ? null : [x, groundAt(x, z) - .01, z, .8 + terrRnd() * .6, .4]; }, 0, th.flowers));
   scatter(260, new THREE.DodecahedronGeometry(.1, 0), rockMat, () => {
     const x = (terrRnd() - .5) * (BOARD - 1), z = (terrRnd() - .5) * (BOARD - 1);
     return areaAt(x, z) || !free(x, z, .15) ? null : [x, groundAt(x, z) + .01, z, .4 + terrRnd() * .9, 3, .7]; });
@@ -399,6 +429,7 @@ function buildTerrain() {
     // they lie along the steps of the slope
     if (Math.abs(x) > 23.6 || Math.abs(z) > 23.6 || areaAt(x, z) || !free(x, z, .15) || h < HILL_FOOT * .8 || (h - HILL_FOOT) % HILL_STEP > .1) return null;
     return [x, h + .02, z, .5 + terrRnd() * 1.1, 3, .7]; }, 1);
+  if (th.cover === 'snow' && !reduce) tAdd(SCENERY.snowfall(500, HALF));
   terrG.updateMatrixWorld(true);   // sight lines are traced against these meshes, also before the table is drawn again
 }
 /* choose the battlefield: fills the terrain arrays and rebuilds the table */
