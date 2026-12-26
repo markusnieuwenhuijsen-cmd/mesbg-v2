@@ -124,10 +124,10 @@ async function rollGate(groups, side, title, opt = {}) {
 /* what: 'hero' his own Fate, 'mount' his Mount's, 'rider' his own for his Mount, 'guard' that of the Herald `by` for his King's Champion */
 async function askFate(t, what, by) {
   if (isAI(t.side) || window.WT_TEST_FATE === 'auto') return true;
-  const onMount = what === 'mount' || what === 'rider', pts = what === 'guard' ? by.F : what === 'mount' ? t.mount.F : t.F, wl = onMount ? t.mount.w : t.w;
+  const onMount = what === 'mount' || what === 'rider', pts = what === 'guard' ? by.F : what === 'mount' ? t.mount.F : what === 'hero' ? fateOf(t) : t.F, wl = onMount ? t.mount.w : t.w;
   const whom = onMount ? `${esc(nm(t))}’s ${esc(MOUNTS[t.mount.key].naam)}` : esc(nm(t));
   const r = await ask(`<h3>Spend Fate?</h3><p>${whom} is about to suffer a Wound (${wl} Wound${wl === 1 ? '' : 's'} left).</p>
-    <p>Spend a Fate point${what === 'guard' ? ` of a ${esc(nm(by))} (The Life Guard)` : what === 'rider' ? ` of ${esc(nm(t))}’s own (Horse Lord)` : ''} and roll a D6: on a ${!onMount && what !== 'guard' && flag(t, 'arkenstone') ? '3+ the Wound is prevented, and on a 4+ the Fate point is not spent' : '4+ the Wound is prevented'}. (${pts} Fate left)</p>
+    <p>Spend a Fate point${what === 'guard' ? ` of a ${esc(nm(by))} (The Life Guard)` : what === 'rider' ? ` of ${esc(nm(t))}’s own (Horse Lord)` : ''} and roll a D6: on a ${!onMount && what !== 'guard' && flag(t, 'arkenstone') ? '3+ the Wound is prevented, and on a 4+ the Fate point is not spent' : '4+ the Wound is prevented'}. (${pts} Fate left${what === 'hero' && pts > t.F ? `, ${pts - t.F} of it of his family` : ''})</p>
     <div class="btnrow"><button class="seal" data-v="y">Yes, roll Fate</button><button data-v="n">No, take the Wound</button></div>`, t.side);
   if (r.v !== 'y') log(`${nm(t)} does not spend Fate.`, t.side);
   return r.v === 'y';
@@ -307,6 +307,7 @@ async function woundRoll(o) {
     const th = slainTheoden(o.src.side); if (th && th.slayer === tgt.id) o.failReroll = true;
   }
   if (o.strike && o.src && o.src.uid === 'azog' && armyOf(o.src) === 'GUN' && kwHas(tgt, 'Erebor')) o.failReroll = true;   // "Here ends your filthy bloodline!"
+  if (o.strike && o.src && o.src.side !== tgt.side && willingHeart(o.src)) o.natReroll = true;   // “Loyalty, honour, a willing heart” (Thorin)
   if (o.strike && o.src && gifted(o.src, 'merry_fp', 'pippin_fp')) o.failReroll = true;   // Daggers of the Noldorin
   // Protect the little ones!: Boromir re-rolls failed To Wound rolls in Strikes within 3" of a friendly Fellowship Hobbit
   if (o.strike && o.src && o.src.uid === 'boromir' && hobbitNear(o.src)) o.failReroll = true;
@@ -428,10 +429,10 @@ async function wound(t, part, src, groups, opt = {}) {
     groups.push({ label: `The Life Guard: Fate of a ${nm(h)}`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' });
     if (ok) { log(`The Life Guard: a ${nm(h)} spends Fate and saves ${nm(t)} from a Wound.`, t.side); return; }
   }
-  while (t.F > 0) {
+  while (fateOf(t) > 0) {
     if (!(await askFate(t, 'hero'))) break;
     const need = flag(t, 'arkenstone') ? 3 : 4;   // the Arkenstone passes Fate on a 3+
-    t.F--; let f = d6(); if (flag(t, 'narya') && f < 4) f = d6();
+    spendFate(t); let f = d6(); if (flag(t, 'narya') && f < 4) f = d6();
     if (f < 4 && (flag(t, 'nenya') || flag(t, 'vilya'))) { groups.push({ label: `${flag(t, 'vilya') ? 'Vilya' : 'Nenya'}: ${nm(t)} re-rolls Fate`, side: t.side, dice: [f] }); f = d6(); }
     if (f === 1 && t.gear.mithril) { groups.push({ label: `Mithril Coat: ${nm(t)} re-rolls a Fate roll of 1`, side: t.side, dice: [f] }); f = d6(); }
     if (f < need) f = await askMight(t, f, need, 'Fate roll');
@@ -467,6 +468,7 @@ async function wound(t, part, src, groups, opt = {}) {
     if (src && src.alive && src.side !== t.side && G.phase === 'fight' && G.sides[src.side].key === 'DN') hoardRoll(src, groups);
     // Power from Death (Muzgûr) and Essence Leech (Khamûl): slaying an enemy in Combat gives back a Will point spent earlier
     if (src && src.alive && src.side !== t.side && G.phase === 'fight' && (flag(src, 'powerDeath') || flag(src, 'essenceLeech')) && src.W < (U(src).mwf || [0, 0])[1]) { src.W++; log(`${flag(src, 'powerDeath') ? 'Power from Death' : 'Essence Leech'}: ${nm(src)} regains a Will point.`, src.side); }
+    if (src && src.alive) await chronicler(src, t);
     if (src && src.alive && t.general && flag(src, 'herald')) src.heraldWon = 1;   // Herald of Victory: a 6" banner from now on
     goldDeath(t, src);
     if (src) t.slayer = src.id;   // Unbreakable Bond: the model that slew him is noted
