@@ -224,7 +224,7 @@ function canTarget(c, key, t) {
   if (P.beast && !kwHas(t, 'Beast')) return 'not a Beast';
   if (key === 'collapse' && !inRuins(t)) return 'not in a ruin or among rocks';
   if (key === 'renew' && t.w >= t.wMax && !(isCav(t) && t.mount.w < MOUNTS[t.mount.key].w)) return 'has lost no Wounds';
-  if ((key === 'compel' || key === 'winds') && flag(t, 'immovable')) return 'cannot be moved (Immovable Object)';
+  if ((key === 'winds' || (key === 'compel' && !t.foot)) && flag(t, 'immovable')) return 'cannot be moved (Immovable Object)';
   if (t.engine && !['blackdart', 'blast', 'flameburst', 'collapse'].includes(key)) return 'a Siege Engine ignores every power that does no damage';
   if (key === 'transfix' && flag(t, 'warBeast')) return 'a War Beast is immune to powers that stop it Activating (target its Commander instead)';
   if (edge(c, t) > pw[1]) return `out of range (${pw[1]}″)`;
@@ -378,7 +378,10 @@ async function applyPower(m, key, t, groups) {
       }
       log(`The Wrath of Bruinen throws down ${hit.length} enem${hit.length === 1 ? 'y' : 'ies'}.`, m.side); break;
     }
-    case 'compel': G.compel = { caster: m.id, target: t.id }; if (!isAI(m.side)) flash(`Click where ${nm(t)} must go (max ${fmt(Math.ceil(S(t).mv / 2))}).`); break;
+    case 'compel':
+      // a Hero on a Chariot: the power takes hold of the driver, but the Chariot itself is not moved
+      if (flag(t, 'chariot')) { t.st.compelled = 1; log(`${nm(t)} cannot steer the Chariot this turn.`, m.side); break; }
+      G.compel = { caster: m.id, target: t.id }; if (!isAI(m.side)) flash(`Click where ${nm(t)} must go (max ${fmt(Math.ceil(S(t).mv / 2))}).`); break;
     case 'banish': { const part = await riderOrMount(m, t, P.naam, () => 'rider'); log(`${nm(t)}${part === 'mount' ? '’s ' + MOUNTS[t.mount.key].naam : ''} is struck by the power of Banishment.`, m.side); await wound(t, part, m, groups); break; }
     case 'drain': {
       // a Cavalry model tests with the rider's Courage, so a drained Mount only matters once it is on its own

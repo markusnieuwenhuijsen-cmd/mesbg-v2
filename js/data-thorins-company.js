@@ -52,7 +52,13 @@ Object.assign(UNITS, {
            { id: 'stingring', naam: 'Sting and The One Ring', pts: 5, sting: 1, ring: 1 }],
     look: { kind: 'hobbit', style: 'bilbo', height: 0.86 } },
   gandalf_tc: Object.assign({}, UNITS.gandalf_grey, { kw: ['Wizard', 'Thorin’s Company', 'Infantry', 'Unique'] }),
-  radagast_tc: Object.assign({}, UNITS.radagast, { kw: ['Wizard', 'Thorin’s Company', 'Infantry', 'Unique'], opts: [] })
+  radagast_tc: Object.assign({}, UNITS.radagast, { kw: ['Wizard', 'Thorin’s Company', 'Infantry', 'Unique'], opts: [{ id: 'sleigh', naam: 'Sleigh', pts: 35, chariot: 'radagast_sleigh' }] }),
+  /* Radagast on his Sleigh: one model that joins the two profiles (Rules Manual 2024, p.101). The Sleigh gives Move, Defence and Wounds (its own: 10, 2, 6, 3, 3, 2, 4, 8, 8),
+     he gives his better Fight, Strength, Courage and Intelligence and adds his Attacks. Its base is an oval of 120x92 mm; the table only knows round ones */
+  radagast_sleigh: Object.assign({}, UNITS.radagast, { name: 'Radagast the Brown (Sleigh)', formOnly: 1, pts: 180, base: 106, wide: 92, chariot: 1, impact: [2, 4],
+    kw: ['Wizard', 'Thorin’s Company', 'Chariot', 'Unique'], stats: [10, 5, 4, 4, 3, 4, 4, 3, 4], melee: { type: 'hand' }, opts: [], gear: 'Sleigh, hand weapon, Staff of Power, Sebastian',
+    rules: ['Dominant (3)', 'Chariot', 'Chariot Charge (Sleigh)', 'Woodland Creature', 'Master of Birds', 'Staff of Power', 'Sebastian'],
+    flags: { chariot: 1, immovable: 1, wizard: 1, woodland: 1, masterOfBirds: 1, staffOfPower: 1, sebastian: 1 }, look: { kind: 'dwarf', height: 1.6 } })
 });
 Object.assign(ARMY, {
   TC: {
@@ -75,6 +81,7 @@ Object.assign(ARMY, {
 const FAMILIES = [['balin', 'dwalin'], ['kili', 'fili'], ['bifur', 'bofur', 'bombur'], ['ori', 'nori', 'dori'], ['oin', 'gloin']];
 Object.assign(OPEN_LISTS, { thorin_s_company: 'TC' });
 Object.assign(RULE_TEXT, {
+  'Chariot Charge (Sleigh)': ['The Sleigh must Move if it can. It pivots up to 45° and drives straight ahead up to 10″; after each full 4″ it may pivot again. Every model it touches suffers 2 Strength 4 hits (Cavalry: rider and Mount); a survivor stops it, and it counts as Charging. Difficult Terrain (not a wood) halves its Move, and on a 1 on a D6 it loses a Wound. Driving into an Obstacle costs it three Strength 6 hits. It may instead stand still and turn to face any way.', 1],
   'Throw Stones (8", S2)': ['If the model did not move it may throw a stone (8", S2).', 1],
   '“Loyalty, honour, a willing heart”': ['Friendly Thorin’s Company models within 6" re-roll a natural 1 To Wound when making Strikes. Thorin’s Company Heroes also benefit from his Stand Fast.', 1],
   'Combat Synergy': ['At the start of any phase, before Heroic Actions, Kili and Fili may swap places when they are within 1" of each other. On a turn in which they did, each may re-roll one D6 of a Duel Roll in the Fight Phase.', 1],

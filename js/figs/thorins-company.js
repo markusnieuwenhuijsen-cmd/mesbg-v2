@@ -8,6 +8,7 @@
     bifur: { hero: tc('bifur_f1c8674f') }, bofur: { hero: tc('bofur_8e58afac') }, bombur: { hero: tc('bombur_025a38b3') },
     ori: { hero: tc('ori_fab2c195') }, nori: { hero: tc('nori_8a8699a4') }, dori: { hero: tc('dori_0468e228') },
     oin: { hero: tc('oin_a7ffeb9a') }, gloin: { hero: tc('gloin_7f864c89') },
-    bilbo_tc: { hero: tc('bilbo_tc_dace4d65') }, gandalf_tc: { hero: tc('gandalf_tc_2781f973') }, radagast_tc: { hero: one('radagast/radagast_33e77e2f') }
+    bilbo_tc: { hero: tc('bilbo_tc_dace4d65') }, gandalf_tc: { hero: tc('gandalf_tc_2781f973') }, radagast_tc: { hero: one('radagast/radagast_33e77e2f') },
+    radagast_sleigh: { hero: tc('radagast_sleigh_6da2465a') }   // its base is drawn as the real oval, 120x92 mm
   });
 })();

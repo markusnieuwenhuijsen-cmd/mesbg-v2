@@ -694,7 +694,13 @@ async function activate(m, side, allowCharge, mayWait) {
   const x = E(), G = x.G;
   if (m.traitor && m.alive && !m.prone && !x.canActivate(m, true)) return traitorMove(m, side);
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
-  if (x.flag(m, 'chariot')) return driveChariot(m);
+  if (x.flag(m, 'chariot')) {   // a Wizard on it uses a power before the drive, or after it
+    if (!x.U(m).powers) return driveChariot(m);
+    if (!m.st.cast) await castFor(m, side, true);
+    if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
+    await driveChariot(m); if (m.alive && x.flag(m, 'chariot') && !m.st.cast && G.cur === m.id) await castFor(m, side);
+    x.finishActivation(m); return;
+  }
   if (x.flag(m, 'warBeast')) { const p = !m.st.moved && steerBeast(m, side); if (p) await x.doMove(m, p.x, p.z, true); return; }
   if (x.U(m).powers && !m.st.cast) await castFor(m, side, true);
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;

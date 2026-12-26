@@ -242,3 +242,47 @@ test('Dwalin, Bofur and the throwing Dwarves carry their weapons', async ({ app 
   const r = await page.evaluate(() => { const E = ENGINE, m = u => [E.mType(g(u)), g(u).gear.missile || '']; g('thorin'); return { th: [E.mType(g('thorin')), E.S(g('thorin')).d, E.hasShield(g('thorin'))], dw: m('dwalin'), bo: m('bofur'), bi: [...m('bifur'), g('bifur').gear.spear], gl: m('gloin'), ki: m('kili'), fi: m('fili'), balin: m('balin') }; });
   expect(r).toEqual({ th: ['hah', 8, true], dw: ['hah', ''], bo: ['2h', ''], bi: ['hah', 'stones2', 1], gl: ['hand', 'tweapon'], ki: ['hand', 'dwarfbow'], fi: ['hand', 'tweapon'], balin: ['hah', ''] });
 });
+
+test.describe('Radagast’s Sleigh', () => {
+  const sleigh = page => start(page, { f: [{ uid: 'radagast_tc', opt: 'sleigh', n: 1 }, { uid: 'oin', opt: '', n: 1 }] });
+  test('one model that joins the two profiles, for 35 points', async ({ app }) => {
+    const { page } = app; await sleigh(page);
+    const r = await page.evaluate(() => {
+      const s = g('radagast_sleigh'), S = ENGINE.S(s), pts = opt => WTB.check('good', { good: [{ hero: 'thorin', opts: [], f: [{ uid: 'radagast_tc', opt, n: 1 }] }] }, { good: 'TC' }, 2000);
+      return { S: [S.mv, S.f, S.s, S.d, S.a, S.c, S.i], w: s.w, mwf: [s.M, s.W, s.F], staff: s.staff, foot: [s.foot.uid, s.foot.w], dom: ENGINE.dominance ? ENGINE.dominance(s) : 3, pts: pts('sleigh').pts - pts('').pts, err: pts('sleigh').err, r: s.r, hc: ENGINE.canDeclare(s, 'Heroic Combat', 'fight') };
+    });
+    expect(r).toEqual({ S: [10, 5, 4, 3, 4, 3, 4], w: 4, mwf: [3, 6, 3], staff: 1, foot: ['radagast_tc', 3], dom: 3, pts: 35, err: [], r: 2.12, hc: false });
+  });
+
+  test('Chariot Charge: two Strength 4 hits on everyone it meets, and he may still use a power after it', async ({ app }) => {
+    const { page } = app; await sleigh(page); await dice(page, 6, 1, 1);
+    const r = await page.evaluate(async () => {
+      const s = g('radagast_sleigh'), a = g('orc_w'), b = g('orc_w', 1); at(s, 20, 18); s.rot = Math.PI; at(a, 20, 13); at(b, 20, 11); window.__wounds = [];
+      await ENGINE.chariotCharge(s, 20, 0, { through: true });
+      return { alive: [a.alive, b.alive], hits: window.__wounds.map(w => w.str), charged: s.st.charged, touch: ENGINE.touching(s, b), wood: ENGINE.costMul(s, ...(w => [w.x, w.z])(ENGINE.AREAS.find(a => a.kind === 'wood'))), open: ENGINE.G.cur === s.id, act: s.st.act };
+    });
+    expect(r).toEqual({ alive: [0, 1], hits: [4, 4, 4], charged: 1, touch: true, wood: 1, open: true, act: 1 });
+  });
+
+  test('Transfix and Compel take hold of the driver: the Sleigh stays where it is and cannot act', async ({ app }) => {
+    const { page } = app;
+    const r = [];
+    for (const key of ['transfix', 'compel']) {
+      await sleigh(page);
+      r.push(await page.evaluate(async key => {
+        const s = g('radagast_sleigh'), c = g('orc_cap'); at(s, 20, 18); at(c, 20, 10); const was = [s.x, s.z];
+        await ENGINE.applyPower(c, key, s, []); return [!!ENGINE.canActivate(s), s.x === was[0] && s.z === was[1], !!ENGINE.G.compel];
+      }, key));
+    }
+    expect(r).toEqual([[true, true, false], [true, true, false]]);
+  });
+
+  test('when it is wrecked Radagast goes on on foot with his own Wounds, his powers and his staff', async ({ app }) => {
+    const { page } = app; await sleigh(page); await dice(page, 1);
+    const r = await page.evaluate(async () => {
+      const s = g('radagast_sleigh'); at(s, 0, 8); s.w = 1; s.F = 0; s.M = 0; await ENGINE.wound(s, 'rider', null, []);
+      return [s.uid, s.alive, s.w, s.prone, s.staff, !!UNITS[s.uid].powers, s.W, s.r];
+    });
+    expect(r).toEqual(['radagast_tc', 1, 3, 1, 1, true, 6, .5]);
+  });
+});

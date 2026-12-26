@@ -635,7 +635,7 @@ async function hearingTrumpet(dec, phase, groups, free) {
 }
 /* Healing Herbs (Oin) and Raising Spirits (Bombur): once per turn during his Activation. The Activation counts as going on until another model acts. */
 const inActivation = m => G.phase === 'move' && m.alive && m.side === G.active && !m.fx.transfix && (G.cur === m.id || !canActivate(m, true) || (m.st.act === 2 && G.lastAct === m.id && G.cur == null && !m.st.knocked));
-const herbTargets = m => !flag(m, 'healingHerbs') || m.st.herbs || !inActivation(m) ? [] : alive(m.side).filter(o => isHero(o) && isCompany(o) && o.w < o.wMax && (o === m || touching(o, m)));
+const herbTargets = m => !flag(m, 'healingHerbs') || m.st.herbs || !inActivation(m) ? [] : alive(m.side).filter(o => isHero(o) && isCompany(o) && !flag(o, 'chariot') && o.w < o.wMax && (o === m || touching(o, m)));
 const spiritTargets = m => !flag(m, 'raisingSpirits') || m.st.spirits || !inActivation(m) ? [] : alive(m.side).filter(o => isHero(o) && isCompany(o) && o.W < (U(o).mwf || [0, 0])[1] && edge(o, m) <= 3 + 1e-6);
 async function companyCare(m, kind) {
   const herbs = kind === 'herbs', list = herbs ? herbTargets(m) : spiritTargets(m); if (!list.length) return;

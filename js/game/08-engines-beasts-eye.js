@@ -519,7 +519,7 @@ async function chariotTurn(c, tx, tz, opt = {}) {
   const why = canActivate(c, opt.forAI); if (why) return flash(`${nm(c)}: ${why}.`);
   if (c.st.moved || !await beginActivation(c)) return;
   c.rot = Math.atan2(tx - c.x, tz - c.z); snapRot(c); c.st.moved = .001; undo.length = 0; G.ver++;
-  log(`${nm(c)} stands still and turns.`, c.side); finishActivation(c); if (!opt.quiet) afterAction();
+  log(`${nm(c)} stands still and turns.`, c.side); if (!U(c).powers || c.st.cast) finishActivation(c); if (!opt.quiet) afterAction();
   return true;
 }
 async function chariotCharge(c, tx, tz, opt = {}) {
@@ -556,7 +556,8 @@ async function chariotCharge(c, tx, tz, opt = {}) {
   if (!stopBy && OBSTACLES.includes(path.why)) for (let i = 0; i < 3 && c.alive && flag(c, 'chariot'); i++) await woundRoll({ str: 6, tgt: c, noMight: 1, groups, label: `Crashes into the ${path.why} S6 → ${nm(c)}` });
   await flushThrown(groups);
   if (groups.length) tray('Chariot Charge', groups);
-  finishActivation(c); busy = false;
+  if (!U(c).powers || c.st.cast || !flag(c, 'chariot')) finishActivation(c);   // a caster may still use a power after the drive
+  busy = false;
   if (!opt.quiet) afterAction();
   return true;
 }
