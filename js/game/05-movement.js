@@ -423,7 +423,7 @@ function inZone(side, x, z, r) { const sg = edgeSg(side); return sg * z - r >= H
 function buildFigures() { for (const k in objs) { scene.remove(objs[k]); delete objs[k]; } hitMeshes.length = 0; for (const m of G.models) refigure(m); objSig = ''; updateObjVis(); }
 function refigure(m) {
   if (objs[m.id]) { scene.remove(objs[m.id]); const i = hitMeshes.indexOf(objs[m.id].userData.hit); if (i >= 0) hitMeshes.splice(i, 1); }
-  const g = buildFigure(m); g.position.set(m.x, baseY(m), m.z); g.rotation.y = m.rot; g.visible = !!m.alive;
+  const g = buildFigure(m); g.position.set(m.x, baseY(m), m.z); g.rotation.y = m.rot; g.visible = !!m.alive && !hiddenM(m);
   objs[m.id] = g; scene.add(g); hitMeshes.push(g.userData.hit); setProne(m);
   if (m.ringOn) setGhost(m);
 }

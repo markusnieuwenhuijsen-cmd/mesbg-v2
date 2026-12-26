@@ -139,6 +139,7 @@ const HELMS = {}, SHIELDS = {}, BANNERS = {}, FIGS = {}, RIDERS = {}, BEASTS = {
 const armyKeyOf = m => (window.ENGINE && ENGINE.G && ENGINE.G.sides && ENGINE.G.sides[m.side] ? ENGINE.G.sides[m.side].key : '');
 const STYLES = {
   gondor:        { skin: 0xd9a582, body: 'metal', tabard: 0x1a1c21, trim: 0x8e9399, legs: 0x2a2b2e, boots: 0x3a2a1e, helm: 'gondor', hair: 0x3b2a1e, pauldron: 1 },
+  rangerGondor:  { skin: 0xd9a582, body: 0x4a3a28, tabard: 0x3a4a2e, legs: 0x3a3226, boots: 0x3a2a1e, helm: 'none', hair: 0x3b2a1e, cape: 0x33452c, lining: 0x2a3524, straps: 1 },
   gondorCaptain: { skin: 0xd9a582, body: 'metal', tabard: 0x15171b, emblem: 0xf2f0ea, trim: 0xb9bec4, legs: 0x2a2b2e, boots: 0x3a2a1e, helm: 'gondorCrest', helmMetal: 'silver', hair: 0x3b2a1e, cape: 0x15171b, capeTrim: 0x9aa0a6, lining: 0x22252b, pauldron: 1 },
   king:          { skin: 0xd9a582, body: 'metal', tabard: 0x121318, emblem: 0xd6ad52, emblemCol: 0xd6ad52, trim: 0xc9a24e, legs: 0x23252a, boots: 0x3a281a, helm: 'none', hair: 0x2c2018, cape: 0x14151a, capeTrim: 0xb8913f, lining: 0x1d2a55, crown: 1, beard: .05, pauldron: 1, longHair: 1, gilt: 1 },
   rohan:         { skin: 0xdcae86, body: 0x6a5641, tabard: 0x2f5d32, legs: 0x4a3a2a, boots: 0x3a2a1c, helm: 'rohan', hair: 0xc9a25a, longHair: 1 },

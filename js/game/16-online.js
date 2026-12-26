@@ -3,7 +3,7 @@
 const NETX = { undo: null, lookSel: null };
 const peerSide = () => NET ? other(NET.side) : null;
 function setSelFor(side, id) { if (isHost() && side === peerSide()) rsel = id; else sel = id; }
-const netJSON = () => JSON.stringify(G, (k, v) => (k === 'duel' || k === 'onOver' || k === 'rng') ? undefined : k === 'log' && Array.isArray(v) ? v.slice(0, 60) : v);
+const netJSON = () => JSON.stringify(G, (k, v) => (k === 'duel' || k === 'onOver' || k === 'rng') ? undefined : k === 'treasure' ? -1 : k === 'log' && Array.isArray(v) ? v.slice(0, 60) : v);
 let snapT = 0;
 function netSnapSoon() { if (!isHost() || snapT) return; snapT = setTimeout(netSnapNow, 30); }
 function netSnapNow() {
@@ -157,6 +157,7 @@ window.WTGAME = {
 
 /* Engine interface for the NPC */
 window.ENGINE = {
+  unlikelyAllies, spoilsPieces, spoilsSpots, pieceGap, pieceAt, pieceName, treasureDue, hideTreasure, autoTreasure, depHide, searchable, searchTerrain, spoilsVP, fielded,
   canLore, loreTarget, loremaster, aimLore, loreMod, lastStandDefence,
   dwarfMirrors, mirrorWhy, setDwarfMirror, depPlaceMirror, autoDwarfMirrors, removeDwarfMirrors, byDwarfMirror,
   canAmbush, ambushPieces, ambushPlans, ambushMen, ambushEdge, mercenaryAmbush, nextMove, clickAt,

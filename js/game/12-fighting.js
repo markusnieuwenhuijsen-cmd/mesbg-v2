@@ -1391,7 +1391,7 @@ async function endPhase() {
   willOfEvilEnd();
   await greatEyeRing();
   for (const s of ['good', 'evil']) { const left = alive(s); if (left.length === 1 && left[0].ringOn && !flag(left[0], 'notAwoken')) kill(left[0], 'succumbs to the Ring and is lost (My Precious!)'); }
-  const low = ['good', 'evil'].filter(s => standing(s) <= G.sides[s].start * .25 || !standing(s));
+  const low = ['good', 'evil'].filter(s => standing(s) <= G.sides[s].start * .25 || !fielded(s));
   for (const m of alive().filter(m => m.fx.enrage)) { const groups = []; log(`The rage leaves ${nm(m)}.`, m.side); await wound(m, 'rider', null, groups); tray('Enrage Beast', groups); }
   for (const m of alive()) Object.assign(m.fx, { transfix: 0, hstrike: 0, hstrikeDue: 0, hstrength: 0, hdefence: 0, hresolve: 0, forFrodo: 0, haccuracy: 0, hmarch: 0, hchannel: 0, bladewrath: 0, enrage: 0, enchant: 0, hymn: 0, lay: 0, callous: 0, callousRisk: 0, meat: 0 });
   await paralyseRecover();
@@ -1424,7 +1424,7 @@ function scoreVP() {
       if (broken(e)) add(broken(s) ? 1 : 3, broken(s) ? 'enemy Broken' : 'enemy Broken, we are not');
       if (G.scen === 'destroy_supplies') { if (!bn(e)) add(2, 'enemy has no banner left'); if (bn(s) > bn(e)) add(2, 'more banners than the enemy'); else if (bn(s)) add(1, 'own banner still flying'); }
     }
-    goldVP(vp, rows); reclaimVP(vp, rows);
+    goldVP(vp, rows); reclaimVP(vp, rows); spoilsVP(vp, rows);
     return { vp, rows };
   }
   for (const s of ['good', 'evil']) {
@@ -1437,7 +1437,7 @@ function scoreVP() {
     if (standing(e) <= G.sides[e].start * .25) add(3, 'enemy reduced to 25%');
     add(Math.min(3, G.models.filter(m => m.side === e && isHero(m) && !m.alive && !m.reserve).length), 'enemy Heroes slain');
   }
-  goldVP(vp, rows); reclaimVP(vp, rows);
+  goldVP(vp, rows); reclaimVP(vp, rows); spoilsVP(vp, rows);
   return { vp, rows };
 }
 /* ---------- the Book of Battles ---------- */
@@ -1462,7 +1462,7 @@ function recordBattle() {
 function finishGame() {
   const { vp, rows } = scoreVP();
   let win = vp.good === vp.evil ? null : vp.good > vp.evil ? 'good' : 'evil';
-  if (!standing('good')) win = 'evil'; if (!standing('evil')) win = 'good';
+  if (!fielded('good')) win = 'evil'; if (!fielded('evil')) win = 'good';
   G.over = { win, vp, rows, notes: ['good', 'evil'].map(unbrokenWhy).filter(Boolean) }; G.phase = 'over';
   recordBattle(); if (!G.training && !G.lesson) dropSave();
   log(win ? `${SIDE[win].naam} wins the battle, ${vp[win]} to ${vp[other(win)]} Victory Points.` : `A draw: ${vp.good} to ${vp.evil}.`, win || '');

@@ -27,6 +27,8 @@ window.WT_U = U;   // the upgraded profile of a model, for the figures (models.j
 const alive = s => G.models.filter(m => m.alive && (!s || m.side === s));
 /* models still in the fight, counting the Watcher waiting below */
 const standing = s => G.models.filter(m => armySide(m) === s && !m.engine && (m.alive || m.reserve)).length;
+/* models that are, or can still come, on the table: one that left with the treasure (Spoils of War) is no casualty, but it does not come back */
+const fielded = s => G.models.some(m => armySide(m) === s && !m.engine && (m.alive || (m.reserve && !m.leftWith)));
 const isDM = s => G && G.sides && G.sides[s] && G.sides[s].key === 'DM';
 /* Drums in the Deep (army bonus): declared once per game at the start of a Move Phase, it lasts until that turn's End Phase */
 /* The Army of Gundabad: The Horn of Gorgoroth (this turn) and the banner raised on the signal tower (until the End Phase) */
@@ -141,6 +143,7 @@ function outnumbered(m) {
 /* Hatred (X): +1 To Wound in Strikes against X. The Age of Men is Over: Mordor Orcs within 3" of Gothmog have Hatred (Man) */
 function hatredOf(w, t) {
   if (U(w).flags.hatred && [].concat(U(w).flags.hatred).some(k => kwHas(t, k))) return 1;   // one people or several (Kalazâl, Múrin's blade)
+  if (armyOf(w) === 'EE' && kwHas(t, 'Easterling')) return 1;   // Campaign in Rhûn (Expedition to the East)
   if (kwHas(t, 'Man') && kwHas(w, 'Mordor Orc') && alive(w.side).some(g => flag(g, 'ageOfMen') && edge(g, w) <= 3)) return 1;
   return 0;
 }

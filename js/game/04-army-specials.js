@@ -422,6 +422,88 @@ function reclaimVP(vp, rows) {
     if (held(s) > held(other(s)) && n > 0) { vp[s] += n; rows[s].push(['Reclaim Moria: more objectives than the enemy', n]); }
   }
 }
+/* ================= Expedition to the East ================= */
+/* Unlikely Allies: a Dwarf within 1" of a Gondor model, or the other way round, re-rolls a natural 1 To Wound */
+const unlikelyAllies = m => armyOf(m) === 'EE' && [['Dwarf', 'Gondor'], ['Gondor', 'Dwarf']].some(([a, b]) => kwHas(m, a) && alive(m.side).some(o => o !== m && kwHas(o, b) && !hiddenM(o) && edge(o, m) <= 1 + 1e-6));
+/* Spoils of War: the opponent secretly hides a treasure in a piece of terrain before anybody deploys; a model that ends its Activation touching a piece may
+   search it. G.sides[s] keeps `treasure` (the number of the piece in spoilsPieces), `searched` (the pieces found empty) and `spoils` (1 once it is found).
+   A piece is a wood with its trees, a stretch of marsh, water or rubble, a hill, or walls, rocks and ledges that stand close together. */
+let spoilsMemo = { map: null, list: [] };
+function spoilsPieces() {
+  if (spoilsMemo.map === MAP) return spoilsMemo.list;
+  const gap = (a, b) => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.z0 - b.z1, b.z0 - a.z1)) - a.r - b.r;
+  const box = w => ({ x0: w[0], z0: w[1], x1: w[2], z1: w[3], r: 0 }), disc = (x, z, r) => ({ x0: x, z0: z, x1: x, z1: z, r });
+  const join = (parts, near) => { const gs = []; for (const s of parts) { const hit = gs.filter(g => g.some(o => gap(o, s) <= near)); for (const g of hit) gs.splice(gs.indexOf(g), 1); gs.push([s].concat(...hit)); } return gs; };
+  const out = [], add = (kind, groups) => { for (const parts of groups) out.push({ kind, parts }); };
+  for (const kind of ['wood', 'marsh', 'water', 'rubble']) add(kind, join(AREAS.filter(a => a.kind === kind).map(a => disc(a.x, a.z, a.r)), .1));
+  add('hill', HILLS.map(h => [disc(h.x, h.z, h.r)]));
+  const solid = WALLS.map(w => Object.assign(box(w), { k: 'ruins' })).concat(LEDGES.map(w => Object.assign(box(w), { k: 'rock shelf' })), LOWWALLS.map(w => Object.assign(box(w), { k: 'low wall' })), ROCKS.map(([x, z, r]) => Object.assign(disc(x, z, r), { k: 'rocks' })));
+  for (const parts of join(solid, 1.5)) out.push({ kind: ['ruins', 'rock shelf', 'low wall', 'rocks'].find(k => parts.some(p => p.k === k)), parts });
+  add('tree', TREES.filter(([x, z]) => !areaAt(x, z) && !solid.some(o => gap(o, disc(x, z, .35)) <= 1.5)).map(([x, z]) => [disc(x, z, .35)]));
+  // a piece that no base can reach is no fair hiding place
+  const list = out.filter(p => spoilsSpots(p, .5).some(([x, z]) => Math.abs(x) <= HALF - .5 && Math.abs(z) <= HALF - .5 && !terrainBlock(x, z, .5, 1)));
+  list.forEach((p, i) => { p.id = i; });
+  spoilsMemo = { map: MAP, list }; return list;
+}
+/* how far a base is from a piece (0 or less: it touches it) */
+const pieceGap = (p, x, z, r) => Math.min(...p.parts.map(s => Math.hypot(Math.max(0, s.x0 - x, x - s.x1), Math.max(0, s.z0 - z, z - s.z1)) - s.r - r));
+const TOUCH_T = .12;   // a base cannot stand closer than .05″ to a wall
+/* spots round a piece from which a base of radius r touches it */
+function spoilsSpots(p, r) {
+  const out = [], o = r + .08;
+  for (const s of p.parts) {
+    if (s.r) { const R = s.r + o - .02, n = Math.max(8, Math.ceil(R * 2.5)); for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; out.push([s.x0 + Math.sin(a) * R, s.z0 + Math.cos(a) * R]); } continue; }
+    const nx = Math.max(1, Math.round((s.x1 - s.x0) / 1.5)), nz = Math.max(1, Math.round((s.z1 - s.z0) / 1.5));
+    for (let i = 0; i <= nx; i++) { const x = s.x0 + (s.x1 - s.x0) * i / nx; out.push([x, s.z0 - o], [x, s.z1 + o]); }
+    for (let i = 0; i <= nz; i++) { const z = s.z0 + (s.z1 - s.z0) * i / nz; out.push([s.x0 - o, z], [s.x1 + o, z]); }
+  }
+  return out;
+}
+/* "the wood in the north-west", north being the far edge of the table */
+function pieceName(p, where) {
+  const n = { hill: 'hill', tree: 'lone tree', water: 'water' }[p.kind] || p.kind; if (!where) return 'the ' + n;
+  const cx = p.parts.reduce((s, o) => s + (o.x0 + o.x1) / 2, 0) / p.parts.length, cz = p.parts.reduce((s, o) => s + (o.z0 + o.z1) / 2, 0) / p.parts.length;
+  const ns = cz < -5 ? 'north' : cz > 5 ? 'south' : '', we = cx < -5 ? 'west' : cx > 5 ? 'east' : '';
+  return `the ${n} in the ${ns && we ? ns + '-' + we : ns || we || 'middle'}`;
+}
+/* the army whose treasure is still to be hidden; the opponent hides it */
+const treasureDue = () => ['good', 'evil'].find(s => G.sides[s].key === 'EE' && G.sides[s].treasure == null && spoilsPieces().length) || null;
+/* the piece of terrain at or within 1" of this spot */
+const pieceAt = (x, z) => spoilsPieces().map(p => ({ p, d: pieceGap(p, x, z, 0) })).filter(o => o.d <= 1).sort((a, b) => a.d - b.d).map(o => o.p)[0] || null;
+function hideTreasure(side, id) {
+  G.sides[side].treasure = id; G.ver++;
+  log(`Spoils of War: ${SIDE[other(side)].naam} has secretly hidden a treasure in a piece of terrain.`, other(side));
+}
+/* the NPC, or a battle in which nobody was asked: any piece, so that there is nothing to guess */
+function autoTreasure() { for (let s = treasureDue(); s; s = treasureDue()) hideTreasure(s, Math.floor(Math.random() * spoilsPieces().length)); }
+async function depHide(x, z) {
+  const D = G.dep, side = treasureDue(); if (!D || D.stage !== 'treasure' || !side || D.asking) return;
+  const p = pieceAt(x, z); if (!p) return flash('Click a piece of terrain: a wood, a hill, ruins, a wall or a rock.');
+  const g0 = G; D.asking = 1;
+  const r = await ask(`<h3>Spoils of War</h3><p>Hide the treasure in <b>${pieceName(p, 1)}</b>? Do not let the other player see your choice.</p><div class="btnrow"><button class="seal" data-v="y">Hide it here</button><button data-v="n">Choose another place</button></div>`, D.who);
+  if (G !== g0 || G.phase !== 'deploy') return; D.asking = 0;
+  if (r.v === 'y') { hideTreasure(side, p.id); clearG(prevG); depContinue(); } else refresh();
+}
+/* the pieces that this model may search now: it touches them, nobody has searched them yet, and it is not Engaged in Combat */
+function searchable(m) {
+  const sd = G.sides[m.side]; if (sd.key !== 'EE' || armyOf(m) !== 'EE' || sd.treasure == null || sd.spoils || m.st.searched || !inActivation(m) || engaged(m)) return [];
+  return spoilsPieces().filter(p => !(sd.searched || []).includes(p.id) && pieceGap(p, m.x, m.z, m.r) <= TOUCH_T);
+}
+async function searchTerrain(m, id) {
+  const p = searchable(m).find(o => o.id === id), sd = G.sides[m.side]; if (!p) return false;
+  if (!m.st.act && !await beginActivation(m)) return false;
+  if (!searchable(m).includes(p)) return false;
+  m.st.searched = 1; finishActivation(m); undo.length = 0; G.ver++;
+  if (sd.treasure !== id) { (sd.searched = sd.searched || []).push(id); log(`Spoils of War: ${nm(m)} searches ${pieceName(p, 1)} and finds nothing.`, m.side); refresh(); return true; }
+  sd.spoils = 1; m.leftWith = 1; m.alive = 0; m.reserve = 1; if (sel === m.id) sel = null;   // reserve: neither a casualty nor on the table
+  G.powers = G.powers.filter(q => q.caster !== m.id); visLeave(m);
+  log(`Spoils of War: ${nm(m)} finds the treasure in ${pieceName(p, 1)} and leaves to bring it home!`, m.side); refresh(); return true;
+}
+function visLeave(m) { const g = objs[m.id]; if (g) g.visible = false; m.x = 1000 + m.id * 3; m.z = 1000; }
+/* Spoils of War: 2 Victory Points more, never above 20 */
+function spoilsVP(vp, rows) {
+  for (const s of ['good', 'evil']) if (G.sides[s].spoils) { const n = Math.min(2, 20 - vp[s]); if (n > 0) { vp[s] += n; rows[s].push(['Spoils of War: the treasure was found', n]); } }
+}
 /* ================= Moria, Dragons of the North, Desolator of the North ================= */
 /* Protect the Nest: one Nest Marker for each Cave Drake, placed by its player (here during deployment) anywhere on the table */
 function placeNests() {

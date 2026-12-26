@@ -31,7 +31,8 @@ function rollOff(title) {
 }
 function depStart() {
   if (!G || !G.guide) return;
-  G.dep = { stage: G.scen === 'domination' ? 'objectives' : 'zone', who: 'good', cur: null, done: { good: [], evil: [] } };
+  const due = treasureDue(), next = G.scen === 'domination' ? 'objectives' : 'zone';
+  G.dep = { stage: due ? 'treasure' : next, next, who: due ? other(due) : 'good', cur: null, done: { good: [], evil: [] } };
   for (const m of G.models) m.undeployed = 1;
   depContinue();
 }
@@ -71,6 +72,10 @@ const askRollOff = async (D, title) => { D.asking = 1; await rollGate(null, 'any
 async function depContinue() {
   const g0 = G; if (!G || G.phase !== 'deploy' || !G.dep || G.dep.asking) return;
   const D = G.dep, alive0 = () => G === g0 && G.phase === 'deploy';
+  if (D.stage === 'treasure') {   // Spoils of War (Expedition to the East): before anything else
+    if (treasureDue()) { D.who = other(treasureDue()); return refresh(); }
+    D.stage = D.next; D.who = 'good';
+  }
   if (D.stage === 'objectives') {
     if (G.obj.length < 5) {
       if (!D.objWin) { if (gateFor('any').length) await askRollOff(D, 'Roll-off: placing the objectives'); if (!alive0()) return; const r = rollOff('Domination · placing objectives'); D.objWin = r.win; D.who = r.win; log(`${SIDE[r.win].naam} wins the roll-off (${r.g} against ${r.e}) and places the second objective; the players then take turns.`, r.win); }
@@ -234,6 +239,7 @@ function removeDwarfMirrors() {
 function depHint() {
   const D = G.dep, w = D.cur ? D.cur.side : D.who, who = w ? SIDE[w].naam : '';
   if (D.stage === 'objectives') return `Domination: ${who} places objective ${G.obj.length + 1} of 5. Click a spot at least 12″ from the other objectives and 6″ from every table edge.`;
+  if (D.stage === 'treasure') return `Spoils of War: ${who} secretly hides a treasure. Click the piece of terrain it lies in; the other player should look away.`;
   if (D.stage === 'mirrors') return `Dwarven Mirrors: ${who} sets down mirror ${(G.sides[D.who].mirrorsUp || 0) + 1} of ${MIRRORS}. Click any spot outside the enemy deployment zone. Friends within 6″ of a mirror are harder to hit.`;
   if (D.stage === 'zone') return `${who} won the deployment roll-off and picks a deployment zone.`;
   if (D.stage === 'warbands' && D.cur && D.tr && D.cur.side !== G.models[D.tr.hero].side && D.cur.wb === D.tr.wb) return `A Traitor Within: place ${nm(G.models[D.tr.id])} within 6″ of ${nm(G.models[D.tr.hero])}, inside the enemy deployment zone. Press the button when he stands where you want him.`;

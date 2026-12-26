@@ -193,6 +193,28 @@ function objValue(m, x0, z0, side) {
   return v;
 }
 
+/* Spoils of War (Expedition to the East): two Warriors a turn walk to the nearest pieces of terrain that nobody has searched. The NPC does not look where
+   the treasure lies: it only knows which pieces turned out to be empty. Heroes and banner bearers stay with the army. */
+const mayLeave = m => { const x = E(); return !x.isHero(m) && !m.gear.banner && !m.general; };
+let spoilsPlan = { g: null, key: '', to: {} };
+function spoilsTargets(side) {
+  const x = E(), G = x.G, sd = G.sides[side]; if (sd.key !== 'EE' || sd.treasure == null || sd.spoils) return {};
+  const done = sd.searched || [], key = side + G.turn + ':' + done.length; if (spoilsPlan.g === G && spoilsPlan.key === key) return spoilsPlan.to;
+  const to = {}, ps = x.spoilsPieces().filter(p => !done.includes(p.id)), foes = x.foesOf(side), pairs = [];
+  for (const m of x.alive(side)) if (mayLeave(m) && !x.engaged(m)) for (const p of ps) pairs.push({ m, p, d: Math.max(0, x.pieceGap(p, m.x, m.z, m.r)) + (foes.some(e => x.pieceGap(p, e.x, e.z, e.r) < 5) ? 8 : 0) });
+  pairs.sort((a, b) => a.d - b.d);
+  for (const c of pairs) { if (Object.keys(to).length >= 2) break; if (to[c.m.id] == null && !Object.values(to).includes(c.p.id)) to[c.m.id] = c.p.id; }
+  spoilsPlan = { g: G, key, to }; return to;
+}
+function spoilsValue(m, x0, z0, side) {
+  const x = E(), sd = x.G.sides[side]; if (sd.key !== 'EE' || sd.spoils) return 0;
+  const id = spoilsTargets(side)[m.id]; if (id == null) return 0;
+  const d = Math.max(0, x.pieceGap(x.spoilsPieces()[id], x0, z0, m.r));
+  return d <= .12 ? 4.5 : 3.5 * Math.max(0, 1 - d / 40);
+}
+/* at the end of his Activation a Warrior searches the terrain he touches */
+async function searchFor(m) { const x = E(); if (x.G.sides[m.side].key !== 'EE' || !m.alive || !mayLeave(m)) return; const p = x.searchable(m)[0]; if (p) await x.searchTerrain(m, p.id); }
+
 /* ---------- stance: how hard the whole army presses ---------- */
 let stanceCache = { key: '', v: 1 };
 function stance(side) {
@@ -298,11 +320,12 @@ function posValue(m, x0, z0, side, cost) {
   if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || 3))) v += .2;
   else if (x.kwHas(m, 'Dwarf') && fr.some(o => x.flag(o, 'duBekar') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 3)) v += .2;   // Du Bekar (Thorin)
   else if (x.G.sides[side].key === 'AT' && fr.some(o => o.uid === 'thror' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 6)) v += .2;   // Army of Thrór: he counts as a banner
+  if (x.G.sides[side].key === 'EE' && fr.some(o => x.kwHas(o, x.kwHas(m, 'Dwarf') ? 'Gondor' : 'Dwarf') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 1)) v += .2;   // Unlikely Allies
   if (x.G.sides[side].key === 'DE' && fr.some(o => x.kwHas(o, x.kwHas(m, 'Dale') ? 'Erebor' : 'Dale') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 1)) v += .2;   // Long-standing Alliance
   if (x.flag(m, 'shieldwall') && m.gear.shield && fr.filter(o => x.flag(o, 'shieldwall') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1).length >= 2) v += .35;
   if (x.isCav(m) && x.inDifficult(x0, z0)) v -= .8;   // cavalry keep out of woods, marsh, water and rubble
   v -= lightningRisk(m, x0, z0, side, dN);
-  v += objValue(m, x0, z0, side);
+  v += objValue(m, x0, z0, side) + spoilsValue(m, x0, z0, side);
   v += lorienValue(m, x0, z0, side);
   return v;
 }
@@ -334,6 +357,8 @@ function candidates(m, side) {
     const px = o.x + Math.sin(a * Math.PI / 4) * (o.r + m.r + .05), pz = o.z + Math.cos(a * Math.PI / 4) * (o.r + m.r + .05);
     if (Math.hypot(px - m.x, pz - m.z) <= budget) out.push([px, pz, 'supply']);
   }
+  const goal = spoilsTargets(side)[m.id];   // the nearest spots against the terrain he is to search
+  if (goal != null) { const near = x.spoilsSpots(x.spoilsPieces()[goal], m.r).map(([a, b]) => [a, b, Math.hypot(a - m.x, b - m.z)]).sort((a, b) => a[2] - b[2]); if (near.length) targets.push([near[0][0], near[0][1]]); for (const [a, b, d] of near.slice(0, 10)) if (d <= budget) out.push([a, b, 'spoils']); }
   const lv = LEVELS[brain.level] || LEVELS.veteran, dense = training ? .6 : lv.cands;
   const scales = dense >= 1 ? [1, .66, .33] : [1, .5];
   const offs = dense >= 1.3 ? [0, .45, -.45, .9, -.9] : dense >= 1 ? [0, .5, -.5] : [0, .6];
@@ -753,6 +778,7 @@ async function activate(m, side, allowCharge, mayWait) {
   if (m.alive && x.fireOK && x.fireOK(m)) await x.getFire(m);
   // a caster that found nothing worth casting before moving tries again from its new spot
   if (m.alive && x.U(m).powers && !m.st.cast && x.G.cur === m.id) await castFor(m, side);
+  await searchFor(m);
   x.finishActivation(m);
 }
 
