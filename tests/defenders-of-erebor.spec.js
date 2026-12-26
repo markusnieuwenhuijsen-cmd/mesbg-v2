@@ -76,7 +76,7 @@ test('every figure has its sculpt', async ({ app }) => {
     'dale_knight,spear,true', 'dale_knight,spear,true', 'bard2,hero,true', 'dale_captain,hero,true']);
 });
 
-/* one Strike of Strength 4 against an Orc: Defence 5 needs a 5+. Returns [did it wound, how many dice were used] */
+/* one Strike of Strength 4 against an Orc: Defence 4 needs a 4+. Returns [did it wound, how many dice were used] */
 const strike = async (page, uid, d, n = 0) => { await dice(page, ...d); const ok = await page.evaluate(([uid, n]) => ENGINE.woundRoll({ src: g(uid, n), str: 4, tgt: g('orc_w'), groups: [], label: 'x', strike: 1, noMight: 1 }), [uid, n]); return [ok, d.length - await diceLeft(page)]; };
 
 test('Long-standing Alliance: 1s To Wound are re-rolled within 1″ of the other people', async ({ app }) => {
@@ -96,10 +96,10 @@ test('Wall of Blades: +1 To Wound only against a model that Charged him this tur
     const G = ENGINE.G; at('dale_knight', 0, 15); at('dale_knight', 0, 21, 1); at('bard2', 9, 15); const o = at('orc_w', 0, 11); o.w = o.wMax = 99; o.rot = 0;
     G.active = 'evil'; await ENGINE.doCharge(o, g('dale_knight'));
   });
-  expect(await strike(page, 'dale_knight', [4])).toEqual([true, 1]);
-  expect((await strike(page, 'dale_knight', [4], 1))[0]).toBe(false);   // the other Knight was not Charged
-  expect((await strike(page, 'bard2', [4]))[0]).toBe(false);
-  await page.evaluate(() => { g('orc_w').st = {}; }); expect((await strike(page, 'dale_knight', [4]))[0]).toBe(false);   // the next turn
+  expect(await strike(page, 'dale_knight', [3])).toEqual([true, 1]);
+  expect((await strike(page, 'dale_knight', [3], 1))[0]).toBe(false);   // the other Knight was not Charged
+  expect((await strike(page, 'bard2', [3]))[0]).toBe(false);
+  await page.evaluate(() => { g('orc_w').st = {}; }); expect((await strike(page, 'dale_knight', [3]))[0]).toBe(false);   // the next turn
   expect(errors).toEqual([]);
 });
 
@@ -143,7 +143,7 @@ const brandFights = async (page, n, rolls) => {
 
 test('Stoic Fighter: surrounded, Brand re-rolls one Duel dice and one To Wound roll', async ({ app }) => {
   const { page, errors } = app;
-  // a shield: first the question of Shielding. Duel 3 2 2 against 4 1 1 1: the lowest dice becomes a 6. Strikes, S4 against D5 needs a 5+: 2 is re-rolled into 5, then 3 and 3 fail
+  // a shield: first the question of Shielding. Duel 3 2 2 against 4 1 1 1: the lowest dice becomes a 6. Strikes, S4 against D4 needs a 4+: 2 is re-rolled into 5, and the 3s fail
   await brandFights(page, 4, [3, 2, 2, 4, 1, 1, 1, 6, 2, 5, 3, 3, 3, 3]);
   expect(await page.evaluate(() => window.__trap)).toBe(true);
   await page.locator('#modal [data-v="go"]').click();
