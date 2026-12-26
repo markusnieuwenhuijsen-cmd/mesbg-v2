@@ -828,6 +828,14 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     const hurt = Math.max(0, ...struck.filter(o => o.alive).map(o => Math.min(1, attacksOf(w, false, [o]) * pW(strengthOf(w), x.partD(o, 'rider')) / Math.max(1, o.w)) * value(o, w.side)));
     return .5 * .4 * value(t, w.side) > hurt ? t : null;
   },
+  /* Bifur's Embedded Axe: only while the axe is still stuck, and only when a headbutt wounds about as well as his Strikes would */
+  headbutt(w, struck, trapped, D) {
+    const x = E(); if (w.axeFree) return null;
+    const two = D.use2h[w.id] ? 1 : 0, str = strengthOf(w), hit = (t, s, n) => 1 - Math.pow(1 - pW(s, x.partD(t, 'rider')), n);
+    const t = struck.filter(o => o.alive).sort((a, b) => hit(b, 4, 1) - hit(a, 4, 1))[0]; if (!t) return null;
+    const own = Math.max(...struck.filter(o => o.alive).map(o => hit(o, str + two, x.S(w).a * (trapped.has(o.id) ? 2 : 1))));
+    return hit(t, 4, 1) >= own * .6 && t.w <= 1 ? t : null;
+  },
   /* Strikes after a won Duel: each striker in turn picks the target where its Strikes add the most to the
      chance of slaying something worth having, counting what the strikers before it will already do. */
   strikeAim(list, trapped, side) {
@@ -1033,8 +1041,11 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       if (phase === 'move') {
         if (G.sides[side].broken) score('Heroic Resolve', 2);
         // Might wins fights: march only while the enemy is still two moves away and a Might point is left for the fighting
+        // March to the Lonely Mountain (Thorin's Company): paid with Will, by one Dwarf for everybody around him
+        const byWill = opts.includes('Heroic March') && x.marchWill(m, 'Heroic March');
+        if (dN > x.S(m).mv * 2 + 2 && byWill) { if (x.will(m) >= 2 && !m.fx.hmarch && !Object.entries(dec).some(([i, h]) => h === 'Heroic March' && x.edge(G.models[i], m) <= 5)) dec[m.id] = 'Heroic March'; continue; }
         if (dN > x.S(m).mv * 2 + 2 && (x.might(m) >= 2 || x.heroicCost(m, 'Heroic March') === 0)) score('Heroic March', 1.1);
-        if (G.priority !== side && dN <= x.moveBudget(m) + 1) score('Heroic Move', 1.3);
+        if (G.priority !== side && dN <= x.moveBudget(m) + 1) { if (m.st.freeMove && opts.includes('Heroic Move')) { dec[m.id] = 'Heroic Move'; continue; } score('Heroic Move', 1.3); }
         if (x.U(m).powers && x.will(m) >= 1 && dN <= 14) score('Heroic Channelling', .9 * W(side, 'magic'));
       } else if (phase === 'shoot') {
         const shooters = x.alive(side).filter(o => o.gear.missile && x.edge(o, m) <= 6).length;

@@ -121,11 +121,15 @@ function statusText(m) {
   if (cried(m) && G.phase === 'move') bits.push('Piercing Cry: no charge this turn');
   if (m.arrived === G.turn && G.phase === 'move') bits.push('just risen: no charge this turn');
   if (m.st.knocked) bits.push('cannot act this turn');
-  if (m.st.stunned) bits.push('stunned by the Frying Pan: cannot Move this turn');
+  if (m.st.stunned) bits.push('stunned: cannot Move this turn');
   if (m.shardsHeld) bits.push('wields the shards of Narsil: +1 To Wound');
   if (m.mad) bits.push(`Broken Mind: ${SIDE[m.mad].naam} controls him this turn; nobody can use his Might, Will or Fate`);
   if (m.traitor) bits.push('A Traitor Within: the enemy takes him for a friend, until he charges, burns supplies or Saruman is wounded');
   if (m.ringOn) bits.push('wears the One Ring: Invisible');
+  if (m.axeFree) bits.push(m.st.freeMove && G.phase === 'move' ? 'the axe is free: a free Heroic Move this turn' : 'the axe is free from his skull');
+  if (m.syn === G.turn) bits.push(m.synDuel === G.turn ? 'Combat Synergy used' : 'Combat Synergy: one Duel re-roll this turn');
+  if (family(m).length) bits.push(`Family Ties with ${family(m).map(o => nm(o).split(' ')[0]).join(' and ')}`);
+  if (m.alive && G.phase !== 'deploy' && atDeposit(m)) bits.push('at the long-term deposit: counts as 2');
   if (m.locks != null) bits.push(`Galadriel’s locks: ${m.locks} re-roll${m.locks === 1 ? '' : 's'} left`);
   { const g = (G.props || []).find(o => o.kind === 'gold' && o.carrier === m.id && !o.gone); if (g) bits.push('carries a piece of Smaug’s gold'); }
   if (flag(m, 'smaug') && G.goldDone) bits.push(`has reclaimed ${G.sides[m.side].goldBack || 0} of 3 Gold Markers`);
@@ -176,6 +180,8 @@ function renderCard() {
     if (m.pass && canDismount(m)) acts.push(`<button data-act="passoff" title="The Passenger is placed in base contact. ${m.pass.uid === 'gimli' ? 'He may Activate once Legolas has finished.' : 'He can Move no further this phase.'} ${esc(nm(m).split(',')[0])} may go on.">${esc(UNITS[m.pass.uid].name.split(' ')[0])} gets down</button>`);
     if (G.phase === 'move' && G.cur === m.id) for (const o of horseOffers(m)) acts.push(`<button data-act="gethorse:${o.id}" title="Back on your horses: they change places and he rides on. This ends his Move.">Take the horse of the ${esc(nm(o))}</button>`);
     if (canDismount(m)) acts.push(`<button data-act="dismount" aria-pressed="${G.dismount === m.id}" title="The rider is placed next to his mount and carries on on foot, with his own Move less what he rode. The mount leaves the battle for good.">${G.dismount === m.id ? 'Click where he steps down' : 'Dismount'}</button>`);
+    if (herbTargets(m).length) acts.push(`<button data-act="herbs" title="Once per turn: a friend of the Company in base contact regains a Wound on a 4+.">Healing Herbs</button>`);
+    if (spiritTargets(m).length) acts.push(`<button data-act="spirits" title="Once per turn: a friend of the Company within 3″ regains a Will Point on a 4+.">Raising Spirits</button>`);
     if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
     if (groupable(m)) {
       const n = groupList().length;
@@ -183,6 +189,7 @@ function renderCard() {
       else acts.push(`<button data-act="formation" title="Selects every free model linked to this one by gaps of 1″ or less. Shift+click or Shift+drag also selects.">Select formation</button>`);
     }
   }
+  if (m.alive && mine(m.side) && G.phase !== 'deploy' && G.phase !== 'over' && family(m).length) acts.push(`<button data-act="kin" aria-pressed="${!!m.kinFirst}" title="Family Ties: whose Might, Will and Fate he spends first. When those are gone he spends the others.">${m.kinFirst ? 'Spends his family’s points first' : 'Spends his own points first'}</button>`);
   if (canSwapMissile(m) && !blocked()) { const W2 = MISSILES[m.gear.missile2]; acts.push(`<button data-act="swapMissile" title="${esc(W2.naam)}: ${W2.r}″, S${W2.s}">Use the ${esc(W2.naam.toLowerCase())} instead</button>`); }
   if (G.phase === 'shoot' && m.side === G.active && m.alive && mine(m.side) && !blocked() && shieldShootable(m))
     acts.push(`<button data-act="shieldThrow" aria-pressed="${m.gear.missile === 'shieldthrow'}" title="Once per game: 6″, S4, re-roll the To Hit roll; a model on a 25mm base that is hit is knocked Prone.">${m.gear.missile === 'shieldthrow' ? 'Throwing the shield · use the bow' : 'Throw the shield instead'}</button>`);
@@ -212,10 +219,12 @@ $('card').addEventListener('click', async e => {
 async function cardAct(act, m) {
   if (questionOpen()) return flash(ANSWER_FIRST);
   if (act === 'madden') { if (m && canTake(m) && mine(m.mad)) lend(m); return; }
+  if (act === 'kin' && m && m.alive && mine(m.side)) { m.kinFirst = m.kinFirst ? 0 : 1; G.ver++; return refresh(); }
   if (act === 'swapMissile' && m && canSwapMissile(m)) { const k = m.gear.missile; m.gear.missile = m.gear.missile2; m.gear.missile2 = k; return refresh(); }
   if (act === 'shieldThrow' && m && m.alive && mine(m.side) && G.phase === 'shoot' && m.side === G.active) { aimShield(m, m.gear.missile !== 'shieldthrow'); return refresh(); }
   if (!m || !m.alive || !mine(m.side) || G.phase !== 'move' || m.side !== G.active) return;
   if (act === 'fire') await getFire(m);
+  if (act === 'herbs' || act === 'spirits') return companyCare(m, act);
   if (act === 'cast') await castMenu(m);
   if (act === 'sing') await songMenu(m);
   if (act === 'stand') await standUp(m);

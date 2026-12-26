@@ -504,3 +504,203 @@ function resoluteFighter(l) {
   if (!ing || edge(ing, l) > 3 + 1e-6) return false;
   return l === ing || (!isHero(l) && kwHas(l, 'Gondor'));
 }
+/* ================= Thorin's Company ================= */
+const COMPANY = 'Thorin’s Company';
+const isCompany = m => kwHas(m, COMPANY);
+/* Family Ties: the living Heroes of the same family within 3" */
+const family = m => {
+  if (!G || !G.sides || armyOf(m) !== 'TC') return [];
+  const ids = FAMILIES.find(f => f.includes(m.uid));
+  return ids ? alive(m.side).filter(o => o !== m && ids.includes(o.uid) && !hiddenM(o) && edge(o, m) <= 3 + 1e-6) : [];
+};
+const ownPts = (m, k) => (m[k] || 0) + (k === 'M' ? m.freeM || 0 : k === 'W' ? m.freeW || 0 : 0);
+const familyPts = (m, k) => family(m).reduce((n, o) => n + ownPts(o, k), 0);
+/* whose point is spent: his own first, then that of the relative who has the most; m.kinFirst (a button on his card) turns this round */
+function familyPayer(m, k) {
+  const rel = family(m).filter(o => ownPts(o, k) > 0).sort((a, b) => ownPts(b, k) - ownPts(a, k))[0];
+  return rel && (m.kinFirst || ownPts(m, k) < 1) ? rel : m;
+}
+const PT = { M: 'Might', W: 'Will', F: 'Fate' };
+const familyLog = (m, p, k) => { if (p !== m) log(`Family Ties: ${nm(m)} spends a ${PT[k]} Point of ${nm(p)}.`, m.side); };
+const fateOf = m => (m.F || 0) + familyPts(m, 'F');
+function spendFate(m) { const p = familyPayer(m, 'F'); p.F--; familyLog(m, p, 'F'); }
+/* March to the Lonely Mountain: an army of only Thorin's Company models may pay a Heroic March with Will */
+const marchWill = (m, h) => h === 'Heroic March' && armyOf(m) === 'TC' && kwHas(m, 'Dwarf') && G.models.every(o => o.side !== m.side || isCompany(o)) && will(m) >= heroicCost(m, h);
+async function payMarch(m, h) {
+  if (!marchWill(m, h)) return false;
+  const n = heroicCost(m, h), own = U(m).heroics.includes(h) && might(m) >= n; if (!n) return false;
+  if (own && !isAI(m.side) && (await ask(`<h3>March to the Lonely Mountain</h3><p>${esc(nm(m))} declares a Heroic March. Pay with Will (${will(m)} left) instead of Might (${might(m)} left)?</p><div class="btnrow"><button class="seal" data-v="y">Spend Will</button><button data-v="n">Spend Might</button></div>`, m.side)).v !== 'y') return false;
+  spendWill(m, n); log(`${nm(m)} declares ${h}, paid with Will (March to the Lonely Mountain).`, m.side);
+  return true;
+}
+/* "We're making a long-term deposit": one Objective Marker, chosen at the beginning of the game */
+async function longTermDeposit() {
+  for (const s of ['good', 'evil']) {
+    const sd = G.sides[s]; if (sd.key !== 'TC' || sd.deposit != null) continue;
+    const list = (G.obj || []).filter(o => !o.gone && (o.kind === 'obj' || o.kind === 'supply')); if (!list.length) continue;
+    const ds = alive(s), far = o => ds.reduce((n, m) => n + Math.hypot(m.x - o.x, m.z - o.z), 0);
+    const mine = list.slice().sort((a, b) => far(a) - far(b));
+    let o = mine[0];
+    if (!isAI(s)) {
+      const where = p => `${fmt(Math.hypot(p.x, p.z))} from the centre, ${p.x < -2 ? 'left' : p.x > 2 ? 'right' : 'middle'}, ${fmt(Math.min(...ds.map(m => Math.hypot(m.x - p.x, m.z - p.z) - m.r - p.r)))} from your nearest model`;
+      const r = await ask(`<h3>“We’re making a long-term deposit”</h3><p>Choose one Objective Marker. Friendly Dwarves within range of it (3″) count as 2 models.</p><div class="btnrow col">${mine.map((p, i) => `<button ${i ? '' : 'class="seal"'} data-v="${p.id}">${p.kind === 'supply' ? 'Supplies' : 'Objective'} · ${where(p)}</button>`).join('')}</div>`, s);
+      o = mine.find(p => p.id === +r.v) || o;
+    }
+    sd.deposit = o.id; G.ver++; log('“We’re making a long-term deposit”: the Dwarves bury their gold at one Objective Marker. Those within range of it have Dominant (2).', s);
+  }
+}
+const atDeposit = m => { const sd = G.sides[m.side]; if (sd.deposit == null || sd.key !== 'TC' || !kwHas(m, 'Dwarf')) return false; const o = (G.obj || []).find(p => p.id === sd.deposit); return !!o && Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= 3 + 1e-6; };
+/* Longbeard (Balin): after the roll for Priority a Will Point buys his player a new roll. Returns the new roll for each side that uses it. */
+async function longbeard(g, e) {
+  const out = {};
+  for (const s of ['good', 'evil']) {
+    const b = alive(s).find(m => flag(m, 'longbeard')); if (!b || will(b) < 1) continue;
+    const my = s === 'good' ? g : e, foe = s === 'good' ? e : g;
+    if (my > foe || (my === foe && (G.turn === 1 || other(G.chooser) === s))) continue;   // he wins the roll already, or both roll again
+    const use = isAI(s) ? foe <= 4 && will(b) > 1
+      : (await ask(`<h3>Longbeard</h3><p>${SIDE[s].naam} rolled <b>${my}</b> for Priority against <b>${foe}</b>. Shall ${esc(nm(b))} spend a Will Point (${will(b)} left) to roll again?</p><div class="btnrow"><button class="seal" data-v="y">Roll again</button><button data-v="n">Keep it</button></div>`, s)).v === 'y';
+    if (!use) continue;
+    spendWill(b, 1); out[s] = d6(); log(`Longbeard: ${nm(b)} spends a Will Point and ${SIDE[s].naam} rolls again for Priority: ${my} → ${out[s]}.`, s);
+  }
+  return out;
+}
+/* Combat Synergy (Kili and Fili): at the start of a phase, within 1" of each other, they may swap places; this is not a Move */
+async function combatSynergy(phase) {
+  for (const s of ['good', 'evil']) {
+    const a = alive(s).find(m => flag(m, 'synergy') && !hiddenM(m)), b = a && alive(s).find(m => m.uid === flag(a, 'synergy') && !hiddenM(m));
+    if (!b || edge(a, b) > 1 + 1e-6) continue;
+    const useful = engaged(a) !== engaged(b);
+    let go;
+    if (isAI(s)) go = a.syn !== G.turn && (phase !== 'fight' || engaged(a) || engaged(b));   // the re-rolls cost nothing, and the two have the same profile
+    else {
+      if (a.syn === G.turn && !useful) continue;   // the re-rolls are won already, and changing places does nothing
+      go = (await ask(`<h3>Combat Synergy</h3><p>${esc(nm(a))} and ${esc(nm(b))} are within 1″ of each other. Shall they swap places? This does not count as Moving.${a.syn === G.turn ? '' : ' Each of them may then re-roll one D6 of a Duel Roll this turn.'}</p><div class="btnrow"><button class="seal" data-v="y">Swap places</button><button data-v="n">Stay</button></div>`, s)).v === 'y';
+    }
+    if (!go) continue;
+    swapPlaces(a, b); a.syn = b.syn = G.turn;
+    log(`Combat Synergy: ${nm(a)} and ${nm(b)} swap places.`, s); refresh();
+  }
+}
+function swapPlaces(a, b) {
+  const p = [a.x, a.z, a.rot], q = [b.x, b.z, b.rot];
+  [a.x, a.z, a.rot] = q; [b.x, b.z, b.rot] = p;
+  const sw = i => i === a.id ? b.id : i === b.id ? a.id : i;
+  for (const L of G.links || []) { L.a = sw(L.a); L.d = sw(L.d); }   // a fight over a Barrier or in a doorway belongs to the place
+  snap(a); snap(b); snapRot(a); snapRot(b); undo.length = 0; G.ver++;
+}
+/* the re-rolls in the Duel: A Good Sort (Dori: every 1), Combat Synergy (one D6 each) and Reading the Portents (Oin spends Will).
+   A dice is never re-rolled twice. */
+async function companyRerolls(D, ms) {
+  const re = (d, why, side) => {
+    const old = d.v, nat = d6(); d.nat = nat; d.rr = 1; d.v = nat === 6 && D.use2h[d.mid] ? 6 : Math.max(1, nat - d.pen);
+    D.notes.push(`${why}: ${nm(G.models[d.mid])} re-rolls a ${old} → ${d.v}.`); log(`${why}: ${nm(G.models[d.mid])} re-rolls a Duel dice (${old} → ${d.v}).`, side);
+  };
+  for (const side of ['good', 'evil']) {
+    const lowest = f => { const l = D.dice[side].filter(d => !d.rr && !d.seb && d.v < 6 && !doomStop(d) && f(G.models[d.mid])); return l.length ? l.reduce((a, b) => a.v <= b.v ? a : b) : null; };
+    for (const d of D.dice[side]) if (d.nat === 1 && !d.rr && goodSort(G.models[d.mid]) && !doomStop(d)) re(d, 'A Good Sort', side);
+    for (const h of alive(side).filter(m => m.syn === G.turn && m.synDuel !== G.turn && !m.fx.transfix)) {
+      if (leader(D) === side) break;
+      const low = lowest(m => m === h); if (!low) continue;
+      if (!isAI(side) && (await ask(`<h3>Combat Synergy</h3><p>${esc(SIDE[side].naam)}’s best dice is <b>${best(D, side)}</b> against <b>${best(D, other(side))}</b>. Shall ${esc(nm(h))} re-roll his ${low.v}? He may do so once this turn.</p><div class="btnrow"><button class="seal" data-v="y">Re-roll the ${low.v}</button><button data-v="n">Keep it</button></div>`, side)).v !== 'y') continue;
+      h.synDuel = G.turn; re(low, 'Combat Synergy', side);
+    }
+    const oin = alive(side).find(m => flag(m, 'portents') && !m.fx.transfix && !hiddenM(m));
+    while (oin && will(oin) > 0 && leader(D) !== side) {
+      const low = lowest(m => isHero(m) && isCompany(m) && edge(m, oin) <= 6 + 1e-6); if (!low) break;
+      if (isAI(side)) { if (low.v > 3 || best(D, other(side)) >= 6 && topF(D, side) < topF(D, other(side))) break; }   // against a 6 of a better fighter no dice helps
+      else if ((await ask(`<h3>Reading the Portents</h3><p>${esc(SIDE[side].naam)}’s best dice is <b>${best(D, side)}</b> against <b>${best(D, other(side))}</b>. Shall ${esc(nm(oin))} spend a Will Point (${will(oin)} left) so that ${esc(nm(G.models[low.mid]))} re-rolls a ${low.v}?</p><div class="btnrow"><button class="seal" data-v="y">Re-roll the ${low.v}</button><button data-v="n">No</button></div>`, side)).v !== 'y') break;
+      spendWill(oin, 1); re(low, 'Reading the Portents', side);
+    }
+  }
+}
+/* A Good Sort: Dori within 3" of Ori or Nori */
+const goodSort = m => !!flag(m, 'goodSort') && !!G && !!G.models && alive(m.side).some(o => (o.uid === 'ori' || o.uid === 'nori') && !hiddenM(o) && edge(o, m) <= 3 + 1e-6);
+/* "Loyalty, honour, a willing heart" (Thorin): the Company within 6" of him re-rolls a natural 1 To Wound in Strikes */
+const willingHeart = m => isCompany(m) && alive(m.side).some(o => flag(o, 'willingHeart') && !hiddenM(o) && edge(o, m) <= 6 + 1e-6);
+/* Embedded Axe (Bifur): one Strength 4 Strike instead of his Strikes; a Wound frees the axe */
+async function headbutt(w, t, groups, notes) {
+  const lost = t.lost || 0;
+  await woundRoll({ src: w, str: 4, tgt: t, part: isCav(t) ? easier(4, t) : 'rider', strike: 1, groups, label: `Embedded Axe: ${nm(w)} → ${nm(t)}` });
+  notes.push(`${nm(w)} headbutts ${nm(t)} instead of making Strikes (Embedded Axe).`);
+  if (!w.axeFree && (t.lost || 0) > lost) { w.axeFree = 1; notes.push('The axe-blade is free from his skull!'); log(`Embedded Axe: the axe-blade is free from ${nm(w)}’s skull. From now on he may win a free Heroic Move.`, w.side); }
+}
+/* the axe is free: an Intelligence Test at the start of each Move Phase for a free Heroic Move */
+async function freedAxe() {
+  for (const m of alive().filter(m => m.axeFree && !engaged(m) && !m.fx.transfix && !m.st.knocked && !hiddenM(m))) {
+    const groups = []; await intGate(m, groups); const ok = intTest(m, groups); tray('Embedded Axe', groups);
+    if (ok) m.st.freeMove = 1;
+    log(`Embedded Axe: ${nm(m)} ${ok ? 'may declare a Heroic Move for free this turn' : 'fails his Intelligence Test'}.`, m.side);
+  }
+}
+/* Hearing Trumpet (Oin): he answers an enemy Heroic Action within 6" with the same one, for free, on a 5+; on a 1 he loses a Will Point or cannot Move */
+async function hearingTrumpet(dec, phase, groups, free) {
+  for (const o of alive().filter(m => flag(m, 'hearingTrumpet') && !hiddenM(m) && !m.fx.transfix && !m.st.knocked && !m.paralysed)) for (const [id, h] of Object.entries(dec)) {
+    if (dec[o.id]) break;
+    const e = G.models[id]; if (e.side === o.side || edge(e, o) > 6 || !canDeclare(o, h, phase, 1)) continue;
+    const go = isAI(o.side) ? h !== 'Heroic Accuracy' && h !== 'Heroic Channelling' && will(o) > 0 && (phase === 'fight' || will(o) > 1)
+      : (await ask(`<h3>Hearing Trumpet</h3><p>${esc(nm(e))} declares a ${h} within 6″ of ${esc(nm(o))}. Roll a D6? On a <b>5+</b> he declares a ${h} too, for free. On a natural 1 he ${o.W > 0 ? 'loses a Will Point' : 'cannot Move this turn'}.</p><div class="btnrow"><button class="seal" data-v="y">Listen</button><button data-v="n">No</button></div>`, o.side)).v === 'y';
+    if (!go) continue;
+    await rollGate(null, o.side, 'Hearing Trumpet', { text: `${nm(o)} answers the ${h} of ${nm(e)}`, need: 5 });
+    const r = d6(), ok = r >= 5;
+    groups.push({ label: `Hearing Trumpet: ${nm(o)} answers ${nm(e)} (5+)`, side: o.side, dice: [r], ok, res: ok ? `${h}, free` : r === 1 ? 'he misheard' : 'nothing' });
+    if (ok) { dec[o.id] = h; free.add(o.id); log(`Hearing Trumpet: ${nm(o)} hears ${nm(e)} and declares a ${h} too, for free.`, o.side); }
+    else if (r === 1) { if (o.W > 0) { o.W--; log(`Hearing Trumpet: ${nm(o)} mishears and loses a Will Point.`, o.side); } else { o.st.stunned = 1; log(`Hearing Trumpet: ${nm(o)} must fix his trumpet and cannot Move this turn.`, o.side); } }
+  }
+}
+/* Healing Herbs (Oin) and Raising Spirits (Bombur): once per turn during his Activation. The Activation counts as going on until another model acts. */
+const inActivation = m => G.phase === 'move' && m.alive && m.side === G.active && !m.fx.transfix && (G.cur === m.id || !canActivate(m, true) || (m.st.act === 2 && G.lastAct === m.id && G.cur == null && !m.st.knocked));
+const herbTargets = m => !flag(m, 'healingHerbs') || m.st.herbs || !inActivation(m) ? [] : alive(m.side).filter(o => isHero(o) && isCompany(o) && o.w < o.wMax && (o === m || touching(o, m)));
+const spiritTargets = m => !flag(m, 'raisingSpirits') || m.st.spirits || !inActivation(m) ? [] : alive(m.side).filter(o => isHero(o) && isCompany(o) && o.W < (U(o).mwf || [0, 0])[1] && edge(o, m) <= 3 + 1e-6);
+async function companyCare(m, kind) {
+  const herbs = kind === 'herbs', list = herbs ? herbTargets(m) : spiritTargets(m); if (!list.length) return;
+  const title = herbs ? 'Healing Herbs' : 'Raising Spirits';
+  let t = list.slice().sort((a, b) => herbs ? (b.wMax - b.w) - (a.wMax - a.w) || U(b).pts - U(a).pts : a.W - b.W || U(b).pts - U(a).pts)[0];
+  if (!isAI(m.side)) {
+    const r = await ask(`<h3>${title}</h3><p>${esc(nm(m))}: which friend regains a ${herbs ? 'Wound' : 'Will Point'} on a 4+?</p><div class="btnrow col">${list.map(o => `<button data-v="${o.id}">${esc(nm(o))} · ${herbs ? `${o.w} of ${o.wMax} Wounds` : `${o.W} of ${U(o).mwf[1]} Will`}</button>`).join('')}<button class="seal" data-v="n">Not now</button></div>`, m.side);
+    if (r.v === 'n') return; t = G.models[+r.v];
+  }
+  if (!t) return;
+  if (!m.st.act && !await beginActivation(m)) return;
+  await rollGate(null, m.side, title, { text: nm(t), need: 4 });
+  const r = d6(), ok = r >= 4; if (herbs) m.st.herbs = 1; else m.st.spirits = 1;
+  if (ok) { if (herbs) t.w++; else t.W++; }
+  undo.length = 0; G.ver++;
+  tray(title, [{ label: `${title}: ${nm(t)} (4+)`, side: m.side, dice: [r], ok, res: ok ? `regains a ${herbs ? 'Wound' : 'Will Point'}` : 'nothing' }]);
+  log(`${title}: ${nm(t)} ${ok ? `regains a ${herbs ? 'Wound' : 'Will Point'}` : 'is not helped'} (rolled ${r}).`, m.side);
+  refresh();
+}
+/* the NPC uses both before its side ends its Activations */
+async function npcCare() {
+  if (!isAI(G.active) || G.sides[G.active].key !== 'TC') return;
+  for (const m of alive(G.active)) for (const k of ['herbs', 'spirits']) {
+    if (!(k === 'herbs' ? flag(m, 'healingHerbs') : flag(m, 'raisingSpirits')) || engaged(m)) continue;
+    const act = m.st.act, last = G.lastAct, cur = G.cur;
+    if (act === 2 && (m.st.herbs || m.st.spirits || m.st.moved || m.st.charged)) { G.lastAct = m.id; G.cur = null; }
+    await companyCare(m, k); G.lastAct = last; if (G.cur !== m.id) G.cur = cur;
+  }
+}
+/* Chronicler (Ori): a friend of the Company within 6" and sight of Ori who slays an enemy Hero or Monster regains a point */
+async function chronicler(src, t) {
+  if (!isCompany(src) || src.side === t.side || !(isHero(t) || isMonster(t))) return;
+  const ori = alive(src.side).find(o => flag(o, 'chronicler') && !hiddenM(o)); if (!ori) return;
+  const near = o => o === ori || (edge(o, ori) <= 6 + 1e-6 && canSee(ori, o)), gone = o => { const b = U(o).mwf || [0, 0, 0]; return ['M', 'W', 'F'].filter((k, i) => o[k] < b[i]); };
+  if (!near(src)) return;
+  let who = src;
+  if (!isHero(src) || !gone(src).length) {
+    const l = alive(src.side).filter(o => o !== src && isHero(o) && isCompany(o) && near(o) && gone(o).length); if (!l.length) return;
+    who = isAI(src.side) ? l.sort((a, b) => U(b).pts - U(a).pts)[0] : G.models[+(await ask(`<h3>Chronicler</h3><p>${esc(nm(ori))} writes down the deed of ${esc(nm(src))}, who has lost nothing himself. Who regains a point?</p><div class="btnrow col">${whoBtns(l)}</div>`, src.side)).v] || l[0];
+  }
+  const ks = gone(who); let k = ks[0];
+  if (ks.length > 1 && !isAI(src.side)) { const r = await ask(`<h3>Chronicler</h3><p>${esc(nm(ori))} writes down the deed of ${esc(nm(src))}. Which point does ${esc(nm(who))} regain?</p><div class="btnrow">${ks.map((x, i) => `<button ${i ? '' : 'class="seal"'} data-v="${x}">${PT[x]} (${who[x]} left)</button>`).join('')}</div>`, src.side); if (ks.includes(r.v)) k = r.v; }
+  who[k]++; G.ver++; log(`Chronicler: ${nm(who)} regains a ${PT[k]} Point.`, src.side);
+}
+/* Steadfast (Bofur): a friendly Hero of the Company within 3" that is affected by an enemy Magical Power or special rule ignores it on a 3+ */
+const steadfastBy = t => t && t.alive && isHero(t) && isCompany(t) ? alive(t.side).find(o => flag(o, 'steadfast') && !hiddenM(o) && edge(o, t) <= 3 + 1e-6) : null;
+async function steadfast(t, why, groups) {
+  const b = steadfastBy(t); if (!b) return false;
+  await rollGate(null, t.side, 'Steadfast', { text: `${nm(t)} ignores ${why}`, need: 3 });
+  const r = d6(), ok = r >= 3, g = { label: `Steadfast: ${nm(t)} against ${why} (3+)`, side: t.side, dice: [r], ok, res: ok ? 'ignored' : 'affected' };
+  if (groups) groups.push(g); else tray('Steadfast', [g]);
+  log(`Steadfast: ${nm(t)} ${ok ? 'ignores' : 'does not shake off'} ${why} (rolled ${r}).`, t.side);
+  return ok;
+}

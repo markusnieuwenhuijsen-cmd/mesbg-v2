@@ -229,7 +229,7 @@ async function deathTouch(m, groups) {
   await rollGate(groups, m.side, 'Death-touch', { text: `${nm(m)} is Paralysed on a 4+` });
   const r = d6(), ok = r >= 4;
   groups.push({ label: `Death-touch: ${nm(m)} (4+)`, side: m.side, dice: [r], ok: !ok, res: ok ? 'Paralysed' : 'shrugs it off' });
-  if (ok) paralyse(m);
+  if (ok && !await steadfast(m, 'the Death-touch', groups)) paralyse(m);
 }
 function paralyse(m) {
   if (!m.alive) return;

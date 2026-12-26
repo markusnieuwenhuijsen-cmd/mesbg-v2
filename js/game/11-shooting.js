@@ -4,6 +4,7 @@ async function startShootPhase() {
   for (const m of G.models) if (m.st.walked && !m.st.moved) m.st.moved = m.st.walked;
   G.dismount = null; G.phase = 'shoot'; G.cur = null; refresh();
   for (const m of G.models) m.st.mvdMove = !!m.st.moved; // for Defensive Stance: who moved in this Move Phase
+  await combatSynergy('shoot');
   const dec = await declareHeroics('shoot');
   for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Accuracy') G.models[id].fx.haccuracy = 1;
   await andFlame();
@@ -44,7 +45,7 @@ function endHeroicShoot() {
   const id = G.sh.hero, h = G.models[id]; if (h) h.st.looseDone = 1;
   for (const m of alive()) if (m.st.loosed === id) m.st.looseDone = 1;
 }
-const shotsAllowed = m => flag(m, 'orcArchers') ? (m.howdah ? m.howdah.w : 0) : m.gob && isCav(m) ? m.gob.bows : flag(m, 'tentacles') ? (m.st.tentN || 0) : flag(m, 'deadlyShot') ? 3 : flag(m, 'expertShot') ? 2 : 1;
+const shotsAllowed = m => flag(m, 'orcArchers') ? (m.howdah ? m.howdah.w : 0) : m.gob && isCav(m) ? m.gob.bows : flag(m, 'tentacles') ? (m.st.tentN || 0) : flag(m, 'deadlyShot') ? 3 : flag(m, 'expertShot') ? 2 : m.gear.missile === 'sling' && !m.st.moved ? 2 : 1;
 function combatOf(m) { return G.models.filter(o => o.alive && o.side !== m.side && touching(o, m)).map(o => o.id).sort().join(','); }
 function canShoot(m) {
   if (G.phase !== 'shoot' || m.side !== G.active || !m.alive) return 'not their turn';
@@ -73,7 +74,7 @@ function shootBar(m) {
   if (m.st.jumped) return 'jumped a wall';
   if (W.stones && m.st.moved) return 'stones only after standing still';
   if (W.still && m.st.moved) return 'a crossbow cannot shoot after moving';
-  if (W.bow && !hunt && m.st.moved > S(m).mv / 2 + 1e-6) return 'moved more than half';
+  if ((W.bow || W.sling) && !hunt && m.st.moved > S(m).mv / 2 + 1e-6) return 'moved more than half';
   if (flag(m, 'orcArchers') && m.st.stampeded) return 'the Great Beast stampeded this turn';
   return '';
 }
@@ -122,7 +123,7 @@ function shootNeed(m, e) {
 /* Smoke Bombs (Dalamyr, Tabletop Admiral): a model hit but not slain must expend a Will Point, or else suffer Transfix and have its Fight
    halved until the End Phase of the turn. The model's controlling player chooses; the NPC spends a Will Point when it has one. */
 async function smokeBombed(t) {
-  if (!t.alive) return;
+  if (!t.alive || await steadfast(t, 'the Smoke Bombs')) return;
   let willPaid;
   if (isAI(t.side)) willPaid = t.W > 0;
   else willPaid = (await ask(`<h3>Smoke Bombs</h3><p>${esc(nm(t))} is hit but not slain: expend a Will Point, or be Transfixed and have his Fight halved until the End Phase.</p><div class="btnrow">${t.W > 0 ? '<button data-v="w">Expend a Will Point</button>' : ''}<button data-v="t">Transfixed, Fight halved</button></div>`, t.side)).v === 'w' && t.W > 0;
@@ -165,7 +166,9 @@ async function doShoot(m, e, opt = {}) {
   const accurate = m.fx.haccuracy || pinSpears(m) || !m.engine && alive(m.side).some(o => o.fx.haccuracy && edge(o, m) <= 6);
   const pin = info.eng && flag(m, 'pinpoint'), pointBlank = touching(m, e) && flag(m, 'deadlyShot');
   if (pin) { m.st.shots = shotsAllowed(m); groups.push({ label: 'Pinpoint Shot: no In The Way rolls, uses all his shots', side: m.side, dice: [] }); }
-  const noWay = W.tentacles;
+  const dead = hit && nat === 6 && !!flag(m, 'deadeye');   // Deadeye (Ori): no In The Way Tests, no To Wound roll, a single Wound
+  if (dead) groups.push({ label: 'Deadeye: a natural 6, no In The Way Tests', side: m.side, dice: [] });
+  const noWay = W.tentacles || dead;
   // the obstructions are tested one at a time, closest to the shooter first; the first one the shot hits ends it
   if (tgt && !pin && !noWay) for (const s of info.order) {
     if (s.o) {
@@ -183,7 +186,7 @@ async function doShoot(m, e, opt = {}) {
       log(`In The Way: the shot passes the ${p.label} (rolled ${r}).`, m.side);
     }
   }
-  if (tgt && !pin && e.on != null) { const b = G.models[e.on]; if (b && b.alive && b.howdah && b.howdah.w > 0) {
+  if (tgt && !pin && !dead && e.on != null) { const b = G.models[e.on]; if (b && b.alive && b.howdah && b.howdah.w > 0) {
     let r = d6(); if (r < wayNeed && accurate) r = d6(); if (r < wayNeed) r = await askMight(m, r, wayNeed, 'In The Way Test');
     const ok = r >= wayNeed; groups.push({ label: `In The Way: the Howdah`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'the Howdah' });
     if (!ok) { tgt = b; opt = Object.assign({}, opt, { howdah: 1 }); log(`In The Way: the shot strikes the Howdah of ${nm(b)} (rolled ${r}).`, m.side); }
@@ -211,7 +214,8 @@ async function doShoot(m, e, opt = {}) {
     let mod = 0;
     if (flag(m, 'countLegolas') && alive('good').some(o => o.uid === 'gimli') && m.kills < (G.models.find(o => o.uid === 'gimli') || { kills: 0 }).kills) mod++;
     log(`${nm(m)} hits ${nm(tgt)}${tgt !== e ? ' (in the way)' : ''}${partTxt}.`, m.side);
-    if (W.breath) await breathFire(m, tgt, part, W, groups);
+    if (dead) { groups.push({ label: `Deadeye: ${nm(tgt)} suffers a Wound`, side: m.side, dice: [], ok: true, res: 'wound' }); await wound(tgt, part, m, groups); }
+    else if (W.breath) await breathFire(m, tgt, part, W, groups);
     else {
       const mult = flag(tgt, 'missingScale') && tgt === e && nat === 6 ? W.s : 0;
       if (mult) groups.push({ label: `Missing Scale: a natural 6 on the shot at ${nm(tgt)}`, side: m.side, dice: [] });
