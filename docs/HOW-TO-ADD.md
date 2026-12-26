@@ -19,6 +19,8 @@ An army is a set of units (profiles and points), a list entry, a builder preset 
    ```
    - Copy a unit of the same kind and change its values. Take the numbers from Tabletop Admiral, not from memory.
    - One entry that puts several models on the table: `group: ['uid', …]` on a Hero (the King's Champion Group; he brings them himself and they count as his followers) or `team: ['uid', 'uid']` on a warrior (the Vault Warden Team; one purchase, two models). See `js/data-khazad-dum.js`.
+   - A War Beast under its Commander: `warBeast: 'uid'` on the Hero (Troll Brute), or on one of his options when he may also fight on foot (Bofur's `brute`).
+   - Army rules that more lists share are switches in the `ARMY` entry: `familyTies`, `rallying` and `toTheKing` (js/game/04-army-specials.js).
    - `LISTS` (in `data.js`) already names every list, locked or open. Make sure the name there matches the key in `OPEN_LISTS`: the key is the list's id, lowercased with underscores.
    - Add `<script>freshFile('js/data-<army>.js')</script>` to `index.html` after the last data file.
 2. **Builder preset.** In `js/builder.js`, add `<CODE>: [ { hero: '…', opts: [], f: [['unit', 'option', count]] }, … ]` to `PRESETS`. This is the army that the builder starts with.

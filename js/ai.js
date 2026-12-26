@@ -1134,7 +1134,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
         if (x.rallies(m) && opts.includes('Heroic March')) {
           const near = x.alive(side).filter(o => o === m || x.edge(o, m) <= 6), marching = near.some(o => dec[o.id] === 'Heroic March');
           const reach = near.filter(o => x.rallies(o) && !x.engaged(o) && (d => d > x.S(o).mv && d <= x.S(o).mv + 3)(Math.min(99, ...en.map(e => x.edge(o, e))))).length;
-          if (!marching && x.might(m) >= 2 && (reach >= 2 || dN > x.S(m).mv * 2 + 2)) score('Heroic March', reach >= 2 ? 1.25 : 1.1);
+          if (!marching && x.might(m) >= 2 && (reach >= 2 || (near.length >= 4 && dN > x.S(m).mv * 2 + 2))) score('Heroic March', reach >= 2 ? 1.25 : 1.1);
         } else if (dN > x.S(m).mv * 2 + 2 && (x.might(m) >= 2 || x.heroicCost(m, 'Heroic March') === 0)) score('Heroic March', 1.1);
         if (G.priority !== side && dN <= x.moveBudget(m) + 1) { if (m.st.freeMove && opts.includes('Heroic Move')) { dec[m.id] = 'Heroic Move'; continue; } score('Heroic Move', 1.3); }
         if (x.U(m).powers && x.will(m) >= 1 && dN <= 14) score('Heroic Channelling', .9 * W(side, 'magic'));

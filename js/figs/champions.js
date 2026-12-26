@@ -1,5 +1,5 @@
 /* The Champions of Erebor and Thorin Oakenshield, King Under the Mountain, in models/champions/ (TTS-derived; sources and rights in
-   models/champions/SOURCES.md). Bofur's Troll Brute has the sculpt of the Gundabad one without its Orc rider; Bofur sits in the saddle. See figmodel.js. */
+   models/champions/SOURCES.md). Bofur's Troll Brute has the sculpt of the Gundabad one without its Orc rider; Bofur stands on its shoulders. See figmodel.js. */
 (function () {
   const one = f => ({ far: 'models/' + f + '.glb', close: 'models/' + f + '.glb' }), ch = f => one('champions/' + f);
   FigFiles.add({
