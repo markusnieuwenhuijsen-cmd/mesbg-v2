@@ -584,8 +584,10 @@ button.fold svg{width:16px;height:16px;transition:transform .2s}
 @media (max-width:760px){
   #top{flex-wrap:wrap;padding:4px;gap:4px 6px}
   #hMenu span{display:none}#hMenu{padding:4px 8px}
-  #turn{order:2;flex:1 1 0;font-size:14px}
-  #next{order:3;padding:6px 12px;font-size:14px}
+  #turn{order:2;flex:1 1 0;font-size:13px;line-height:1.5}
+  #turn .chip{padding-block:0}
+  #turn .tsep{display:none}#objBar{display:block;width:fit-content;margin:0;padding:1px 8px 1px 0}   /* on its own line: behind the turn it fell off the screen */
+  #next{order:3;padding:5px 12px;font-size:14px;max-width:134px;white-space:normal;line-height:1.2}
   #phases{order:4;flex:1 1 100%;overflow-x:auto;scrollbar-width:none;justify-content:space-between}
   #phases li{padding:3px 8px;font-size:12.5px}
   #hint{top:104px;font-size:13.5px;border-radius:var(--r)}
@@ -730,6 +732,7 @@ body:has(#modal:not([hidden])) :is(#hint,#toast){display:none}
 body.lesson :is(#hint,#log){display:none}
 @keyframes coachlit{50%{box-shadow:0 0 0 5px rgba(226,195,127,.35),0 0 22px rgba(226,195,127,.6)}}
 .coachlit{outline:2px solid var(--goldHi)!important;outline-offset:2px;animation:coachlit 1.3s ease-in-out infinite}
+#top :is(#objBar,#turn).coachlit{outline-offset:-2px}
 #pins{position:fixed;inset:0;z-index:3;overflow:hidden;pointer-events:none}
 #pins i{position:absolute;width:0;height:0;margin:-54px 0 0 -11px;border:11px solid transparent;border-bottom:0;border-top:17px solid var(--goldHi);filter:drop-shadow(0 0 2px #000) drop-shadow(0 2px 4px rgba(0,0,0,.8));animation:pinhop .9s ease-in-out infinite}
 @keyframes pinhop{50%{transform:translateY(-9px)}}

@@ -136,3 +136,10 @@ test('a fight marker takes a click anywhere on it, also at its edge', async ({ a
   await page.mouse.move(b.x + b.width - 8, b.y + b.height - 6); await page.mouse.down(); await page.waitForTimeout(100); await page.mouse.up();   // pressed, it used to jump away from the mouse
   await expect(page.locator('#box h3')).toHaveText('Fight');
 });
+
+test('on a phone the score stands under the turn, whole and within reach', async ({ app }) => {
+  const { page } = app;
+  await page.setViewportSize({ width: 360, height: 740 }); await begin(page, 'win');
+  const { bar, next, end, wide } = await page.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(), t = document.getElementById('turn'); return { bar: r('#objBar'), next: r('#next'), end: r('#turn').right, wide: r('#turn').bottom - t.getBoundingClientRect().top - t.scrollHeight }; });
+  expect(bar.width).toBeGreaterThan(80); expect(bar.right).toBeLessThanOrEqual(end); expect(bar.right).toBeLessThanOrEqual(next.left); expect(wide).toBeGreaterThanOrEqual(-1);
+});

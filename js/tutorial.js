@@ -139,7 +139,7 @@ const LESSONS = [
       stand([cap()], [[1.5, 1.5]]); stand(spears(), [[0, 2.2], [-1.5, 1.8], [-13, 7]]); stand(bows(), [[13, 9], [12, 9.5]]);
       stand(them().filter(m => m.uid === 'orc_cap'), [[-12, -9]]); stand(orcs(), [[0, -2.2], [-14, -9], [-5, -9], [-4, -10], [-3, -11], [-2, -12]]);
       for (const m of orcs().slice(2)) { m.alive = 0; const f = E.figure(m.id); if (f) f.visible = false; }
-      const e = g.sides.evil; e.broken = 1; look(0, 0, 38);
+      const e = g.sides.evil; e.broken = 1; look(0, 0, innerWidth < innerHeight ? 58 : 38);   // a phone sees less of the width, and all five objectives must show
     },
     steps: [
       { t: 'Killing is not enough: a <b>scenario</b> says how you win. This is Domination. There are five objectives on the table, and you score for each one where you have more models within 3″ than the enemy.', pin: () => G().obj.map(o => ({ x: o.x, z: o.z, height: .2 })), btn: 'Next' },
