@@ -289,6 +289,7 @@ function posValue(m, x0, z0, side, cost) {
   if (x.canSpear(m) && fr.some(o => x.engaged(o) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1)) v += W(side, 'support') * 1.4;
   if (!x.isHero(m)) { const cap = fr.find(o => o.captain && o.wb === m.wb); if (cap && Math.hypot(cap.x - x0, cap.z - z0) - cap.r - m.r <= 6) v += W(side, 'leader') * .35; }
   if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || 3))) v += .2;
+  else if (x.G.sides[side].key === 'AT' && fr.some(o => o.uid === 'thror' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 6)) v += .2;   // Army of Thrór: he counts as a banner
   if (x.flag(m, 'shieldwall') && m.gear.shield && fr.filter(o => x.flag(o, 'shieldwall') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1).length >= 2) v += .35;
   if (x.isCav(m) && x.inDifficult(x0, z0)) v -= .8;   // cavalry keep out of woods, marsh, water and rubble
   v -= lightningRisk(m, x0, z0, side, dN);
