@@ -43,12 +43,13 @@ These come from the project owner. They override anything else in this file.
 
 ## Pitfalls
 - **Silent freeze in combat.** An exception inside `openCombat` (js/game/12-fighting.js) leaves `busy` set to true, and the fight phase stops without a message. To find it, run NPC games with `page.on('pageerror', …)` logging.
-- **Load order matters.** `index.html` loads the scripts in a fixed order: data, then the figure models, then maps and scenery, the sixteen parts in `js/game/`, AI, builder, net. Code that runs at load time (for example `scene.add(...)`) needs its dependencies loaded first. Keep the order when you add a file.
+- **Load order matters.** `index.html` loads the scripts in a fixed order: data, then the figure models, then maps and scenery, the sixteen parts in `js/game/`, AI, builder, tutorial, net. Code that runs at load time (for example `scene.add(...)`) needs its dependencies loaded first. Keep the order when you add a file.
 - **The rules engine is sixteen files that share their names.** `js/game/01-…` to `js/game/16-…` were one file. A `const` or function at the top level of one part can be used in all parts, and it is a global name, so no other file may declare the same name at its top level (the browser then refuses the whole file). Code that runs while the page loads can only use parts that are loaded already. Put new code in the part it belongs to.
 - **The other files are one block each.** `js/ai.js`, `js/builder.js`, `js/net.js` and the `models-*.js` files start with `{` and end with `}`. Their `const`s are private to the block. Other files reach them only through `window.*` (`window.ENGINE`, `window.AI`, `window.startGame`, `window.WTB`, `window.WTNET`, and so on). Do not add a global that a second file needs without going through one of those.
 - **NPC tests.** In a test, setting `G.ctrl.<side> = 'ai'` while that side is active in the Move Phase lets the NPC act and take the queued dice. Keep both sides human and click the prompt instead.
 - **GitHub runners have no GPU.** Drawing the 3D table is slow there. Only the "3D table drawn" smoke tests draw it; the others stub `WT_RENDERER.render`.
 - **Saved battles.** A battle is kept in `localStorage` under `wartable-battle`. If you change the shape of `G`, the save format changes too (see `saveBattle` and `readSave` in js/game/15-session.js).
+- **The lessons lean on the interface.** `js/tutorial.js` names buttons and dialogs by their selectors and says in words what the player must press. If you rename a button or change the order of a phase, check the steps there and `tests/lessons.spec.js`. A lesson is a real battle with `G.lesson` set: it is never saved, recorded or learned from.
 
 ## Conventions
 - This repository is public. Do not write the owner's name, private words or PC paths in files; write "the project owner".

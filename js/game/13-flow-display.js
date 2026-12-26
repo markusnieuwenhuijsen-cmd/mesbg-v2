@@ -25,6 +25,7 @@ async function aiStep() {
       else if (D.stage === 'warbands' && D.cur && isAI(D.cur.side)) depDone(D.cur.side);
     }
     else if (G.phase === 'deploy') await advance();
+    else if (G.lesson && (G.phase === 'move' || G.phase === 'shoot')) { await WTLEARN.enemy(G.phase); await advance(); }   // in a lesson the enemy does what the lesson needs
     else if (G.phase === 'move') { await AI.movePhase(G.active); await advance(); }
     else if (G.phase === 'shoot') { await AI.shootPhase(G.active); await advance(); }
     else if (G.phase === 'fight') {

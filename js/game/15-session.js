@@ -13,13 +13,14 @@ function dropWaiting() {
   dropPeek();
 }
 window.startGame = (roster, opts = {}) => {
+  if (opts.lesson && live()) saveBattle();   // a lesson never costs the player his battle: Continue brings it back
   dropWaiting();
   FAST = !!opts.fast; NET = opts.net || null; logHist = []; rollHist = []; actor = null; rsel = null; rgroup.clear(); netOverShown = false;
-  if (!opts.training) dropSave();
+  if (!opts.training && !opts.lesson) dropSave();
   spotCache.clear(); gridCache = gridBase = null;   // model numbers and G.ver start again: nothing remembered from the last battle may be used
-  buildArmies(roster); sel = null; undo = []; pending = null; G.training = !!opts.training; G.onOver = opts.onOver || null;
+  buildArmies(roster); sel = null; undo = []; pending = null; G.training = !!opts.training; if (opts.lesson) G.lesson = opts.lesson; G.onOver = opts.onOver || null;
   G.gid = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); G.started = Date.now(); G.rng = Math.floor(Math.random() * 2 ** 32) | 0;
-  if (window.WTUSE && !G.training && !(isAI('good') && isAI('evil'))) {
+  if (window.WTUSE && !G.training && !G.lesson && !(isAI('good') && isAI('evil'))) {
     const mode = NET ? 'online' : (isAI('good') || isAI('evil')) ? 'npc' : 'hotseat';
     WTUSE.start(mode, G.scen, ['good', 'evil'].filter(s => !isAI(s)).map(s => G.sides[s].key));
   }
@@ -30,6 +31,7 @@ window.startGame = (roster, opts = {}) => {
   homeCam(humanSide() || 'good');
   if (window.AI) AI.beginGame(G.ctrl, !!opts.training);
   refresh();
+  if (G.lesson) return;   // js/tutorial.js sets the table for the lesson itself
   const sar = alive('evil').find(m => flag(m, 'deceit')), foes = alive('good').filter(isHero);
   if (sar && foes.length) {
     const setD = id => { G.sides.evil.deceit = id; log(`Saruman whispers lies about ${nm(G.models[id])}.`, 'evil'); refresh(); };
@@ -88,7 +90,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 
 /* ================= Keeping the battle: it is saved in this browser and survives a refresh ================= */
 const SAVE = 'wartable-battle';
-const live = () => !!G && G.phase !== 'over' && !G.training && !G.left;
+const live = () => !!G && G.phase !== 'over' && !G.training && !G.lesson && !G.left;
 /* A battle can only be picked up between two actions. Everything the game waits for in the middle of one is
    a dialog, a pause, a moving figure or a click on the table, so without any of those it is a safe moment. */
 const quiet = () => live() && ['deploy', 'move', 'shoot', 'fight'].includes(G.phase) && !busy && !aiBusy && !pending && !G.backPick && !asleep && !tweens.length && !G.duel && !G.compel && !G.lightning && !G.placeW && !G.vinePick && !(G.phase === 'deploy' && G.dep && G.dep.asking);

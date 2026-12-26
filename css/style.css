@@ -529,6 +529,8 @@ button.fold svg{width:16px;height:16px;transition:transform .2s}
 /* fight markers on the table */
 .mk{position:fixed;transform:translate(-50%,-50%);z-index:2;min-height:38px;padding:4px 12px 4px 6px;display:flex;gap:6px;align-items:center;border-radius:999px;
   background:var(--glass);border:1px solid var(--gold);color:var(--goldHi);box-shadow:var(--shadow);font-size:14px}
+/* a pressed button sinks 1px; without its own rule a marker lost its translate(-50%,-50%) then, jumped away from the mouse and missed the click */
+.mk:active{transform:translate(-50%,calc(-50% + 1px))}
 .mk svg{width:18px;height:18px}
 .mk b{font-weight:700;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--gold);color:var(--goldInk);font-size:13px}
 .mk.hc{background:var(--evilBg);border-color:var(--bad);color:#ffe3dc}
@@ -704,3 +706,36 @@ body:has(#modal:not([hidden])) :is(#hint,#toast){display:none}
   #modal.dock .versus{padding:0}
 }
 @media (max-height:500px){#modal.dock:has(.duel) .box{max-height:calc(100vh - 76px)}}
+
+/* ---------- Learn to play: the lessons (js/tutorial.js) ---------- */
+.learnintro{margin:6px 0 16px;max-width:62ch}
+#learnList{display:grid;gap:10px;margin:0 0 18px}
+.lesson-card{justify-content:flex-start;gap:16px;min-height:66px;padding:10px 18px;text-align:left;border-radius:var(--r)}
+.lesson-card>span:nth-child(2){display:flex;flex-direction:column;flex:1 1 auto}
+.lesson-card b{font:600 18px/1.2 var(--title);letter-spacing:.03em}
+.lesson-card small{color:var(--muted);font-size:14.5px;font-weight:400}
+.lesson-card .ln{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--goldLo);color:var(--goldHi);font-weight:700}
+.lesson-card.now{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.lesson-card em{flex:none;font-style:normal;font-size:13.5px;font-weight:700;color:var(--goldHi)}
+.howlearn{margin:0 0 18px}
+#coach{position:fixed;z-index:8;left:8px;top:66px;width:min(350px,calc(100% - 16px));padding:12px 14px 14px;border-radius:var(--r);background:rgba(26,27,30,.95);border:1px solid var(--gold);box-shadow:var(--shadow)}
+#coach h4{flex:1 1 auto;font-size:17px;color:var(--goldHi)}
+#coach p{margin:8px 0 0;font-size:16.5px;line-height:1.4}
+#coach p b{color:var(--goldHi)}#coach p b.good{color:var(--good)}#coach p b.evil{color:var(--evil)}
+#coach .chead{display:flex;align-items:center;gap:10px}
+#coach .chead span{color:var(--muted);font-size:13.5px;white-space:nowrap}
+#coach .cbad{padding:6px 10px;border-radius:var(--rs);color:var(--text);background:var(--goldWash);border-left:3px solid var(--gold);font-size:15px}
+#coach .btnrow{margin:12px 0 0}
+/* the lesson says what to do: the hint and the chronicle make room for it */
+body.lesson :is(#hint,#log){display:none}
+@keyframes coachlit{50%{box-shadow:0 0 0 5px rgba(226,195,127,.35),0 0 22px rgba(226,195,127,.6)}}
+.coachlit{outline:2px solid var(--goldHi)!important;outline-offset:2px;animation:coachlit 1.3s ease-in-out infinite}
+#pins{position:fixed;inset:0;z-index:3;overflow:hidden;pointer-events:none}
+#pins i{position:absolute;width:0;height:0;margin:-54px 0 0 -11px;border:11px solid transparent;border-bottom:0;border-top:17px solid var(--goldHi);filter:drop-shadow(0 0 2px #000) drop-shadow(0 2px 4px rgba(0,0,0,.8));animation:pinhop .9s ease-in-out infinite}
+@keyframes pinhop{50%{transform:translateY(-9px)}}
+@media (max-width:760px){
+  #coach{left:6px;right:6px;width:auto;padding:8px 12px 10px}
+  #coach p{margin:4px 0 0;font-size:15px;line-height:1.32}
+  #coach h4{font-size:15px}
+  #coach .btnrow{margin:8px 0 0}#coach .btnrow button{min-height:40px;padding:6px 14px}
+}

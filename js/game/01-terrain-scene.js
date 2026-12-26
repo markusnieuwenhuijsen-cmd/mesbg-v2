@@ -14,7 +14,8 @@ const roll01 = () => {
   if (!G || G.rng == null) return Math.random();
   const a = G.rng = G.rng + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296;
 };
-const d6 = () => { const q = window.WT_TEST_DICE; return q && q.length ? q.shift() : 1 + Math.floor(roll01() * 6); };
+/* a lesson for new players (js/tutorial.js) may lay a few dice ready in G.lessonDice; a real battle never has them */
+const d6 = () => { const t = window.WT_TEST_DICE, q = t && t.length ? t : G && G.lessonDice; return q && q.length ? q.shift() : 1 + Math.floor(roll01() * 6); };
 const d3 = () => Math.ceil(d6() / 2);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let FAST = false;

@@ -197,7 +197,7 @@ const save = () => { try { localStorage.setItem('wartable-roster', JSON.stringif
 
 function show(id) {
   document.querySelectorAll('.screen').forEach(s => s.hidden = s.id !== id);
-  if (id === 'scrArmies') drawLists(); if (id === 'scrBuild') drawBuild(); if (id === 'scrOnline' && window.WTNET) WTNET.open(); if (id === 'scrRules') drawRules(); if (id === 'scrNpc') drawNpc(); if (id === 'scrRecord') drawRecord(); if (id === 'scrMenu') drawMenu();
+  if (id === 'scrArmies') drawLists(); if (id === 'scrBuild') drawBuild(); if (id === 'scrOnline' && window.WTNET) WTNET.open(); if (id === 'scrRules') drawRules(); if (id === 'scrNpc') drawNpc(); if (id === 'scrRecord') drawRecord(); if (id === 'scrMenu') drawMenu(); if (id === 'scrLearn') WTLEARN.draw();
 }
 window.showScreen = show;
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => show(b.dataset.go));
@@ -206,6 +206,7 @@ $('mHot').onclick = () => { R.mode = 'hotseat'; save(); show('scrArmies'); };
 $('mOnline').onclick = () => show('scrOnline');
 $('mMulti').onclick = () => { const m = $('multiMenu'); m.hidden = !m.hidden; $('mMulti').setAttribute('aria-expanded', String(!m.hidden)); };
 $('mHow').onclick = () => show('scrHow');
+$('mLearn').onclick = $('howLearn').onclick = () => show('scrLearn');
 
 $('mTrain').onclick = () => show('scrNpc');
 $('mJournal').onclick = () => show('scrNpc');
