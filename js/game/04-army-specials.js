@@ -39,7 +39,7 @@ async function mirrorFate() {
 }
 /* The Mirror is a Heavy Object (Defence 8, 3 Wounds): enemies touching it and not in a fight strike it in the Fight Phase */
 async function attackProps() {
-  for (const o of liveProps().filter(o => !o.carried && !FLATPROP.includes(o.kind))) {
+  for (const o of liveProps().filter(o => !o.carried && o.kind !== 'dwarfMirror' && !FLATPROP.includes(o.kind))) {
     const foes = alive(other(o.owner)).filter(m => Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= .12 && !engaged(m) && !m.prone && !m.fx.transfix && !m.st.knocked);
     if (!foes.length) continue;
     const groups = [];
@@ -61,7 +61,7 @@ async function attackProps() {
   }
 }
 /* ================= Depths of Moria ================= */
-const propName = o => o.kind === 'greatEye' ? 'the Great Eye Marker' : o.kind === 'nest' ? 'the Nest' : o.kind === 'gold' ? 'a Gold Marker' : o.kind === 'drum' ? (o.drumKind === 'blackshield' ? 'the Blackshield Drum' : 'the Goblin Drum') : 'the Mirror';
+const propName = o => o.kind === 'dwarfMirror' ? 'a Dwarven Mirror' : o.kind === 'greatEye' ? 'the Great Eye Marker' : o.kind === 'nest' ? 'the Nest' : o.kind === 'gold' ? 'a Gold Marker' : o.kind === 'drum' ? (o.drumKind === 'blackshield' ? 'the Blackshield Drum' : 'the Goblin Drum') : 'the Mirror';
 const touchProp = (m, o) => Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= .12;
 const crewOf = o => alive(o.owner).filter(m => m.drumOf === o.id);
 const isDrummer = m => m.drumOf != null;

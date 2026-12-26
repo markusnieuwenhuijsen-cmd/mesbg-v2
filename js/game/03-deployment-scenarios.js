@@ -95,6 +95,7 @@ async function depContinue() {
     if (!NET || NET.role !== 'guest') homeCam(humanSide() || 'good');
     D.stage = 'warbands'; D.who = w;
   }
+  if (D.stage === 'mirrors') return refresh();
   if (D.stage === 'warbands') {
     if (D.cur) return refresh();
     if (!D.trAsked) {
@@ -173,9 +174,67 @@ function fixProps(side, wb) {
     if (o.kind === 'nest' && ms.some(m => flag(m, 'nest')) && !clear(o, o.x, o.z)) near(o, o, () => true);
   }
 }
+/* ---------- Dwarven Mirrors (Khazad-dûm): two 40mm markers, set down once both sides have deployed, anywhere but in the enemy deployment zone ---------- */
+const MIRR = .8, MIRRORS = 2;
+const dwarfMirrors = side => liveProps().filter(o => o.kind === 'dwarfMirror' && (!side || o.owner === side));
+/* the side that still has mirrors to set down; `mirrorsUp` counts them, also those that are gone later */
+const mirrorsDue = () => ['good', 'evil'].find(s => G.sides[s].key === 'KD' && (G.sides[s].mirrorsUp || 0) < MIRRORS) || null;
+/* why a mirror cannot stand there; '' when it can */
+function mirrorWhy(side, x, z) {
+  if (Math.abs(x) > HALF - MIRR || Math.abs(z) > HALF - MIRR) return 'off the table';
+  if (-edgeSg(side) * z + MIRR > HALF - zoneDepth() + 1e-6) return 'in the enemy deployment zone';
+  if (terrainBlock(x, z, MIRR)) return 'in the way of the terrain';
+  if (G.models.some(m => m.alive && m.on == null && !hiddenM(m) && Math.hypot(m.x - x, m.z - z) < m.r + MIRR + .02)) return 'a model stands there';
+  if ((G.props || []).some(o => !o.gone && !FLATPROP.includes(o.kind) && Math.hypot(o.x - x, o.z - z) < o.r + MIRR + .02) || (G.obj || []).some(o => o.kind === 'supply' && !o.gone && Math.hypot(o.x - x, o.z - z) < o.r + MIRR + .02)) return 'something else stands there';
+  return '';
+}
+function setDwarfMirror(side, x, z) {
+  const sd = G.sides[side], n = sd.mirrorsUp || 0;
+  G.props = G.props || []; G.props.push({ id: 700 + (side === 'evil' ? 10 : 0) + n, kind: 'dwarfMirror', owner: side, x, z, r: MIRR });
+  sd.mirrorsUp = n + 1; G.ver++;
+  log(`${SIDE[side].naam} sets down a Dwarven Mirror.`, side);
+}
+/* the NPC wants its mirrors ahead of its battle line, one to each side of the middle, and clear of the objectives */
+function aiMirrorSpot(side) {
+  const ms = alive(side).filter(m => m.on == null && !m.engine), sg = edgeSg(side); if (!ms.length) return null;
+  const cx = ms.reduce((s, m) => s + m.x, 0) / ms.length, front = Math.min(...ms.map(m => sg * m.z)), n = G.sides[side].mirrorsUp || 0;
+  const wx = Math.max(-HALF + 3, Math.min(HALF - 3, cx + (n ? 5 : -5))), wz = sg * (front - 4);
+  let best = null, bd = 1e9;
+  for (let x = -HALF + 1; x <= HALF - 1; x += 1) for (let z = -HALF + 1; z <= HALF - 1; z += 1) {
+    const d = Math.hypot(x - wx, z - wz); if (d >= bd || mirrorWhy(side, x, z)) continue;
+    if ((G.obj || []).some(o => !o.gone && Math.hypot(o.x - x, o.z - z) < o.r + MIRR + 1.2)) continue;
+    bd = d; best = [x, z];
+  }
+  return best;
+}
+/* the mirrors nobody was asked about (a battle without the guided deployment) */
+function autoDwarfMirrors() {
+  for (let side = mirrorsDue(); side; side = mirrorsDue()) { const sp = aiMirrorSpot(side); if (!sp) { G.sides[side].mirrorsUp = MIRRORS; continue; } setDwarfMirror(side, sp[0], sp[1]); }
+}
+function depPlaceMirror(side, x, z) {
+  const D = G.dep; if (!D || D.stage !== 'mirrors' || side !== D.who) return false;
+  const why = mirrorWhy(side, x, z); if (why) { flash(`A Dwarven Mirror cannot go there: ${why}.`); return false; }
+  setDwarfMirror(side, x, z);
+  if (mirrorsDue()) { D.who = mirrorsDue(); refresh(); } else depFinish();
+  return true;
+}
+/* is this model within 6" of a Dwarven Mirror of that side? */
+const byDwarfMirror = (m, side) => dwarfMirrors(side).some(o => Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= 6 + 1e-6);
+/* an enemy shooting at a model near its own Dwarven Mirror: -1 To Hit */
+const mirrorGlare = (t, by) => t.side !== by && byDwarfMirror(t, t.side) ? 1 : 0;
+/* End Phase: an enemy touching a mirror that did nothing but move this turn, and that no Magical Power affected, takes it away */
+function removeDwarfMirrors() {
+  if (!dwarfMirrors().length) return;
+  const fought = foughtIds();
+  for (const o of dwarfMirrors()) {
+    const by = alive(other(o.owner)).find(m => !m.engine && m.on == null && touchProp(m, o) && !m.st.shot && !m.st.shots && !m.st.cast && !m.st.powered && !fought.has(m.id));
+    if (by) { o.gone = 1; G.ver++; log(`${nm(by)} takes away a Dwarven Mirror.`, by.side); }
+  }
+}
 function depHint() {
   const D = G.dep, w = D.cur ? D.cur.side : D.who, who = w ? SIDE[w].naam : '';
   if (D.stage === 'objectives') return `Domination: ${who} places objective ${G.obj.length + 1} of 5. Click a spot at least 12″ from the other objectives and 6″ from every table edge.`;
+  if (D.stage === 'mirrors') return `Dwarven Mirrors: ${who} sets down mirror ${(G.sides[D.who].mirrorsUp || 0) + 1} of ${MIRRORS}. Click any spot outside the enemy deployment zone. Friends within 6″ of a mirror are harder to hit.`;
   if (D.stage === 'zone') return `${who} won the deployment roll-off and picks a deployment zone.`;
   if (D.stage === 'warbands' && D.cur && D.tr && D.cur.side !== G.models[D.tr.hero].side && D.cur.wb === D.tr.wb) return `A Traitor Within: place ${nm(G.models[D.tr.id])} within 6″ of ${nm(G.models[D.tr.hero])}, inside the enemy deployment zone. Press the button when he stands where you want him.`;
   if (D.stage === 'warbands' && D.cur) { const n = depLeft('good').length + depLeft('evil').length - 1; return `${who} deploys the Warband of ${nm(capOf(D.cur.side, D.cur.wb))}: within ${zoneDepth()}″ of the own edge and 6″ of the Captain. Then press Warband placed${n ? ` (${n} more Warband${n > 1 ? 's' : ''} to come)` : ''}.`; }
@@ -198,9 +257,10 @@ function depDone(side, anyway) {
 }
 async function depFinish() {
   const D = G.dep; if (!D || D.stage === 'done') return;
+  if (D.stage !== 'mirrors') { for (const m of G.models) m.undeployed = 0; D.cur = null; log('Both armies are deployed.'); }
+  const side = mirrorsDue();
+  if (side) { D.stage = 'mirrors'; D.who = side; G.ver++; return refresh(); }
   D.stage = 'done'; D.who = null;
-  for (const m of G.models) m.undeployed = 0;
-  log('Both armies are deployed.');
   await advance();
 }
 /* ================= Scenarios: objectives and supply markers ================= */
@@ -250,6 +310,7 @@ function dominance(m) {
   let d = 1;
   for (const r of U(m).rules || []) { const k = /^Dominant \((\d+)\)/.exec(r); if (k) d = Math.max(d, +k[1]); }
   if (m.gear.horn) d = Math.max(d, 2);   // War Horn: Dominant (2)
+  if (armyOf(m) === 'KD' && ['dwarf_captain', 'dwarf_warrior', 'dwarf_ranger'].includes(m.uid)) d = Math.max(d, 2);   // Steadfast Warriors (Khazad-dûm)
   if (isCav(m) && MOUNTS[m.mount.key].dominant) d = Math.max(d, MOUNTS[m.mount.key].dominant);
   const tw = flag(m, 'twin'); if (tw && alive(m.side).some(o => o.uid === tw && edge(o, m) <= 3)) d = Math.max(d, 2);
   // Wizard's Pupil (Faramir, Minas Tirith): if Faramir's side gave Priority away this turn, Faramir and his Warriors within 3" have Dominant (2)
@@ -315,6 +376,7 @@ function objStatus() {
 }
 function objTip(o) {
   if (o.kind === 'mirror') return o.gone ? 'The shattered Mirror of Galadriel' : `Mirror of Galadriel · Defence 8 · ${o.w}/3 Wounds · +1 to Priority if Galadriel or Celeborn touches it; in the End Phase one Hero within 6″ regains all Fate${G.phase === 'deploy' && mine(o.owner) ? ' · click it to move it' : ''}`;
+  if (o.kind === 'dwarfMirror') return 'Dwarven Mirror · enemies who shoot at a friend within 6″ of it have -1 To Hit; Orcs, Goblins and Cave Dwellers within 6″ have -1 on Courage Tests · an enemy that only moves up to it removes it';
   if (o.kind === 'shards') return o.gone ? 'Isildur carries the shards of Narsil' : 'The shards of Narsil · Isildur takes them up by moving into contact: +1 To Wound with Strikes';
   const g = objCount(o, 'good', 3), e = objCount(o, 'evil', 3);
   if (o.kind === 'obj') return `Objective · within 3″: Good ${g}, Evil ${e}`;
