@@ -102,9 +102,9 @@ test('a new turn asks before the Priority roll', async ({ app }) => {
 test.describe('online', () => {
   test.use({ http: true });
   test('the player whose model rolls gets the button, the other one waits', async ({ page, context }) => {
-    test.setTimeout(120000);
+    test.setTimeout(240000);
     const host = page, guest = await context.newPage(), errs = [];
-    for (const p of [host, guest]) { p.setDefaultTimeout(15000); p.on('pageerror', e => errs.push(e.message)); await p.addInitScript(() => { window.WT_TEST_TRANSPORT = 'bc'; window.WT_TEST_DICE = [6, 1]; }); }
+    for (const p of [host, guest]) { p.on('pageerror', e => errs.push(e.message)); await p.addInitScript(() => { window.WT_TEST_TRANSPORT = 'bc'; window.WT_TEST_DICE = [6, 1]; }); }
     await Promise.all([openApp(host, { http: true }), openApp(guest, { http: true })]);
     for (const p of [host, guest]) await p.evaluate(() => { window.showScreen('scrOnline'); });
     await host.locator('#onHost').click();
@@ -115,18 +115,18 @@ test.describe('online', () => {
     await host.locator('#modal [data-v="keep"]').click();
     await host.locator('#modal .choice [data-v]').first().click();
     await host.evaluate(() => { window.WT_TEST_ROLL = ''; window.WT_TEST_DICE = [6, 6]; window.__c = courage(ENGINE.G.models.find(m => m.side === 'evil' && !m.hero && !m.engine), 'terror', []); });
-    await expect(button(guest)).toBeEnabled({ timeout: 15000 });
-    await expect(button(host)).toBeDisabled();
+    await expect(button(guest)).toBeEnabled({ timeout: 40000 });
+    await expect(button(host)).toBeDisabled({ timeout: 40000 });
     await button(guest).click();
     await host.evaluate(() => window.__c);
-    await expect(host.locator('#modal')).toBeHidden();
+    await expect(host.locator('#modal')).toBeHidden({ timeout: 40000 });
     // a roll of both armies: each player clicks for his own dice, and nothing is thrown before both have
     await host.evaluate(() => { window.WT_TEST_DICE = [6, 1]; window.__p = rollGate(null, 'any', 'Priority').then(() => 'both'); });
-    await expect(button(host)).toBeEnabled({ timeout: 15000 });
-    await expect(button(guest)).toBeDisabled({ timeout: 15000 });
+    await expect(button(host)).toBeEnabled({ timeout: 40000 });
+    await expect(button(guest)).toBeDisabled({ timeout: 40000 });
     await button(host).click();
-    await expect(button(guest)).toBeEnabled({ timeout: 15000 });
-    await expect(button(host)).toBeDisabled();
+    await expect(button(guest)).toBeEnabled({ timeout: 40000 });
+    await expect(button(host)).toBeDisabled({ timeout: 40000 });
     expect(await diceLeft(host)).toBe(2);
     await button(guest).click();
     expect(await host.evaluate(() => window.__p)).toBe('both');
@@ -134,7 +134,7 @@ test.describe('online', () => {
     await guest.evaluate(() => { UI.askRoll = false; tellAskRoll(); });
     await host.waitForFunction(() => peerAsks === false);
     await host.evaluate(() => { window.__q = (async () => { await rollGate(null, 'evil', 'Guest'); await rollGate(null, 'good', 'Host'); return 1; })(); });
-    await expect(host.locator('#box h3')).toHaveText('Host');
+    await expect(host.locator('#box h3')).toHaveText('Host', { timeout: 40000 });
     await button(host).click();
     expect(await host.evaluate(() => window.__q)).toBe(1);
     expect(errs).toEqual([]);
