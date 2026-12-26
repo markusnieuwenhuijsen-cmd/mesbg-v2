@@ -213,6 +213,8 @@ function peekHero(id) {
   bar.innerHTML = `<span>${esc(nm(m).split(',')[0])}</span><button type="button" class="seal" data-back>Back to choice</button>`;
   bar.hidden = false;
 }
+/* leaving for the menu while looking at a Hero: the question itself comes back with Continue */
+function dropPeek() { clearPeekRing(); peekSave = null; if ($('peekbar')) $('peekbar').hidden = true; }
 function peekBack() {
   clearPeekRing();
   if (!peekSave) { $('peekbar') && ($('peekbar').hidden = true); return; }

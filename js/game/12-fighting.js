@@ -192,6 +192,7 @@ async function hornOfGondor(f) {
 function openCombat(f) {
   return new Promise(async done => {
     if (busy || f.done) return done();
+    if (questionOpen()) { flash(ANSWER_FIRST); return done(); }
     const hcLeft = G.fights.filter(x => !x.done && x.hc && x.hc.length);
     if (hcLeft.length && !(f.hc && f.hc.length)) { flash(`Resolve the Heroic Combat fight${hcLeft.length > 1 ? 's' : ''} first (the red marker${hcLeft.length > 1 ? 's' : ''} with !).`); return done(); }
     // Heroic Strike (Rules Manual, Heroic Strike section): the D3 is rolled at the start of the first Combat the Hero is involved in this Fight Phase

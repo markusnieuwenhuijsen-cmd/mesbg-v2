@@ -42,6 +42,7 @@ async function clickAt(model, pt, shift) {
     G.backPick = null; syncBackPick(); netSnapSoon(); b.res(best); return;
   }
   if (G.phase === 'over' || blocked()) { if (model) select(model.id); return; }
+  if (questionOpen()) { if (model) select(model.id); return flash(ANSWER_FIRST); }   // looking at a model is fine, starting something is not
   if (G.lightning && pt) { if (!mine('evil')) return; return doLightning(pt); }
   if (G.compel && pt) { if (!mine(G.models[G.compel.caster].side)) return; return doCompel(pt.x, pt.z); }
   if (G.pick && !mine(G.models[G.pick.caster].side)) return;
@@ -254,7 +255,7 @@ $('tUndo').onclick = () => {
   doUndo();
 };
 function doUndo() {
-  if (busy || blocked() || !canUndo()) return;
+  if (busy || questionOpen() || blocked() || !canUndo()) return;
   const u = undo.pop(); if (!u) return;
   if (u.grp) {
     const all = [u]; while (undo.length && undo[undo.length - 1].grp === u.grp) all.push(undo.pop());
@@ -300,6 +301,7 @@ $('next').onclick = async () => {
 };
 async function pressNext() {
   if (!G || busy || (aiBusy && !(G.compel && G.compel.done)) || G.phase === 'over' || blocked()) return;
+  if (questionOpen()) return flash(ANSWER_FIRST);
   if (G.phase === 'deploy' && G.dep) {
     const D = G.dep;
     if (D.stage === 'warbands' && D.cur && mine(D.cur.side)) return depDone(D.cur.side);
@@ -328,7 +330,7 @@ function deployProblems(side, wb) {
 }
 $('hMenu').onclick = () => toMenu();
 $('turn').addEventListener('click', e => { if (e.target.closest('#objBar') && G && !busy && $('modal').hidden) showScore(); });
-function toMenu() { setTool(null); $('hud').hidden = true; $('modal').hidden = true; window.showScreen('scrMenu'); }
+function toMenu() { setTool(null); dropPeek(); $('hud').hidden = true; $('modal').hidden = true; window.showScreen('scrMenu'); }
 $('markers').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; if (isGuest()) return NET.send({ t: 'fight', k: +b.dataset.f }); openCombat(G.fights[+b.dataset.f]); });
 function escape() { if (blocked()) return; if (G.compel && G.compel.done) { const d = G.compel.done; G.compel = null; d(); } if (G.pick || G.compel || G.lightning) { G.pick = null; G.compel = null; G.lightning = null; refresh(); } if (group.size || groupMode) { clearGroup(); groupMode = false; refresh(); } }
 addEventListener('keydown', e => {

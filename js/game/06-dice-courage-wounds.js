@@ -76,6 +76,10 @@ function flash(t) { if (FAST) return; if (isHost() && G && (actor || whoActs() =
 
 /* ================= Dialogs ================= */
 let pending = null;
+/* a question waits for its answer: on the screen, or behind "Back to choice" while the player looks at a Hero. A step of the game hangs on it,
+   so nothing else may start until it is answered: a second question would take its place, and that step would wait for ever. */
+const questionOpen = () => !!pending && (!$('modal').hidden || !!$('peekbar') && !$('peekbar').hidden);
+const ANSWER_FIRST = 'Answer the open question first.';
 $('box').addEventListener('change', e => { const i = e.target; if (i.type !== 'radio' || !/^h\d+$/.test(i.name)) return; const d = i.closest('.hrow') && i.closest('.hrow').querySelector('.hdesc'); if (d) d.textContent = i.value ? HEROIC_TXT[i.value] || '' : ''; });
 /* A docked choice: everything above its Confirm row goes into a scrolling body, so the buttons never sit under the row. */
 function dockBody() {

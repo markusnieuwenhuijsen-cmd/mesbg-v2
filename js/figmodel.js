@@ -78,7 +78,12 @@
     return { minY, cx, cz, diam: 2 * rad };
   }
   function gltf(url) {
-    return byUrl[url] || (byUrl[url] = new Promise(res => new THREE.GLTFLoader().load(url, gl => res(gl.scene), undefined, () => res(null))));
+    // a download that fails (a phone that loses its connection for a moment) is tried twice more, and again when the unit is next asked for
+    const get = again => new Promise(res => new THREE.GLTFLoader().load(url, gl => res(gl.scene), undefined, () => {
+      if (again.length) return setTimeout(() => get(again.slice(1)).then(res), again[0]);
+      delete byUrl[url]; res(null);
+    }));
+    return byUrl[url] || (byUrl[url] = get([1000, 4000]));
   }
   // which sculpted model a figure takes, from its gear (bow first, then spear, else sword)
   function kindOf(m) {
@@ -178,7 +183,7 @@
       if (!c || c.close || c.closing) return;
       c.closing = true;
       gltf(c.url.close).then(scene => {
-        if (!scene) return;
+        if (!scene) { c.closing = false; return; }
         c.close = scene; c.closeBase = measure(scene);
         for (const g of live) {
           const ud = g.userData;
