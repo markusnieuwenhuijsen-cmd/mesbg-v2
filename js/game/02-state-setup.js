@@ -91,11 +91,13 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'generalHunter' && m.general && (U(m).flags.tribalKing || (armyOf(m) === 'NUM' && U(m).unique)) ? 1   // The Line of Kings (Numenor): the Unique General gains General Hunter
   : f === 'mountain' && armyOf(m) === 'IH' ? 1   // Long March from the Iron Hills: friendly models are Mountain Dwellers
   : f === 'masterBattle' && armyOf(m) === 'IH' && m.uid === 'dain' ? 5   // "I've always found Thorin the more reasonable of the two..."
+  : f === 'bannerRange' && armyOf(m) === 'DE' && ROYAL_BLOOD.includes(m.uid) ? 3   // Royal Bloodlines (Defenders of Erebor): friendly models treat each of the four as a banner
   : f === 'terror' && U(m).flags.fearsomeCharge && m.st && m.st.charged ? 1   // Fearsome Charge (Dáin)
   : f === 'burly' && m.gear.burly ? 1   // Hearthguard (Khazad-dûm)
   : f === 'fearless' && m.uid === 'dwarf_king' && factionOf(m) === 'Iron Hills' ? 1   // Dwarven Lords
   : f === 'ancientEnemies' && m.uid === 'dwarf_king' && factionOf(m) === 'Erebor' ? 'Orc'   // Dwarven Lords
   : f === 'resistMagic' && m.on != null && G.models[m.on] && sigilsOn(G.models[m.on]) ? 1 : undefined);
+const ROYAL_BLOOD = ['dain_king', 'thorin3', 'brand', 'bard2'];
 const eaglesComing = m => ['EG', 'RA'].includes(armyOf(m));   // the armies with "The Eagles are Coming!"
 /* Gifts of Galadriel (Breaking of the Fellowship): is this one of the named members, in that army? */
 const gifted = (m, ...uids) => uids.includes(m.uid) && armyOf(m) === 'BF';
@@ -123,7 +125,9 @@ function armyResist(m) {
 const scoutMarch = m => armyOf(m) === 'LS' || (armyOf(m) === 'US' && U(m).kw.includes('Uruk-hai'));
 /* factionIn: a unit whose Faction depends on the army it is in (Dwarven Lords: the Dwarf King) */
 const factionOf = m => (U(m).factionIn || {})[armyOf(m)];
-const kwHas = (m, k) => U(m).kw.includes(k) || (!!U(m).factionIn && factionOf(m) === k)
+/* Defenders of Erebor: every model with the Iron Hills keyword has Erebor in its place */
+const ironToErebor = m => armyOf(m) === 'DE' && U(m).kw.includes('Iron Hills');
+const kwHas = (m, k) => (k === 'Iron Hills' || k === 'Erebor') && ironToErebor(m) ? k === 'Erebor' : U(m).kw.includes(k) || (!!U(m).factionIn && factionOf(m) === k)
   || (k === 'Erebor' && armyOf(m) === 'AE' && U(m).kw.includes('Dwarf'));   // Army of Erebor: friendly Dwarves gain the Erebor keyword
 
 /* outnumbered in its Combat (Rules Manual: Supporting models never count) */
