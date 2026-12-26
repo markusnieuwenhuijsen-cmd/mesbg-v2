@@ -10,7 +10,8 @@ async function npcAsks(page) {
   await page.evaluate(() => {
     FAST = false; pending = null; window.showScreen(null); document.getElementById('hud').hidden = false;
     const G = ENGINE.G, h = G.models[0], o = G.models.find(m => m.uid === 'orc_w'); h.x = 0; h.z = 0; o.x = 0; o.z = -1.02;
-    Object.assign(G, { phase: 'shoot', sh: { sub: 'normal' }, active: 'evil', priority: 'good' }); G.ver++; G.ctrl.evil = 'ai'; ENGINE.refresh();
+    Object.assign(G, { phase: 'shoot', sh: { sub: 'normal' }, active: 'evil', priority: 'good' }); G.ver++; G.rng = 7; G.ctrl.evil = 'ai';   // the same dice every time
+    ENGINE.refresh();
   });
   await expect(page.locator('#box h3')).toHaveText('Heroic actions?');
 }
@@ -21,10 +22,11 @@ async function playOn(page) {
   await page.locator('#box [data-v="ok"]').click();
   await expect.poll(() => page.evaluate(() => aiBusy)).toBe(false);
   await tapHero(page);
+  // the fight may ask several things in a row: one click per look, ten looks a second
   await expect.poll(async () => {
-    await page.evaluate(() => { const b = !document.getElementById('modal').hidden && document.querySelector('#box .seal:not([disabled])'); if (b) b.click(); if (G.backPick) { const k = G.backPick; G.backPick = null; k.res(k.all[0]); } });
+    await page.evaluate(() => { const b = !document.getElementById('modal').hidden && (document.querySelector('#box .seal:not([disabled])') || document.querySelector('#box button:not([disabled])')); if (b) b.click(); if (G.backPick) { const k = G.backPick; G.backPick = null; k.res(k.all[0]); } });
     return page.evaluate(() => G.fights.every(f => f.done) && !busy);
-  }).toBe(true);
+  }, { intervals: [100], timeout: 20000 }).toBe(true);
   await page.locator('#next').click();
   await expect.poll(() => page.evaluate(() => ENGINE.G.turn)).toBe(2);
 }
