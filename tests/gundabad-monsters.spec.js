@@ -71,6 +71,7 @@ test.describe('the Catapult', () => {
 
   test('an enemy in base contact does not disable it, and the NPC stands still and shoots', async ({ app }) => {
     const { page, errors } = app; await begin(page);
+    await dice(page, 3, 3, 3);   // the shot misses: a hit followed by a 1 goes Wide of the Mark, and then the game waits for Good to choose another target
     const r = await page.evaluate(async () => {
       lay(CT, 0, -16); lay(CAP, 0, 14); lay(MEN[0], 0, -16 + CT.r + MEN[0].r + .01); ENGINE.G.fights = []; ENGINE.disableEngines(); const alive = !!CT.alive;
       lay(MEN[0], 600, 600); shoot(); ENGINE.G.ctrl.evil = 'ai'; await AI.shootPhase('evil'); return { alive, shots: CT.st.shots };
