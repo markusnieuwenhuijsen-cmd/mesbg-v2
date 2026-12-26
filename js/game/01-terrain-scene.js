@@ -170,7 +170,7 @@ const grainTex = (() => {
   add(sum[1], 32, 1); add(sum[1], 16, .8); add(sum[1], 64, .5);
   add(sum[2], 4, 1); add(sum[2], 8, .6); add(sum[2], 16, .35); add(sum[2], 32, .2);
   for (let i = 0; i < S * S; i++) { for (let c = 0; c < 3; c++) data[i * 4 + c] = Math.max(0, Math.min(255, 128 + sum[c][i] * 170)); data[i * 4 + 3] = 255; }
-  const t = new THREE.DataTexture(data, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  const t = new THREE.DataTexture(data, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
   return t;
 })();
 const stoneTex = canvasTex(256, (x, S) => {
@@ -231,9 +231,10 @@ groundMat.onBeforeCompile = sh => {
     }`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     {
-      vec2 tp = vTablePos.xz; float r0 = groundRelief;
-      vec2 d = vec2(relief(tp + vec2(.03, 0.)) - r0, relief(tp + vec2(0., .03)) - r0);
-      normal = normalize(normal - (viewMatrix * vec4(d.x, 0., d.y, 0.)).xyz * 1.6);
+      // the grain also catches the light, as a height map would (derivatives, so no extra texture reads)
+      vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+      float det = dot(sx, r1);
+      normal = normalize(abs(det) * normal - sign(det) * .05 * (dFdx(groundRelief) * r1 + dFdy(groundRelief) * r2));
     }`);
 };
 const ground = new THREE.Mesh(gGeo, groundMat); ground.receiveShadow = true; scene.add(ground);

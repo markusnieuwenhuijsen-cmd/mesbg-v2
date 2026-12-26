@@ -33,11 +33,13 @@ async function openApp(page, opts = {}) {
   });
   // Fate is optional: by default the tests spend it without the prompt; tests of the prompt switch this off
   await page.addInitScript(() => { try { if (!sessionStorage.getItem('WT_KEEP')) localStorage.clear(); } catch (e) { } window.WT_TEST_FATE = 'auto'; window.WT_TEST_BACKAWAY = 'auto'; window.WT_TEST_SHOUT = 'auto'; window.WT_TEST_ORDER = 'auto'; window.WT_TEST_AIMCAV = 'auto'; window.WT_TEST_ROLL = 'auto'; });
+  // The rules do not need the 3D picture. Without a GPU (as on GitHub's test machines) drawing
+  // it is slow, so the tests skip drawing unless they ask for it: from the very first picture, the moment the app makes its renderer.
+  if (!opts.render) await page.addInitScript(() => {
+    let r; Object.defineProperty(window, 'WT_RENDERER', { configurable: true, get: () => r, set: v => { r = v; v.render = () => { }; } });
+  });
   await page.goto(opts.http ? 'http://wartable.test/index.html' : APP_URL);
   await page.waitForFunction(() => window.ENGINE && window.startGame && window.AI);
-  // The rules do not need the 3D picture. Without a GPU (as on GitHub's test machines) drawing
-  // it is slow, so the tests skip drawing unless they ask for it.
-  if (!opts.render) await page.evaluate(() => { window.WT_RENDERER.render = () => { }; });
   return errors;
 }
 
