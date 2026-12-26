@@ -157,7 +157,6 @@ Object.assign(OPEN_LISTS, { kingdom_of_khazad_dum: 'KD' });
 Object.assign(RULE_TEXT, {
   'Leader (Khazad Guard)': ['This Hero may lead Khazad Guard in his warband.', 1],
   'Durin’s Axe': ['A master-forged two-handed weapon: +1 To Wound without the -1 on his Duel Roll. Durin may also re-roll a single D6 of his Duel Roll.', 1],
-  'The Ring of Durin': ['Once per game, after the roll for Priority, Durin may re-roll the Priority roll of his side.', 1],
   'The Crown of Kings': ['Each time Durin suffers a Wound he rolls a D6: on a natural 6 the Wound is prevented.', 1],
   'The Horn of Zirakzigil': ['A war horn that also gives Durin Terror.', 1],
   'Sworn Protector (Durin)': ['While Durin is alive and on the battlefield, this model passes every Courage Test.', 1],

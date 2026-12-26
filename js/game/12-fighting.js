@@ -128,6 +128,8 @@ function bannerFor(f, side) {
   for (const i of ids) { const o = G.models[i]; if (flag(o, 'bearFollower') && alive(side).some(b => b !== o && kwHas(b, 'Bear') && !b.prone && edge(b, o) <= 3 && canSee(o, b))) out.add(i); }
   // Westfold Redshields treat Erkenbrand as a banner (3", Line of Sight)
   for (const b of alive(side).filter(b => b.uid === 'erkenbrand' && !b.prone)) for (const i of ids) { const o = G.models[i]; if (o.gear.redshield && edge(b, o) <= 3 && canSee(o, b)) out.add(i); }
+  // Army of Thrór: friendly Erebor models treat Thrór as a banner (6", Line of Sight)
+  for (const b of alive(side).filter(b => b.uid === 'thror' && armyOf(b) === 'AT' && !b.prone)) for (const i of ids) { const o = G.models[i]; if (kwHas(o, 'Erebor') && edge(b, o) <= 6 && (o === b || canSee(o, b))) out.add(i); }
   // Official Meals (Bill the Pony): friendly Fellowship models treat Bill as a banner (3″, Line of Sight)
   for (const b of alive(side).filter(b => b.uid === 'bill' && !b.prone)) for (const i of ids) { const o = G.models[i]; if (o !== b && armyOf(o) === 'FP' && edge(b, o) <= 3 && canSee(o, b)) out.add(i); }
   if (alive(side).some(b => !b.prone && (b.gear.banner || flag(b, 'bannerRange')) && ids.some(i => { const o = G.models[i], rng = flag(b, 'bannerRange') || (b.gear.banner && flag(b, 'standard')) || 3; return edge(b, o) <= rng && (b === o || canSee(o, b)); }))) all();
@@ -193,6 +195,13 @@ async function hornOfGondor(f) {
   }
   return null;
 }
+/* Dwarven Fury (young Dwalin): at the start of each of his Combats a D6. 5+: he re-rolls failed To Wound rolls in it (woundRoll); 1: his Fight is D3 lower in it (S) */
+async function dwarvenFury(m) {
+  if (!m.alive || !flag(m, 'dwarvenFury') || m.fx.transfix || m.paralysed) return;
+  await rollGate(null, m.side, 'Dwarven Fury', { text: `${nm(m)}: 5+ re-rolls failed To Wound rolls, 1 lowers his Fight by a D3`, need: 5 });
+  const r = d6(); m.st.fury = r >= 5 ? 1 : 0; m.st.furyLow = r === 1 ? d3() : 0;
+  log(`Dwarven Fury: ${nm(m)} rolls a ${r}. ${r >= 5 ? 'He re-rolls failed To Wound rolls in this Combat.' : r === 1 ? `His Fight is ${m.st.furyLow} lower in this Combat.` : 'Nothing happens.'}`, m.side);
+}
 function openCombat(f) {
   return new Promise(async done => {
     if (busy || f.done) return done();
@@ -204,6 +213,7 @@ function openCombat(f) {
     if (!f.good.some(i => G.models[i].alive) || !f.evil.some(i => G.models[i].alive)) { f.done = 1; log('This fight falls away: one side is gone.'); afterAction(); return done(); }
     busy = true;
     if (['good', 'evil'].some(s => !isAI(s))) focusFight(f);
+    for (const i of f.good.concat(f.evil)) await dwarvenFury(G.models[i]);
     const horn = await hornOfGondor(f);
     const ms = side => f[side].map(i => G.models[i]).filter(m => m.alive);
     const optsFor = side => {
@@ -1026,7 +1036,7 @@ async function finalBlows(f, groups, notes) {
   }
 }
 async function finishDuel(win, why, notes, groups) {
-  if (G.duel) for (const i of G.duel.f.good.concat(G.duel.f.evil)) G.models[i].st.reckless = 0;   // Reckless Fighter lasts until the Combat is resolved
+  if (G.duel) for (const i of G.duel.f.good.concat(G.duel.f.evil)) { const st = G.models[i].st; st.reckless = st.fury = st.furyLow = 0; }   // Reckless Fighter and Dwarven Fury last until the Combat is resolved
   const D = G.duel, lose = other(win), hit = D ? D.f[lose].concat(D.f.sup[lose]).map(i => G.models[i]) : [], names = shortNames(hit);
   const fate = m => !m.alive ? '<b class="n">slain</b>' : m.lost && m.wMax > 1 ? `${m.w} Wound${m.w === 1 ? '' : 's'} left` : 'unhurt';
   const html = `<p class="verdict"><b class="${win}">${SIDE[win].naam} wins</b> <small>${esc(why)}</small></p>

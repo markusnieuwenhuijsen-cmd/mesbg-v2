@@ -177,6 +177,8 @@ function S(m) {
   if (m.gear.scythe) a += 1;   // Scythe Gauntlets (Gundabad Troll): 4 Attacks
   // Army of the Great Eye heroes
   if (u.flags.darkLord && G && G.models && G.models.some(o => o.alive && o.side === m.side && kwHas(o, 'Ringwraith'))) c = Math.min(c, 4);   // "For the Dark Lord!"
+  if (G && G.sides && G.sides[m.side] && G.sides[m.side].toArms === G.turn && kwHas(m, 'Erebor') && G.models.some(o => o.alive && o.side === m.side && U(o).flags.toArms && (o === m || edge(o, m) <= 3))) s += 1;   // To Arms! (young Thorin)
+  if (m.st.furyLow) f = Math.max(1, f - m.st.furyLow);   // Dwarven Fury: he rolled a 1
   if (m.st.reckless) { d -= 1; s += 1; }   // Reckless Fighter
   if (m.fx.mimic) { f = Math.max(f, m.fx.mimic.f); a = Math.max(a, m.fx.mimic.a); s = Math.max(s, m.fx.mimic.s); }   // Combat Mimicry
   if (m.fx.essence) { if (m.fx.essence === 'f') f += 1; if (m.fx.essence === 's') s += 1; if (m.fx.essence === 'a') a += 1; }   // Essence Leech
