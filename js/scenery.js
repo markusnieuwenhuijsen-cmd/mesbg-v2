@@ -382,12 +382,14 @@
     tex.wrapS = THREE.RepeatWrapping; lands.key = key; lands.tex = tex; return tex;
   }
   const haze = { value: new THREE.Color() };   // as shown on the screen, not linear
-  /* a dome that always has the camera in its middle, so it is never cut off by the far plane */
+  /* a dome that always has the camera in its middle. It is drawn last, at the very back of the depth range, so only the part
+     that nothing stands in front of costs any time, and the far plane never cuts it off */
   function dome() {
     const g = new THREE.SphereGeometry(100, 48, 48), p = g.attributes.position, u = g.attributes.uv;
     for (let i = 0; i < p.count; i++) u.setY(i, (THREE.MathUtils.radToDeg(Math.asin(p.getY(i) / 100)) + LOW) / (LOW + HIGH));
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, toneMapped: false, depthTest: false, depthWrite: false }));
-    m.renderOrder = -1000; m.frustumCulled = false; m.name = 'land';
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false }));
+    m.material.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z = gl_Position.w * .999999;'); };
+    m.renderOrder = 1000; m.frustumCulled = false; m.name = 'land';
     m.onBeforeRender = (r, s, cam) => { m.matrixWorld.makeTranslation(cam.matrixWorld.elements[12], cam.matrixWorld.elements[13], cam.matrixWorld.elements[14]); };
     return m;
   }
@@ -397,7 +399,7 @@
       sh.uniforms.haze = haze;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWood; varying vec3 vFrom;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWood = position.xz; vFrom = (modelMatrix * vec4(position, 1.)).xyz - cameraPosition;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWood; varying vec3 vFrom; uniform vec3 haze;')
-        .replace('#include <encodings_fragment>', `#include <encodings_fragment>\nfloat under = degrees(asin(-normalize(vFrom).y)) / ${LOW}.; vec3 far = mix(haze, vec3(.102, .0745, .0627), clamp((under - .08) / .92, 0., 1.));\ngl_FragColor.rgb = mix(gl_FragColor.rgb, far, smoothstep(29., 53., length(vWood * vec2(.8, 1.))));`).replace('#include <fog_fragment>', '');
+        .replace('#include <encodings_fragment>', `#include <encodings_fragment>\nfloat under = -normalize(vFrom).y * ${(57.3 / LOW).toFixed(3)}; vec3 far = mix(haze, vec3(.102, .0745, .0627), clamp((under - .08) / .92, 0., 1.));\ngl_FragColor.rgb = mix(gl_FragColor.rgb, far, smoothstep(29., 53., length(vWood * vec2(.8, 1.))));`).replace('#include <fog_fragment>', '');
     };
     return mat;
   }

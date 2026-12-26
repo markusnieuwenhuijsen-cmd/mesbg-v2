@@ -35,8 +35,8 @@ test.describe('sculpted models for every unit and option (army from WT_ARMY)', (
         return 'started';
       }, { c, key: ARMY_KEY });
       if (ok !== 'started') { missing.push(`${c.uid}${c.opt ? ':' + c.opt : ''} (${ok})`); continue; }
-      let lod = false;
-      for (let t = 0; t < 12 && !lod; t++) {
+      let lod = false;   // a test machine without a GPU draws while it loads, so a big model such as Gwaihir gets plenty of time (as in motw-models)
+      for (let t = 0; t < 40 && !lod; t++) {
         await page.waitForTimeout(1000);
         lod = await page.evaluate(uid => {
           const m = ENGINE.G.models.find(o => o.side === 'good' && o.uid === uid);
