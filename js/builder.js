@@ -68,6 +68,10 @@ const PRESETS = {
     { hero: 'eomer', opts: ['ffa', 'sh'], f: [['rider_rohan', '', 4], ['w_rohan', 'sh', 5]] },
     { hero: 'cap_da', opts: ['ahorse'], f: [['knight_da', 'ahorse', 8]] }
   ],
+  AT: [
+    { hero: 'thror', opts: [], f: [['grim_w', 'guardian', 4], ['erebor_w', 'shsp', 8], ['erebor_w', 'sh', 3]] },
+    { hero: 'erebor_cap', opts: [], f: [['grim_w', '', 8], ['erebor_w', 'sh', 4]] }
+  ],
   NUM: [
     // One Hero of legend and as many Warriors as fit: with Elendil and Isildur both, the line was too thin
     { hero: 'elendil', opts: [], f: [['num_w', 'shsp', 6], ['num_w', 'sh', 5], ['num_w', 'bow', 2]] },
@@ -357,7 +361,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       // Rivendell: with Elrond in the army, Rivendell Knights do not count towards the Bow Limit
       // Kingdom of Rohan, Riders of Éomer and Riders of Théoden (TTA Composition): Riders of Rohan do not count towards the Bow Limit
       if (mis && MISSILES[mis].bow && !fu.hero && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond')) && !(['KR', 'RE', 'RT', 'RH', 'RO'].includes(key) && f.uid === 'rider_rohan')) bows += f.n;
-      if (o && !fu.hero && [o.missile, o.missile2].some(k => k && MISSILES[k].thrown)) throws += f.n;
+      if (!fu.hero && [o && o.missile, o && o.missile2, key === 'AT' && fu.missile].some(k => k && MISSILES[k].thrown)) throws += f.n;   // a Grim Hammer always carries throwing weapons
       if (fu.cavalry) cav += f.n;
       if (fu.flags.eagle) eagles += f.n;
       if (key === 'MOTW' && f.uid === 'great_eagle' && w.hero !== 'gwaihir') err.push('Great Eagles may only join Gwaihir’s warband.');
@@ -374,7 +378,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     }
   });
   // Harad: up to half of the warriors may carry bows (Tabletop Admiral adjustLimits, bow 50%)
-  const bowLimit = Math.ceil(warriors * (key === 'HAR' ? 1 / 2 : 1 / 3)), thrLimit = Math.ceil(warriors / (key === 'FI' ? 2 : 3));   // Fords of Isen: up to half may carry throwing spears
+  const bowLimit = Math.ceil(warriors * (key === 'HAR' ? 1 / 2 : 1 / 3)), thrLimit = Math.ceil(warriors / (key === 'FI' || key === 'AT' ? 2 : 3));   // Fords of Isen and Army of Thrór: up to half may carry throwing weapons
   if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (${key === 'HAR' ? 'half' : 'a third'} of the warriors).`);
   if (throws > thrLimit) err.push(`Too many throwing weapons: ${throws}, at most ${thrLimit}.`);
   if (pts > limit) err.push(`${pts} points is more than the limit of ${limit}.`);
