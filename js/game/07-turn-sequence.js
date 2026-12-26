@@ -26,7 +26,7 @@ async function brokenMind() {
     const sd = G.sides[m.side], groups = []; let ok;
     if (alive(m.side).some(o => o.uid === 'boromir_wt')) { ok = true; groups.push({ label: `Broken Mind ${nm(m)}: Boromir lives`, side: m.side, dice: [], ok: true, res: 'passed' }); }
     else if (sd.mindFails) { sd.mindFails = 0; ok = false; groups.push({ label: `Broken Mind ${nm(m)}: Boromir is slain`, side: m.side, dice: [], ok: false, res: 'failed' }); }
-    else ok = intTest(m, groups);
+    else { await intGate(m, groups); ok = intTest(m, groups); }
     tray('Broken Mind', groups);
     if (ok) { log(`Broken Mind: ${nm(m)} keeps his wits this turn.`, m.side); continue; }
     madden(m);
@@ -72,8 +72,9 @@ async function newTurn() {
     const use = isAI(m.side) ? !!window.AI && AI.palantir() : (await ask(`<h3>The eyes of the White Tower</h3><p>Once per game Denethor may automatically win the roll for Priority.${auto ? ' Saruman has used the Palantír this turn: the dice then decide, and both are spent.' : ''}</p><div class="btnrow"><button class="seal" data-v="y">Use it</button><button data-v="n">Keep it</button></div>`, m.side)).v === 'y';
     if (use) { G.sides[m.side].eyes = 1; auto = auto ? null : m.side; log('“Do you think the eyes of the White Tower are blind?” Denethor looks into the Palantír.', m.side); }
   }
-  if (G.turn === 1) for (const s of ['good', 'evil']) { const el = alive(s).find(m => flag(m, 'foresight')); if (el) { G.sides[s].foresight = d6(); log(`Foresight of the Eldar: ${nm(el)} has ${G.sides[s].foresight} Foresight point${G.sides[s].foresight > 1 ? 's' : ''} to spend on Priority rolls.`, s); } }
+  if (G.turn === 1) for (const s of ['good', 'evil']) { const el = alive(s).find(m => flag(m, 'foresight')); if (el) { await rollGate(null, s, 'Foresight of the Eldar', { text: `${nm(el)} rolls for his Foresight points` }); G.sides[s].foresight = d6(); log(`Foresight of the Eldar: ${nm(el)} has ${G.sides[s].foresight} Foresight point${G.sides[s].foresight > 1 ? 's' : ''} to spend on Priority rolls.`, s); } }
   let winner, rolled = null;
+  if (!auto) await rollGate(null, 'any', `Priority – turn ${G.turn}`, { text: 'Both sides roll a D6; the highest chooses who acts first' });
   for (;;) {
     let g = d6(), e = d6();
     const mb = mirrorPrio(); if (mb === 'good') g++; else if (mb === 'evil') e++;
@@ -179,8 +180,9 @@ function canDeclare(m, h, phase) {
 const prioLine = () => G.priority ? `<p class="prioline"><b class="${G.priority}">${SIDE[G.priority].naam}</b> has Priority this turn${G.prioWho && G.prioWho !== G.priority ? ` (${SIDE[G.prioWho].naam} won the roll and gave it away)` : G.prioWho ? ` (won the roll)` : ''}${G.phase === 'move' ? ' and moves first' : G.phase === 'shoot' ? ' and shoots first' : ' and chooses the order of the fights'}.</p>` : '';
 /* Whips of the Master: a friendly Hero within 6" of a Taskmaster (the Taskmaster himself too) makes a Heroic Move, March or Shoot free on a 4+.
    Returns true when the Might point is not spent, false after a failed roll, null when the rule does not apply. */
+const whipsNear = (m, h) => ['Heroic Move', 'Heroic March', 'Heroic Shoot'].includes(h) && heroicCost(m, h) >= 1 && alive(m.side).some(o => flag(o, 'whips') && edge(o, m) <= 6);
 function whipsFree(m, h, groups) {
-  if (!['Heroic Move', 'Heroic March', 'Heroic Shoot'].includes(h) || heroicCost(m, h) < 1 || !alive(m.side).some(o => flag(o, 'whips') && edge(o, m) <= 6)) return null;
+  if (!whipsNear(m, h)) return null;
   const r = d6(), ok = r >= 4;
   groups.push({ label: `Whips of the Master: ${nm(m)} (4+)`, side: m.side, dice: [r], ok, res: ok ? 'free' : 'Might spent' });
   return ok;
@@ -267,6 +269,7 @@ async function declareHeroics(phase) {
   for (const [id, h] of Object.entries(dec)) {
     const m = G.models[id];
     if (free.has(+id)) continue;
+    if (whipsNear(m, h)) await rollGate(whips, m.side, 'Whips of the Master', { text: 'The Heroic Action is free', need: 4 });
     if (whipsFree(m, h, whips)) { log(`${nm(m)} declares ${h}; the Taskmaster's whip makes it free.`, m.side); continue; }
     if (rampageFree(m, h)) { m.rampageUsed = 1; m.st.rampage = 1; log(`${nm(m)} declares ${h} from atop the Mûmak: Monstrous Rampage makes it free (once per game).`, m.side); continue; }
     if (await rightHand(m, h)) continue;
@@ -372,7 +375,7 @@ async function temptationOfSauron() {
     if (!t || !t.alive) continue;
     const groups = [];
     log(`Temptation of Sauron: the Eye turns on ${nm(t)}.`, s);
-    const ok = intTest(t, groups); tray('Temptation of Sauron', groups);
+    await intGate(t, groups); const ok = intTest(t, groups); tray('Temptation of Sauron', groups);
     if (ok) { log(`${nm(t)} resists the Temptation of Sauron.`, t.side); continue; }
     t.st.compelled = 1;   // it cannot move later this Move Phase, whatever the outcome
     await temptMove(s, t);
@@ -411,6 +414,7 @@ async function fellLight(m) {
   }
   if (!t || !t.alive) return;
   const groups = [];
+  await intGate(t, groups);
   const ok = intTest(t, groups);
   if (ok) { tray('A Fell Light is in Them', groups); log(`${nm(t)} resists the fell light of ${nm(m)}.`, t.side); return; }
   t.st.compelled = 1; t.st.noMove = 1; t.st.act = 2; t.st.fellLight = 1;   // no further move, no Active abilities this turn
@@ -450,6 +454,7 @@ async function kardushRites() {
       if (ai) w = window.AI && AI.shadowPawn ? AI.shadowPawn(k, wraiths) : null;
       else { const r = await ask(`<h3>Shadow Pawn</h3><p>${esc(nm(k))} may give his life: one friendly Ringwraith within 6″ regains D6 Will points spent earlier.</p><div class="btnrow col">${wraiths.map(o => `<button data-v="${o.id}">${esc(nm(o))} · ${o.W} of ${(U(o).mwf || [0, 0])[1]} Will left</button>`).join('')}<button class="seal" data-v="n">Not now</button></div>`, s); w = r.v === 'n' ? null : G.models[+r.v] || null; }
       if (w) {
+        await rollGate(null, s, 'Shadow Pawn', { text: `${nm(w)} regains D6 Will` });
         const r = d6(), back = Math.min(r, spent(w)); w.W += back;
         tray('Shadow Pawn', [{ label: `Shadow Pawn: ${nm(w)} regains D6 Will`, side: s, dice: [r], ok: true, res: `+${back} Will` }]);
         log(`Shadow Pawn: ${nm(k)} is consumed; ${nm(w)} regains ${back} Will.`, s); kill(k, 'is consumed by the shadow (Shadow Pawn)'); continue;
@@ -462,6 +467,7 @@ async function kardushRites() {
       if (ai) o = window.AI && AI.heartDark ? AI.heartDark(k, orcs) : null;
       else { const r = await ask(`<h3>Heart of Darkness</h3><p>${esc(nm(k))} may sacrifice a friendly Orc Warrior within 6″ to regain D3 Will points (${k.W} of ${(U(k).mwf || [0, 0])[1]} left).</p><div class="btnrow col">${orcs.slice(0, 8).map(q => `<button data-v="${q.id}">${esc(nm(q))} · ${fmt(edge(k, q))}</button>`).join('')}<button class="seal" data-v="n">Not now</button></div>`, s); o = r.v === 'n' ? null : G.models[+r.v] || null; }
       if (o) {
+        await rollGate(null, s, 'Heart of Darkness', { text: `${nm(k)} regains D3 Will` });
         const r = d3(), back = Math.min(r, spent(k)); k.W += back;
         tray('Heart of Darkness', [{ label: `Heart of Darkness: ${nm(k)} regains D3 Will`, side: s, dice: [r], ok: true, res: `+${back} Will` }]);
         kill(o, `is sacrificed by ${nm(k)} (Heart of Darkness)`); log(`Heart of Darkness: ${nm(k)} regains ${back} Will.`, s);

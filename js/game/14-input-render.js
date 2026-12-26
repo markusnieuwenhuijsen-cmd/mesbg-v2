@@ -268,7 +268,7 @@ function doUndo() {
   G.ver++; snap(m); sel = m.id; afterAction();
 }
 $('tView').onclick = e => { e.stopPropagation(); const m = $('viewMenu'); m.hidden = !m.hidden; $('tView').setAttribute('aria-expanded', String(!m.hidden)); };
-$('viewMenu').addEventListener('change', e => { const k = e.target.dataset.view; if (!k) return; UI[k] = e.target.checked; saveUI(); applyView(); });
+$('viewMenu').addEventListener('change', e => { const k = e.target.dataset.view; if (!k) return; UI[k] = e.target.checked; saveUI(); applyView(); if (k === 'askRoll') tellAskRoll(); });
 addEventListener('pointerdown', e => { if (!$('viewMenu').hidden && !e.target.closest('#viewMenu,#tView')) { $('viewMenu').hidden = true; $('tView').setAttribute('aria-expanded', 'false'); } }, true);
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { UI[b.dataset.close] = false; saveUI(); applyView(); });
 $('logFold').onclick = () => { UI.logFold = !UI.logFold; saveUI(); applyView(); };

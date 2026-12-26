@@ -265,7 +265,7 @@ const GEARSVG = {
 };
 const GEARNAME = { bow: 'bow', thrown: 'throwing weapons', banner: 'banner', spear: 'spear', horn: 'war horn', shield: 'shield', twoH: 'two-handed weapon', ring: 'The One Ring', horse: 'Asfaloth (horse)' };
 const narrow = () => innerWidth < 760;
-const UI = { profile: !narrow(), gear: true, heroes: true, dice: !narrow(), log: !narrow(), logFold: false, hint: true };
+const UI = { profile: !narrow(), gear: true, heroes: true, dice: !narrow(), log: !narrow(), logFold: false, hint: true, askRoll: true };
 try { Object.assign(UI, JSON.parse(localStorage.getItem('wartable-view') || '{}')); } catch (e) { }
 const saveUI = () => { try { localStorage.setItem('wartable-view', JSON.stringify(UI)); } catch (e) { } };
 let showGear = UI.gear;

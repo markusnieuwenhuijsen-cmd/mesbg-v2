@@ -7,7 +7,7 @@ async function startShootPhase() {
   const dec = await declareHeroics('shoot');
   for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Accuracy') G.models[id].fx.haccuracy = 1;
   await andFlame();
-  for (const m of alive().filter(m => flag(m, 'tentacles'))) { m.st.tentN = d6(); tray('Shoot Phase · Grasping Tentacles', [{ label: `${nm(m)}: D6 shots`, side: m.side, dice: [m.st.tentN], ok: true, res: `${m.st.tentN} shot${m.st.tentN > 1 ? 's' : ''}` }]); }
+  for (const m of alive().filter(m => flag(m, 'tentacles'))) { await rollGate(null, m.side, 'Grasping Tentacles', { text: `${nm(m)}: D6 shots` }); m.st.tentN = d6(); tray('Shoot Phase · Grasping Tentacles', [{ label: `${nm(m)}: D6 shots`, side: m.side, dice: [m.st.tentN], ok: true, res: `${m.st.tentN} shot${m.st.tentN > 1 ? 's' : ''}` }]); }
   for (const m of alive().filter(m => flag(m, 'trollChain'))) m.gear.missile = m.st.moved ? 'chain' : 'trollstones';
   const queue = await heroicOrder(Object.entries(dec).filter(([, h]) => h === 'Heroic Shoot').map(([id]) => +id), 'Heroic Shoot');
   G.sh = { sub: queue.length ? 'heroic' : 'normal', queue, hero: null };
@@ -141,6 +141,7 @@ async function doShoot(m, e, opt = {}) {
   const W = MISSILES[m.gear.missile], groups = [];
   // a Bolt Thrower: its crew fire it, it keeps its facing, and its Siege Veteran may use his Might To Hit and To Wound (Rules Manual, Siege Veteran)
   const crew = m.engine ? siegeFiring(m) : [], by = m.engine ? vetOf(m, crew) || m : m;
+  { const q = shootNeed(m, e); await rollGate(groups, m.side, `${nm(m)} shoots`, { text: `at ${nm(e)}${q.movePen ? ', after moving' : ''}`, need: q.only6 ? 6 : Math.min(6, q.need) }); }
   if (m.engine && !m.st.rapid) rapidShots(m, groups);
   m.st.shots = (m.st.shots || 0) + 1; m.st.shot = 1; for (const c of crew) c.st.shot = 1;
   if (!m.engine) { m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m); }

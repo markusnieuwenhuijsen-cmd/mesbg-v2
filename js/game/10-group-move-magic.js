@@ -211,6 +211,7 @@ async function castResolve(m, key, cv, nd, tgt) {
   const groups = [], P = POWERS[key];
   let dice, ok;
   nd = Math.max(1, Math.min(nd, castWill(m)));
+  if (!m.fx.hchannel) await rollGate(groups, m.side, `Casting Test: ${P.naam}`, { text: tgt && tgt !== m ? `${nm(m)} → ${nm(tgt)}` : nm(m), need: cv, n: nd });
   spendWill(m, nd);
   if (m.fx.hchannel) { m.fx.hchannel = 0; dice = [6]; ok = true; groups.push({ label: `${P.naam} – Heroic Channelling`, side: m.side, dice, ok: true, res: 'counts as 6' }); }
   else {
@@ -257,9 +258,10 @@ async function resist(caster, t, best, groups, key) {
       paid = +r.v;
     }
   }
-  if (!paid && !free) return flag(t, 'barahir') ? barahir(t, groups) : false;
+  if (!paid && !free) { if (!flag(t, 'barahir')) return false; await barahirGate(t, groups); return barahir(t, groups); }
   spendWill(t, paid);
   const dec = caster.uid === 'saruman' && G.sides.evil.deceit === t.id ? 1 : 0;
+  if (!paid) await rollGate(null, t.side, `Resist ${POWERS[key].naam}`, { text: `${nm(t)} has ${free} free dice`, need: best, n: free });   // spending Will was already a click
   const dice = Array.from({ length: paid + free }, d6);
   const mod = dice.map(v => v === 6 ? 6 : Math.max(1, v - dec));
   let top = Math.max(...mod);
@@ -267,9 +269,10 @@ async function resist(caster, t, best, groups, key) {
   if (top < best) top = await askMight(t, top, best, 'Resist Test');
   const ok = top >= best;
   groups.push({ label: `Resist ${nm(t)}${dec ? ' (Saruman’s Deceit -1)' : ''}`, side: t.side, dice: mod, ok, res: ok ? 'resisted' : 'failed' });
-  if (!ok && flag(t, 'barahir')) return barahir(t, groups);
+  if (!ok && flag(t, 'barahir')) { await barahirGate(t, groups); return barahir(t, groups); }
   return ok;
 }
+const barahirGate = (t, groups) => rollGate(groups, t.side, 'Ring of Barahir', { text: nm(t), need: 6 });
 function barahir(t, groups) { const r = d6(); groups.push({ label: 'Ring of Barahir', side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'unaffected' : '' }); return r === 6; }
 async function applyPower(m, key, t, groups) {
   const P = POWERS[key];

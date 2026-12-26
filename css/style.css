@@ -500,6 +500,15 @@ button.fold svg{width:16px;height:16px;transition:transform .2s}
 .versus .vx{font:600 13px var(--title);color:var(--muted)}
 .vend{margin:2px 0 0!important;text-align:center;font-size:15px;color:var(--text2)}.vend em{font-style:normal;font-weight:700;color:var(--goldHi)}
 .needline{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:16px;color:var(--text2)}
+/* before a roll: the dice wait, still without a number, above the gold button */
+.toroll{flex-wrap:wrap;gap:4px 8px;margin:6px 0 2px}
+.cube.blank{animation:wait 2.6s ease-in-out infinite}
+.dw:nth-child(even)>.cube.blank{animation-delay:-1.3s}
+.cube.blank .f svg{left:22%;top:20%;width:56%;height:60%;stroke-width:3}
+.cube.blank .f em{position:absolute;inset:0;display:grid;place-items:center;font:700 24px var(--title);color:var(--goldHi)}
+@keyframes wait{50%{transform:translateY(-3px) rotateX(-24deg) rotateY(26deg)}}
+@media (prefers-reduced-motion:reduce){.cube.blank{animation:none}}
+.rolldice{flex:1;font-size:18px}
 .needline>i{font-style:normal;color:var(--muted)}
 .needline>span:not(.dw)>b{font-size:19px;color:var(--text)}.needline .need{color:var(--goldHi)!important}
 .duel h4{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

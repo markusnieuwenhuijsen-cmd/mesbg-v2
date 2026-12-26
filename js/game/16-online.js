@@ -33,6 +33,8 @@ function applyOwner() {
   }
   if (askOwner === 'good' || askOwner === 'evil') { if (askOwner !== NET.side) box.insertAdjacentHTML('beforeend', `<p class="netwait">Waiting for your opponent (${SIDE[askOwner].naam})…</p>`); }
 }
+/* the guest tells the host whether he wants the "Roll dice" question */
+function tellAskRoll() { if (isGuest()) NET.send({ t: 'askroll', on: UI.askRoll !== false }); }
 let mirrorT = 0;
 function mirrorSoon() {
   if (!isHost() || mirrorT) return;
@@ -81,6 +83,7 @@ function netHostMsg(m) {
     case 'box': return withActor(() => { if ((G.phase === 'deploy' || (G.phase === 'move' && mine(G.active))) && !blocked()) boxSelect(m.ids.map(i => G.models[i]).filter(groupable)); });
     case 'fight': return withActor(() => { if (G.phase === 'fight' && !busy && mine(G.priority) && !blocked() && G.fights[m.k]) openCombat(G.fights[m.k]); });
     case 'boxclick': return netBoxClick(m);
+    case 'askroll': peerAsks = m.on !== false; return;
     case 'resync': netSnapNow(); clearTimeout(mirrorT); mirrorT = 0; mirrorSoon(); return;
   }
 }
@@ -130,12 +133,12 @@ function netGuestMsg(m) {
   if (m.t === 'flash') return flash(m.text);
 }
 window.WTGAME = {
-  hostStart(roster, net) { startGame(roster, { net }); return { t: 'snap', g: netJSON(), sel: null, group: [], focus: -1, busy: false, undo: null }; },
+  hostStart(roster, net) { peerAsks = true; startGame(roster, { net }); return { t: 'snap', g: netJSON(), sel: null, group: [], focus: -1, busy: false, undo: null }; },
   guestStart(net, snap) {
     NET = net; G = null; FAST = false; actor = null; sel = null; group.clear(); undo = []; netOverShown = false; logHist = []; rollHist = []; askOwner = 'any'; NETX.lookSel = null;
     for (const k in objs) { scene.remove(objs[k]); delete objs[k]; } hitMeshes.length = 0;
     $('modal').hidden = true; $('hud').hidden = false;
-    netApply(snap);
+    netApply(snap); tellAskRoll();
     homeCam(NET.side);
     tray('Deployment', [{ label: 'Adjust your deployment, then press Deployment done', side: 'n', dice: [] }]);
     refresh();
@@ -144,7 +147,7 @@ window.WTGAME = {
   },
   hostMsg: netHostMsg, guestMsg: netGuestMsg,
   testClick(mid, pt) { const model = mid != null ? G.models[mid] : null; if (isGuest()) { if (blocked()) { sel = mid; NETX.lookSel = mid; return; } NETX.lookSel = null; return NET.send({ t: 'click', mid, pt, shift: false }); } return clickAt(model, pt ? new V(pt.x, 0, pt.z) : null, false); },
-  resync() { if (isHost()) { netSnapNow(); clearTimeout(mirrorT); mirrorT = 0; mirrorSoon(); } else if (isGuest()) NET.send({ t: 'resync' }); },
+  resync() { if (isHost()) { netSnapNow(); clearTimeout(mirrorT); mirrorT = 0; mirrorSoon(); } else if (isGuest()) { tellAskRoll(); NET.send({ t: 'resync' }); } },
   snap() { return { t: 'snap', g: netJSON(), sel: rsel, group: [...rgroup], focus: focusF ? G.fights.indexOf(focusF) : -1, busy, undo: undoSide() }; },
   sig() { return G ? [G.ver, G.turn, G.phase, G.active, G.priority, G.cur, G.fights.filter(f => f.done).length].join('|') : ''; },
   get running() { return !!G && !!NET && G.phase !== 'over'; },
