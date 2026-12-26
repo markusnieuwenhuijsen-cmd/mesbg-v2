@@ -210,6 +210,7 @@ $('card').addEventListener('click', async e => {
   await cardAct(b.dataset.act, m);
 });
 async function cardAct(act, m) {
+  if (questionOpen()) return flash(ANSWER_FIRST);
   if (act === 'madden') { if (m && canTake(m) && mine(m.mad)) lend(m); return; }
   if (act === 'swapMissile' && m && canSwapMissile(m)) { const k = m.gear.missile; m.gear.missile = m.gear.missile2; m.gear.missile2 = k; return refresh(); }
   if (act === 'shieldThrow' && m && m.alive && mine(m.side) && G.phase === 'shoot' && m.side === G.active) { aimShield(m, m.gear.missile !== 'shieldthrow'); return refresh(); }
@@ -242,7 +243,7 @@ function drawFightsOverview(list) {
 $('markers').addEventListener('mouseover', e => { const b = e.target.closest('.mk'); if (!b || focusF) return; const f = G.fights[+b.dataset.f]; if (f && f !== markHover) { markHover = f; drawFight(f, false); } });
 $('markers').addEventListener('mouseout', e => { if (focusF || (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.mk'))) return; markHover = null; renderMarkers(); });
 function renderMarkers() {
-  const open = G.phase === 'fight' && !G.hcMove && mine(G.priority) && !blocked() && !busy && !G.duel && !focusF ? G.fights.filter(f => !f.done) : [];
+  const open = G.phase === 'fight' && !questionOpen() && !G.hcMove && mine(G.priority) && !blocked() && !busy && !G.duel && !focusF ? G.fights.filter(f => !f.done) : [];
   // Heroic Combat fights are resolved before all others: they come first, in red, and the rest wait (dimmed) until they are done
   const isHc = f => !!(f.hc && f.hc.length), hcFirst = open.some(isHc);
   open.sort((a, b) => isHc(b) - isHc(a));

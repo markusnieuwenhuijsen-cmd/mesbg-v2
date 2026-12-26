@@ -1,6 +1,19 @@
 /* War Table – rules engine, part 15 of 16: starting, saving and resuming a battle, and the full log. The parts share their names and load in this order (index.html). */
 /* ================= Start and resume ================= */
+/* loads the sculpted models for the units of this battle; figures already on the table are rebuilt when they arrive */
+function loadFigures() {
+  if (!window.FigModel) return;
+  const gid0 = G.gid;
+  FigModel.load(G.models.map(m => m.uid)).then(() => { if (!G || G.gid !== gid0) return; objSig = null; G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); });
+}
+/* A battle that is left for good while it waits for the player (a question, a Duel, a click on the table) never gets its answer: the step that waits
+   is dropped, or the next battle would think that it is still going on. */
+function dropWaiting() {
+  if (pending || G && (G.duel || G.backPick || G.placeW || G.vinePick || G.compel && G.compel.done)) { busy = false; aiBusy = false; pending = null; }
+  dropPeek();
+}
 window.startGame = (roster, opts = {}) => {
+  dropWaiting();
   FAST = !!opts.fast; NET = opts.net || null; logHist = []; rollHist = []; actor = null; rsel = null; rgroup.clear(); netOverShown = false;
   if (!opts.training) dropSave();
   spotCache.clear(); gridCache = gridBase = null;   // model numbers and G.ver start again: nothing remembered from the last battle may be used
@@ -11,8 +24,7 @@ window.startGame = (roster, opts = {}) => {
     WTUSE.start(mode, G.scen, ['good', 'evil'].filter(s => !isAI(s)).map(s => G.sides[s].key));
   }
   buildFigures(); $('hud').hidden = false;
-  // sculpted models for the units of this battle, loaded after the battle has started; figures already on the table are rebuilt when they arrive
-  if (window.FigModel) { const gid0 = G.gid; FigModel.load(G.models.map(m => m.uid)).then(() => { if (G.gid !== gid0) return; objSig = null; G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); }); }
+  loadFigures();   // after the battle has started: nobody waits for a download
   log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name} on ${MAP.name}, ${roster.limit} points.`);
   if (G.training) tray('Deployment', [{ label: 'The NPC trains against itself', side: 'n', dice: [] }]);
   homeCam(humanSide() || 'good');
@@ -63,7 +75,12 @@ window.WT_PORTRAIT = (side, uid, optIds = []) => {
   if (!pend) portraits.set(key, url);
   return url;
 };
-window.resumeGame = () => { if (!live() && !restoreBattle()) return; $('hud').hidden = false; refresh(); if (G.phase === 'over') showOver(); if (G.phase === 'deploy' && G.dep && $('modal').hidden) { G.dep.asking = 0; depContinue(); } };
+window.resumeGame = () => {
+  if (!live() && !restoreBattle()) return; $('hud').hidden = false;
+  if (pending || G.duel) $('modal').hidden = false;   // the question that was open when the player went to the menu
+  if (isGuest()) WTGAME.resync();
+  refresh(); if (G.phase === 'over') showOver(); if (G.phase === 'deploy' && G.dep && $('modal').hidden) { G.dep.asking = 0; depContinue(); }
+};
 window.claude?.hot?.snapshot?.(() => (G && !busy && !G.duel && !G.training && !NET ? { G } : { G: null }));
 const boot = d => { if (d && d.G && d.G.models && d.G.v === 3) { takeBattle(d.G); setTimeout(() => window.refreshResume && window.refreshResume(), 0); } };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
@@ -96,13 +113,13 @@ function readSave() {
   return r;
 }
 function takeBattle(g, r = {}) {
-  FAST = false; NET = null; actor = null; sel = null; rsel = null; undo = []; group.clear(); rgroup.clear(); focusF = null; markHover = null; busy = false; pending = null; netOverShown = false;
+  dropWaiting(); FAST = false; NET = null; actor = null; sel = null; rsel = null; undo = []; group.clear(); rgroup.clear(); focusF = null; markHover = null; busy = false; pending = null; netOverShown = false;
   spotCache.clear(); holdCache = null; objSig = '';
   G = g; G.duel = null; G.pick = null; G.compel = null; G.lightning = null; G.onOver = null; if (G.rng == null) G.rng = Math.floor(Math.random() * 2 ** 32) | 0;
   setMap(G.map);
   logHist = r.log && r.log.length ? r.log : G.log.slice().reverse(); rollHist = r.rolls || [];
   if (window.AI && AI.restore) AI.restore(r.ai, G.ctrl);
-  buildFigures(); renderLog();
+  buildFigures(); renderLog(); loadFigures();
 }
 function restoreBattle() {
   const r = readSave(); if (!r) return false;

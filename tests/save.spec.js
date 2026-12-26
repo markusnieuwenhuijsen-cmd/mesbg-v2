@@ -116,8 +116,11 @@ for (const [g, e, scenario] of [['MOTW', 'WH', 'destroy_supplies'], ['LL', 'DM',
           if (seen.has(o)) BAD.push(path + ' = ' + seen.get(o)); seen.set(o, path);
           for (const i in o) walk(o[i], path + '.' + i);
         })(ENGINE.G, 'G');
-        if (SAVES === 2 && left() > 0) { set.call(sessionStorage, 'WT_LEFT', left() - 1); location.reload(); }
+        if (SAVES === 2 && left() > 0) { set.call(sessionStorage, 'WT_LEFT', left() - 1); leaving = true; location.reload(); }
       };
+      // the page plays on for a moment after reload(): a battle that ends in that moment must not take the save away that the next page opens
+      const remove = Storage.prototype.removeItem; let leaving = false;
+      Storage.prototype.removeItem = function (k) { if (!(leaving && k === 'wartable-battle')) remove.call(this, k); };
     });
     await reload(page);
     // Last Alliance against Moria: seed 1037 plays the full three turns
