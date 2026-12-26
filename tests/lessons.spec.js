@@ -1,6 +1,20 @@
 // "Learn to play": the five lessons on the table (js/tutorial.js). Each is played here from its first step to its last.
 const { test, expect, startSmall } = require('./helpers');
 
+/* a lesson runs on the clock of the page, so a failure is hard to repeat: every test keeps the last clicks and the opening and
+   closing of the dialog, and prints them when it fails */
+test.beforeEach(async ({ app }) => app.page.evaluate(() => {
+  const trail = window.TRAIL = [], modal = document.getElementById('modal'), hidden = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'hidden');
+  const add = (...a) => { trail.push([Math.round(performance.now()), ...a].join(' ')); if (trail.length > 30) trail.shift(); };
+  Object.defineProperty(modal, 'hidden', { get() { return hidden.get.call(this); }, set(v) { if (v !== this.hidden) add('dialog', v ? 'shut' : 'open', new Error().stack.split('\n').slice(2, 5).map(l => l.trim().replace(/\(?\S*\/js\//, '')).join(' < ')); hidden.set.call(this, v); } });
+  for (const t of ['pointerdown', 'pointerup', 'click']) document.addEventListener(t, e => add(t, e.target.tagName, e.target.id || e.target.className, e.isTrusted ? 'player' : 'script'), true);
+}));
+test.afterEach(async ({ app }, info) => {
+  if (info.status === info.expectedStatus) return;
+  const now = await app.page.evaluate(() => ({ at: WTLEARN.at, phase: ENGINE.G && ENGINE.G.phase, busy: ENGINE.dbg.busy, aiBusy: ENGINE.dbg.aiBusy, box: document.getElementById('box').innerText.slice(0, 300), trail: TRAIL }));
+  console.log(JSON.stringify({ ...now, errors: app.errors }, null, 1));
+});
+
 const at = page => page.evaluate(() => WTLEARN.at);
 const step = async (page, n) => expect.poll(async () => { const a = await at(page); return a.over ? 'over' : a.step; }).toBe(n);
 const next = page => page.click('#coach [data-coach="next"]');
@@ -87,11 +101,11 @@ test('lesson 4: a point of Might turns the Duel round', async ({ app }) => {
 });
 
 test('Shielding in the first Duel does not upset the lesson', async ({ app }) => {
-  const { page } = app;
+  const { page, errors } = app;
   await begin(page, 'fight'); await order(page, SPEAR(0), ORC(0)); await step(page, 1); await order(page, SPEAR(1), SPEAR(0)); await step(page, 3);
   await page.click('#next'); await step(page, 5); await expect(page.locator('#next')).toBeEnabled(); await page.click('#next'); await step(page, 6);
-  await page.click('#markers .mk'); await page.check('#box [name="shield_good"]'); await box(page, '.seal');
-  await expect(page.locator('#box .state')).toContainText('Good leads');
+  await page.click('#markers .mk'); await page.check('#box [name="shield_good"]', { timeout: 15000 }); await box(page, '.seal');
+  await expect(page.locator('#box .state')).toContainText('Good leads'); expect(errors).toEqual([]);
 });
 
 test('a step that can no longer be done offers a fresh start', async ({ app }) => {
