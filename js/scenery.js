@@ -236,7 +236,7 @@
     for (const b of blocks) {
       const rows = Math.max(1, Math.round(b.h / course)), ch = b.h / rows, m0 = mat4(b.x, b.y, b.z, 0, b.ry, 0), len = b.long ? b.w : b.d, thick = b.long ? b.d : b.w;
       const put = (s, y, l, h, t, col, tilt) => P.add(box, m0.clone().multiply(b.long ? mat4(s, y, 0, 0, tilt, 0, l, h, t) : mat4(0, y, s, 0, tilt, 0, t, h, l)), col);
-      put(0, -ch * .22, len * .98, b.h - ch * .46, thick * .82, rgb(hex, .5), 0);   // mortar
+      put(0, -ch * .22, len * .92, b.h - ch * .46, thick * .82, rgb(hex, .5), 0);   // mortar
       for (let j = 0; j < rows; j++) {
         const y = -b.h / 2 + ch * (j + .5), last = j === rows - 1, cut = .3 + r() * .4, parts = (j + (b.i || 0)) % 2 || r() < .25 ? [[cut / 2 - .5, cut], [cut / 2, 1 - cut]] : [[0, 1]];
         for (const [s, l] of parts) {
