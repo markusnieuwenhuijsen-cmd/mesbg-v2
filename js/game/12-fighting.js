@@ -11,6 +11,7 @@ async function startFightPhase() {
   await wraithWills('fight');
   await timeOfTheOrc();
   await deathCry();
+  await combatSynergy('fight');
   const dec = await declareHeroics('fight');
   for (const [id, h] of Object.entries(dec)) {
     const m = G.models[id];
@@ -87,7 +88,7 @@ function pairCombats() {
   for (const m of alive()) m.fx.shieldwall = sw(m) && alive(m.side).filter(o => o !== m && sw(o) && touching(o, m)).length >= 2 ? 1 : 0;
   G.ver++;
 }
-const mType = m => m.gear && (m.gear.hammer || m.gear.halberd || m.gear.hahGear) ? 'hah' : m.gear && m.gear.noHah ? 'hand' : U(m).melee.type === 'twin' && isCav(m) ? 'hand' : U(m).melee.type; // Twin Elven Blades only on foot
+const mType = m => m.gear && (m.gear.hammer || m.gear.halberd || m.gear.hahGear || m.gear.orcrist) ? 'hah' : m.gear && m.gear.noHah ? 'hand' : U(m).melee.type === 'twin' && isCav(m) ? 'hand' : U(m).melee.type; // Twin Elven Blades only on foot
 /* Mattock (Tabletop Admiral): a two-handed weapon whose bearer may, having won the Duel, try to knock one enemy down instead of making Strikes */
 const hasMattock = m => !!(U(m).melee.mattock || m.gear.mattock);
 /* Grasper & Keeper (Dwalin): +1 Attack (counted in S) while he uses them, so not in a Combat he fights two-handed */
@@ -224,7 +225,7 @@ function openCombat(f) {
       let h = '';
       for (const m of ms(side)) {
         const t = mType(m);
-        if (t === 'hah') h += flag(m, 'burly') ? `<label title="Burly: no -1 on the Duel roll; +1 To Wound"><input type="checkbox" name="two${m.id}" checked> ${esc(fnames[m.id])}: two-handed (Burly)</label>`
+        if (t === 'hah') h += flag(m, 'burly') ? `<label title="Burly: no -1 on the Duel roll; +1 To Wound"><input type="checkbox" name="two${m.id}"${m.gear.grasper ? '' : ' checked'}> ${esc(fnames[m.id])}: two-handed (Burly${m.gear.grasper ? '; without Grasper & Keeper: 1 Attack less' : ''})</label>`
           : `<label title="-1 on the Duel roll, +1 To Wound"><input type="checkbox" name="two${m.id}"> ${esc(fnames[m.id])}: two-handed</label>`;
         if (t === 'gimli') h += `<label><select name="gim${m.id}"><option value="axes">Two axes: 3 Attacks</option><option value="2h">Two-handed axe: +1 To Wound</option></select></label>`;
         if (flag(m, 'reckless') && !m.fx.transfix) h += `<label title="Reckless Fighter: -1 Defence and +1 Strength until this Combat is resolved"><input type="checkbox" name="reck${m.id}"> ${esc(fnames[m.id])}: Reckless Fighter</label>`;
@@ -365,6 +366,7 @@ function openCombat(f) {
       D.notes.push(`She is always hungry: ${nm(h)} re-rolls a ${old} → ${low.v}.`); log(`She is always hungry: ${nm(h)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
     }
     await galadrielsLocks(D, ms);
+    await companyRerolls(D, ms);
     // The Bladelord's Skill (Knight of the White Tower): Engaged with an enemy Hero, he re-rolls a single Duel dice (the lowest of his own)
     for (const side of ['good', 'evil']) for (const k of ms(side).filter(m => m.alive && flag(m, 'bladelord'))) {
       if (!alive(other(side)).some(o => isHero(o) && touching(k, o))) continue;
@@ -601,7 +603,7 @@ async function resolveDuel() {
   const cav = !held && winners.find(m => cavCharging(m, losers));
   if (cav) for (const l of losers) if (!isMonster(l) && S(l).s < 6 && !l.prone && kwHas(l, 'Infantry') && !flag(l, 'immovable')) { knockDown(l); if (!l.prone) continue; trapped.add(l.id); notes.push(`${nm(l)} is knocked Prone by ${nm(cav)}'s charge (Knock to the Ground, Rules Manual p.73): Strikes against it are doubled.`); }
   const mc = winners.find(m => flag(m, 'monstrousCharge') && m.st.charged);
-  if (mc) for (const l of losers) if (S(l).s < S(mc).s && !l.prone && !flag(l, 'immovable')) { knockDown(l); if (!l.prone) continue; trapped.add(l.id); notes.push(`${nm(l)} is knocked to the ground by ${nm(mc)} (Monstrous Charge).`); }
+  if (mc) for (const l of losers) if (S(l).s < S(mc).s && !l.prone && !flag(l, 'immovable') && !await steadfast(l, 'Monstrous Charge', groups)) { knockDown(l); if (!l.prone) continue; trapped.add(l.id); notes.push(`${nm(l)} is knocked to the ground by ${nm(mc)} (Monstrous Charge).`); }
   // Irresistible Force: a War Beast that Trampled into this fight and wins it knocks Prone every loser with Strength up to its own
   const irr = winners.find(w => flag(w, 'warBeast') && w.st.charged);
   if (irr) for (const l of losers) if (l.alive && S(l).s <= S(irr).s && !l.prone && !flag(l, 'immovable')) { knockDown(l); if (l.prone) { trapped.add(l.id); notes.push(`${nm(l)} is knocked Prone by ${nm(irr)} (Irresistible Force).`); } }
@@ -651,6 +653,15 @@ async function resolveDuel() {
     const r = d6(), ok = r >= 4;
     groups.push({ label: `Frying Pan: ${nm(t)} (4+)`, side: win, dice: [r], ok, res: ok ? 'stunned' : 'no effect' });
     if (ok) { t.stunT = G.turn + 1; notes.push(`${nm(w)} stuns ${nm(t)} with his Frying Pan: it cannot Move next turn.`); log(`${nm(w)} stuns ${nm(t)} with his Frying Pan.`, win); }
+  }
+  // Embedded Axe (Bifur): instead of his Strikes he may headbutt one enemy involved in the Combat
+  const butts = [];
+  if (!D.shielding[win]) for (const w of winners) {
+    if (!flag(w, 'embeddedAxe') || !w.alive || w.prone || w.fx.transfix || w.st.knocked || bpa[w.id]) continue;
+    const pool = sl.concat(f.sup[lose].map(i => G.models[i])).filter(l => l.alive); if (!pool.length) continue;
+    const t = isAI(win) ? (window.AI && AI.headbutt ? AI.headbutt(w, sl, trapped, D) : null)
+      : G.models[+(await ask(`<h3>Embedded Axe</h3><p>${esc(nm(w))} may headbutt one enemy instead of making Strikes: one Strength 4 Strike, not doubled against a Trapped model.${w.axeFree ? '' : ' If it Wounds, the axe comes free from his skull.'}</p><div class="btnrow col"><button class="seal" data-v="-1">Make Strikes</button>${whoBtns(pool)}</div>`, win)).v] || null;
+    if (t) { panned.add(w.id); butts.push([w, t]); }
   }
   // Mattock: before the Strikes a winner may give up its own to knock one enemy of the Combat down: both roll a D6 + Strength, equal or higher does it
   let hammers = D.shielding[win] ? [] : winners.filter(w => hasMattock(w) && w.alive && !w.prone && !w.fx.transfix && !w.st.knocked && !bpa[w.id] && !panned.has(w.id));
@@ -734,6 +745,7 @@ async function resolveDuel() {
     const hitters = winners.filter(w => w.alive && !w.prone && !w.fx.transfix && !w.st.knocked && !panned.has(w.id)).concat(f.sup[win].map(i => G.models[i]).filter(m => m.alive));
     groups.strikes = `${SIDE[win].naam} won the Duel. Now roll To Wound for ${hitters.map(w => nm(w).split(',')[0]).join(', ')}`; groups.strikers = hitters.length;
   }
+  for (const [w, t] of butts) { if (!t.alive) continue; if (await pastBarrier(w, t)) await headbutt(w, t, groups, notes); }
   for (const w of winners) {
     if (w.prone) { w.prone = 0; setProne(w); notes.push(`${nm(w)} stands up instead of striking.`); continue; }
     if (!w.alive || w.fx.transfix || (D.shielding[win] && dwc[w.id] == null) || w.st.knocked || panned.has(w.id)) continue;
@@ -790,7 +802,7 @@ async function resolveDuel() {
         // Son of Gondor (Boromir, Minas Tirith): +1 To Wound in a turn in which he Charges
         if (flag(w, 'sonOfGondor') && w.st.charged) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Son of Gondor'))) groups.push({ label: `Son of Gondor: ${nm(w)} charged, +1 To Wound`, side: w.side, dice: [] }); }
         await woundRoll({ src: w, str, tgt: t, part, iAmTheMaster: await chooseMaster(w, t), mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || yanad(w) || hurinGuarded(w) || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || (w.uid === 'faramir' && (!!G.sides[w.side].broken || brokenNow(w.side))) || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || !!w.st.mindless || orcTime(w), strike: 1,
-          cleave: !!flag(w, 'cleave'), grasper: !!w.gear.grasper && !D.use2h[w.id], bane: baneOf(w, D.use2h[w.id]) && kwHas(t, baneOf(w, D.use2h[w.id])) ? baneOf(w, D.use2h[w.id]) : null, anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, mighty: !!(w.gear.club || ((w.gear.flail || flag(w, 'whiteSword')) && D.use2h[w.id])), morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
+          cleave: !!flag(w, 'cleave'), grasper: !!w.gear.grasper && !D.use2h[w.id], bane: baneVs(w, t, D.use2h[w.id]), anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, mighty: !!(w.gear.club || ((w.gear.flail || flag(w, 'whiteSword')) && D.use2h[w.id])), morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
         // Crushing Club and Stone Flail: remember whom they struck, for the end of the Combat (afterStrikes)
         if (t.alive && (w.gear.club || (w.gear.flail && D.use2h[w.id]))) (w.st.struck = w.st.struck || []).push(t.id);
     };
@@ -817,7 +829,7 @@ async function resolveDuel() {
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || strikable(sl).sort((a, b) => a.w - b.w)[0]; if (!t) break;
     if (!await pastBarrier(s, t)) continue;
     const nT = trapped.has(t.id) ? 2 : 1;   // Rules Manual p.51: a Trapped model takes two To Wound rolls per Strike, the Supporting spear's single Strike included
-    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + foeSpearMod(s, t, f), natReroll: !!s.gear.lorienGuard || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneOf(s) && kwHas(t, baneOf(s)) ? baneOf(s) : null, strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
+    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + foeSpearMod(s, t, f), natReroll: !!s.gear.lorienGuard || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneVs(s, t), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
   }
   // pushed over the edge of a drop (Rules Manual p.33-34): the Strikes came first, now the model falls (p.17)
   for (const { l, sp } of falls) {
@@ -890,7 +902,7 @@ async function doWeb(w, t, groups, notes) {
   if (!t || !t.alive || !w.alive) return;
   log(`${nm(w)} wraps ${nm(t)} in her web.`, w.side);
   await woundRoll({ src: w, str: 8, tgt: t, part: 'rider', groups, label: `Caught in a Web S8 → ${nm(t)}` });
-  if (t.alive && !t.paralysed) { paralyse(t); notes.push(`Caught in a Web: ${nm(t)} is Paralysed.`); }
+  if (t.alive && !t.paralysed && !await steadfast(t, 'the Web', groups)) { paralyse(t); notes.push(`Caught in a Web: ${nm(t)} is Paralysed.`); }
 }
 /* Gaping Maw: one enemy on a 25mm base suffers a Wound on a 2+; if not prevented it is swallowed whole and the Drake heals a Wound */
 async function doMaw(w, t, groups, notes) {
@@ -899,7 +911,7 @@ async function doMaw(w, t, groups, notes) {
   const r = d6(), ok = r >= 2;
   groups.push({ label: `Gaping Maw: ${nm(w)} → ${nm(t)} (2+)`, side: w.side, dice: [r], ok, res: ok ? 'a Wound' : 'misses' });
   log(`${nm(w)} snaps at ${nm(t)} with its Gaping Maw${ok ? '' : ', and misses'}.`, w.side);
-  if (!ok) return;
+  if (!ok || await steadfast(t, 'the Gaping Maw', groups)) return;
   await wound(t, 'rider', w, groups, { slay: 1 });
   if (!t.alive) { notes.push(`${nm(t)} is swallowed whole by ${nm(w)}.`); if (w.alive && w.w < w.wMax) { w.w++; log(`${nm(w)} regains a Wound.`, w.side); } }
 }
@@ -935,7 +947,7 @@ async function afterStrikes(f, win, trapped, groups, notes) {
     for (const o of hit) {
       let ok = true;
       if (w.gear.club) { await rollGate(groups, win, 'Crushing Club', { text: nm(o), need: 3 }); const r = d6(); ok = r >= 3; groups.push({ label: `Crushing Club: ${nm(o)} (3+)`, side: win, dice: [r], ok, res: ok ? 'knocked Prone' : 'keeps standing' }); }
-      if (!ok) continue;
+      if (!ok || await steadfast(o, w.gear.club ? 'the Crushing Club' : 'the Stone Flail', groups)) continue;
       notes.push(`${w.gear.club ? 'Crushing Club' : 'Stone Flail'}: ${nm(o)} is knocked Prone.`); await knockOver(o, groups, w);
     }
   }
@@ -961,7 +973,7 @@ async function afterStrikes(f, win, trapped, groups, notes) {
     }
     await rollGate(groups, win, 'Venom', { text: nm(t), need: 6 });
     const r = d6(); groups.push({ label: `Venom: ${nm(t)} (natural 6)`, side: win, dice: [r], ok: r === 6, res: r === 6 ? 'another Wound' : 'shrugs it off' });
-    if (r === 6) { notes.push(`Venom: ${nm(t)} suffers another Wound.`); await wound(t, 'rider', v, groups); }
+    if (r === 6 && !await steadfast(t, 'the Venom', groups)) { notes.push(`Venom: ${nm(t)} suffers another Wound.`); await wound(t, 'rider', v, groups); }
   }
   for (const id of f[lose]) {
     const m = G.models[id]; if (!m.alive || !m.fx.callousRisk) continue;
@@ -1317,7 +1329,7 @@ async function endPhase() {
   await mirrorFate();
   willOfEvilEnd();
   await greatEyeRing();
-  for (const s of ['good', 'evil']) { const left = alive(s); if (left.length === 1 && left[0].ringOn) kill(left[0], 'succumbs to the Ring and is lost (My Precious!)'); }
+  for (const s of ['good', 'evil']) { const left = alive(s); if (left.length === 1 && left[0].ringOn && !flag(left[0], 'notAwoken')) kill(left[0], 'succumbs to the Ring and is lost (My Precious!)'); }
   const low = ['good', 'evil'].filter(s => standing(s) <= G.sides[s].start * .25 || !standing(s));
   for (const m of alive().filter(m => m.fx.enrage)) { const groups = []; log(`The rage leaves ${nm(m)}.`, m.side); await wound(m, 'rider', null, groups); tray('Enrage Beast', groups); }
   for (const m of alive()) Object.assign(m.fx, { transfix: 0, hstrike: 0, hstrikeDue: 0, hstrength: 0, hdefence: 0, hresolve: 0, forFrodo: 0, haccuracy: 0, hmarch: 0, hchannel: 0, bladewrath: 0, enrage: 0, enchant: 0, hymn: 0, lay: 0, callous: 0, callousRisk: 0, meat: 0 });
