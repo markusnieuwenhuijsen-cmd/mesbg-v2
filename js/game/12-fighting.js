@@ -195,7 +195,7 @@ function openCombat(f) {
     const hcLeft = G.fights.filter(x => !x.done && x.hc && x.hc.length);
     if (hcLeft.length && !(f.hc && f.hc.length)) { flash(`Resolve the Heroic Combat fight${hcLeft.length > 1 ? 's' : ''} first (the red marker${hcLeft.length > 1 ? 's' : ''} with !).`); return done(); }
     // Heroic Strike (Rules Manual, Heroic Strike section): the D3 is rolled at the start of the first Combat the Hero is involved in this Fight Phase
-    { const F = fightMembers(f); for (const m of F.good.concat(F.evil)) if (m.fx.hstrikeDue) { const r = d3(); m.fx.hstrikeDue = 0; m.fx.hstrike = r; log(`${nm(m)}: Heroic Strike +${r} Fight.`, m.side); } }
+    { const F = fightMembers(f); for (const m of F.good.concat(F.evil)) if (m.fx.hstrikeDue) { await rollGate(null, m.side, 'Heroic Strike', { text: `${nm(m)} adds a D3 to his Fight` }); const r = d3(); m.fx.hstrikeDue = 0; m.fx.hstrike = r; log(`${nm(m)}: Heroic Strike +${r} Fight.`, m.side); } }
     if (!f.good.some(i => G.models[i].alive) || !f.evil.some(i => G.models[i].alive)) { f.done = 1; log('This fight falls away: one side is gone.'); afterAction(); return done(); }
     busy = true;
     if (['good', 'evil'].some(s => !isAI(s))) focusFight(f);
@@ -222,12 +222,16 @@ function openCombat(f) {
     const showFor = ['good', 'evil'].filter(s => !isAI(s) && optsFor(s));
     if (showFor.length && NET) {
       for (const sd of showFor) {
-        const r = await ask(`<h3>Fight – ${SIDE[sd].naam} chooses</h3><div class="cols"><div class="col good"><h4>Good</h4>${sumSide('good')}${sd === 'good' ? optsFor('good') : ''}</div><div class="vs">vs</div><div class="col evil"><h4>Evil</h4>${sumSide('evil')}${sd === 'evil' ? optsFor('evil') : ''}</div></div><div class="btnrow"><button class="seal" data-v="go">${sd === showFor[showFor.length - 1] ? 'Roll the Duel' : 'Confirm'}</button></div>`, sd);
+        const r = await ask(`<h3>Fight – ${SIDE[sd].naam} chooses</h3><div class="cols"><div class="col good"><h4>Good</h4>${sumSide('good')}${sd === 'good' ? optsFor('good') : ''}</div><div class="vs">vs</div><div class="col evil"><h4>Evil</h4>${sumSide('evil')}${sd === 'evil' ? optsFor('evil') : ''}</div></div><div class="btnrow"><button class="seal" data-v="go">${sd === showFor[showFor.length - 1] ? 'Roll dice' : 'Confirm'}</button></div>`, sd);
         Object.assign(vals, r.vals);
       }
     } else if (showFor.length) {
-      const r = await ask(`<h3>Fight</h3><div class="cols"><div class="col good"><h4>Good</h4>${sumSide('good')}${showFor.includes('good') ? optsFor('good') : ''}</div><div class="vs">vs</div><div class="col evil"><h4>Evil</h4>${sumSide('evil')}${showFor.includes('evil') ? optsFor('evil') : ''}</div></div><div class="btnrow"><button class="seal" data-v="go">Roll the Duel</button></div>`);
+      const r = await ask(`<h3>Fight</h3><div class="cols"><div class="col good"><h4>Good</h4>${sumSide('good')}${showFor.includes('good') ? optsFor('good') : ''}</div><div class="vs">vs</div><div class="col evil"><h4>Evil</h4>${sumSide('evil')}${showFor.includes('evil') ? optsFor('evil') : ''}</div></div><div class="btnrow"><button class="seal" data-v="go">Roll dice</button></div>`);
       Object.assign(vals, r.vals);
+    }
+    if (!horn && !showFor.length) {
+      const names = s => ms(s).concat(f.sup[s].map(i => G.models[i])).map(m => fnames[m.id]).join(', ');
+      await rollGate(null, 'any', 'Duel roll', { text: `${names('good')} against ${names('evil')}` });
     }
     const use2h = id => { const m = G.models[id], t = mType(m); return t === '2h' || m.gear.twoH || (t === 'hah' && vals['two' + id]) || (t === 'gimli' && vals['gim' + id] === '2h') || (t === 'twin' && vals['twin' + id] === 'hah'); };
     const twinOf = id => vals['twin' + id] || 'three';
@@ -450,7 +454,9 @@ async function resolveDuel() {
     const bbFoes = s => ms(other(s)).filter(b => U(b).melee.boneBreaker);
     const engBone = m => { const bs = bbFoes(m.side); if (!bs.length) return false; if (bs.some(b => touching(m, b))) return true; const k = f.supOf && f.supOf[m.id]; return k != null && bs.some(b => touching(G.models[k], b)); };
     const elf = s => ms(s).some(m => elvenArms(m, D.use2h[m.id]) && !D.shielding[s] && !engBone(m));
-    const eg = elf('good'), ee = elf('evil'), r = d6();
+    const eg = elf('good'), ee = elf('evil');
+    await rollGate(null, 'any', 'The Duel is a draw', { text: eg !== ee ? `Equal dice and Fight: ${SIDE[eg ? 'good' : 'evil'].naam} has the Elven weapon and wins on ${eg ? 'a 3+' : 'a 1-4'}` : 'Equal dice and Fight: Evil wins on 1-3, Good on 4+' });
+    const r = d6();
     if (eg && !ee) { win = r >= 3 ? 'good' : 'evil'; why = `tie, Elven weapon: rolled ${r}`; }
     else if (ee && !eg) { win = r <= 4 ? 'evil' : 'good'; why = `tie, Elven weapon: rolled ${r}`; }
     else { win = r >= 4 ? 'good' : 'evil'; why = `tie, roll-off ${r}`; }
@@ -498,7 +504,7 @@ async function resolveDuel() {
     const big = flag(l, 'immovable') && winners.find(w => flag(w, 'immovable') && touching(w, l));
     if (big) {
       let mover = footBase(l) < footBase(big) ? l : footBase(big) < footBase(l) ? big : null;
-      if (!mover) { const r = d6(); mover = (r <= 3 ? 'evil' : 'good') === l.side ? l : big; groups.push({ label: 'Immovable Objects of one size: who Backs Away? (1-3 Evil, 4+ Good)', side: 'n', dice: [r], ok: true, res: nm(mover) }); }
+      if (!mover) { await rollGate(null, 'any', 'Who Backs Away?', { text: '1-3 Evil, 4+ Good' }); const r = d6(); mover = (r <= 3 ? 'evil' : 'good') === l.side ? l : big; groups.push({ label: 'Immovable Objects of one size: who Backs Away? (1-3 Evil, 4+ Good)', side: 'n', dice: [r], ok: true, res: nm(mover) }); }
       const sp = backAwaySpot(mover, mover === l ? winners : [l], { noMakeWay: true }) || backAwaySpot(mover, mover === l ? winners : [l]);
       if (sp) doBackAway(mover, sp, notes); notes.push(`${nm(l)} and ${nm(big)} are both Immovable: ${nm(mover)} Backs Away.`);
       continue;
@@ -567,6 +573,7 @@ async function resolveDuel() {
         if (isAI(win)) t = pool.slice().sort((a, b) => (isHero(b) - isHero(a)) || (b.w - a.w) || (S(b).f - S(a).f))[0];
         else t = G.models[+(await ask(`<h3>A maggot hole in your belly</h3><p>Which enemy does ${esc(nm(gri).split(',')[0])} try to knock down (4+)?</p><div class="btnrow col">${whoBtns(pool)}</div>`, win)).v] || t;
       }
+      await rollGate(null, win, 'A maggot hole in your belly', { text: `${nm(t)} is knocked Prone`, need: 4 });
       const r = d6(), ok = r >= 4;
       groups.push({ label: `“Let’s put a maggot hole in your belly”: ${nm(t)} (4+)`, side: win, dice: [r], ok, res: ok ? 'knocked Prone' : 'stays up' });
       if (ok) { knockDown(t); if (t.prone) trapped.add(t.id); notes.push(`${nm(gri)} knocks ${nm(t)} to the ground: Strikes against it are doubled.`); log(`${nm(gri)} knocks ${nm(t)} to the ground.`, win); }
@@ -593,6 +600,7 @@ async function resolveDuel() {
       : G.models[+(await ask(`<h3>Frying Pan</h3><p>${esc(nm(w))} may use his Frying Pan instead of making Strikes: on a 4+ the enemy cannot Move during the following turn.</p><div class="btnrow col"><button class="seal" data-v="-1">Make Strikes</button>${whoBtns(pool)}</div>`, win)).v] || null;
     if (!t) continue;
     panned.add(w.id);
+    await rollGate(null, win, 'Frying Pan', { text: nm(t), need: 4 });
     const r = d6(), ok = r >= 4;
     groups.push({ label: `Frying Pan: ${nm(t)} (4+)`, side: win, dice: [r], ok, res: ok ? 'stunned' : 'no effect' });
     if (ok) { t.stunT = G.turn + 1; notes.push(`${nm(w)} stuns ${nm(t)} with his Frying Pan: it cannot Move next turn.`); log(`${nm(w)} stuns ${nm(t)} with his Frying Pan.`, win); }
@@ -624,6 +632,7 @@ async function resolveDuel() {
   // over a Barrier: an In The Way Test for every Strike of the attacker and of those who support him
   const pastBarrier = async (w, t) => {
     if (!held || w.side !== B.a.side) return true;
+    await rollGate(groups, w.side, 'Strikes', { text: 'Over the Barrier: each Strike must first get past it', need: 4 });
     let r = d6(); if (r < 4) r = await askMight(w, r, 4, 'In The Way Test');
     groups.push({ label: `In The Way: ${nm(w)} → ${nm(t)} (4+)`, side: w.side, dice: [r], ok: r >= 4, res: r >= 4 ? 'past the barrier' : 'hits the barrier' });
     return r >= 4;
@@ -640,7 +649,10 @@ async function resolveDuel() {
     for (const id of f.sup[win]) { const sp = G.models[id], tg = strikable(sl); if (sp.alive && tg.length > 1) list.push({ m: sp, tg, sup: 1 }); }
     // the NPC spreads or focuses its Strikes where they slay the most, the player chooses by hand
     if (list.length && isAI(win)) { if (window.AI && AI.strikeAim) Object.assign(aim, AI.strikeAim(list, trapped, win) || {}); }
-    else if (list.length) Object.assign(aim, await askStrikes(list, trapped, autoPick, win));
+    else if (list.length) { Object.assign(aim, await askStrikes(list, trapped, autoPick, win)); (groups.rolled = groups.rolled || {})[win] = 1; }   // its button already reads "Roll dice"
+    // the text of the "Roll dice" question (woundRoll), which stands for every Strike of this side
+    const hitters = winners.filter(w => w.alive && !w.prone && !w.fx.transfix && !w.st.knocked && !panned.has(w.id)).concat(f.sup[win].map(i => G.models[i]).filter(m => m.alive));
+    groups.strikes = `${SIDE[win].naam} won the Duel. Now roll To Wound for ${hitters.map(w => nm(w).split(',')[0]).join(', ')}`; groups.strikers = hitters.length;
   }
   for (const w of winners) {
     if (w.prone) { w.prone = 0; setProne(w); notes.push(`${nm(w)} stands up instead of striking.`); continue; }
@@ -649,6 +661,7 @@ async function resolveDuel() {
     /* Goblin Crew (Catapult Troll): after its Strikes D6 more at Strength 3, at the enemy it was aimed at and then at the easiest one left */
     const goblinCrew = async () => {
       if (!flag(w, 'goblinCrew') || !w.alive || !strikable(tg).length) return;
+      await rollGate(groups, w.side, 'Goblin Crew', { text: 'D6 more Strikes at Strength 3' });
       const n = d6(); groups.push({ label: `Goblin Crew: ${n} more Strike${n > 1 ? 's' : ''} at Strength 3`, side: w.side, dice: [n] });
       for (let i = 0; i < n; i++) {
         const t = tg.find(x => x.id === aim[w.id] && x.alive) || autoPick(tg); if (!t) break;
@@ -801,6 +814,7 @@ async function doWeb(w, t, groups, notes) {
 /* Gaping Maw: one enemy on a 25mm base suffers a Wound on a 2+; if not prevented it is swallowed whole and the Drake heals a Wound */
 async function doMaw(w, t, groups, notes) {
   if (!t || !t.alive || !w.alive) return;
+  await rollGate(groups, w.side, 'Gaping Maw', { text: nm(t), need: 2 });
   const r = d6(), ok = r >= 2;
   groups.push({ label: `Gaping Maw: ${nm(w)} → ${nm(t)} (2+)`, side: w.side, dice: [r], ok, res: ok ? 'a Wound' : 'misses' });
   log(`${nm(w)} snaps at ${nm(t)} with its Gaping Maw${ok ? '' : ', and misses'}.`, w.side);
@@ -839,7 +853,7 @@ async function afterStrikes(f, win, trapped, groups, notes) {
     const hit = [...new Set(w.st.struck)].map(i => G.models[i]).filter(o => o.alive && !o.prone); w.st.struck = null;
     for (const o of hit) {
       let ok = true;
-      if (w.gear.club) { const r = d6(); ok = r >= 3; groups.push({ label: `Crushing Club: ${nm(o)} (3+)`, side: win, dice: [r], ok, res: ok ? 'knocked Prone' : 'keeps standing' }); }
+      if (w.gear.club) { await rollGate(groups, win, 'Crushing Club', { text: nm(o), need: 3 }); const r = d6(); ok = r >= 3; groups.push({ label: `Crushing Club: ${nm(o)} (3+)`, side: win, dice: [r], ok, res: ok ? 'knocked Prone' : 'keeps standing' }); }
       if (!ok) continue;
       notes.push(`${w.gear.club ? 'Crushing Club' : 'Stone Flail'}: ${nm(o)} is knocked Prone.`); await knockOver(o, groups, w);
     }
@@ -854,11 +868,13 @@ async function afterStrikes(f, win, trapped, groups, notes) {
       if (isAI(win)) t = hit.slice().sort((a, b) => isHero(b) - isHero(a) || a.w - b.w)[0];
       else t = G.models[+(await ask(`<h3>Venom</h3><p>Choose one enemy wounded by ${esc(nm(v))} but not slain: on a natural 6 it suffers another Wound.</p><div class="btnrow col">${whoBtns(hit)}</div>`, win)).v] || t;
     }
+    await rollGate(groups, win, 'Venom', { text: nm(t), need: 6 });
     const r = d6(); groups.push({ label: `Venom: ${nm(t)} (natural 6)`, side: win, dice: [r], ok: r === 6, res: r === 6 ? 'another Wound' : 'shrugs it off' });
     if (r === 6) { notes.push(`Venom: ${nm(t)} suffers another Wound.`); await wound(t, 'rider', v, groups); }
   }
   for (const id of f[lose]) {
     const m = G.models[id]; if (!m.alive || !m.fx.callousRisk) continue;
+    await rollGate(groups, m.side, 'Callous Leadership', { text: `${nm(m)} suffers a Wound on a 1` });
     const r = d6(); groups.push({ label: `Callous Leadership: ${nm(m)}`, side: m.side, dice: [r], ok: r !== 1, res: r === 1 ? 'a Wound' : 'spared' });
     if (r === 1) { notes.push(`Callous Leadership: ${nm(m)} lost the Duel and is punished.`); await wound(m, 'rider', null, groups); }
   }
@@ -929,6 +945,7 @@ async function udunFlames(f, groups, notes) {
   if (!['good', 'evil'].some(s => f[s].some(i => flag(G.models[i], 'udun')))) return;
   for (const s of ['good', 'evil']) for (const id of f[s].concat(f.sup[s])) {
     const t = G.models[id]; if (!t.alive || !t.st.udun) continue; t.st.udun = 0;
+    await rollGate(groups, t.side, 'Flame of Udûn', { text: `${nm(t)} is Set Ablaze on a 6` });
     const r = d6(); groups.push({ label: `Flame of Udûn: ${nm(t)}`, side: t.side, dice: [r], ok: r !== 6, res: r === 6 ? 'set Ablaze' : 'unburnt' });
     if (r === 6) { t.ablaze = 1; notes.push(`${nm(t)} is Set Ablaze by the Flame of Udûn.`); log(`${nm(t)} is Set Ablaze by the Flame of Udûn.`, other(t.side)); }
   }
@@ -985,7 +1002,7 @@ async function askStrikes(list, trapped, autoPick, side) {
   const rows = list.map(({ m, tg, sup }) => { const def = autoPick(tg);
     return `<div class="hrow"><p class="hn"><span class="who" data-mid="${m.id}">${esc(names[m.id])}</span>${sup ? ' <small>supporting</small>' : ''} strikes</p>
       <div class="pills" role="radiogroup" aria-label="Target for ${esc(names[m.id])}">${tg.map(t => `<label class="who" data-mid="${t.id}"><input type="radio" name="s${m.id}" value="${t.id}"${t === def ? ' checked' : ''}><span>${esc(names[t.id])}${trapped.has(t.id) ? ' · ×2' : ''}${t.wMax > 1 ? ` · ${t.w}W` : ''}</span></label>`).join('')}</div></div>`; }).join('');
-  const r = await ask(`<h3>Choose your targets</h3><p class="sub">Point at a name to find the model on the table. ×2: Trapped, each Strike makes two To Wound rolls against that model.</p>${rows}<div class="btnrow"><button class="seal" data-v="ok">Strike</button></div>`, side);
+  const r = await ask(`<h3>Choose your targets</h3><p class="sub">Point at a name to find the model on the table. ×2: Trapped, each Strike makes two To Wound rolls against that model.</p>${rows}<div class="btnrow"><button class="seal" data-v="ok">Roll dice</button></div>`, side);
   const out = {};
   for (const { m } of list) if (r.vals && r.vals['s' + m.id] != null && r.vals['s' + m.id] !== '') out[m.id] = +r.vals['s' + m.id];
   return out;
@@ -1052,6 +1069,7 @@ async function doBarge(w, movers, notes) {
   G.ver++;
 }
 async function doHurl(w, h, lose, notes, groups) {
+  await rollGate(groups, w.side, 'Hurl', { text: `${nm(w)} hurls ${nm(h)}` });
   let r = d3();
   if (flag(w, 'gauntlets') && r === 1) { groups.push({ label: 'Metal Gauntlets: re-roll the Hurl distance', side: w.side, dice: [r] }); r = d3(); }
   const dist = r + S(w).s - S(h).s;
@@ -1204,7 +1222,7 @@ async function endPhase() {
   disableEngines();
   await mirrorFate();
   willOfEvilEnd();
-  greatEyeRing();
+  await greatEyeRing();
   for (const s of ['good', 'evil']) { const left = alive(s); if (left.length === 1 && left[0].ringOn) kill(left[0], 'succumbs to the Ring and is lost (My Precious!)'); }
   const low = ['good', 'evil'].filter(s => standing(s) <= G.sides[s].start * .25 || !standing(s));
   for (const m of alive().filter(m => m.fx.enrage)) { const groups = []; log(`The rage leaves ${nm(m)}.`, m.side); await wound(m, 'rider', null, groups); tray('Enrage Beast', groups); }

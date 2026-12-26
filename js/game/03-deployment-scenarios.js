@@ -67,18 +67,19 @@ function swapEdges() {
   setupSupplies();
   G.ver++;
 }
+const askRollOff = async (D, title) => { D.asking = 1; await rollGate(null, 'any', title, { text: 'Both sides roll a D6; the highest wins' }); D.asking = 0; };
 async function depContinue() {
   const g0 = G; if (!G || G.phase !== 'deploy' || !G.dep || G.dep.asking) return;
   const D = G.dep, alive0 = () => G === g0 && G.phase === 'deploy';
   if (D.stage === 'objectives') {
     if (G.obj.length < 5) {
-      if (!D.objWin) { const r = rollOff('Domination · placing objectives'); D.objWin = r.win; D.who = r.win; log(`${SIDE[r.win].naam} wins the roll-off (${r.g} against ${r.e}) and places the second objective; the players then take turns.`, r.win); }
+      if (!D.objWin) { await askRollOff(D, 'Roll-off: placing the objectives'); if (!alive0()) return; const r = rollOff('Domination · placing objectives'); D.objWin = r.win; D.who = r.win; log(`${SIDE[r.win].naam} wins the roll-off (${r.g} against ${r.e}) and places the second objective; the players then take turns.`, r.win); }
       return refresh();
     }
     D.stage = 'zone';
   }
   if (D.stage === 'zone') {
-    if (!D.zoneWin) { const r = rollOff('Deployment roll-off'); D.zoneWin = r.win; D.zoneRoll = [r.g, r.e]; }
+    if (!D.zoneWin) { await askRollOff(D, 'Deployment roll-off'); if (!alive0()) return; const r = rollOff('Deployment roll-off'); D.zoneWin = r.win; D.zoneRoll = [r.g, r.e]; }
     const w = D.zoneWin; D.who = w;
     let swap;
     if (isAI(w)) swap = window.AI && AI.chooseEdge ? AI.chooseEdge(w) : false;

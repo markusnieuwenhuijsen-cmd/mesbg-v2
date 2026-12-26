@@ -215,6 +215,7 @@ async function marauderThrown(t, groups) {
   const riders = marauderSplit(t);
   log(`The Warg Marauder’s Warg is slain: ${riders.length} Goblin${riders.length > 1 ? 's' : ''} tumble${riders.length > 1 ? '' : 's'} to the ground.`, t.side);
   for (const m of riders) {
+    await rollGate(groups, m.side, 'Thrown Rider Test', { text: 'The Goblins of the Warg Marauder', n: riders.length });
     const r = d6();
     if (r === 1) { groups.push({ label: `Thrown Rider ${nm(m)}`, side: m.side, dice: [r], ok: false, res: 'Knocked Flying' }); m.prone = 1; m.st.knocked = 1; setProne(m); await woundRoll({ str: 3, tgt: m, groups, label: 'Fall S3' }); }
     else if (r < 6) { groups.push({ label: `Thrown Rider ${nm(m)}`, side: m.side, dice: [r], ok: false, res: 'cannot act this turn' }); m.st.knocked = 1; }
@@ -225,6 +226,7 @@ async function marauderThrown(t, groups) {
 /* Death-touch (Ashrak): a model wounding him, or wounded by him, in Combat is Paralysed on a 4+ */
 async function deathTouch(m, groups) {
   if (!m.alive || m.paralysed) return;
+  await rollGate(groups, m.side, 'Death-touch', { text: `${nm(m)} is Paralysed on a 4+` });
   const r = d6(), ok = r >= 4;
   groups.push({ label: `Death-touch: ${nm(m)} (4+)`, side: m.side, dice: [r], ok: !ok, res: ok ? 'Paralysed' : 'shrugs it off' });
   if (ok) paralyse(m);
@@ -239,6 +241,7 @@ function paralyse(m) {
 async function paralyseRecover() {
   for (const m of alive().filter(m => m.paralysed)) {
     const groups = [];
+    await rollGate(groups, m.side, 'Recover from Paralysis', { text: nm(m), need: 6 });
     let r = d6(); if (r < 6 && isHero(m) && might(m) >= 6 - r) r = await askMight(m, r, 6, 'Recover from Paralysis');
     let ok = r >= 6; groups.push({ label: `Paralysed: ${nm(m)} (6)`, side: m.side, dice: [r], ok, res: ok ? 'recovers' : 'still Paralysed' });
     for (const o of alive(m.side).filter(o => o !== m && touching(o, m) && !o.paralysed)) {
@@ -271,12 +274,15 @@ function intTest(t, groups) {
   groups.push({ label: `Intelligence ${nm(t)} ${need}+${fog ? ' -1 Fog' : ''}${eye ? ' -1 the Great Eye' : ''}${ally ? ' +1 Birth of an Alliance' : ''}`, side: t.side, dice: r, ok, res: ok ? 'passed' : 'failed' });
   return ok;
 }
+/* the click before an Intelligence Test that is really rolled */
+const intGate = (t, groups) => flag(t, 'intellect') ? null : rollGate(groups, t.side, 'Intelligence Test', { text: nm(t), need: S(t).i, n: 2 });
 async function singSong(m, k, t) {
   G.pick = null; m.st.sang = 1; const groups = [];
   if (k === 'hymn') { t.fx.hymn = 1; log(`${nm(m)} sings the Hymn of Elbereth: ${nm(t)} fears nothing this turn.`, m.side); }
   if (k === 'lay') { const n = alive(m.side).filter(o => edge(o, m) <= 3 || o === m); for (const o of n) o.fx.lay = 1; log(`${nm(m)} sings the Lay of Gondolin: ${n.length} model${n.length > 1 ? 's' : ''} now cause Terror.`, m.side); }
   if (k === 'madrigal') {
     log(`${nm(m)} sings the Eldamar Madrigal to ${nm(t)}.`, m.side);
+    await intGate(t, groups);
     if (intTest(t, groups)) log(`${nm(t)} shakes off the song.`, t.side);
     else {
       tray('Enchanting Song', groups);

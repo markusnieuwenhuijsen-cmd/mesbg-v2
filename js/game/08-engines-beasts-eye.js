@@ -29,6 +29,7 @@ function eyeScore(o, p) {   // for the owner: how many enemies (Heroes and Ringb
 }
 async function moveGreatEye() {
   for (const o of liveProps().filter(o => o.kind === 'greatEye')) {
+    await rollGate(null, o.owner, 'The Great Eye', { text: 'On a 1 the opponent moves it' });
     const groups = [], r = d6(), mover = r >= 2 ? o.owner : other(o.owner), reach = r >= 2 ? 6 : 12;
     groups.push({ label: 'The Great Eye', side: o.owner, dice: [r], ok: r >= 2, res: r >= 2 ? `${SIDE[o.owner].naam} moves it (6″)` : `Sauron is distracted: ${SIDE[mover].naam} moves it (12″)` });
     tray('The Great Eye', groups);
@@ -49,8 +50,9 @@ async function moveGreatEye() {
     G.ver++; refresh();
   }
 }
-function greatEyeRing() {
+async function greatEyeRing() {
   for (const o of liveProps().filter(o => o.kind === 'greatEye')) for (const m of alive(other(o.owner)).filter(m => m.ringOn && m.uid !== 'sauron' && Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= 3 + 1e-6)) {
+    await rollGate(null, o.owner, 'The Great Eye', { text: `${nm(m)} wears the Ring: he succumbs`, need: 3 });
     const r = d6(); tray('The Great Eye', [{ label: `${nm(m)} wears the Ring under the Eye (3+ he succumbs)`, side: o.owner, dice: [r], ok: r >= 3, res: r >= 3 ? 'succumbs' : 'resists' }]);
     if (r >= 3) kill(m, 'succumbs to Sauron under the Great Eye');
   }
@@ -152,6 +154,7 @@ async function doSiegeShot(e, t) {
   const aim = t.howdah && t.howdah.w > 0 && !heads ? await aimHowdah(e, t) : 'rider';
   busy = true;
   const groups = [];
+  await rollGate(groups, e.side, `${nm(e)} shoots`, { text: `at ${nm(t)}` });
   e.st.shots = 1; e.st.shot = 1; for (const c of crew) c.st.shot = 1;
   arrowFx(e, t);
   // the Catapult Troll shoots by itself: after any Move it only hits on a natural 6, and it turns to a target outside its arc

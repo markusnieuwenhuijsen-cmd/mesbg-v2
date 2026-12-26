@@ -47,6 +47,7 @@ async function attackProps() {
       const st = S(m), need = woundNeed(m.fx.bladewrath ? 6 : st.s, o.d);
       if (!need) { groups.push({ label: `${nm(m)} → ${propName(o)}: S${st.s} vs D${o.d}`, side: m.side, dice: [], ok: false, res: 'cannot harm it' }); continue; }
       for (let i = 0; i < st.a && o.w > 0; i++) {
+        await rollGate(groups, m.side, `Strikes at ${propName(o)}`, { text: 'Every model touching it strikes' });
         const r = need.map(() => d6()), ok = r.every((v, k) => v >= need[k]);
         groups.push({ label: `${nm(m)} strikes ${propName(o)} (${need.join('/')}+)`, side: m.side, dice: r, ok, res: ok ? 'a crack' : 'no harm' });
         if (ok) o.w--;
@@ -148,6 +149,7 @@ async function andFlame() {
     }
     if (!t) continue;
     G.sides[s].flameUsed = 1;
+    await rollGate(null, s, 'Set Ablaze', { text: nm(t), need: 2 });
     const r = d6(), ok = r >= 2;
     if (ok) t.ablaze = 1;
     log(`…and Flame: the Balrog bursts into fire and loses its Shadow. ${ok ? nm(t) + ' is Set Ablaze.' : nm(t) + ' escapes the flames.'}`, s);
@@ -218,6 +220,7 @@ async function fromTheDeep() {
     if (isAI(s)) { const p = window.AI && AI.watcherSpot ? AI.watcherSpot(w) : null; call = !!p && (p.v > 1.5 || G.turn >= 3); }
     else call = (await ask(`<h3>From the Deep</h3><p>${esc(nm(w))} waits below. Call it now? On a 3+ it rises anywhere on the table, not within 1″ of an enemy. It cannot charge the turn it arrives.</p><div class="btnrow"><button class="seal" data-v="y">Call it</button><button data-v="n">Not yet</button></div>`, s)).v === 'y';
     if (!call) continue;
+    await rollGate(null, s, 'From the Deep', { text: nm(w), need: 3 });
     const r = d6(), ok = r >= 3;
     tray(`Turn ${G.turn} · From the Deep`, [{ label: `${nm(w)} (3+)`, side: s, dice: [r], ok, res: ok ? 'rises' : 'stays below' }]);
     if (!ok) { log(`${nm(w)} stirs below but does not rise.`, s); continue; }
@@ -302,7 +305,8 @@ async function mercenaryAmbush(side) {
   for (const cap of G.models.filter(m => m.side === side && m.reserve && m.captain && flag(m, 'ambush'))) {
     const ms = ambushMen(cap), foes = alive(other(side)), mid = foes[0] || { x: 0, z: 0 };
     if (!ambushPlans(ms, mid).length) { log(`Mercenary Ambush: there is no room for the Warband of ${nm(cap)} this turn.`, side); continue; }
-    const groups = [], ok = intTest(cap, groups), by = ok ? side : other(side); tray(`Turn ${G.turn} · Mercenary Ambush`, groups);
+    const groups = []; await intGate(cap, groups);
+    const ok = intTest(cap, groups), by = ok ? side : other(side); tray(`Turn ${G.turn} · Mercenary Ambush`, groups);
     let plan = null, go;
     if (isAI(side)) {   // the piece of terrain nearest to an enemy; it waits for a good one until turn 4
       for (const e of foes) for (const p of ambushPlans(ms, e)) { const d = planDist(p, e); if (!plan || d < plan.d) plan = Object.assign(p, { d }); }
@@ -351,6 +355,7 @@ async function knockOver(o, groups, src) {
 }
 async function tremorLine(m, groups) {
   const foe = alive(other(m.side)).sort((a, b) => cdist(a, m) - cdist(b, m))[0]; if (!foe) return;
+  await rollGate(groups, m.side, 'Tremor', { text: 'D3 + 3″' });
   const n = d3() + 3, L = cdist(foe, m) || 1, dx = (foe.x - m.x) / L, dz = (foe.z - m.z) / L;
   groups.push({ label: 'Tremor: D3+3″', side: m.side, dice: [n - 3], ok: true, res: `${n}″ towards ${nm(foe)}` });
   const ax = m.x + dx * m.r, az = m.z + dz * m.r, bx = ax + dx * n, bz = az + dz * n;

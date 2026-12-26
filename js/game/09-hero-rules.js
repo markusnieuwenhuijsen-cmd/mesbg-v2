@@ -25,6 +25,7 @@ async function masterOfBattle(dec, phase, groups) {
       const e = G.models[id]; if (e.side === g.side || edge(e, g) > 6) continue;
       if (phase !== 'fight' && engaged(g) && (h === 'Heroic Move' || h === 'Heroic March')) continue;
       if (phase === 'fight' && !G.fights.some(f => f[g.side].includes(g.id) || f.sup[g.side].includes(g.id))) continue;
+      await rollGate(groups, g.side, 'Master of Battle', { text: `${nm(g)} answers the ${h} of ${nm(e)}`, need: flag(g, 'masterBattle') });
       const r = d6(), ok = r >= flag(g, 'masterBattle');
       groups.push({ label: `Master of Battle: ${nm(g)} answers ${nm(e)}'s ${h} (${flag(g, 'masterBattle')}+)`, side: g.side, dice: [r], ok, res: ok ? 'free' : 'not free' });
       const canPay = canDeclare(g, h, phase);
@@ -70,6 +71,7 @@ async function sapFortitude(dec) {
   const groups = [];
   for (const [id, h] of Object.entries(dec)) {
     const m = G.models[id], dw = alive(other(m.side)).find(d => d.fx.sap && edge(d, m) <= 6); if (!dw) continue;
+    await intGate(m, groups);
     if (!intTest(m, groups)) { delete dec[id]; log(`Sap Fortitude: ${nm(m)}'s ${h} is cancelled by ${nm(dw)}, and the Might is lost.`, dw.side); }
   }
   if (groups.length) tray('Sap Fortitude', groups);
@@ -130,6 +132,7 @@ async function seepingDecay() {
       const parts = isCav(o) ? ['rider', 'mount'] : ['rider'];
       for (const part of parts) {
         if (!o.alive || (part === 'mount' && !isCav(o))) continue;
+        await rollGate(groups, t.side, 'Seeping Decay', { text: `A D6 for every model touching ${nm(t)}: a 6 wounds`, need: 6 });
         const r = d6(); groups.push({ label: `Seeping Decay: ${part === 'mount' ? MOUNTS[o.mount.key].naam : nm(o)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'a Wound' : 'untouched' });
         if (r === 6) await wound(o, part, t, groups);
       }
@@ -260,6 +263,7 @@ async function invokeBruinen() {
     log(`Invoke the Bruinen: ${nm(by)} calls the river, and the flood rises around ${pick.hit.length} enem${pick.hit.length === 1 ? 'y' : 'ies'}.`, s);
     for (const id of pick.hit) {
       const o = G.models[id]; if (!o.alive) continue;
+      await rollGate(groups, s, 'Invoke the Bruinen', { text: 'A D6 for every enemy in the flood', n: pick.hit.length });
       const r = d6(), str = bruinenStr(o), ok = r === 6 || r >= str;
       groups.push({ label: `Bruinen: ${nm(o)} (S${str})`, side: s, dice: [r], ok, res: ok ? 'swept' : 'withstands' });
       if (!ok) continue;
@@ -275,6 +279,7 @@ async function ursineFury() {
   for (const s of ['good', 'evil']) {
     if (G.sides[s].key !== 'BE') continue;
     const bears = alive(s).filter(m => kwHas(m, 'Bear')); if (!bears.length) continue;
+    await rollGate(null, s, 'Ursine Fury', { need: 6, n: bears.length });
     const dice = bears.map(() => d6()), ok = dice.includes(6);
     tray('Ursine Fury', [{ label: `Ursine Fury: ${bears.map(b => nm(b)).join(', ')}`, side: s, dice, ok, res: ok ? 'a 6: -1 to charge Terror' : 'no 6' }]);
     if (ok) { G.sides[s].ursine = G.turn; log('Ursine Fury: this turn enemy models suffer -1 on Courage Tests to charge a model with Terror.', s); }
@@ -304,7 +309,7 @@ async function startMovePhase() {
 async function heroicOrder(ids, what) {
   const lists = { good: ids.filter(i => G.models[i].side === 'good'), evil: ids.filter(i => G.models[i].side === 'evil') }, queue = [];
   let s = lists.good.length ? 'good' : 'evil';
-  if (lists.good.length && lists.evil.length) { const r = d6(); s = r >= 4 ? 'good' : 'evil'; tray(`${what} – who goes first?`, [{ label: `${SIDE[G.priority].naam} rolls`, side: G.priority, dice: [r], ok: true, res: SIDE[s].naam + ' first' }]); }
+  if (lists.good.length && lists.evil.length) { await rollGate(null, G.priority, `${what}: who goes first?`, { text: '1-3 Evil, 4+ Good' }); const r = d6(); s = r >= 4 ? 'good' : 'evil'; tray(`${what} – who goes first?`, [{ label: `${SIDE[G.priority].naam} rolls`, side: G.priority, dice: [r], ok: true, res: SIDE[s].naam + ' first' }]); }
   while (lists.good.length || lists.evil.length) {
     if (lists[s].length) {
       // Rules Manual (Heroic Actions): two Heroes of one side are resolved in the order their controlling player chooses; the NPC keeps its own order
@@ -364,7 +369,8 @@ async function blowHorn(m, calls) {
 const mindlessTest = m => !!flag(m, 'mindless') && !engaged(m) && !alive(m.side).some(o => o.uid === 'corsair_bosun' && edge(o, m) <= 6);
 const mindlessHeld = m => { const t = m.st.mindless && !isAI(m.side) && berserkTarget(m); if (t) flash(`Mindless Killers: ${nm(m)} can charge an enemy, so he must.`); return !!t; };
 async function mindlessKillers(m, charging) {
-  const groups = [], ok = intTest(m, groups); tray('Mindless Killers', groups);
+  const groups = []; await intGate(m, groups);
+  const ok = intTest(m, groups); tray('Mindless Killers', groups);
   if (ok) return true;
   m.st.mindless = 1; undo = [];
   const near = alive(m.side).filter(o => o !== m && !o.engine && o.on == null && edge(o, m) <= 1);
@@ -403,7 +409,7 @@ async function beginActivation(m, charging) {
   if (G.sides[m.side].broken && isHero(m) && engaged(m)) { m.st.act = 2; if (G.cur === m.id) G.cur = null; log(`${nm(m)} calls Stand Fast from combat (Heroic Resolve).`, m.side); refresh(); return false; }
   m.st.act = 1; G.cur = m.id;
   if (mindlessTest(m) && !await mindlessKillers(m, charging)) return false;
-  if (gifted(m, 'frodo') && !m.st.light) lightOfEarendil(m);
+  if (gifted(m, 'frodo') && !m.st.light) { await rollGate(null, m.side, 'Light of Eärendil', { text: nm(m), need: 3 }); lightOfEarendil(m); }
   if (m.ringOn && !m.st.ringWill) { m.st.ringWill = 1; if (!await sauronsWill(m)) return false; }
   if (G.mv.sub === 'heroic' && G.mv.hero === m.id) {
     // “With Me!” is optional (Rules Manual, Heroic Move section): it binds the friends around him, so the player chooses
@@ -427,6 +433,7 @@ async function beginActivation(m, charging) {
 async function cunningMind(m, why) {
   if (m.st.cunning || !m.alive) return; m.st.cunning = 1;
   const max = (U(m).mwf || [0])[0]; if (m.M >= max) return;
+  await rollGate(null, m.side, 'Cunning Mind', { text: `${nm(m)} regains a Might point`, need: 5 });
   const r = d6(), ok = r >= 5;
   tray('Cunning Mind', [{ label: `${nm(m)} ${why} (5+)`, side: m.side, dice: [r], ok, res: ok ? 'regains a Might point' : 'nothing' }]);
   if (ok) { m.M++; log(`Cunning Mind: ${nm(m)} regains a Might point.`, m.side); }
@@ -536,6 +543,7 @@ async function rappelDown(m, x, z) {
   let spot = null;
   for (let k = 0; k < 40 && !spot; k++) { const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .16, d = b.r + m.r + .03, sx = b.x + Math.sin(a) * d, sz = b.z + Math.cos(a) * d; if (!blockedAt(sx, sz, m, 1) && clearOfFoes(m, sx, sz)) spot = [sx, sz]; }
   if (!spot) { flash(`${nm(m)}: there is no room to climb down there.`); return false; }
+  await rollGate(null, m.side, 'Rappelling Lines', { text: nm(m), need: 2 });
   const r = d6(), groups = [{ label: `Rappelling Lines: ${nm(m)} (2+)`, side: m.side, dice: [r], ok: r >= 2, res: r >= 2 ? 'climbs down' : 'falls' }];
   m.on = null; m.seat = null; m.x = spot[0]; m.z = spot[1]; m.rot = a0; m.st.rappelled = 1; snap(m); refigure(m);
   if (r === 1) {
@@ -559,6 +567,7 @@ async function obstacleTests(m, pts, charging) {
   const mtn = flag(m, 'mountain') || (mGoblin(m) && G.sides[m.side].key === 'MO');
   for (const c of cs) {
     const T = c.kind === 'jump' ? 'Jump Test' : 'Climb Test', over = c.what === 'ledge' ? (c.down ? 'down the ledge' : 'up the ledge') : 'over the ' + c.what;
+    await rollGate(groups, m.side, T, { text: `${nm(m)} ${over}: 1 fails, 2-5 across and stops, 6 carries on` });
     let r = Math.min(6, d6() + bonus);
     if (r === 1 && mtn) { groups.push({ label: `Mountain Dweller: ${nm(m)} re-rolls the ${T}`, side: m.side, dice: [1] }); r = Math.min(6, d6() + bonus); }
     if (r === 1 && c.kind === 'jump' && isCav(m) && flag(m, 'expertRider')) { const r2 = Math.min(6, d6() + bonus); groups.push({ label: `Expert Rider re-rolls the ${T}: ${nm(m)}`, side: m.side, dice: [r2], ok: r2 > 1, res: 'the new roll stands' }); r = r2; }   // Expert Rider (Rules Manual p.125): re-roll any Jump Test
@@ -745,6 +754,7 @@ async function pluck(m, e, pts, groups) {
     const v = (await ask(`<h3>Pluck</h3><p class="sub">${esc(nm(m).split(',')[0])} may pick one enemy on a 25mm base it moved over: on a 4+ it is knocked Prone.</p><div class="btnrow">${over.map((o, i) => `<button data-v="${i}">${esc(nm(o).split(',')[0])}</button>`).join('')}</div>`, m.side)).v;
     pick = over[+v] || over[0];
   }
+  await rollGate(groups, m.side, 'Pluck', { text: nm(pick), need: 4 });
   const r = d6(), ok = r >= 4 && pick.alive;
   groups.push({ label: `Pluck: ${nm(m)} on ${nm(pick)}`, side: m.side, dice: [r], ok, res: ok ? 'knocked Prone' : 'holds its feet' });
   tray('Pluck', groups);
@@ -780,7 +790,8 @@ async function doCharge(m, e, forAI, pref) {
   if (!await beginActivation(m, true)) return;
   const groups = [];
   if (ghost && !m.st.ringDrag) {
-    const pen = Math.floor(Math.max(0, edge(m, e))), auto = flag(m, 'intellect'), r = auto ? [] : [d6(), d6()], need = S(m).i, ok = auto || r[0] + r[1] - pen >= need;
+    const pen = Math.floor(Math.max(0, edge(m, e))), auto = flag(m, 'intellect'); await intGate(m, groups);
+    const r = auto ? [] : [d6(), d6()], need = S(m).i, ok = auto || r[0] + r[1] - pen >= need;
     groups.push({ label: `Intelligence ${nm(m)} ${auto ? '(Superior Intellect)' : need + '+'}${pen && !auto ? ` −${pen} (invisible, ${pen}″ away)` : ''}`, side: m.side, dice: r, ok, res: ok ? 'finds him' : 'cannot find him' });
     tray('Charging an invisible model', groups);
     if (!ok) { m.st.ghostFail = e.id; log(`${nm(m)} cannot find the invisible ${nm(e)} and may charge someone else.`, m.side); refresh(); return afterAction(); }
@@ -1005,6 +1016,7 @@ async function ringOff(m) {
 /* Sauron's Will: 3+ keeps control; Call of Morgul (an enemy Minas Morgul army) makes it 4+ */
 const ringNeed = m => G.sides[other(m.side)] && G.sides[other(m.side)].key === 'MM' ? 4 : 3;
 async function sauronsWill(m) {
+  await rollGate(null, m.side, 'Sauron’s Will', { text: `${nm(m)} wears the Ring`, need: ringNeed(m) });
   let r = d6(); const groups = [];
   // Call of Morgul (Minas Morgul): -1 on the roll, so the Ring-bearer needs a 4+
   const need = ringNeed(m);
@@ -1059,6 +1071,7 @@ async function whirlOfSteel(m, list) {
   for (const t of list) {
     if (!m.alive) break;
     t.st.whirled = 1;
+    await rollGate(groups, t.side, 'Whirl of Steel', { text: `${nm(m)} charges: a 6 wounds`, need: 6, n: list.length });
     const r = d6(); groups.push({ label: `Whirl of Steel: ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'a Wound' : 'no harm' });
     if (r !== 6) continue;
     let part = 'rider';

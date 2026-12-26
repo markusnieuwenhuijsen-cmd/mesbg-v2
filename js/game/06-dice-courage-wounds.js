@@ -91,6 +91,25 @@ $('box').addEventListener('click', e => {
   const vals = {}; $('box').querySelectorAll('input,select').forEach(i => { if (i.type === 'radio') { if (i.checked) vals[i.name] = i.value; else if (!(i.name in vals)) vals[i.name] = ''; return; } vals[i.name || i.id] = i.type === 'checkbox' ? i.checked : i.value; });
   const p = pending; pending = null; $('modal').hidden = true; p({ v: b.dataset.v, vals });
 });
+/* A die that has not been thrown yet: the army's emblem on every face, no pips */
+function blankDie(side) {
+  const key = diceKey(side), emb = dieEmblem(key) || '<em>?</em>';
+  return `<span class="dw"><span class="cube blank dk-${key} ${side}" style="--final:rotateX(-17deg) rotateY(16deg)">${[1, 2, 3, 4, 5, 6].map(n => `<i class="f${n === 2 ? ' up' : n === 4 ? ' sd' : ''}" style="transform:${FACE_POS[n]}">${emb}</i>`).join('')}</span></span>`;
+}
+/* The player throws his own dice: before a roll of a human player the table waits for a click on "Roll dice". NPC rolls go on by themselves.
+   groups: the rolls that are shown together; one click per player covers all of them (null: always ask). side: who rolls, 'any' for a roll of both armies.
+   opt: text (a line under the title), need (the number to reach), n (how many dice to show). View > "Ask before I roll" switches the question off (online: on the host's table). */
+async function rollGate(groups, side, title, opt = {}) {
+  const who = ['good', 'evil'].filter(s => (side === 'any' || s === side) && !isAI(s));
+  if (!who.length || FAST || !G || G.training || UI.askRoll === false || window.WT_TEST_ROLL === 'auto') return;
+  if (groups) { const done = groups.rolled || (groups.rolled = {}); if (done[side]) return; done[side] = 1; }
+  const was = busy, dice = side === 'any' ? ['good', 'evil'] : Array(Math.max(1, Math.min(6, opt.n || 1))).fill(side);
+  busy = true;
+  await ask(`<h3>${esc(title)}</h3>${opt.text ? `<p>${labelHTML(opt.text)}</p>` : ''}
+    <div class="needline toroll">${dice.map(blankDie).join('')}${opt.need ? `<span>needs <b class="need">${opt.need}+</b></span>` : ''}</div>
+    <div class="btnrow"><button class="seal rolldice" data-v="go">Roll dice</button></div>`, side === 'any' ? (who.length > 1 ? 'any' : who[0]) : side);
+  busy = was;
+}
 /* Fate is optional: a human player is asked before each Fate roll; the NPC always spends it.
    what: 'hero' (his own Wound), 'mount' (the Mount's Fate) or 'rider' (Horse Lord: his own Fate to save his Mount). */
 async function askFate(t, what) {
@@ -219,6 +238,7 @@ async function courage(m, why, groups, opt = {}) {
   const autoWhy = opt.resolve ? 'Heroic Resolve' : courageAuto(m, why, opt.vs);
   if (autoWhy) { groups.push({ label: `Courage ${nm(m)}: ${autoWhy}`, side, dice: [], ok: true, res: 'passed' }); return true; }
   const bonus = courageBonus(m, why) + (opt.mod || 0);
+  await rollGate(groups, side, 'Courage Test', { text: `${nm(m)}${bonus ? ` · ${bonus > 0 ? '+' : ''}${bonus} on the roll` : ''}`, need: S(m).c, n: 2 });
   const r = [d6(), d6()]; let reroll = '';
   if (G.sides[side].key === 'LA' && r.includes(1)) { for (let i = 0; i < 2; i++) if (r[i] === 1) r[i] = d6(); reroll = ', 1s re-rolled'; }
   const need = S(m).c;
@@ -284,6 +304,7 @@ async function woundRoll(o) {
   if (need && o.anduril) need = need.length > 1 || need[0] > 4 ? [4] : need;
   if (!need) { o.groups.push({ label: `${o.label}: S${o.str} vs D${D}${blades ? ' (Blades of the Dead)' : ''}`, side: 'n', dice: [], ok: false, res: 'cannot wound' }); return false; }
   const hd = part === 'rider' && tgt.fx.hdefence && G.phase === 'fight';
+  await rollGate(o.groups, o.src ? o.src.side : tgt.side, o.strike ? 'Strikes' : 'To Wound', { text: o.groups.strikes || o.label, need: o.groups.strikes ? 0 : hd ? 6 : need[0], n: o.groups.strikers || need.length });
   const rollOne = async n => {
     let v = d6(); if (o.natReroll && v === 1) v = d6();
     if (o.failReroll && Math.min(6, v + (o.mod || 0)) < n) v = d6();
@@ -328,7 +349,7 @@ async function wound(t, part, src, groups, opt = {}) {
   }
   if (part === 'mount' && isCav(t)) {
     // Home of the Horse Lords (Kingdom of Rohan army bonus): friendly models pass the Horse Lord roll on a natural 5+
-    if (flag(t, 'horseLord')) { const hl = armyOf(t) === 'KR' ? 5 : 6, r = d6(); groups.push({ label: 'Horse Lord', side: t.side, dice: [r], ok: r >= hl, res: r >= hl ? 'ignored' : '' }); if (r >= hl) return; }
+    if (flag(t, 'horseLord')) { const hl = armyOf(t) === 'KR' ? 5 : 6; await rollGate(groups, t.side, 'Horse Lord', { text: nm(t), need: hl }); const r = d6(); groups.push({ label: 'Horse Lord', side: t.side, dice: [r], ok: r >= hl, res: r >= hl ? 'ignored' : '' }); if (r >= hl) return; }
     const mk = MOUNTS[t.mount.key];
     for (;;) {
       const pool = t.mount.F > 0 ? 'mount' : flag(t, 'horseLord') && t.F > 0 ? 'rider' : null; if (!pool) break;
@@ -345,6 +366,7 @@ async function wound(t, part, src, groups, opt = {}) {
   if (flag(t, 'darkWild') && !opt.passed) {
     const bs = alive(t.side).filter(o => o !== t && kwHas(o, 'Beast') && edge(o, t) <= 2);
     if (bs.length) {
+      await rollGate(groups, t.side, 'Master of the Dark Wild', { text: nm(t), need: 2 });
       const r = d6(), ok = r >= 2;
       groups.push({ label: `Master of the Dark Wild: ${nm(t)}`, side: t.side, dice: [r], ok, res: ok ? 'a Beast may take the Wound' : 'he takes it' });
       if (ok) {
@@ -359,6 +381,7 @@ async function wound(t, part, src, groups, opt = {}) {
   if (flag(t, 'maggot') && !opt.passed && part !== 'mount') {
     const os = alive(t.side).filter(o => o !== t && kwHas(o, 'Mordor Orc') && edge(o, t) <= 1);
     if (os.length) {
+      await rollGate(groups, t.side, '“Come here maggot!”', { text: nm(t), need: 2 });
       const r = d6(), ok = r >= 2;
       groups.push({ label: `“Come here maggot!”: ${nm(t)} (2+)`, side: t.side, dice: [r], ok, res: ok ? 'an Orc takes the Wound' : 'he takes it' });
       if (ok) {
@@ -369,6 +392,7 @@ async function wound(t, part, src, groups, opt = {}) {
       }
     }
   }
+  if (kwHas(t, 'Bear') && armyOf(t) === 'BE') await rollGate(groups, t.side, 'Great Resilience', { text: nm(t), need: 6 });
   if (greatResilience(t, groups)) return;
   while (t.F > 0) {
     if (!(await askFate(t, 'hero'))) break;
@@ -386,10 +410,10 @@ async function wound(t, part, src, groups, opt = {}) {
     if (ok) { log(`${nm(t)} spends Will as Fate and escapes a Wound (Eternal Willpower).`, t.side); return; }
   }
   // Sigils of Defiance: the Mûmak and the models in its Howdah prevent a Wound on a natural 6
-  if (sigilsOn(t) || (t.on != null && sigilsOn(G.models[t.on]))) { const r = d6(); groups.push({ label: `Sigils of Defiance ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'prevented' : 'wounded' }); if (r === 6) { log(`Sigils of Defiance: the Wound on ${nm(t)} is prevented.`, t.side); return; } }
+  if (sigilsOn(t) || (t.on != null && sigilsOn(G.models[t.on]))) { await rollGate(groups, t.side, 'Sigils of Defiance', { text: nm(t), need: 6 }); const r = d6(); groups.push({ label: `Sigils of Defiance ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'prevented' : 'wounded' }); if (r === 6) { log(`Sigils of Defiance: the Wound on ${nm(t)} is prevented.`, t.side); return; } }
   // Raise the Banners, the Banner of Angmar: Gundabad models ignore a Wound on a natural 6; Berserkers pass Oblivious to Pain on a 5+ instead
   const angmar = raisedBanner(t.side, 'angmar') && kwHas(t, 'Gundabad');
-  if (flag(t, 'oblivious') || angmar) { const r = d6(), n = angmar && t.uid === 'gundabad_berserker' ? 5 : 6, ok = r >= n; groups.push({ label: `${flag(t, 'oblivious') ? 'Oblivious to Pain' : 'The Banner of Angmar'} ${nm(t)}`, side: t.side, dice: [r], ok, res: ok ? 'ignored' : 'wounded' }); if (ok) return; }
+  if (flag(t, 'oblivious') || angmar) { const n = angmar && t.uid === 'gundabad_berserker' ? 5 : 6; await rollGate(groups, t.side, flag(t, 'oblivious') ? 'Oblivious to Pain' : 'The Banner of Angmar', { text: nm(t), need: n }); const r = d6(), ok = r >= n; groups.push({ label: `${flag(t, 'oblivious') ? 'Oblivious to Pain' : 'The Banner of Angmar'} ${nm(t)}`, side: t.side, dice: [r], ok, res: ok ? 'ignored' : 'wounded' }); if (ok) return; }
   // Plenty of Orcs: the Great Beast's Commander losing his last Wound while riding it costs the Howdah a Wound instead
   if (flag(t, 'plentyOrcs') && t.on != null && t.w <= 1) { const b = G.models[t.on]; if (b && b.alive && b.howdah && b.howdah.w > 0) { log(`Plenty of Orcs: another Orc takes command; the Howdah of ${nm(b)} suffers the Wound.`, t.side); return wound(b, 'howdah', src, groups); } }
   t.w--; t.lost++;
@@ -445,6 +469,7 @@ async function flushThrown(groups = []) {
     m.st.thrownDue = 0; if (!m.mount) continue;
     // Sure-footed Steed (Brego): before he is parted from a living Brego, a 6 (Might may help) keeps the rider mounted and on his feet
     if (m.mount.alive && isCav(m) && flag(m, 'sureFooted')) {
+      await rollGate(groups, m.side, 'Sure-footed Steed', { text: nm(m), need: 6 });
       let r = d6(); if (r < 6) r = await askMight(m, r, 6, 'Sure-footed Steed');
       groups.push({ label: `Sure-footed Steed: ${nm(m)} (6)`, side: m.side, dice: [r], ok: r >= 6, res: r >= 6 ? 'stays mounted' : 'thrown' });
       if (r >= 6) { m.prone = 0; setProne(m); G.ver++; log(`Sure-footed Steed: ${nm(m)} stays mounted.`, m.side); continue; }
@@ -457,6 +482,7 @@ async function mountLoosesRider(t, groups, passes) {
   const mt = t.mount, mk = MOUNTS[mt.key] || {};
   if (!mk.a) { mt.alive = 0; log(`${nm(t)}'s ${mk.naam || 'Mount'} has Attacks 0 and flees as soon as it has no rider.`, t.side); return; }
   if (passes) { mt.alive = 0; return standAlone(t, mt, mk); }   // Radagast Dismounts from his Great Eagle: it passes automatically
+  await rollGate(groups, t.side, 'Thrown from the saddle', { text: `The Mount of ${nm(t)} takes a Courage Test; then the rider rolls`, n: 2 });
   const r = [d6(), d6()], tot = r[0] + r[1], need = mk.c || 7, pass = tot >= need;
   groups.push({ label: `Mount Courage: ${nm(t)}`, side: t.side, dice: r, ok: pass, res: pass ? 'passed' : 'fled' });
   if (mk.unit) { mt.alive = 0; log(`${nm(t)}'s ${mk.naam} takes a Courage Test (${tot} vs ${need}): ${pass ? 'it stays and fights' : 'it flees'}.`, t.side); return pass ? standAlone(t, mt, mk) : null; }
@@ -491,6 +517,7 @@ async function thrown(t, groups) {
   if (pas) await thrownTest(pas, groups);
 }
 async function thrownTest(t, groups) {
+  await rollGate(groups, t.side, 'Thrown Rider Test', { text: `${nm(t)}: 1 Knocked Flying, 2-5 he cannot act this turn, 6 he lands on his feet` });
   let r = d6();
   if (r < 6 && flag(t, 'expertRider')) { const r2 = d6(); groups.push({ label: `Expert Rider re-rolls the Thrown Rider Test: ${nm(t)}`, side: t.side, dice: [r, r2], ok: r2 === 6, res: 'the new roll stands' }); r = r2; }   // Expert Rider (Rules Manual p.125): re-roll any Thrown Rider Test
   if (r === 1) { groups.push({ label: `Thrown Rider ${nm(t)}`, side: t.side, dice: [r], ok: false, res: 'Knocked Flying' }); t.prone = 1; t.st.knocked = 1; setProne(t); await woundRoll({ str: 3, tgt: t, groups, label: 'Fall S3' }); }

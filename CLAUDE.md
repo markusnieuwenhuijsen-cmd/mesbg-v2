@@ -22,6 +22,7 @@ npx playwright test tests/rivendell.spec.js --trace off   # one file
 - Tests open the real `index.html` in headless Chromium. Three.js comes from `node_modules`, so no network is needed.
 - Dice are fixed per test through `window.WT_TEST_DICE`. Tests that need the 3D picture say so; the others stub the renderer.
 - `tests/helpers.js` has `openApp` and `startSmall`, which the other specs build on.
+- A human player clicks "Roll dice" before each roll (`rollGate` in js/game/06-dice-courage-wounds.js). `openApp` sets `window.WT_TEST_ROLL = 'auto'`, so the tests skip that click; `tests/roll-dice.spec.js` switches it on. A new roll of a player needs its own `await rollGate(...)`.
 - `window.ENGINE` exposes rules functions for the tests. If you rename one, check `grep -rn "ENGINE\." tests`.
 - A human-controlled Hero whose roll fails opens a Might prompt that blocks the test. Use warriors, or fix the dice.
 
