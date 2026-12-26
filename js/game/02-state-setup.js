@@ -89,6 +89,8 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : (f === 'woodland' || f === 'mountain') && armyOf(m) === 'FP' ? 1   // Traverse the Wilderness: Woodland Creature and Mountain Dweller
   : f === 'generalHunter' && m.uid === 'lurtz' && armyOf(m) === 'LS' ? 1
   : f === 'generalHunter' && m.general && (U(m).flags.tribalKing || (armyOf(m) === 'NUM' && U(m).unique)) ? 1   // The Line of Kings (Numenor): the Unique General gains General Hunter
+  : f === 'fearless' && m.uid === 'dwarf_king' && factionOf(m) === 'Iron Hills' ? 1   // Dwarven Lords
+  : f === 'ancientEnemies' && m.uid === 'dwarf_king' && factionOf(m) === 'Erebor' ? 'Orc'   // Dwarven Lords
   : f === 'resistMagic' && m.on != null && G.models[m.on] && sigilsOn(G.models[m.on]) ? 1 : undefined);
 const eaglesComing = m => ['EG', 'RA'].includes(armyOf(m));   // the armies with "The Eagles are Coming!"
 /* Gifts of Galadriel (Breaking of the Fellowship): is this one of the named members, in that army? */
@@ -112,7 +114,9 @@ function armyResist(m) {
 }
 /* Relentless March (Lurtz's Scouts: every model) and "Their pace has quickened" (Uglúk's Scouts: Uruk-hai): Move 8" and Woodland Creature */
 const scoutMarch = m => armyOf(m) === 'LS' || (armyOf(m) === 'US' && U(m).kw.includes('Uruk-hai'));
-const kwHas = (m, k) => U(m).kw.includes(k);
+/* factionIn: a unit whose Faction depends on the army it is in (Dwarven Lords: the Dwarf King) */
+const factionOf = m => (U(m).factionIn || {})[armyOf(m)];
+const kwHas = (m, k) => U(m).kw.includes(k) || (!!U(m).factionIn && factionOf(m) === k);
 
 /* outnumbered in its Combat (Rules Manual: Supporting models never count) */
 const slainTheoden = side => G && G.models ? G.models.find(o => o.side === side && o.uid === 'theoden' && !o.alive && o.slain) : null;
@@ -167,6 +171,7 @@ function S(m) {
   if (m.gob && isCav(m)) { if (m.gob.sh) d += 1; if (!m.st.shot) a += Math.max(0, m.gob.sh + m.gob.bows - 1); }
   if (m.fx.forFrodo) f += 1;
   if (m.gear.kingsGuard) f = Math.max(f, 6);
+  if (m.gear.grasper) a += 1;   // Grasper & Keeper (Dwalin); taken off again in a Combat he fights two-handed (grasperOff)
   if (m.gear.scythe) a += 1;   // Scythe Gauntlets (Gundabad Troll): 4 Attacks
   // Army of the Great Eye heroes
   if (u.flags.darkLord && G && G.models && G.models.some(o => o.alive && o.side === m.side && kwHas(o, 'Ringwraith'))) c = Math.min(c, 4);   // "For the Dark Lord!"
@@ -218,7 +223,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   let mount = null;
   for (const o of gearOpts) {
     if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
-    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'merry', 'redshield', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd', 'flail', 'club', 'scythe']) if (o[k]) gear[k] = 1;
+    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'merry', 'redshield', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd', 'flail', 'club', 'scythe', 'mattock', 'oakenshield', 'grasper', 'ringDurin']) if (o[k]) gear[k] = 1;
     if (o.pike) gear.spear = 1;   // an Easterling halberd is a pike (it Supports as a spear) or a two-handed weapon
     if (o.armour) gear.armour = o.armour;
     if (o.noPike) gear.noPike = 1;
@@ -239,6 +244,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   if (u.banner) gear.banner = 1;   // the Golden Throne, the Serpent Banner
   if (u.pike && !gear.noPike) { gear.spear = 1; gear.pike = 1; }
   if (u.cloak) gear.cloak = 1;
+  for (const k of ['oakenshield', 'grasper', 'ringDurin']) if (u[k]) gear[k] = 1;   // wargear a Dwarf Hero always carries
   if (u.cavalry) mount = { key: u.cavalry, w: 1, alive: 1, F: 0 };
   return { gear, mount };
 }

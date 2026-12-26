@@ -3,6 +3,7 @@
 const { test, expect, startSmall } = require('./helpers');
 test.use({ render: true });
 test.setTimeout(120000);
+const SLOW = { timeout: 30000 };   // one picture can take seconds without a GPU, and a click is only handled between two pictures
 const MT = [1, 2, 3, 4], ORC = [6, 7, 8, 9];
 
 // the screen point of a table point; the test fails if the HUD covers it, so a real click is what is tested
@@ -25,9 +26,9 @@ test.beforeEach(async ({ app }) => { await startSmall(app.page); await openTable
 test('Heroic Combat: the human moves the winner by a real click while the NPC has the priority', async ({ app }) => {
   const { page } = app;
   await page.evaluate(() => { const G = ENGINE.G; G.models[1].x = 0; G.models[1].z = -10; G.models[6].x = 0; G.models[6].z = -30; G.ver++; G.ctrl.evil = 'ai'; G.phase = 'fight'; G.priority = 'evil'; G.active = 'evil'; ENGINE.startHcMove([1], 0, 'Heroic Combat'); });
-  await expect.poll(() => page.evaluate(() => !!ENGINE.G.hcMove)).toBe(true);
+  await expect.poll(() => page.evaluate(() => !!ENGINE.G.hcMove), SLOW).toBe(true);
   await clickTable(page, 0, -12);
-  await expect.poll(() => page.evaluate(() => !ENGINE.G.hcMove)).toBe(true);
+  await expect.poll(() => page.evaluate(() => !ENGINE.G.hcMove), SLOW).toBe(true);
   const p = await pos(page, MT[0]);
   expect(p.z).toBeCloseTo(-12, 1);
   expect(app.errors).toEqual([]);
@@ -37,9 +38,9 @@ test('Temptation of Sauron: the caster\'s player places the enemy model by a rea
   const { page } = app;
   await page.evaluate(() => { const G = ENGINE.G; G.models[1].x = 0; G.models[1].z = -10; G.models[6].x = 0; G.models[6].z = -20; G.ctrl.evil = 'ai'; G.phase = 'move'; G.priority = 'evil'; G.active = 'evil'; G.compel = { caster: 1, target: 6, full: 2, done: () => { window.__led = 1; } };   // as temptMove() leaves it
     G.ver++; });
-  await expect.poll(() => page.evaluate(() => !!ENGINE.G.compel)).toBe(true);
+  await expect.poll(() => page.evaluate(() => !!ENGINE.G.compel), SLOW).toBe(true);
   await clickTable(page, 0, -22);
-  await expect.poll(() => page.evaluate(() => !ENGINE.G.compel)).toBe(true);
+  await expect.poll(() => page.evaluate(() => !ENGINE.G.compel), SLOW).toBe(true);
   const p = await pos(page, ORC[0]);
   expect(p.z).toBeCloseTo(-22, 1);
   expect(await page.evaluate(() => window.__led)).toBe(1);   // the NPC's turn goes on
