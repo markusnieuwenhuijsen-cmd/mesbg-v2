@@ -378,8 +378,20 @@ function frame() {
   }
   placeBadges();
   updateFlames(now);
+  SCENERY.tick(now); SCENERY.trample(G ? G.models.filter(m => m.alive && !hiddenM(m)) : []);
   seeThroughTrees();
+  freshShadows(now);
   renderer.render(scene, camera);
+}
+/* Drawing the shadows means drawing every figure and stone a second time. Most of the time nothing on the table moves, so the
+   shadows of the last picture are kept: they are made again while something moves, after every change of the battle, and in
+   any case twice a second (a figure whose file has just arrived, a new battlefield). */
+let shadowSig = '', shadowAt = 0;
+function freshShadows(now) {
+  renderer.shadowMap.autoUpdate = false;
+  const sig = tweens.length || flameG.children.length ? '' : (G ? G.ver : -1) + '|' + scene.children.length + '|' + tool;
+  if (sig && sig === shadowSig && now - shadowAt < 500) return;
+  renderer.shadowMap.needsUpdate = true; shadowSig = sig; shadowAt = now;
 }
 frame();
 

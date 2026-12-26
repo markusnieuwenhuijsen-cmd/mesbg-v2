@@ -19,6 +19,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-mordor.js` | Adds to the same objects: Minas Morgul (`MM`), The Black Gate (`BG`), Army of the Great Eye (`AGE`), the Nazgûl and the Mordor units. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/maps.js` | The five battlefields: `MAPS`, `MAP_ORDER` (`classic`, `forest`, `ruins`, `pass`, `marsh`). Plain data: `name`, `theme`, `hills`, `walls`, `lowWalls`, `areas` (woods, water, marsh, rubble), `trees`, `rocks`, `doors`. |
+| `js/scenery.js` | How the scenery looks: leaves, stones, logs, rocks, grass, water, and the sky and hills round the table (`LANDS`, picked by `theme.cover`). Only dressing: sight and movement use the plain shapes in `js/game/01-terrain-scene.js`, which are in the scene but not drawn. `window.SCENERY`. |
 | `js/look.js` | Emblem, colour and heading for each army card in the menus (`ARMY_LOOK`); the emblem is also on the 6 of the army's dice. |
 | `js/models.js` | Builds the code-made 3D figures: bodies, helmets, shields, banners, horses, and `STYLES` per unit look. `buildFigure(m)` draws one model. Also sets `MATS`/textures. |
 | `js/figmodel.js` | Loads the sculpted GLB figures from `models/`. `FigFiles` lists which files a unit set uses. `FigModel.load(ids)` loads only the units in the battle. Until a file has loaded, the code-made figure from `models.js` is used. |
@@ -73,6 +74,7 @@ They were one file, `js/game.js`. Where a comment or the text below says game.js
 | `window.WTB` | builder.js | tests and the menu |
 | `window.WTREC`, `window.WTUSE` | record.js, usage.js | game.js, builder.js |
 | `window.MAPS`, `window.MAP_ORDER` | maps.js | builder.js |
+| `window.SCENERY` | scenery.js | game.js |
 | `window.FigModel`, `window.FigFiles` | figmodel.js | game.js, figs/*.js |
 | `window.WT_RENDERER`, `window.WT_U`, `window.WT_PORTRAIT`, `window.showScreen` | game.js, builder.js | tests, models.js, menus |
 | `window.WT_TEST_DICE`, `WT_TEST_FATE`, `WT_TEST_BACKAWAY`, `WT_TEST_MAXMSG`, `WT_TEST_TRANSPORT` | set by tests | game.js, net.js |
@@ -95,6 +97,8 @@ Two module-level variables sit outside `G`: `busy` (an action is running; input 
 ## Terrain and movement
 - `buildTerrain()` builds the 3D table from `MAP` (set by `setMap(key)`, line ~268). The same data drives the rules: `inWood`, `inDifficult`, `heightAt`, `levelAt`.
 - How the ground looks: `paintGround` paints the cloth, `GROUND_LOOK` (picked by `theme.cover`: grass, city, snow or mud) holds its materials, and the shader on `groundMat` adds the fine grain and the steps on the hills. The steps follow the real height of the ground (`HILL_FOOT`, `HILL_STEP`). None of this changes a rule; anything that blocks sight must be in `losMeshes`.
+- What is drawn on top comes from `js/scenery.js`. The shapes in `losMeshes` are mostly invisible (`undrawn`), and the dressing keeps to their outline. The dressing has its own random numbers: `terrRnd` decides the heights of walls and crowns, so an extra roll before the last tree changes sight lines (tests/scenery.spec.js).
+- Shadows are drawn again only when something changes (`freshShadows` in js/game/14-input-render.js), at least twice a second.
 - Blocking and line of sight: `blockedAt`, `los`, `canSee` (line ~1609–1648).
 - Paths: `buildGrid` and `findPath` (line ~1783–1831) search a route over a 0.5″ grid. `costMul` gives the cost of Difficult Terrain and climbs; `crossings` finds the barriers and ledges a path crosses.
 - Movement entry points: `doMove` (line ~3583), `doCharge` (~3695), `dismountSpot`, `throwStop`, `inTheWay` and the Back Away code (~1274–1430, "In The Way").

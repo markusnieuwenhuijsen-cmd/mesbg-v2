@@ -14,6 +14,7 @@ function envMap() {
   ENVT = pm.fromScene(es, .04).texture; pm.dispose();
   return ENVT;
 }
+window.WT_ENVMAP = envMap;   // js/scenery.js (water) and js/figmodel.js (the sculpted figures) reflect the same surroundings
 function M(c, o) {
   const k = c + (o ? JSON.stringify(o, (key, v) => v && v.isTexture ? v.uuid : v) : '');
   if (MATS[k]) return MATS[k];
