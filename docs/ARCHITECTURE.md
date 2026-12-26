@@ -24,6 +24,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-erebor-reclaimed.js` | Adds Erebor Reclaimed (`ER`), which uses those Champions and the Iron Hills Dwarves of `js/data-dwarves.js`. |
 | `js/data-army-of-erebor.js` | Adds the Army of Erebor (`AE`): only a list. Dáin (`dain_king`) and Thorin III (`thorin3`) are in `js/data-dwarves.js`, the Champions in `js/data-champions.js`. |
 | `js/data-reclamation-of-moria.js` | Adds Reclamation of Moria (`RM`): Balin, King of Moria and Flói Stonehand; the other Dwarves are shared. |
+| `js/data-assault-on-ravenhill.js` | Adds Assault on Ravenhill (`AR`), with Legolas, Prince of Mirkwood (`legolas_mw`), Tauriel (`tauriel`) and Bilbo, Master Burglar (`bilbo_mb`) for the other lists that have them. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/maps.js` | The five battlefields: `MAPS`, `MAP_ORDER` (`classic`, `forest`, `ruins`, `pass`, `marsh`). Plain data: `name`, `theme`, `hills`, `walls`, `lowWalls`, `areas` (woods, water, marsh, rubble), `trees`, `rocks`, `doors`. |
 | `js/scenery.js` | How the scenery looks: leaves, stones, logs, rocks, grass, water, and the sky and hills round the table (`LANDS`, picked by `theme.cover`). Only dressing: sight and movement use the plain shapes in `js/game/01-terrain-scene.js`, which are in the scene but not drawn. `window.SCENERY`. |
@@ -32,6 +33,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/figmodel.js` | Loads the sculpted GLB figures from `models/`. `FigFiles` lists which files a unit set uses. `FigModel.load(ids)` loads only the units in the battle. Until a file has loaded, the code-made figure from `models.js` is used. |
 | `js/figs/khazad-dum.js` | The sculpted files of the Kingdom of Khazad-dûm (`models/kd/`). |
 | `js/figs/champions.js` | The sculpted files of the Champions of Erebor (`models/champions/`). |
+| `js/figs/mirkwood.js` | The sculpted files of Legolas, Prince of Mirkwood, and Tauriel (`models/mirkwood/`). |
 | `js/figs/lothlorien.js`, `js/figs/rivendell.js` | Declare which sculpted files belong to the Lothlórien/Galadhrim and Rivendell/Lindon units (`SETS`, `BLUE_SETS`). |
 | `js/models-mordor.js`, `js/models-eye.js`, `js/models-harad.js` | Figure builders for the Mordor, Great Eye and Harad units. They share helpers through `window.MORDOR3D`. |
 | `js/game/01-…` to `16-…` | The rules engine and the table, in sixteen parts that share their names (see below). |

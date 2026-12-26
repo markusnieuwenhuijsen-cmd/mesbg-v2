@@ -226,7 +226,7 @@ async function doShoot(m, e, opt = {}) {
     else {
       const mult = flag(tgt, 'missingScale') && tgt === e && nat === 6 ? W.s : 0;
       if (mult) groups.push({ label: `Missing Scale: a natural 6 on the shot at ${nm(tgt)}`, side: m.side, dice: [] });
-      await woundRoll({ src: by, str: W.s, tgt, part, mod, mult, shot: 1, natReroll: !!(U(m).melee.noldorin && W.thrown), failReroll: pinSpears(m) || !!flag(m, 'baneKings'), groups, label: `Wound S${W.s} → ${part === 'pass' && tgt.pass ? UNITS[tgt.pass.uid].name : part === 'mount' ? MOUNTS[tgt.mount.key].naam : nm(tgt)}` });
+      await woundRoll({ src: by, str: W.s, tgt, part, mod, mult, shot: 1, natReroll: !!(U(m).melee.noldorin && W.thrown), failReroll: pinSpears(m) || !!W.reWound || !!flag(m, 'baneKings'), groups, label: `Wound S${W.s} → ${part === 'pass' && tgt.pass ? UNITS[tgt.pass.uid].name : part === 'mount' ? MOUNTS[tgt.mount.key].naam : nm(tgt)}` });
       if (W.smoke && tgt && tgt.alive) await smokeBombed(tgt);
     }
     if (W.drag && tgt.alive && !(W.fire && flag(tgt, 'fireImmune'))) dragTo(tgt, m);
