@@ -245,7 +245,7 @@ function posValue(m, x0, z0, side, cost) {
     v -= Math.abs(dN - 10) * .1 * W(side, 'magic');
     if (dN <= 12) v += .6 * W(side, 'magic');
     if (dH <= 17) v += .5 * W(side, 'magic');
-  } else if (Wm && Wm.bow && (side !== 'good' || en.some(e => !x.engaged(e)))) {
+  } else if (Wm && (Wm.bow || Wm.sling) && (side !== 'good' || en.some(e => !x.engaged(e)))) {
     // Good may never shoot into a fight: once every enemy is locked in combat, a Good archer joins the fighting instead
     const marks = side === 'good' ? en.filter(e => !x.engaged(e)) : en, dB = Math.min(...marks.map(ed));
     const ideal = Wm.r * .8;

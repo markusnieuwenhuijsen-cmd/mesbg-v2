@@ -182,8 +182,8 @@ function hover(e) {
       if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0xf3e3b5));
       prevG.add(ghost(s, q.x, q.z, !bad));
       const cr = p.pts && !skipsTests(s) ? crossings(s, p.pts) : [], jump = cr.length ? (cr[0].kind === 'climb' ? 'Climb Test' : 'Jump Test') : '';
-      const Wb = s.gear.missile && MISSILES[s.gear.missile], noShot = Wb && Wb.bow && !p.err && p.cost > S(s).mv / 2 + 1e-6;
-      tipShow(e, p.err ? p.err : `${fmt(p.cost)} / ${fmt(b)}${noShot ? ' · cannot shoot after this' : Wb && Wb.bow ? ' · can still shoot' : ''}${t ? ' · ' + t : ''}${jump ? ' · ' + jump : ''}${p.pts && (() => { const a = p.pts.map(q => areaAt(q[0], q[1])).find(a => a && costMul(s, a.x, a.z) !== 1); return a ? ` · ${a.kind === 'wood' ? 'woods count' : TERRAIN_NAME[a.kind] + ' counts'} double` : ''; })()}`, !!bad);
+      const Wb = s.gear.missile && MISSILES[s.gear.missile], noShot = Wb && (Wb.bow || Wb.sling) && !p.err && p.cost > S(s).mv / 2 + 1e-6;
+      tipShow(e, p.err ? p.err : `${fmt(p.cost)} / ${fmt(b)}${noShot ? ' · cannot shoot after this' : Wb && (Wb.bow || Wb.sling) ? ' · can still shoot' : ''}${t ? ' · ' + t : ''}${jump ? ' · ' + jump : ''}${p.pts && (() => { const a = p.pts.map(q => areaAt(q[0], q[1])).find(a => a && costMul(s, a.x, a.z) !== 1); return a ? ` · ${a.kind === 'wood' ? 'woods count' : TERRAIN_NAME[a.kind] + ' counts'} double` : ''; })()}`, !!bad);
     }
   }
   if (G.phase === 'shoot' && !canShoot(s) && model && model.side !== s.side) {

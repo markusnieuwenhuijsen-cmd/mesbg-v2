@@ -112,7 +112,7 @@ function statusText(m) {
     bits.push(`supports ${nm(f)} with its ${m.gear.pike ? 'pike' : 'spear'}`); }
   else if (G.phase === 'move' && supportReach(m).length && m.side === G.active) bits.push('can reach a friend in combat to support');
   const Wb = m.gear.missile && MISSILES[m.gear.missile];
-  if (Wb && Wb.bow && G.phase === 'move' && m.side === G.active) bits.push(m.st.moved > S(m).mv / 2 + 1e-6 ? 'moved too far to shoot' : `may move up to ${fmt(S(m).mv / 2)} and still shoot`);
+  if (Wb && (Wb.bow || Wb.sling) && G.phase === 'move' && m.side === G.active) bits.push(m.st.moved > S(m).mv / 2 + 1e-6 ? 'moved too far to shoot' : `may move up to ${fmt(S(m).mv / 2)} and still shoot`);
   if (m.paralysed) bits.push('Paralysed: does nothing until it recovers (a 6 in the End Phase)');
   else if (m.fx.transfix) bits.push('Transfixed');
   if (m.gob && isCav(m)) bits.push(`${m.gob.bows} Goblin${m.gob.bows === 1 ? '' : 's'} with a bow${m.gob.sh ? ' and the shield Goblin' : ''} on the Warg`);
@@ -291,7 +291,7 @@ function applyView() {
 function gearKeys(m) {
   const k = [], W = m.gear.missile && MISSILES[m.gear.missile];
   if (m.gear.banner) k.push('banner');
-  if (W && W.bow) k.push('bow'); else if (W && W.thrown) k.push('thrown');
+  if (W && W.bow) k.push('bow'); else if (W && (W.thrown || W.sling)) k.push('thrown');
   if (m.gear.spear) k.push('spear');
   if (m.gear.horn) k.push('horn');
   // a Rohan model with the Shield option shows a shield badge, as Haldir's bow does (only when taken)
@@ -313,7 +313,7 @@ function badgesOf(m) {
   else if (G.phase === 'move' && m.side === G.active && mine(m.side) && !m.st.act && supportReach(m).length) b.push(['reach', 'Can support']);
   const W = m.gear.missile && MISSILES[m.gear.missile];
   if (W && (G.phase === 'move' || G.phase === 'shoot') && m.side === G.active) {
-    if (W.bow && m.st.moved > S(m).mv / 2 + 1e-6) b.push(['noshot', 'No shooting']);
+    if ((W.bow || W.sling) && m.st.moved > S(m).mv / 2 + 1e-6) b.push(['noshot', 'No shooting']);
     else if (m.st.jumped) b.push(['noshot', 'No shooting']);
   }
   if (m.paralysed) b.push(['tfx', 'Paralysed']);
@@ -404,7 +404,7 @@ function updateSelVis() {
   if (G.phase === 'move' && (!canActivate(m) || G.cur === m.id) && !m.st.moved) {
     selG.add(loop3(m.x, m.z, moveBudget(m) + m.r, 0xf3e3b5, .9));
     const Wm = m.gear.missile && MISSILES[m.gear.missile];
-    if (Wm && Wm.bow) selG.add(loop3(m.x, m.z, S(m).mv / 2 + m.r, 0x9fe08a, .95), loop3(m.x, m.z, S(m).mv / 2 + m.r + .06, 0x9fe08a, .6));
+    if (Wm && (Wm.bow || Wm.sling)) selG.add(loop3(m.x, m.z, S(m).mv / 2 + m.r, 0x9fe08a, .95), loop3(m.x, m.z, S(m).mv / 2 + m.r + .06, 0x9fe08a, .6));
     for (const f of supportReach(m)) selG.add(loop3(f.x, f.z, f.r + .12, 0x9fe08a, .9));
     for (const e of alive(other(m.side))) if (hasCZ(e)) selG.add(loop3(e.x, e.z, e.r + 1, 0xd8432f, .5));
   }
