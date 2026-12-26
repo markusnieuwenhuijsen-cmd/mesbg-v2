@@ -352,6 +352,13 @@ function objMesh(o) {
     ey.add(part(new THREE.BoxGeometry(.05, .26, .05), slit, 0, 0, .13));
     for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; const f = part(new THREE.ConeGeometry(.06, .3, 5), fire, Math.cos(a) * .48, Math.sin(a) * .24, 0, 0, 0, a - Math.PI / 2); ey.add(f); }
     g.add(part(new THREE.CylinderGeometry(.04, .07, .55, 6), rock, 0, .35, 0));
+  } else if (o.kind === 'dwarfMirror') { // a polished disc of silver in a frame of angular Dwarf stonework, tilted to the light
+    if (o.gone) return top;
+    const silver = M(0xe6ecf2, { metalness: .95, roughness: .08, emissive: 0x3a4a5a, emissiveIntensity: .5 }), carved = M(0x5d6470, { roughness: .8, flatShading: true }), gold = M(0xc79a3c, { metalness: .85, roughness: .3 });
+    g.add(part(new THREE.CylinderGeometry(.76, .8, .12, 8), carved, 0, .06, 0), part(new THREE.CylinderGeometry(.42, .58, .16, 8), carved, 0, .2, 0));
+    for (const s of [-1, 1]) { g.add(part(new THREE.BoxGeometry(.14, 1.1, .2), carved, s * .62, .75, 0)); g.add(part(new THREE.ConeGeometry(.13, .22, 4), gold, s * .62, 1.41, 0)); }
+    const disc = new THREE.Group(); disc.position.y = .92; disc.rotation.x = -.35; g.add(disc);
+    disc.add(part(new THREE.CylinderGeometry(.5, .5, .05, 8), silver, 0, 0, 0, Math.PI / 2), part(new THREE.TorusGeometry(.5, .05, 4, 8), gold, 0, 0, 0));
   } else if (o.kind === 'nest') { // a ring of charred bones and stones around three great eggs
     const bone = M(0xd9ceb4, { roughness: .7 }), egg = M(0x6b5a45, { roughness: .5, metalness: .1 });
     g.add(part(new THREE.CylinderGeometry(.48, .5, .06, 14), dark, 0, .03, 0));
@@ -394,13 +401,13 @@ function updateObjVis() {
   const all = (G && G.obj || []).concat(G && G.props || []);
   for (const o of (G && G.props || []).filter(o => o.carried && !o.gone)) syncDrum(o);
   for (const o of (G && G.props || []).filter(o => o.kind === 'gold' && o.carrier != null && !o.gone)) { const c = G.models[o.carrier]; o.x = c.x; o.z = c.z; }
-  const sig = all.map(o => o.id + ':' + (o.gone ? 1 : 0) + (o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' || o.kind === 'greatEye' ? ':' + o.x.toFixed(2) + o.z.toFixed(2) + (o.carrier != null ? 'c' : '') : '')).join(',') + '|' + (G && G.scen) + '|' + (G && G.powers || []).filter(p => p.key === 'vines').map(p => p.x.toFixed(1) + p.z.toFixed(1)).join(',');
+  const sig = all.map(o => o.id + ':' + (o.gone ? 1 : 0) + (o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' || o.kind === 'greatEye' || o.kind === 'dwarfMirror' ? ':' + o.x.toFixed(2) + o.z.toFixed(2) + (o.carrier != null ? 'c' : '') : '')).join(',') + '|' + (G && G.scen) + '|' + (G && G.powers || []).filter(p => p.key === 'vines').map(p => p.x.toFixed(1) + p.z.toFixed(1)).join(',');
   if (sig !== objSig) { objSig = sig; while (objG.children.length) objG.remove(objG.children[0]); for (const o of all) { const m = objMesh(o); m.userData.o = o.id; objG.add(m); } for (const p of G.powers.filter(p => p.key === 'vines')) { const v = vineMesh(p); objG.add(v); } }
   for (const g of objG.children) {
     const o = all.find(q => q.id === g.userData.o);
     if (o) g.visible = !((G.props || []).includes(o) && propHidden(o));
     if (!o || !g.userData.ring) continue;
-    const r = g.userData.ring.material, h = o.kind === 'obj' ? objHolder(o) : o.kind === 'mirror' || o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' ? o.owner : o.gone ? null : o.side;
+    const r = g.userData.ring.material, h = o.kind === 'obj' ? objHolder(o) : o.kind === 'mirror' || o.kind === 'dwarfMirror' || o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' ? o.owner : o.gone ? null : o.side;
     r.color.set(G.propSel === o.id ? 0xffffff : h ? SIDE[h].hex : 0xf3e3b5); r.opacity = o.gone ? 0 : G.propSel === o.id ? 1 : h ? .75 : .35;
   }
 }
@@ -595,6 +602,7 @@ function costMul(m, x, z) {
   if (flag(m, 'swift') && area.kind !== 'water') return 1;   // Swift Movement: not slowed, except by water features
   // Woodland Creatures move through woods as open ground, but not through marsh, water or rubble
   if (area.kind === 'wood' && (isCav(m) ? MOUNTS[m.mount.key].woodland : flag(m, 'woodland'))) return vine ? 2 : 1;
+  if (area.kind === 'rubble' && !isCav(m) && flag(m, 'mountain')) return vine ? 2 : 1;   // Mountain Dweller: rocky terrain is open ground (a Mount without the rule is still slowed)
   if (isCav(m)) return MOUNTS[m.mount.key].mearas ? 2 : 4; return 2;
 }
 /* The half-inch grid a route is searched on. A cell is worked out when the search first asks for it, and what blocks it apart from the

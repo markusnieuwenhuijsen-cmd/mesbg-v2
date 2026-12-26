@@ -109,12 +109,13 @@ function shotInfo(m, e) {
 /* Pinpoint Accuracy (Elfhelm): with his throwing spears no -1 for Moving, and he re-rolls failed To Hit, In The Way and To Wound rolls */
 const pinSpears = m => !!flag(m, 'pinpointSpears') && m.gear.missile === 'tspear';
 function shootNeed(m, e) {
-  if (carriesCatapult(m)) return { need: S(m).sh + (inArc(m, e) ? 0 : 1) + (warded(e, m.side) ? 1 : 0), only6: m.st.moved > 0, movePen: false };
+  if (carriesCatapult(m)) return { need: S(m).sh + (inArc(m, e) ? 0 : 1) + (warded(e, m.side) ? 1 : 0) + mirrorGlare(e, m.side), only6: m.st.moved > 0, movePen: false };
   let need = m.engine && engOf(m).rapid ? crewShoot(m, siegeFiring(m)) : flag(m, 'orcArchers') && m.howdah ? m.howdah.sh : S(m).sh;
   const movePen = m.st.moved > 0 && !pinSpears(m) && !(flag(m, 'deadlyShot') && !isCav(m)) && !flag(m, 'tentacles') && !flag(m, 'orcArchers');
   if (movePen) need++;
   if (e.gear.cloak && !isCav(e)) need++;
   if (warded(e, m.side)) need++;   // Protection of the Valar
+  need += mirrorGlare(e, m.side);   // Dwarven Mirrors (Khazad-dûm)
   if (flag(e, 'shadow') && !G.sides[e.side].flameUsed) need = Math.max(need, 5);
   const only6 = flag(e, 'cloudOfBirds') || alive(e.side).some(o => o.fx.pall && edge(o, e) <= 6) || G.powers.some(p => p.key === 'blinding' && G.models[p.caster].side !== m.side && G.models[p.caster].alive && edge(G.models[p.caster], e) <= 6);
   return { need, only6, movePen };

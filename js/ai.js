@@ -78,6 +78,7 @@ function value(m, side) {
   if (m.cmd != null && x.G.models[m.cmd]) pts = x.U(x.G.models[m.cmd]).pts;
   else if (m.engine && m.vet != null && x.G.models[m.vet]) pts = x.U(x.G.models[m.vet]).pts;
   else if (!pts && m.siegeOf != null) pts = 6;
+  else if (!pts && u.val) pts = u.val;   // the Heralds and the Vault Warden Team: their points are in the entry they come with
   let v = pts / 8 + (x.isCav(m) ? 1.4 : 0);
   const own = m.side === side;
   if (u.hero && !own) v *= W(side, 'heroTarget');
@@ -213,13 +214,18 @@ function lorienValue(m, x0, z0, side) {
   // Galadriel or Celeborn touching the Mirror adds 1 to the Priority roll
   if ((m.uid === 'galadriel' || m.uid === 'celeborn') && G.props) for (const o of G.props) if (!o.gone && o.owner === side && Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r <= .12) v += .7;
   // the enemy's Mirror is worth breaking
-  if (G.props) for (const o of G.props) if (!o.gone && !o.carried && o.owner !== side) { const d = Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r; if (d <= .12) v += .25 + .15 * x.S(m).a * Math.max(0, x.S(m).s - 3); }
+  if (G.props) for (const o of G.props) if (!o.gone && o.kind === 'dwarfMirror') { if (o.owner !== side && Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r <= .12) v += .3; }   // a Dwarven Mirror goes when he only walks up to it
+    else if (!o.gone && !o.carried && o.owner !== side) { const d = Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r; if (d <= .12) v += .25 + .15 * x.S(m).a * Math.max(0, x.S(m).s - 3); }
   // a Drummer stays with his Drum; a Blackshield Drummer and his Bearer keep touching
   if (m.drumOf != null && G.props) {
     const o = G.props.find(p => p.id === m.drumOf && !p.gone);
     if (o && !o.carried && Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r <= 1) v += .6;
     if (o && o.carried) { const mate = x.alive(side).find(q => q !== m && q.drumOf === m.drumOf); if (mate && Math.hypot(mate.x - x0, mate.z - z0) - mate.r - m.r <= .3) v += .6; }
   }
+  // a Herald keeps touching his King's Champion: +1 Defence for both, and his Fate points at hand
+  if (x.flag(m, 'lifeGuard')) { const c = x.alive(side).find(o => o.uid === 'kings_champion' && o.wb === m.wb); if (c && Math.hypot(c.x - x0, c.z - z0) - c.r - m.r <= .06) v += .9; }
+  // a Foe Spear stands behind an Iron Shield, who fights without the -1 then
+  if (x.flag(m, 'foeSpear') && x.alive(side).some(o => x.flag(o, 'ironShield') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1)) v += .45;
   // cloaked archers like woods and terrain to hide in (Stalk Unseen)
   if (m.gear.cloak && m.gear.missile && !x.isCav(m) && x.inWood(x0, z0)) v += .35;
   // Celeborn stays close to his warriors (Battle Wisdom)
@@ -334,6 +340,11 @@ function candidates(m, side) {
       const L = Math.min(budget * sc, d - .1);
       out.push([m.x + Math.sin(ang + o) * L, m.z + Math.cos(ang + o) * L]);
     }
+  }
+  if (x.flag(m, 'lifeGuard') || x.flag(m, 'foeSpear')) for (const f of fr) {   // spots that touch the King's Champion or an Iron Shield
+    if (f === m || x.edge(f, m) > budget + 1 || !(x.flag(m, 'lifeGuard') ? f.uid === 'kings_champion' && f.wb === m.wb : x.flag(f, 'ironShield'))) continue;
+    const sg = Math.sign(f.z - (nearest ? nearest.z : 0)) || 1;
+    for (let a = 0; a < 8; a++) out.push([f.x + Math.sin(a * Math.PI / 4) * (f.r + m.r + .02), f.z + sg * Math.cos(a * Math.PI / 4) * (f.r + m.r + .02), 'group']);
   }
   if (x.canSpear(m)) for (const f of fr) {
     if (f === m || !x.engaged(f) || x.edge(f, m) > budget + 1) continue;
@@ -624,7 +635,7 @@ function steerBeast(b, side) {
 /* the crew of a Siege Engine stay in base contact with it while it stands */
 function keepCrew(m) { const x = E(); if (m.siegeOf == null) return false; const e = x.G.models[m.siegeOf]; return !!(e && e.alive && x.edge(m, e) <= .1); }
 function wantForm(m) { const x = E(), u = x.U(m); return !!(x.flag(m, 'skinChanger') && u.form && UNITS[u.form].kw.includes('Bear')); }
-function rank(m) { const x = E(); if (x.isHero(m)) return 0; if (m.gear.missile && MISSILES[m.gear.missile].bow) return 3; if (m.gear.spear) return 2; return 1; }
+function rank(m) { const x = E(); if (x.flag(m, 'lifeGuard')) return .5; if (x.isHero(m)) return 0; if (m.gear.missile && MISSILES[m.gear.missile].bow) return 3; if (m.gear.spear) return 2; return 1; }
 /* the throw before a charge has slain its target: charge someone else, or walk on, with the Move that is left */
 async function followUp(m, side) {
   const x = E(); if (!m.alive || !m.st.threw || m.st.moved || x.G.cur !== m.id || x.engaged(m)) return;

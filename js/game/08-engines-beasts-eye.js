@@ -161,7 +161,7 @@ async function doSiegeShot(e, t) {
   const own = carriesCatapult(e), trained = o => own || o.siegeOf != null, turned = e.st.rotated || (own && !inArc(e, t)), only6 = own && e.st.moved > 0;
   if (own) { e.rot = Math.atan2(t.x - e.x, t.z - e.z); snapRot(e); }
   // To Hit with the crew's Shoot value (the worst of the firing crew; untrained crew count as 6+), 1 worse if it was turned
-  let need = only6 ? 6 : Math.max(...crew.map(o => trained(o) ? S(o).sh : 6)) + (turned ? 1 : 0) + (warded(t, e.side) ? 1 : 0);
+  let need = only6 ? 6 : Math.max(...crew.map(o => trained(o) ? S(o).sh : 6)) + (turned ? 1 : 0) + (warded(t, e.side) ? 1 : 0) + mirrorGlare(t, e.side);
   let h = d6();
   const troll = E.trollLoader && crew.some(o => o.uid === 'catapult_troll');
   if (troll && h < need && h < 6) { groups.push({ label: 'Troll Loader: re-roll the To Hit roll', side: e.side, dice: [h] }); h = d6(); }
@@ -318,10 +318,17 @@ async function aiEngines(side) {
     await moveEngine(e, t.x, t.z, true);
   }
 }
+/* how far a point is from the line between two others */
+function segDist(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
+/* the ids of all models that were in a fight this turn, Supporting ones included */
+function foughtIds() {
+  const fought = new Set(); for (const f of G.fights || []) for (const k of ['good', 'evil']) { for (const i of f[k]) fought.add(i); for (const i of (f.sup && f.sup[k]) || []) fought.add(i); }
+  return fought;
+}
 /* End Phase: an enemy in base contact with a Siege Engine that did nothing but move this turn (no shooting, casting or fighting,
    and no power cast on it) disables it */
 function disableEngines() {
-  const fought = new Set(); for (const f of G.fights || []) for (const k of ['good', 'evil']) { for (const i of f[k]) fought.add(i); for (const i of (f.sup && f.sup[k]) || []) fought.add(i); }
+  const fought = foughtIds();
   for (const e of alive().filter(m => m.engine)) {
     const by = alive(other(e.side)).find(o => !o.engine && o.on == null && baseTouch(o, e) && !o.st.shot && !o.st.shots && !o.st.cast && !o.st.powered && !fought.has(o.id));
     if (by) { kill(e, `is disabled by ${nm(by)}`); }
@@ -343,18 +350,18 @@ const chargedStr = b => alive(other(b.side)).filter(o => touching(o, b)).reduce(
 /* a straight Trample from the Beast's spot in direction ang over dist inches: where it stops and whom it meets on the way.
    Models in the way are listed in order; the Trample goes on past a model only if the Impact Hits slay it. */
 function tramplePath(b, ang, dist, done = []) {
-  const dx = Math.sin(ang), dz = Math.cos(ang), step = .1, met = [], seen = new Set();
+  const dx = Math.sin(ang), dz = Math.cos(ang), step = .1, met = [], seen = new Set(), crushed = [];
   let x = b.x, z = b.z, why = '';
   for (let d = step; d <= dist + 1e-6; d += step) {
     const nx = b.x + dx * d, nz = b.z + dz * d;
     if (Math.abs(nx) > HALF - b.r || Math.abs(nz) > HALF - b.r) { why = 'edge'; break; }
     const tb = terrainBlock(nx, nz, b.r, 0) || (LEDGES.length && !ledgeAt(b.x, b.z) && ledgeEdge(nx, nz, b.r) ? 'ledge' : ''); if (tb) { why = tb; break; }   // a War Beast does not climb
     const ar = areaAt(nx, nz); if (ar && ar.kind === 'wood') { why = 'woods'; break; }
-    const pr = (G.props || []).find(o => !o.gone && !o.carried && !FLATPROP.includes(o.kind) && Math.hypot(nx - o.x, nz - o.z) < o.r + b.r - .02); if (pr) { why = propName(pr); break; }
+    const pr = (G.props || []).find(o => !o.gone && !o.carried && !FLATPROP.includes(o.kind) && Math.hypot(nx - o.x, nz - o.z) < o.r + b.r - .02 && !(o.kind === 'dwarfMirror' && (crushed.includes(o) || crushed.push(o)))); if (pr) { why = propName(pr); break; }   // a Dwarven Mirror does not stop it
     for (const o of G.models) if (o.alive && o !== b && o.on == null && !seen.has(o.id) && !hiddenM(o) && Math.hypot(nx - o.x, nz - o.z) < o.r + b.r - .02) { seen.add(o.id); met.push({ id: o.id, x, z, beast: !!flag(o, 'warBeast'), done: done.includes(o.id) }); }
     x = nx; z = nz;
   }
-  return { x, z, why, met, dist: Math.hypot(x - b.x, z - b.z) };
+  return { x, z, why, met, crushed, dist: Math.hypot(x - b.x, z - b.z) };
 }
 const trampleMv = b => { const c = G.models[b.cmd]; return S(b).mv + ((c && c.alive && c.fx.hmarch) || b.st.atDouble != null ? 3 : 0); };
 async function impactHits(b, o, groups) {
@@ -406,6 +413,8 @@ async function doTrample(b, tx, tz, opt = {}) {
   }
   // the Beast stops just in base contact with a survivor
   if (stopBy) { const hx = ex, hz = ez, d = Math.hypot(stopBy.x - ex, stopBy.z - ez) || 1, k = (b.r + stopBy.r + .01) / d; ex = stopBy.x + (ex - stopBy.x) * k; ez = stopBy.z + (ez - stopBy.z) * k; if (blockedAt(ex, ez, b, 0, stopBy)) { ex = hx; ez = hz; } }
+  // a Dwarven Mirror on the way is swept from the table; the Beast goes on as normal
+  for (const o of dwarfMirrors()) if (path.crushed.includes(o) && segDist(o.x, o.z, x0, z0, ex, ez) < o.r + b.r + .02) { o.gone = 1; log(`${nm(b)} crushes a Dwarven Mirror.`, b.side); }
   pts.push([ex, ez]);
   b.x = ex; b.z = ez; syncAboard(b); b.st.moved = Math.max(.001, Math.hypot(ex - x0, ez - z0)); G.ver++;
   animPath(b, pts);

@@ -1211,7 +1211,7 @@ const RULE_TEXT = {
   'Superior Intellect': ['Automatically passes Intelligence Tests. Each Might point it spends comes back on a 4+.', 1],
   'Tough Hide': ['Defence and Wounds 9.', 1],
   'Wyrm Magic': ['A free Will point every turn (lost if unspent). Compel (12", 3+), Transfix (12", 3+) and Foil Magic (12", 4+).', 1],
-  'Mountain Dweller': ['Moves through rocky Difficult Terrain freely and re-rolls Jump Tests (this table has no rocky Difficult Terrain).', 1],
+  'Mountain Dweller': ['Moves through rocky Difficult Terrain (rubble and ruins) as if it were open ground and re-rolls Jump, Leap and Climb Tests.', 1],
   'Protect the Nest': ['After deployment its player places a Nest Marker anywhere on the table (in War Table: during deployment, click the marker to move it). Within 3" of a friendly Nest the Cave Drake is Fearless.', 1],
   'Cornered Beast': ['If it loses a Duel while Trapped, after the Strikes it lashes out: every model, friend or foe, that was fighting it or is within 1" suffers a Strength 4 hit.', 1],
   'Gaping Maw': ['Brutal Power Attack: instead of Strikes, pick one enemy on a 25mm base in its fight and roll a D6. On a 2+ it suffers a Wound; if the Wound is not prevented it is swallowed whole (slain) and the Drake regains a Wound.', 1],
