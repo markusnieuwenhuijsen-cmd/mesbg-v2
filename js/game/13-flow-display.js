@@ -114,7 +114,7 @@ function statusText(m) {
     bits.push(`supports ${nm(f)} with its ${m.gear.pike ? 'pike' : 'spear'}`); }
   else if (G.phase === 'move' && supportReach(m).length && m.side === G.active) bits.push('can reach a friend in combat to support');
   const Wb = m.gear.missile && MISSILES[m.gear.missile];
-  if (Wb && Wb.bow && !Wb.rapidBolt && G.phase === 'move' && m.side === G.active) bits.push(m.st.moved > S(m).mv / 2 + 1e-6 ? 'moved too far to shoot' : `may move up to ${fmt(S(m).mv / 2)} and still shoot`);
+  if (Wb && (Wb.bow || Wb.sling) && !Wb.rapidBolt && G.phase === 'move' && m.side === G.active) bits.push(m.st.moved > S(m).mv / 2 + 1e-6 ? 'moved too far to shoot' : `may move up to ${fmt(S(m).mv / 2)} and still shoot`);
   if (m.paralysed) bits.push('Paralysed: does nothing until it recovers (a 6 in the End Phase)');
   else if (m.fx.transfix) bits.push('Transfixed');
   if (m.gob && isCav(m)) bits.push(`${m.gob.bows} Goblin${m.gob.bows === 1 ? '' : 's'} with a bow${m.gob.sh ? ' and the shield Goblin' : ''} on the Warg`);
@@ -123,11 +123,15 @@ function statusText(m) {
   if (cried(m) && G.phase === 'move') bits.push('Piercing Cry: no charge this turn');
   if (m.arrived === G.turn && G.phase === 'move') bits.push('just risen: no charge this turn');
   if (m.st.knocked) bits.push('cannot act this turn');
-  if (m.st.stunned) bits.push('stunned by the Frying Pan: cannot Move this turn');
+  if (m.st.stunned) bits.push('stunned: cannot Move this turn');
   if (m.shardsHeld) bits.push('wields the shards of Narsil: +1 To Wound');
   if (m.mad) bits.push(`Broken Mind: ${SIDE[m.mad].naam} controls him this turn; nobody can use his Might, Will or Fate`);
   if (m.traitor) bits.push('A Traitor Within: the enemy takes him for a friend, until he charges, burns supplies or Saruman is wounded');
   if (m.ringOn) bits.push('wears the One Ring: Invisible');
+  if (m.axeFree) bits.push(m.st.freeMove && G.phase === 'move' ? 'the axe is free: a free Heroic Move this turn' : 'the axe is free from his skull');
+  if (m.syn === G.turn) bits.push(m.synDuel === G.turn ? 'Combat Synergy used' : 'Combat Synergy: one Duel re-roll this turn');
+  if (family(m).length) bits.push(`Family Ties with ${family(m).map(o => nm(o).split(' ')[0]).join(' and ')}`);
+  if (m.alive && G.phase !== 'deploy' && atDeposit(m)) bits.push('at the long-term deposit: counts as 2');
   if (m.locks != null) bits.push(`Galadriel’s locks: ${m.locks} re-roll${m.locks === 1 ? '' : 's'} left`);
   { const g = (G.props || []).find(o => o.kind === 'gold' && o.carrier === m.id && !o.gone); if (g) bits.push('carries a piece of Smaug’s gold'); }
   if (flag(m, 'smaug') && G.goldDone) bits.push(`has reclaimed ${G.sides[m.side].goldBack || 0} of 3 Gold Markers`);
@@ -180,6 +184,8 @@ function renderCard() {
     if (G.phase === 'move' && G.cur === m.id) for (const o of horseOffers(m)) acts.push(`<button data-act="gethorse:${o.id}" title="Back on your horses: they change places and he rides on. This ends his Move.">Take the horse of the ${esc(nm(o))}</button>`);
     if (canDismount(m)) acts.push(`<button data-act="dismount" aria-pressed="${G.dismount === m.id}" title="The rider is placed next to his mount and carries on on foot, with his own Move less what he rode. The mount leaves the battle for good.">${G.dismount === m.id ? 'Click where he steps down' : 'Dismount'}</button>`);
     if (crewFor(m)) acts.push(`<button data-act="crew" class="seal" title="Dwarven Crew: he ends his Activation here and leaves the table as a casualty; the Chariot regains one Wound.">Join the crew of the Chariot</button>`);
+    if (herbTargets(m).length) acts.push(`<button data-act="herbs" title="Once per turn: a friend of the Company in base contact regains a Wound on a 4+.">Healing Herbs</button>`);
+    if (spiritTargets(m).length) acts.push(`<button data-act="spirits" title="Once per turn: a friend of the Company within 3″ regains a Will Point on a 4+.">Raising Spirits</button>`);
     if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
     if (groupable(m)) {
       const n = groupList().length;
@@ -187,6 +193,7 @@ function renderCard() {
       else acts.push(`<button data-act="formation" title="Selects every free model linked to this one by gaps of 1″ or less. Shift+click or Shift+drag also selects.">Select formation</button>`);
     }
   }
+  if (m.alive && mine(m.side) && G.phase !== 'deploy' && G.phase !== 'over' && family(m).length) acts.push(`<button data-act="kin" aria-pressed="${!!m.kinFirst}" title="Family Ties: whose Might, Will and Fate he spends first. When those are gone he spends the others.">${m.kinFirst ? 'Spends his family’s points first' : 'Spends his own points first'}</button>`);
   if (canSwapMissile(m) && !blocked()) { const W2 = MISSILES[m.gear.missile2]; acts.push(`<button data-act="swapMissile" title="${esc(W2.naam)}: ${W2.r}″, S${W2.s}">Use the ${esc(W2.naam.toLowerCase())} instead</button>`); }
   if (G.phase === 'shoot' && m.side === G.active && m.alive && mine(m.side) && !blocked() && shieldShootable(m))
     acts.push(`<button data-act="shieldThrow" aria-pressed="${m.gear.missile === 'shieldthrow'}" title="Once per game: 6″, S4, re-roll the To Hit roll; a model on a 25mm base that is hit is knocked Prone.">${m.gear.missile === 'shieldthrow' ? 'Throwing the shield · use the bow' : 'Throw the shield instead'}</button>`);
@@ -216,10 +223,12 @@ $('card').addEventListener('click', async e => {
 async function cardAct(act, m) {
   if (questionOpen()) return flash(ANSWER_FIRST);
   if (act === 'madden') { if (m && canTake(m) && mine(m.mad)) lend(m); return; }
+  if (act === 'kin' && m && m.alive && mine(m.side)) { m.kinFirst = m.kinFirst ? 0 : 1; G.ver++; return refresh(); }
   if (act === 'swapMissile' && m && canSwapMissile(m)) { const k = m.gear.missile; m.gear.missile = m.gear.missile2; m.gear.missile2 = k; return refresh(); }
   if (act === 'shieldThrow' && m && m.alive && mine(m.side) && G.phase === 'shoot' && m.side === G.active) { aimShield(m, m.gear.missile !== 'shieldthrow'); return refresh(); }
   if (!m || !m.alive || !mine(m.side) || G.phase !== 'move' || m.side !== G.active) return;
   if (act === 'fire') await getFire(m);
+  if (act === 'herbs' || act === 'spirits') return companyCare(m, act);
   if (act === 'cast') await castMenu(m);
   if (act === 'sing') await songMenu(m);
   if (act === 'stand') await standUp(m);
@@ -287,7 +296,7 @@ function applyView() {
 function gearKeys(m) {
   const k = [], W = m.gear.missile && MISSILES[m.gear.missile];
   if (m.gear.banner) k.push('banner');
-  if (W && W.bow) k.push('bow'); else if (W && W.thrown) k.push('thrown');
+  if (W && W.bow) k.push('bow'); else if (W && (W.thrown || W.sling)) k.push('thrown');
   if (m.gear.spear) k.push('spear');
   if (m.gear.horn) k.push('horn');
   // a Rohan model with the Shield option shows a shield badge, as Haldir's bow does (only when taken)
@@ -309,7 +318,7 @@ function badgesOf(m) {
   else if (G.phase === 'move' && m.side === G.active && mine(m.side) && !m.st.act && supportReach(m).length) b.push(['reach', 'Can support']);
   const W = m.gear.missile && MISSILES[m.gear.missile];
   if (W && (G.phase === 'move' || G.phase === 'shoot') && m.side === G.active) {
-    if (W.bow && m.st.moved > S(m).mv / 2 + 1e-6) b.push(['noshot', 'No shooting']);
+    if ((W.bow || W.sling) && m.st.moved > S(m).mv / 2 + 1e-6) b.push(['noshot', 'No shooting']);
     else if (m.st.jumped) b.push(['noshot', 'No shooting']);
   }
   if (m.paralysed) b.push(['tfx', 'Paralysed']);
@@ -401,7 +410,7 @@ function updateSelVis() {
   if (G.phase === 'move' && (!canActivate(m) || G.cur === m.id) && !m.st.moved) {
     selG.add(loop3(m.x, m.z, moveBudget(m) + m.r, 0xf3e3b5, .9));
     const Wm = m.gear.missile && MISSILES[m.gear.missile];
-    if (Wm && Wm.bow && !Wm.rapidBolt) selG.add(loop3(m.x, m.z, S(m).mv / 2 + m.r, 0x9fe08a, .95), loop3(m.x, m.z, S(m).mv / 2 + m.r + .06, 0x9fe08a, .6));
+    if (Wm && (Wm.bow || Wm.sling) && !Wm.rapidBolt) selG.add(loop3(m.x, m.z, S(m).mv / 2 + m.r, 0x9fe08a, .95), loop3(m.x, m.z, S(m).mv / 2 + m.r + .06, 0x9fe08a, .6));
     for (const f of supportReach(m)) selG.add(loop3(f.x, f.z, f.r + .12, 0x9fe08a, .9));
     for (const e of alive(other(m.side))) if (hasCZ(e)) selG.add(loop3(e.x, e.z, e.r + 1, 0xd8432f, .5));
   }

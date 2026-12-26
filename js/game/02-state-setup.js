@@ -101,9 +101,12 @@ const eaglesComing = m => ['EG', 'RA'].includes(armyOf(m));   // the armies with
 const gifted = (m, ...uids) => uids.includes(m.uid) && armyOf(m) === 'BF';
 const nearLorien = m => alive(m.side).some(o => o !== m && kwHas(o, 'Lothlórien') && edge(o, m) <= 3);
 /* an Elven weapon in hand: his own, Sting, the Daggers of the Noldorin, or Aragorn's Elven dagger when he does not fight two-handed */
-const elvenArms = (m, twoHanded) => !!(U(m).melee.elven || m.gear.sting || gifted(m, 'merry_fp', 'pippin_fp') || (gifted(m, 'aragorn_strider') && !twoHanded));
+const elvenArms = (m, twoHanded) => !!(U(m).melee.elven || m.gear.sting || m.gear.orcrist || gifted(m, 'merry_fp', 'pippin_fp') || (gifted(m, 'aragorn_strider') && !twoHanded));
 /* the race that suffers D3 Wounds from his Strikes, if any (Elfbane; Uruk-haibane on Aragorn's Elven dagger) */
 const baneOf = (m, twoHanded) => U(m).flags.bane || (gifted(m, 'aragorn_strider') && !twoHanded ? 'Uruk-hai' : null);
+/* the Bane that counts against this target: his own, or Orcrist's (Orcbane, Goblinbane and Uruk-haibane) */
+const ORCRIST = ['Orc', 'Goblin', 'Uruk-hai'];
+const baneVs = (m, t, twoHanded) => { const b = baneOf(m, twoHanded); return b && kwHas(t, b) ? b : m.gear.orcrist && ORCRIST.find(k => kwHas(t, k)) || null; };
 /* Resistant to Magic from the army or a friend: Lothlórien models in their own army, models within 6" of Gil-galad in Lindon
    (The Power of the Noldor) and Rivendell models within 3" of Lindir (Songs of Elbereth) */
 function armyResist(m) {
@@ -186,6 +189,8 @@ function S(m) {
   if (m.fx.mimic) { f = Math.max(f, m.fx.mimic.f); a = Math.max(a, m.fx.mimic.a); s = Math.max(s, m.fx.mimic.s); }   // Combat Mimicry
   if (m.fx.essence) { if (m.fx.essence === 'f') f += 1; if (m.fx.essence === 's') s += 1; if (m.fx.essence === 'a') a += 1; }   // Essence Leech
   if (u.flags.brawler && outnumbered(m)) a = Math.max(a, 3);   // Orcish Brawler
+  if (u.flags.axeMastery && outnumbered(m)) a = Math.max(a, 4);   // Axe Mastery (Gloin)
+  if (goodSort(m)) a = Math.max(a, 3);   // A Good Sort (Dori)
   if (u.flags.sweeterMeats && G && G.models && G.models.some(o => o.alive && o.side !== m.side && touching(o, m) && ['Man', 'Elf', 'Dwarf', 'Hobbit'].some(k => kwHas(o, k)))) a += 1;
   // Legions of Mordor
   if (u.flags.tribalKing && m.general) a = Math.max(a, 3);   // Tribal King
@@ -198,13 +203,14 @@ function S(m) {
   if (G.fx.gale === m.side) mv = Math.ceil(mv / 2);
   return { mv, f, sh, s, d, a, w, c, i };
 }
-const might = m => (m.M || 0) + (m.freeM || 0);
-const mightTxt = m => `${m.M || 0} Might${m.freeM ? ` + ${m.freeM} free this turn` : ''}`;
+const might = m => (m.M || 0) + (m.freeM || 0) + familyPts(m, 'M');   // Family Ties (Thorin's Company)
+const mightTxt = m => `${m.M || 0} Might${m.freeM ? ` + ${m.freeM} free this turn` : ''}${familyPts(m, 'M') ? ` + ${familyPts(m, 'M')} of his family` : ''}`;
 /* The will of men is easily corrupted (Théoden): within 6" of Gríma his Fight is 3, he declares no Heroic Actions and spends no Will */
 const corrupted = m => !!(U(m).flags.corrupted && G && G.models && G.models.some(g => g.alive && !g.undeployed && g.uid === 'grima' && edge(g, m) <= 6));
-const will = m => corrupted(m) ? 0 : (m.W || 0) + (m.freeW || 0);
+const will = m => corrupted(m) ? 0 : (m.W || 0) + (m.freeW || 0) + familyPts(m, 'W');
 function spendMight(m, n) {
   while (n-- > 0) {
+    const p = familyPayer(m, 'M'); if (p !== m) { if (p.freeM > 0) p.freeM--; else p.M--; familyLog(m, p, 'M'); continue; }
     if (m.freeM > 0) { m.freeM--; continue; }
     // Royal Standard of Rohan (Gamling): a Might Point of a friendly Rohan Hero within 6" is free on a natural 6
     if (isHero(m) && kwHas(m, 'Rohan') && alive(m.side).some(b => b.gear.banner && flag(b, 'standard') && edge(b, m) <= 6)) {
@@ -217,7 +223,7 @@ function spendMight(m, n) {
     if (flag(m, 'intellect')) { const r = d6(); if (r >= 4) { m.M++; log(`Superior Intellect: ${nm(m)} rolls ${r} and keeps the Might point.`, m.side); } else log(`Superior Intellect: ${nm(m)} rolls ${r}; the Might point is spent.`, m.side); }
   }
 }
-function spendWill(m, n) { while (n-- > 0) { if (m.freeW > 0) m.freeW--; else m.W--; } checkExhaust(m); if (m.W <= 0) banishWill(m); }
+function spendWill(m, n) { while (n-- > 0) { const p = familyPayer(m, 'W'); if (p.freeW > 0) p.freeW--; else p.W--; familyLog(m, p, 'W'); } checkExhaust(m); if (m.W <= 0) banishWill(m); }
 /* Will of Evil: a Ringwraith reduced to 0 Will points is banished */
 function banishWill(m) { if (m.alive && flag(m, 'willOfEvil') && m.W <= 0) kill(m, 'is banished: its Will is spent (Will of Evil)'); }
 /* Will of Evil: a Ringwraith cannot use its last Will point to cast; this is the Will it may spend on a power */
@@ -230,7 +236,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   let mount = null;
   for (const o of gearOpts) {
     if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
-    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'merry', 'redshield', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd', 'flail', 'club', 'scythe', 'mattock', 'oakenshield', 'grasper', 'ringDurin', 'burly']) if (o[k]) gear[k] = 1;
+    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'merry', 'redshield', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd', 'flail', 'club', 'scythe', 'mattock', 'oakenshield', 'grasper', 'ringDurin', 'orcrist', 'burly']) if (o[k]) gear[k] = 1;
     if (o.pike) gear.spear = 1;   // an Easterling halberd is a pike (it Supports as a spear) or a two-handed weapon
     if (o.armour) gear.armour = o.armour;
     if (o.noPike) gear.noPike = 1;
