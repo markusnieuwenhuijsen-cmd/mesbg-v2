@@ -240,9 +240,9 @@ function depHint() {
   if (D.stage === 'warbands' && D.cur) { const n = depLeft('good').length + depLeft('evil').length - 1; return `${who} deploys the Warband of ${nm(capOf(D.cur.side, D.cur.wb))}: within ${zoneDepth()}″ of the own edge and 6″ of the Captain. Then press Warband placed${n ? ` (${n} more Warband${n > 1 ? 's' : ''} to come)` : ''}.`; }
   return 'Deployment.';
 }
-function depDone(side) {
+function depDone(side, anyway) {
   const D = G.dep; if (!D || !D.cur || D.cur.side !== side) return false;
-  const { wb } = D.cur, bad = deployProblems(side, wb); if (bad) { flash(bad); return false; }
+  const { wb } = D.cur, bad = deployProblems(side, wb); if (bad && !anyway) { flash(bad); return false; }
   D.done[side].push(wb); D.cur = null; undo = []; sel = null; clearGroup(); G.propSel = null;
   const T = D.tr;
   if (T && !T.done && G.models[T.hero].side === side && G.models[T.hero].wb === wb) {   // now Gríma joins that Warband

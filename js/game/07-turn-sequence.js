@@ -189,6 +189,7 @@ function heroicCost(m, h) { if (qualityFree(m, h)) return 0; if (h === 'Heroic M
 function canDeclare(m, h, phase) {
   if (!m.alive || !isHero(m) || m.fx.transfix || m.st.knocked || corrupted(m)) return false;
   if (!(UNIVERSAL.includes(h) || U(m).heroics.includes(h))) return false;
+  if (h === 'Heroic Combat' && flag(m, 'chariot')) return false;   // a Hero who rides a Chariot cannot declare it (Rules Manual p.101)
   if (might(m) < heroicCost(m, h) && !rightHandOK(m, h)) return false;
   if (phase === 'move' && ['Heroic Move', 'Heroic March'].includes(h) && engaged(m)) return false;
   if (h === 'Heroic Shoot') return phase === 'shoot' && !engaged(m) && (!shootBar(m) || (!m.ringOn && looseList(m).length > 0));   // only offered when it lets somebody shoot
@@ -378,7 +379,7 @@ function bruinenSpots(side) {
    A charge follows the usual rules: a Terror target needs a Courage Test first. */
 async function forcedCharge(t, e, spot, groups, why) {
   if (terrorOf(e, t)) { const ok = await courage(t, 'terror', groups, { vs: e }); if (!ok) { log(`${nm(t)} freezes in terror before ${nm(e)} and stays where it is.`, t.side); return false; } }
-  t.x = spot.x; t.z = spot.z; t.st.moved = spot.cost || .001; t.st.charged = 1; t.st.chargeTerrain = inDifficult(t.x, t.z);
+  t.x = spot.x; t.z = spot.z; t.st.moved = spot.cost || .001; t.st.charged = 1; t.st.chargeTerrain = roughCharge(t);
   t.rot = Math.atan2(e.x - t.x, e.z - t.z); e.rot = Math.atan2(t.x - e.x, t.z - e.z); snapRot(e); G.ver++;
   animPath(t, spot.pts || [[t.x, t.z]]);
   log(`${why}: ${nm(t)} is made to charge ${nm(e)}.`, e.side);

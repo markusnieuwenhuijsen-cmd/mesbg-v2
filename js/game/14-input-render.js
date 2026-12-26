@@ -83,6 +83,7 @@ async function clickAt(model, pt, shift) {
   }
   if (model && shift && G.phase === 'move' && mine(model.side)) return toggleGroup(model);
   if (G.phase === 'move' && s && s.alive && s.engine && s.side === G.active && mine(s.side) && !model && pt) return engineOrder(s, pt.x, pt.z);
+  if (G.phase === 'move' && s && s.alive && s.side === G.active && mine(s.side) && canDrive(s) && ((model && model.side !== s.side) || (!model && pt))) return chariotOrder(s, model, pt);
   if (G.phase === 'move' && s && s.alive && flag(s, 'warBeast') && s.side === G.active && mine(s.side) && !s.st.moved && (!canActivate(s) || G.cur === s.id) && ((model && model.side !== s.side) || (!model && pt))) { const p = model || pt; return doTrample(s, p.x, p.z); }
   if (model) {
     if (group.size && !group.has(model.id)) clearGroup();
@@ -166,6 +167,11 @@ function hover(e) {
     let n = 0, short = 0;
     for (const p of plan) { prevG.add(ghost(p.m, p.x, p.z, p.k > 0)); if (p.k) { n++; if (p.k < 1) short++; prevG.add(line3(groundLine([[p.m.x, p.m.z], [p.x, p.z]]), p.k === 1 ? 0xf3e3b5 : 0xffc760, .7)); } }
     return tipShow(e, `Group move · ${n} of ${plan.length} models · ${fmt(Math.hypot(pt.x - cx, pt.z - cz))}${short ? ` · ${short} fall short` : ''}${n < plan.length ? ` · ${plan.length - n} stay` : ''}`, n === 0);
+  }
+  if (G.phase === 'move' && canDrive(s) && (pt || model) && !(model && model.side === s.side)) {   // a Chariot: the way it drives, and whom it hits
+    const p = chariotPath(s, ...chariotAim(model, pt)), who = p.met.map(h => G.models[h.id]), bad = who.some(o => o.side === s.side) || OBSTACLES.includes(p.why);
+    prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0xffc760), ghost(s, p.x, p.z, !bad)); for (const o of who) prevG.add(loop3(o.x, o.z, o.r + .08, o.side === s.side ? 0xd8432f : 0xffc760, .9));
+    return tipShow(e, `Chariot Charge · ${fmt(p.dist)} / ${fmt(moveBudget(s))}${who.length ? ' · Impact Hits on ' + who.map(nm).join(', ') : ''}${p.why && p.why !== 'edge' ? ` · stops at the ${p.why}` : ''}${p.rough ? ' · Difficult Terrain: a Wound on a 1' : ''}`, bad);
   }
   if (G.phase === 'move' && (!canActivate(s) || G.cur === s.id) && !s.st.moved) {
     const sn = !model ? snapTarget(s, pt) : null;

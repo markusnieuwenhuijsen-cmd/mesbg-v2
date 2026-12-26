@@ -136,6 +136,10 @@ function bannerFor(f, side) {
   return out.size ? out : null;
 }
 const readied = foes => foes.some(o => flag(o, 'readied') || alive(o.side).some(r => flag(r, 'readied') && !engaged(r) && touching(r, o)));
+const chargeBonus = m => !!(m.st.charged && (flag(m, 'monstrousCharge') || flag(m, 'chariot')));   // +1 Attack beside that of Cavalry
+/* Yanad Durinul (The Iron Hills): friendly Infantry in base contact with two or more other friendly Infantry re-roll natural 1s To Wound in Strikes */
+const onFoot = m => m.on == null && !m.engine && !isCav(m) && !flag(m, 'chariot') && !flag(m, 'warBeast');
+const yanad = w => armyOf(w) === 'IH' && onFoot(w) && alive(w.side).filter(o => o !== w && onFoot(o) && touching(o, w)).length >= 2;
 const cavCharging = (m, foes) => isCav(m) && m.st.charged && !m.st.overCharge && !m.st.chargeTerrain && !m.fx.transfix && foes.every(o => !isCav(o) && kwHas(o, 'Infantry')) && !readied(foes);
 /* opens a fight and returns a promise that resolves when it is closed */
 /* ---------- showing a fight on the board ---------- */
@@ -269,7 +273,7 @@ function openCombat(f) {
         if (mType(m) === 'gimli' && vals['gim' + m.id] !== '2h') a = 3;
         if (mType(m) === 'twin' && twinOf(m.id) === 'three') a = 3;
         if (!(wall && wall.safe) && cavCharging(m, ms(other(side)))) a++;   // no Extra Attack for a charge into a model defending a Barrier
-        if (flag(m, 'monstrousCharge') && m.st.charged) a++;   // a Fell Beast rider gets both this and the Cavalry charge bonus
+        if (chargeBonus(m)) a++;   // a Fell Beast rider gets both this and the Cavalry charge bonus
         if (ms(other(side)).some(t => touching(m, t) && chalFoe(m, t))) a++;
         if (shielding[side]) a *= 2;
         const twoH = use2h(m.id); a -= grasperOff(m, twoH) * (shielding[side] ? 2 : 1); D.use2h[m.id] = twoH; if (m.gear.flail) m.st.flail = twoH ? 1 : 0;
@@ -601,6 +605,9 @@ async function resolveDuel() {
   // Irresistible Force: a War Beast that Trampled into this fight and wins it knocks Prone every loser with Strength up to its own
   const irr = winners.find(w => flag(w, 'warBeast') && w.st.charged);
   if (irr) for (const l of losers) if (l.alive && S(l).s <= S(irr).s && !l.prone && !flag(l, 'immovable')) { knockDown(l); if (l.prone) { trapped.add(l.id); notes.push(`${nm(l)} is knocked Prone by ${nm(irr)} (Irresistible Force).`); } }
+  // a Chariot that Charged and wins the Combat knocks every enemy Infantry and Cavalry model in it Prone, Monsters excepted (Rules Manual p.100)
+  const car = winners.find(w => flag(w, 'chariot') && w.st.charged);
+  if (car) for (const l of losers) if (l.alive && !l.prone && !isMonster(l) && !flag(l, 'immovable')) { knockDown(l); if (l.prone) { trapped.add(l.id); notes.push(`${nm(l)} is knocked Prone by ${nm(car)} (Chariot).`); } }
   // Knocked Flying (Thrown Rider Table): a rider knocked Prone by Monstrous Charge, Irresistible Force... takes one Strength 3 hit
   for (const id of mounted) { const l = G.models[id]; if (l.alive && l.prone && !isCav(l)) await woundRoll({ str: 3, tgt: l, noMight: 1, groups, label: `Knocked Flying S3 → ${nm(l)}` }); }
   // "Let's put a maggot hole in your belly": Grishnákh alone (no supporters) knocks one 25mm enemy Prone on a 4+
@@ -758,7 +765,7 @@ async function resolveDuel() {
     if (ud.type === 'gimli' && !D.use2h[w.id]) attacks = 3;
     if (ud.type === 'twin' && D.twin && D.twin[w.id] === 'three') attacks = 3;
     if (!held && cavCharging(w, losers)) attacks++;
-    if (flag(w, 'monstrousCharge') && w.st.charged) attacks++;
+    if (chargeBonus(w)) attacks++;
     if (losers.some(t => touching(w, t) && chalFoe(w, t))) attacks++;
     if (flag(w, 'whirl') && D.dice[win].some(d => d.mid === w.id && d.nat === 6)) { attacks *= 2; notes.push(`Whirl of Blades: ${nm(w)} rolled a natural 6 and strikes twice as often.`); log(`Whirl of Blades: ${nm(w)} strikes twice as often.`, w.side); }
     if (dwc[w.id] != null) attacks = 1;
@@ -782,7 +789,7 @@ async function resolveDuel() {
         if (w.uid === 'citadel_guard' && alive(w.side).some(o => o.uid === 'irolas' && edge(o, w) <= 3 + 1e-6)) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Captain of the Citadel Guard'))) groups.push({ label: `Captain of the Citadel Guard: Irolas is near, +1 To Wound`, side: w.side, dice: [] }); }
         // Son of Gondor (Boromir, Minas Tirith): +1 To Wound in a turn in which he Charges
         if (flag(w, 'sonOfGondor') && w.st.charged) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Son of Gondor'))) groups.push({ label: `Son of Gondor: ${nm(w)} charged, +1 To Wound`, side: w.side, dice: [] }); }
-        await woundRoll({ src: w, str, tgt: t, part, iAmTheMaster: await chooseMaster(w, t), mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || hurinGuarded(w) || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || (w.uid === 'faramir' && (!!G.sides[w.side].broken || brokenNow(w.side))) || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || !!w.st.mindless || orcTime(w), strike: 1,
+        await woundRoll({ src: w, str, tgt: t, part, iAmTheMaster: await chooseMaster(w, t), mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || yanad(w) || hurinGuarded(w) || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || (w.uid === 'faramir' && (!!G.sides[w.side].broken || brokenNow(w.side))) || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || !!w.st.mindless || orcTime(w), strike: 1,
           cleave: !!flag(w, 'cleave'), grasper: !!w.gear.grasper && !D.use2h[w.id], bane: baneOf(w, D.use2h[w.id]) && kwHas(t, baneOf(w, D.use2h[w.id])) ? baneOf(w, D.use2h[w.id]) : null, anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, mighty: !!(w.gear.club || ((w.gear.flail || flag(w, 'whiteSword')) && D.use2h[w.id])), morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
         // Crushing Club and Stone Flail: remember whom they struck, for the end of the Combat (afterStrikes)
         if (t.alive && (w.gear.club || (w.gear.flail && D.use2h[w.id]))) (w.st.struck = w.st.struck || []).push(t.id);
@@ -810,7 +817,7 @@ async function resolveDuel() {
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || strikable(sl).sort((a, b) => a.w - b.w)[0]; if (!t) break;
     if (!await pastBarrier(s, t)) continue;
     const nT = trapped.has(t.id) ? 2 : 1;   // Rules Manual p.51: a Trapped model takes two To Wound rolls per Strike, the Supporting spear's single Strike included
-    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + foeSpearMod(s, t, f), natReroll: !!s.gear.lorienGuard || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneOf(s) && kwHas(t, baneOf(s)) ? baneOf(s) : null, strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
+    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + foeSpearMod(s, t, f), natReroll: !!s.gear.lorienGuard || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneOf(s) && kwHas(t, baneOf(s)) ? baneOf(s) : null, strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
   }
   // pushed over the edge of a drop (Rules Manual p.33-34): the Strikes came first, now the model falls (p.17)
   for (const { l, sp } of falls) {
@@ -840,7 +847,7 @@ async function resolveDuel() {
   // Rules Manual, Heroic Combat section: the winning side must have a Hero who declared Heroic Combat in this fight; War Beasts (and Chariots) never move
   // on it, and a model that already had its Heroic Combat move this turn may fight again but not move.
   const hcHero = f.hc ? f.hc.map(id => G.models[id]).find(h => h.alive && h.side === win) : null;
-  if (hcHero && losers.every(l => !l.alive)) { hcWin = winners.filter(w => w.alive && !w.st.visage && !flag(w, 'warBeast') && w.st.hcMoved !== G.turn && (!hcHero.ringOn || w.id === hcHero.id)).map(w => w.id);
+  if (hcHero && losers.every(l => !l.alive)) { hcWin = winners.filter(w => w.alive && !w.st.visage && !flag(w, 'warBeast') && !flag(w, 'chariot') && w.st.hcMoved !== G.turn && (!hcHero.ringOn || w.id === hcHero.id)).map(w => w.id);
     if (!hcWin.length) hcWin = null;   // every winner already had a Heroic Combat move this turn: nobody moves
     if (hcWin) { notes.push('Heroic Combat succeeds: the winners may move or charge again.');
       for (const id of hcWin) { const o = G.models[id]; o.st.hcMoved = G.turn; if (flag(o, 'cunningMind') && id !== hcHero.id) { o.st.cunning = 0; await cunningMind(o, 'gains from a friend’s Heroic Combat'); } } } }
@@ -933,6 +940,16 @@ async function afterStrikes(f, win, trapped, groups, notes) {
     }
   }
   for (const side of ['good', 'evil']) for (const id of f[side]) if (G.models[id].st.flail) G.models[id].st.flail = 0;
+  // Headbutt (Dáin): he won the Duel but an enemy still lives: one of them on a 25 mm base is knocked Prone on a 5+
+  for (const id of f[win]) {
+    const w = G.models[id]; if (!w.alive || !flag(w, 'headbutt') || w.fx.transfix || w.st.knocked) continue;
+    const pool = f[lose].map(i => G.models[i]).filter(o => o.alive && !o.prone && !isCav(o) && U(o).base === 25); if (!pool.length) continue;
+    const t = pool.length === 1 ? pool[0] : isAI(win) ? pool.slice().sort((a, b) => isHero(b) - isHero(a) || S(b).f - S(a).f)[0]
+      : G.models[+(await ask(`<h3>Headbutt</h3><p>Which enemy does ${esc(nm(w).split(',')[0])} headbutt (5+: knocked Prone)?</p><div class="btnrow col">${whoBtns(pool)}</div>`, win)).v] || pool[0];
+    await rollGate(groups, win, 'Headbutt', { text: nm(t), need: 5 });
+    const r = d6(), ok = r >= 5; groups.push({ label: `Headbutt: ${nm(t)} (5+)`, side: win, dice: [r], ok, res: ok ? 'knocked Prone' : 'keeps standing' });
+    if (ok) { await knockOver(t, groups, w); notes.push(`Headbutt: ${nm(t)} is knocked Prone.`); }
+  }
   for (const id of f[win].concat(f.sup[win])) {
     const v = G.models[id]; if (!v.st.venom) continue;
     const hit = [...new Set(v.st.venom)].map(i => G.models[i]).filter(o => o.alive); v.st.venom = null;

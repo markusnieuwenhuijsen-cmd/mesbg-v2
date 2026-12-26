@@ -89,6 +89,9 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : (f === 'woodland' || f === 'mountain') && armyOf(m) === 'FP' ? 1   // Traverse the Wilderness: Woodland Creature and Mountain Dweller
   : f === 'generalHunter' && m.uid === 'lurtz' && armyOf(m) === 'LS' ? 1
   : f === 'generalHunter' && m.general && (U(m).flags.tribalKing || (armyOf(m) === 'NUM' && U(m).unique)) ? 1   // The Line of Kings (Numenor): the Unique General gains General Hunter
+  : f === 'mountain' && armyOf(m) === 'IH' ? 1   // Long March from the Iron Hills: friendly models are Mountain Dwellers
+  : f === 'masterBattle' && armyOf(m) === 'IH' && m.uid === 'dain' ? 5   // "I've always found Thorin the more reasonable of the two..."
+  : f === 'terror' && U(m).flags.fearsomeCharge && m.st && m.st.charged ? 1   // Fearsome Charge (Dáin)
   : f === 'burly' && m.gear.burly ? 1   // Hearthguard (Khazad-dûm)
   : f === 'fearless' && m.uid === 'dwarf_king' && factionOf(m) === 'Iron Hills' ? 1   // Dwarven Lords
   : f === 'ancientEnemies' && m.uid === 'dwarf_king' && factionOf(m) === 'Erebor' ? 'Orc'   // Dwarven Lords
@@ -129,7 +132,7 @@ function outnumbered(m) {
 }
 /* Hatred (X): +1 To Wound in Strikes against X. The Age of Men is Over: Mordor Orcs within 3" of Gothmog have Hatred (Man) */
 function hatredOf(w, t) {
-  if (U(w).flags.hatred && kwHas(t, U(w).flags.hatred)) return 1;
+  if (U(w).flags.hatred && [].concat(U(w).flags.hatred).some(k => kwHas(t, k))) return 1;   // one people or several (Kalazâl, Múrin's blade)
   if (kwHas(t, 'Man') && kwHas(w, 'Mordor Orc') && alive(w.side).some(g => flag(g, 'ageOfMen') && edge(g, w) <= 3)) return 1;
   return 0;
 }
@@ -268,11 +271,19 @@ function makeModel(side, uid, wb, gearOpts, extra = {}) {
   const pk = gear.pippin ? 'pippin' : gear.merry ? 'merry' : null;
   if (pk) { const [M, W, F] = UNITS[pk].mwf; m.pass = { uid: pk, w: UNITS[pk].stats[6], M, W, F, own: { M: m.M, W: m.W, F: m.F } }; m.M += M; m.W += W; m.F += F; }   // a Passenger: the rider may spend his points
   m.F0 = m.F;
+  const car = gearOpts.find(o => o && o.chariot);
+  if (car) boardChariot(m, car.chariot);
   sizeModel(m); G.models.push(m); return m;
+}
+/* A Hero upgraded to ride a Chariot (Rules Manual p.101) is one model with it: he takes the profile that joins the two (uid) and m.foot keeps his own Wounds and
+   wargear, for when the Chariot is wrecked (chariotWrecked) */
+function boardChariot(m, uid) {
+  m.foot = { uid: m.uid, w: m.w, wMax: m.wMax, gear: m.gear };
+  m.uid = uid; m.w = m.wMax = UNITS[uid].stats[6]; m.gear = kitOf(uid, []).gear;
 }
 function sizeModel(m) {
   const u = U(m);
-  if (isCav(m)) { const mk = MOUNTS[m.mount.key]; m.r = mk.base / 50; m.height = mk.look === 'warg' ? 1.95 : mk.look === 'fellbeast' ? 2.9 : mk.look === 'eagle' ? 2.6 : 2.35; }
+  if (isCav(m)) { const mk = MOUNTS[m.mount.key]; m.r = mk.base / 50; m.height = mk.height ? mk.height : mk.look === 'warg' ? 1.95 : mk.look === 'fellbeast' ? 2.9 : mk.look === 'eagle' ? 2.6 : 2.35; }
   else { m.r = u.base / 50; m.height = u.look ? u.look.height : 1.3; }   // a unit with no model yet stands at the infantry height
 }
 function buildArmies(roster) {
@@ -338,14 +349,15 @@ function deployAuto() {
 }
 /* A War Beast only moves straight ahead and nothing makes a tree step aside: it starts where it has the longest open way towards the enemy,
    as near to its warband's share of the zone as that allows */
-function beastSpot(b, side, cx) {
+function beastSpot(b, side, cx, reach = 40, by = null) {   // by: the model it has to stay near, no further than reach
   const sg = edgeSg(side), was = [b.x, b.z]; let best = null;
-  for (let row = 0; row < 3; row++) for (let x = -20; x <= 20; x += 1) {
+  const over = flag(b, 'chariot') ? driveField(b, (x, z) => z * sg < zoneDepth() - HALF) : null;   // a Chariot: how far it drives to the enemy's zone
+  for (let row = 0; row < (flag(b, 'chariot') ? 5 : 3); row++) for (let x = -20; x <= 20; x += 1) {
     const z = sg * (HALF - zoneDepth() + b.r + .3 + row * 1.5);
-    if (!inZone(side, x, z, b.r) || blockedAt(x, z, b, 1)) continue;
+    if ((by ? Math.hypot(x - by.x, z - by.z) : Math.abs(x - cx)) > reach || !inZone(side, x, z, b.r) || blockedAt(x, z, b, 1)) continue;
     b.x = x; b.z = z; let way = 0;
     for (const t of [0, .2, -.2, .4, -.4, .6, -.6]) way = Math.max(way, tramplePath(b, (sg > 0 ? Math.PI : 0) + t, 16).dist * Math.cos(t));
-    const v = way - Math.abs(x - cx) * .15 - row * .5; if (!best || v > best.v) best = { x, z, v };
+    const far = over ? over(x, z) : 0, v = way - Math.abs(x - cx) * .15 - row * .5 - (over ? (far >= 0 ? far * .3 : 60) : 0); if (!best || v > best.v) best = { x, z, v, open: !over || far >= 0 };
   }
   [b.x, b.z] = was; return best;
 }
@@ -361,8 +373,22 @@ function deployWarband(side, wb) {
       // in the middle of a ring of its own warriors it would be boxed in and could not move at all.
       const big = cap.r >= 1 || !!eng;
       let ccx = cx, ccz = cz;
+      const atGun = new Set();   // who has his place already
+      // a Chariot takes its place first: it needs the most room, and the others find theirs around it, the Captain within 6" of every Chariot of his
+      const cars = ms.filter(m => flag(m, 'chariot')).sort((a, b) => (b === cap) - (a === cap)), carGap = m => Math.max(0, ...cars.map(c => Math.hypot(c.x - m.x, c.z - m.z) - c.r - cap.r));
+      cars.forEach((c, n) => {   // near the warband's own share of the zone if it can, but rather further off than where it cannot get out
+        let p = null;
+        for (const reach of n ? [9, 12] : [4, 7, 12, 40]) { const q = beastSpot(c, side, n ? cars[0].x : cx, reach, n ? cars[0] : null); if (q && (!p || q.open)) p = q; if (p && p.open) break; }
+        if (!p) p = beastSpot(c, side, cx);
+        if (p) { place(c, p.x, p.z); atGun.add(c); }
+      });
       // a Siege Engine is deployed wholly within 6" of its table edge, facing the enemy, with room behind it for its crew
       if (eng) { cap.rot = sg > 0 ? Math.PI : 0; for (let t = 0; t < 40; t++) { const x = cx + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * .8, z = sg * (HALF - eng.r - 1.3); if (!blockedAt(x, z, eng, 1)) { ccx = x; ccz = z; break; } } }
+      else if (atGun.has(cap)) { ccx = cap.x; ccz = cap.z; }
+      else if (atGun.size) {   // the nearest clear spot beside the Chariots
+        const mx = cars.reduce((n, c) => n + c.x, 0) / cars.length, mz = cars.reduce((n, c) => n + c.z, 0) / cars.length;
+        for (let t = 1; t < 700; t++) { const rr = .45 * Math.sqrt(t), a = t * 2.39996, x = mx + Math.cos(a) * rr, z = mz + Math.sin(a) * rr; if (inZone(side, x, z, cap.r) && !blockedAt(x, z, cap, 1) && carGap({ x, z }) <= 5.9) { ccx = x; ccz = z; break; } }
+      }
       else if (flag(cap, 'warBeast')) { const p = beastSpot(cap, side, cx); if (p) { ccx = p.x; ccz = p.z; } }
       else if (big) search: for (let row = 0; row < 4; row++) for (let t = 0; t < 15; t++) {
         // the front edge first, straight ahead of the warband's spot, then a little to either side or further back, clear of terrain
@@ -370,13 +396,12 @@ function deployWarband(side, wb) {
         if (inZone(side, x, z, cap.r) && !blockedAt(x, z, cap, 1)) { ccx = x; ccz = z; break search; }
       }
       // a Captain whose spot is taken by a tree, rock or wall stands at the nearest clear spot instead (a big one too, when the front row had no room)
-      if (!eng && (!inZone(side, ccx, ccz, cap.r) || blockedAt(ccx, ccz, cap, 1))) for (let t = 1; t < 400; t++) {
+      if (!eng && !atGun.has(cap) && (!inZone(side, ccx, ccz, cap.r) || blockedAt(ccx, ccz, cap, 1))) for (let t = 1; t < 400; t++) {
         const rr = .45 * Math.sqrt(t), a = t * 2.39996, x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
         if (inZone(side, x, z, cap.r) && !blockedAt(x, z, cap, 1)) { ccx = x; ccz = z; break; }
       }
       place(cap, ccx, ccz);
       // the crew of a Siege Engine stand in base contact with it, beside it and behind it, ready to fire
-      const atGun = new Set();
       if (eng) for (const m of ms.filter(m => m.siegeOf === eng.id)) for (const deg of [90, -90, 135, -135, 180, 60, -60, 110, -110, 155, -155]) {
         const a = eng.rot + deg * Math.PI / 180, x = ccx + Math.sin(a) * (eng.r + m.r + .02), z = ccz + Math.cos(a) * (eng.r + m.r + .02);
         if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); atGun.add(m); break; }
@@ -388,7 +413,7 @@ function deployWarband(side, wb) {
       }
       let k = 0;
       for (const m of ms) if (m !== cap && !atGun.has(m)) for (let t = 0; t < 200; t++, k++) {
-        const ring = Math.floor(Math.sqrt(k / 2)) + 1, ang = k * 2.39996, rr = big ? Math.min(cap.r + 4.5, cap.r + .3 + ring * 1.05) : Math.min(5.2, .9 + ring * 1.05);
+        const ring = Math.floor(Math.sqrt(k / 2)) + 1, ang = k * 2.39996, rr = big ? Math.min(cap.r + (cars.length ? 6.4 : 4.5), cap.r + .3 + ring * (cars.length ? .7 : 1.05)) : Math.min(cars.length ? 6.4 : 5.2, .9 + ring * (cars.length ? .7 : 1.05));
         const x = ccx + Math.cos(ang) * rr, z = ccz + Math.sin(ang) * rr * (big ? 1 : .8);
         if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); k++; break; }
       }

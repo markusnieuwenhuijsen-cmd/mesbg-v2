@@ -173,7 +173,9 @@ const guardedHero = m => {
 function courageAuto(m, why, vs) {
   const side = m.side;
   if (crownBlocks(m, vs)) return G.passed[m.id + why] ? 'already passed this turn' : '';
+  if (why === 'broken' && flag(m, 'chariot')) return 'Chariot';   // Rules Manual p.98
   if (flag(m, 'fearless') || m.fx.enrage) return 'Fearless';
+  if (kwHas(m, 'Iron Hills') && alive(side).some(o => flag(o, 'lordIronHills') && !hiddenM(o) && edge(o, m) <= flag(o, 'lordIronHills') + 1e-6)) return 'Lord of the Iron Hills';
   if (m.st.farCharge) return 'Faramir’s Charge';
   if (lordsWill(m)) return 'His lord’s will';
   // Bodyguard (Beregond): while the General he guards is alive, he passes every Courage Test (TTA: same Faction as the General)
@@ -455,6 +457,7 @@ async function wound(t, part, src, groups, opt = {}) {
   if (t.gob && t.w > 0) await marauderLoss(t);
   if (opt.slay && t.w > 0) { log(`${nm(t)} cannot survive the Wound and is slain outright.`, t.side); t.lost += t.w; t.w = 0; }
   if (opt.morgul && t.w > 0) { log(`The Morgul Blade: ${nm(t)} loses all remaining Wounds.`, t.side); t.lost += t.w; t.w = 0; }
+  if (t.w <= 0 && t.foot) return chariotWrecked(t, groups);   // the Hero who rides a Chariot goes on on foot
   if (t.w <= 0) {
     if (src) src.kills++;
     if (src && src.alive && chalFoe(src, t) && src.M < (U(src).mwf || [0])[0]) { src.M++; log(`${nm(src)} wins the Heroic Challenge and regains a Might point.`, src.side); }
