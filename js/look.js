@@ -45,6 +45,7 @@ const ARMY_LOOK = {
   RIV: { c: '#6b8fb0', e: 'star', g: 'Elves' },
   LIN: { c: '#7fa3b8', e: 'ship', g: 'Elves' },
   TC: { c: '#4f7fae', e: 'peak', g: 'Dwarves' },
+  ER: { c: '#4a9a8c', e: 'peak', g: 'Dwarves' },
   IH: { c: '#a65a3a', e: 'axe', g: 'Dwarves' },
   KD: { c: '#7c93b8', e: 'axe', g: 'Dwarves' },
   DE: { c: '#b5483a', e: 'swords', g: 'Dwarves' },

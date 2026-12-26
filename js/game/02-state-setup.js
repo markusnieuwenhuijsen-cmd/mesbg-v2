@@ -189,6 +189,7 @@ function S(m) {
   if (u.flags.darkLord && G && G.models && G.models.some(o => o.alive && o.side === m.side && kwHas(o, 'Ringwraith'))) c = Math.min(c, 4);   // "For the Dark Lord!"
   if (G && G.sides && G.sides[m.side] && G.sides[m.side].toArms === G.turn && kwHas(m, 'Erebor') && G.models.some(o => o.alive && o.side === m.side && U(o).flags.toArms && (o === m || edge(o, m) <= 3))) s += 1;   // To Arms! (young Thorin)
   if (m.st.furyLow) f = Math.max(1, f - m.st.furyLow);   // Dwarven Fury: he rolled a 1
+  if (m.st.axeLow) d = Math.max(1, d - m.st.axeLow);   // The King's Axemen: Dwalin lost the Duel
   if (m.st.reckless) { d -= 1; s += 1; }   // Reckless Fighter
   if (m.fx.mimic) { f = Math.max(f, m.fx.mimic.f); a = Math.max(a, m.fx.mimic.a); s = Math.max(s, m.fx.mimic.s); }   // Combat Mimicry
   if (m.fx.essence) { if (m.fx.essence === 'f') f += 1; if (m.fx.essence === 's') s += 1; if (m.fx.essence === 'a') a += 1; }   // Essence Leech
@@ -296,6 +297,8 @@ function sizeModel(m) {
   if (isCav(m)) { const mk = MOUNTS[m.mount.key]; m.r = mk.base / 50; m.height = mk.height ? mk.height : mk.look === 'warg' ? 1.95 : mk.look === 'fellbeast' ? 2.9 : mk.look === 'eagle' ? 2.6 : 2.35; }
   else { m.r = u.base / 50; m.height = u.look ? u.look.height : 1.3; }   // a unit with no model yet stands at the infantry height
 }
+/* the War Beast a Hero rides: his whole entry (Troll Brute, Great Beast), or one of his options (Bofur) */
+const beastOf = (u, opts) => u.warBeast || (opts.find(o => o && o.warBeast) || {}).warBeast;
 function buildArmies(roster) {
   // 'random' picks one of the battlefields; an unknown or missing map is the original table
   setMap(roster.map === 'random' ? MAP_ORDER[Math.floor(Math.random() * MAP_ORDER.length)] : roster.map);
@@ -308,7 +311,8 @@ function buildArmies(roster) {
       const u = UNITS[w.hero], opts = w.opts.map(id => u.opts.find(o => o.id === id));
       const cap = makeModel(side, w.hero, i, opts, { captain: 1, tier: A.heroes[w.hero] });
       // a War Beast: its Commander (the Hero of the entry) rides it; the Beast is a model of its own, outside the warband count
-      if (u.warBeast) { const bu = UNITS[u.warBeast], b = makeModel(side, u.warBeast, i, [], { cmd: cap.id }); cap.on = b.id; cap.seat = 0; if (bu.howdah) b.howdah = Object.assign({ wMax: bu.howdah.w }, bu.howdah); if (bu.flags.orcArchers) b.gear.missile = 'orcbow'; const up = opts.filter(o => o && o.beastUp); if (up.length) b.bup = Object.fromEntries(up.map(o => [o.beastUp, 1])); }
+      const beast = beastOf(u, opts);
+      if (beast) { const bu = UNITS[beast], b = makeModel(side, beast, i, [], { cmd: cap.id }); cap.on = b.id; cap.seat = 0; if (bu.howdah) b.howdah = Object.assign({ wMax: bu.howdah.w }, bu.howdah); if (bu.flags.orcArchers) b.gear.missile = 'orcbow'; const up = opts.filter(o => o && o.beastUp); if (up.length) b.bup = Object.fromEntries(up.map(o => [o.beastUp, 1])); }
       // a Siege Engine: the engine (a model that never Activates) and its crew; the Siege Veteran is the warband's Captain
       if (u.siege) {
         const e = makeModel(side, u.siege.unit, i, [], { engine: 1, vet: cap.id }); cap.siegeOf = e.id;
@@ -344,6 +348,7 @@ function buildArmies(roster) {
     }
     // "Legolas & Gimli" (Road to Helm's Deep): with both in the army Gimli starts as a Passenger on Legolas' horse
     if (r.key === 'RH') { const [l, g] = ['legolas', 'gimli'].map(u => G.models.find(m => m.side === side && m.uid === u)); if (l && g && isCav(l)) seatPassenger(l, g); }
+    if (A.toTheKing && G.models.every(m => m.side !== side || (isHero(m) && kwHas(m, 'Infantry') && !isCav(m)))) sd.onlyHeroes = 1;
     sd.start = G.models.filter(m => m.side === side && !m.engine).length + G.models.filter(m => m.side === side && m.pass && m.pass.mid == null).length;
   }
   setupObjectives();

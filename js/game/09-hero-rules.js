@@ -632,7 +632,7 @@ async function afterObstacle(m, run) {
 }
 /* across an Obstacle and now inside a Control Zone: the closest such enemy must be charged, if the rest of the Move allows it */
 function landedFoe(m, run) {
-  if (!run.landed || !m.alive || m.st.atDouble != null || engaged(m)) return null;
+  if (!run.landed || !m.alive || noMarchCharge(m) || engaged(m)) return null;
   return alive(other(m.side)).filter(e => hasCZ(e) && !unseen(m, e) && edge(m, e) < 1 && !czStops(e, m.x, m.z, m)).sort((a, b) => edge(m, a) - edge(m, b)).find(e => chargeSpot(m, e)) || null;
 }
 /* a charge over a Barrier, or at a model in a Doorway, is remembered for as long as both stand where they are */
@@ -818,7 +818,7 @@ async function doCharge(m, e, forAI, pref) {
   if (cried(m)) return flash(`Piercing Cry: ${nm(m)} cannot charge this turn.`);
   if (m.arrived === G.turn) return flash(`${nm(m)} has just risen From the Deep and cannot charge this turn.`);
   if (m.st.atDouble != null && m.st.atDouble !== m.id && flag(m, 'cunningMind') && !m.st.act) { m.st.atDouble = null; log(`Cunning Mind: ${nm(m)} ignores the Heroic March and acts as normal.`, m.side); }
-  if (m.st.atDouble != null) return flash('No charging while At the Double.');
+  if (noMarchCharge(m)) return flash('No charging while At the Double.');
   const mc = mustCharge(m);
   if (mc && mc !== e) { if (forAI || isAI(m.side)) e = mc; else return flash(`${nm(m)} accepted a Heroic Challenge and must charge ${nm(mc)}.`); }
   const lust = mc ? [] : lustTargets(m);
@@ -1014,7 +1014,7 @@ const bzWhy = m => lordsWill(m) ? 'must do his lord’s will' : m.st.mindless ? 
    Returns the enemies he can charge, the nearest first. */
 const hotTemper = m => !!flag(m, 'fieryTemper') && m.kills > 0;   // Fiery Temper (Dáin): once he has killed an enemy
 function forcedCharges(m) {
-  if (!(flag(m, 'recklessCharge') || hotTemper(m) || m.priceGrief || (armyOf(m) === 'RO' && isCav(m)) || (isCav(m) && G.sides[m.side].eorl === G.turn)) || !m.alive || m.st.moved || m.prone || m.fx.hmarch || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || m.st.noMove || m.st.stunned) return [];
+  if (!(flag(m, 'recklessCharge') || hotTemper(m) || m.priceGrief || (armyOf(m) === 'RO' && isCav(m)) || (isCav(m) && G.sides[m.side].eorl === G.turn)) || !m.alive || m.st.moved || m.prone || noMarchCharge(m) || engaged(m) || m.arrived === G.turn || m.st.noMove || m.st.stunned) return [];
   const list = [];
   for (const e of foesOf(m.side)) {
     if (e.ringOn || e.traitor || e.on != null || e.engine || edge(m, e) > moveBudget(m) + .2 || !seesToCharge(m, e)) continue;
@@ -1027,7 +1027,7 @@ function berserkTarget(m) {
   // Unbreakable Bond (Elladan / Elrohir): once the brother is slain, the model must Charge an enemy if it can, and prefers the model that slew him
   const brother = flag(m, 'twin') ? G.models.find(o => o.uid === flag(m, 'twin') && o.side === m.side && !o.alive) : null;
   const bond = !!brother;
-  if (!(flag(m, 'berserk') || bond || m.st.mindless || lordsWill(m)) || !m.alive || m.st.formed || m.st.moved || m.prone || m.st.atDouble != null || engaged(m) || m.arrived === G.turn || cried(m) || m.st.noMove) return null;
+  if (!(flag(m, 'berserk') || bond || m.st.mindless || lordsWill(m)) || !m.alive || m.st.formed || m.st.moved || m.prone || noMarchCharge(m) || engaged(m) || m.arrived === G.turn || cried(m) || m.st.noMove) return null;
   let best = null, killer = null;
   for (const e of foesOf(m.side)) {
     if (e.ringOn || edge(m, e) > moveBudget(m) + .2 || !seesToCharge(m, e)) continue;
