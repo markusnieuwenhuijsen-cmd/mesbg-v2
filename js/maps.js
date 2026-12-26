@@ -15,7 +15,8 @@
                                        (Woodland Creatures ignore woods only)
    trees:    [x, z, look]              trunk blocks movement, crown blocks sight; look 0 pine, 1 broadleaf, 2 dead, 3 snowy pine
    rocks:    [x, z, r, tall]           boulders and crags: impassable, block sight; tall stretches it upwards (default .72)
-   theme:    colours and dressing only, no rules */
+   theme:    colours and dressing only, no rules; cover ('grass', 'city', 'snow', 'mud') picks the
+                                       material of the ground, tuftN and tuft the number and colour of the grass tufts */
 (() => {
   // a small seeded random, so a map always comes out the same
   const rng = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -62,12 +63,12 @@
     trees: [[-17, -13, 0], [-15.3, -10.4, 1], [-13.4, -13.6, 0], [-18.4, -9.8, 1], [-14.8, -16, 0], [-11.8, -11, 1], [-16.8, -15.8, 1], [-12.8, -9, 0]],
     rocks: [[11, 13.5, 1.1], [-9, -6.5, 1.3], [8, -14.5, .9], [19, 2, 1]],
     theme: {
-      ground: '#56693a', blob: [[70, 90, 40], [40, 40, 20], .25], blade: [[.62, 1, .38], 80, 70, .55], flowers: ['#e8dd8c', '#f1efe6', '#c9a0d6', '#e3b45a'],
+      cover: 'grass', tuftN: 2000, tuft: 0x6a8a38, ground: '#56693a', blob: [[70, 90, 40], [40, 40, 20], .25], blade: [[.62, 1, .38], 80, 70, .55], flowers: ['#e8dd8c', '#f1efe6', '#c9a0d6', '#e3b45a'],
       paths: [{ pts: [[2, 24], [9, 12], [-2, 6], [-.5, 3]], col: 'rgba(120,96,62,.55)', w: 1.6 }, { pts: [[-.5, -3], [-3, -9], [6, -14], [3, -24]], col: 'rgba(120,96,62,.55)', w: 1.6 }],
       patches: [{ x: 0, z: 0, r: 8, col: '138,118,84', a: .85 }],
       debris: [{ x: 0, z: 0, rx: [3, 5.4], rz: [2.4, 4.4], n: 30 }],
       bare: [{ x: 0, z: 0, rx: 7, rz: 6 }],
-      grass: 0x4d6a2e, grassN: 1600, bush: 0x3f5a2c, moss: 0x55703c, stone: 0xffffff,
+      grass: 0x4d6a2e, grassN: 600, bush: 0x3f5a2c, moss: 0x55703c, stone: 0xffffff,
       leaves: [[0x2c4a2a, 0x33532f, 0x2a4226], [0x3c5a2a, 0x4a6a32, 0x35502a]], trunk: 0x4b3424,
       light: { hemi: [0xeae4d2, 0x3a2c20, .55], sun: [0xffe2b5, 1.8], fog: [0x140d08, 90, 180] }
     }
@@ -94,10 +95,10 @@
       trees,
       rocks: ptsBoth([[5.5, 4.5, .8], [-21, -2, 1.1], [16, -6, .7]]),
       theme: {
-        ground: '#4c6a31', blob: [[50, 85, 30], [40, 45, 20], .28], blade: [[.55, 1, .32], 80, 75, .6], flowers: ['#f4f1e4', '#e8dd8c', '#9fb7e8', '#f0c4d8'],
+        cover: 'grass', tuftN: 2100, tuft: 0x5f8a34, ground: '#4c6a31', blob: [[50, 85, 30], [40, 45, 20], .28], blade: [[.55, 1, .32], 80, 75, .6], flowers: ['#f4f1e4', '#e8dd8c', '#9fb7e8', '#f0c4d8'],
         paths: [{ pts: [[1, 24], [6, 14], [-2, 8], [0, 1]], col: 'rgba(118,96,60,.5)', w: 1.3 }, { pts: [[0, -1], [2, -8], [-6, -14], [-1, -24]], col: 'rgba(118,96,60,.5)', w: 1.3 }],
         patches: [], debris: [], bare: [],
-        grass: 0x46682a, grassN: 2000, bush: 0x355a26, moss: 0x55703c, stone: 0xb8c4a8, reeds: 0x6b8a3a,
+        grass: 0x46682a, grassN: 700, bush: 0x355a26, moss: 0x55703c, stone: 0xb8c4a8, reeds: 0x6b8a3a,
         leaves: [[0x24442a, 0x2c4d2c, 0x223b22], [0x355a26, 0x416a2c, 0x2f4f24]], trunk: 0x45301f,
         water: 0x2c5a6e,
         light: { hemi: [0xe6ecd6, 0x2c3420, .6], sun: [0xfff0c8, 1.7], fog: [0x0f120b, 90, 180] }
@@ -125,14 +126,14 @@
       trees: ptsBoth([[-9.5, -5, 1], [20, -18, 1]]),
       rocks: ptsBoth([[6.5, -4.5, .7], [-20, -2.5, .8], [1.5, -14.5, .6]]),
       theme: {
-        ground: '#6e6a5c', blob: [[95, 90, 78], [30, 28, 24], .3], blade: [[.7, .9, .5], 70, 60, .35], bladeN: 9000, flowers: ['#d8d0b0', '#c9a0d6'], flowerN: 200,
+        cover: 'city', tuftN: 700, tuft: 0x6f7a44, ground: '#6e6a5c', blob: [[95, 90, 78], [30, 28, 24], .3], blade: [[.7, .9, .5], 70, 60, .35], bladeN: 9000, flowers: ['#d8d0b0', '#c9a0d6'], flowerN: 200,
         paths: [{ pts: [[0, 24], [0, 12], [0, 6], [0, 0]], col: 'rgba(150,142,124,.75)', w: 3.4 }, { pts: [[0, 0], [0, -6], [0, -12], [0, -24]], col: 'rgba(150,142,124,.75)', w: 3.4 },
           { pts: [[-24, 1], [-12, 1], [-6, 0], [0, 0]], col: 'rgba(150,142,124,.6)', w: 2.6 }, { pts: [[0, 0], [6, 0], [12, -1], [24, -1]], col: 'rgba(150,142,124,.6)', w: 2.6 }],
         patches: [{ x: 0, z: 0, r: 5, col: '160,152,132', a: .9 }],
         paving: [{ x: 0, z: 0, r: 4.6 }, { x: 0, z: 14, r: 1.6, len: 20, dir: 'z' }, { x: 0, z: -14, r: 1.6, len: 20, dir: 'z' }],
         debris: objBoth([{ x: -9.5, z: -5, rx: [1, 4.5], rz: [1, 3.5], n: 26 }, { x: 10, z: -14, rx: [1, 4], rz: [1, 3.2], n: 18 }]),
         bare: [{ x: 0, z: 0, rx: 5, rz: 5 }],
-        grass: 0x5f6a3e, grassN: 700, bush: 0x4a5634, moss: 0x5d6b40, stone: 0xd8d2c4, ledgeTop: 0x9c9684,
+        grass: 0x5f6a3e, grassN: 350, bush: 0x4a5634, moss: 0x5d6b40, stone: 0xd8d2c4, ledgeTop: 0x9c9684,
         leaves: [[0x3a4a2c, 0x42522e, 0x34422a], [0x4a5a30, 0x56663a, 0x44522c]], trunk: 0x43362a,
         rubble: 0x8a8476,
         light: { hemi: [0xe2e0d8, 0x3a342c, .6], sun: [0xfff0dc, 1.75], fog: [0x120f0c, 90, 180] }
@@ -155,11 +156,11 @@
       trees: ptsBoth([[-15.5, -12.5, 3], [-16.5, -10.8, 3], [-13, 20, 3], [-6.5, 18.5, 3], [7.5, -5.5, 3]]),
       rocks: crags,
       theme: {
-        ground: '#cfd5db', blob: [[150, 160, 172], [40, 40, 40], .3], blade: [[.9, .85, .6], 120, 60, .35], bladeN: 6000, flowers: [],
+        cover: 'snow', tuftN: 420, tuft: 0xa89c6a, ground: '#bfc7d0', blob: [[150, 160, 172], [40, 40, 40], .3], blade: [[.9, .85, .6], 120, 60, .35], bladeN: 6000, flowers: [],
         paths: [{ pts: [[-2, 24], [3, 14], [-3, 6], [0, 0]], col: 'rgba(118,108,96,.6)', w: 2.2 }, { pts: [[0, 0], [3, -6], [-3, -14], [2, -24]], col: 'rgba(118,108,96,.6)', w: 2.2 }],
         patches: [], debris: objBoth([{ x: -12.5, z: -3, rx: [0, 2.6], rz: [0, 2.6], n: 30 }, { x: -14.5, z: 9.5, rx: [0, 2.2], rz: [0, 2.2], n: 24 }, { x: 5, z: -19.5, rx: [0, 2], rz: [0, 2], n: 20 }]),
         bare: [{ x: 0, z: 0, rx: 30, rz: 30 }],
-        grass: 0x9a9468, grassN: 500, bush: 0x50604a, ledgeTop: 0xdde4ea, moss: 0xe8eef2, stone: 0xaab2bc, snowCaps: 1,
+        grass: 0x9a9468, grassN: 250, bush: 0x50604a, ledgeTop: 0xdde4ea, moss: 0xe8eef2, stone: 0xaab2bc, snowCaps: 1,
         leaves: [[0x22392e, 0x274034, 0x1e3328], [0x22392e, 0x274034, 0x1e3328]], trunk: 0x3d2e24,
         rubble: 0x8e8f90,
         light: { hemi: [0xe4ecf8, 0x4a5464, .7], sun: [0xf2f4ff, 1.6], fog: [0x0e1116, 80, 170] }
@@ -182,10 +183,10 @@
       trees: ptsBoth([[-8.5, -11, 2], [-15, 0, 2], [3.5, -16, 2], [-21.5, -4, 2], [14.2, 11.8, 2], [-2, 10.8, 2]]),
       rocks: ptsBoth([[-6.5, -3.5, .7], [20.5, -11, .9]]),
       theme: {
-        ground: '#4e4c34', blob: [[70, 66, 40], [30, 30, 20], .32], blade: [[.85, .8, .45], 80, 60, .5], flowers: ['#c8c4a0'], flowerN: 150,
+        cover: 'mud', tuftN: 1700, tuft: 0x7f7a42, ground: '#4e4c34', blob: [[70, 66, 40], [30, 30, 20], .32], blade: [[.85, .8, .45], 80, 60, .5], flowers: ['#c8c4a0'], flowerN: 150,
         paths: [{ pts: [[3, 24], [-1, 14], [3, 7], [0, 0]], col: 'rgba(98,84,62,.45)', w: 1.2 }, { pts: [[0, 0], [-3, -7], [1, -14], [-3, -24]], col: 'rgba(98,84,62,.45)', w: 1.2 }],
         patches: [], debris: [], bare: [],
-        grass: 0x7a7444, grassN: 1700, bush: 0x4a4a2c, moss: 0x4e5a34, stone: 0x8a8a7c, reeds: 0x7c7a48,
+        grass: 0x7a7444, grassN: 600, bush: 0x4a4a2c, moss: 0x4e5a34, stone: 0x8a8a7c, reeds: 0x7c7a48,
         leaves: [[0x3a3a2a, 0x3a3a2a, 0x3a3a2a], [0x3a3a2a, 0x3a3a2a, 0x3a3a2a]], trunk: 0x3b342c,
         marsh: 0x1f2a22, wisps: 1,
         light: { hemi: [0xd8dcc8, 0x2c2e22, .55], sun: [0xe0e4d0, 1.25], fog: [0x15170f, 60, 150] }

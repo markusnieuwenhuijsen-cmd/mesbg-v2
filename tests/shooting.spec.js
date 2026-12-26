@@ -129,3 +129,55 @@ test('a low wall partly hiding the target is In The Way: on a 1-3 the shot strik
   expect(await diceLeft(page)).toBe(0);
   expect(await isAlive(page, ORC2)).toBe(false);
 });
+
+test.describe('shooting past a friend: 1 mm between the bases is close enough', () => {
+  const MM = 1 / 25.4;
+  const click = (page, id, x, z) => page.evaluate(async ({ id, x, z }) => { ENGINE.G.phase = 'move'; ENGINE.select(id); await ENGINE.clickAt(null, { x, y: 0, z }); const m = ENGINE.G.models[id]; return { x: m.x, z: m.z, moved: m.st.moved }; }, { id, x, z });
+
+  test('a gap of 1 mm counts as base contact, 3 mm does not', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[BOW, 21, 14 + MM], [MT, 21, 13], [ORC, 21, 4]]);
+    expect((await info(page, BOW, ORC)).err).toBe('');
+    await place(page, [[BOW, 21, 14 + 3 * MM]]);
+    expect((await info(page, BOW, ORC)).err).toBe('a friend is in the way');
+  });
+
+  test('a click just behind a friend puts the archer in contact with him, and he can shoot past', async ({ app }) => {
+    const { page } = app;
+    for (const z of [14.15, 13.87]) {   // a little too far, a little too close
+      await place(page, [[BOW, 21, 16], [MT, 21, 13], [ORC, 21, 4]]);
+      await page.evaluate(id => { ENGINE.G.models[id].st = {}; ENGINE.G.cur = null; ENGINE.G.ver++; }, BOW);
+      const at = await click(page, BOW, 21, z);
+      expect(at.z).toBeCloseTo(14.01, 3);
+      expect((await info(page, BOW, ORC)).err).toBe('');
+    }
+  });
+
+  test('a warrior who steps in front of an archer ends in contact with him', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[BOW, 21, 14], [MT, 21, 10], [ORC, 21, 0]]);
+    expect((await click(page, MT, 21, 12.85)).z).toBeCloseTo(12.99, 3);
+    expect((await info(page, BOW, ORC)).err).toBe('');
+  });
+
+  test('a click farther away, or beside a friend without a missile weapon between them, stays where it is', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[BOW, 21, 16], [MT, 21, 13], [MT2, 17, 16]]);
+    expect((await click(page, BOW, 21, 14.3)).z).toBeCloseTo(14.3, 3);
+    expect((await click(page, MT2, 20, 13.12)).x).toBeCloseTo(20, 3);
+  });
+
+  test('in the deployment a click beside a friend puts the archer in contact too', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[0, 15, 20], [BOW, 21, 22], [MT, 19, 20]]);
+    const z = await page.evaluate(async ({ id }) => { const G = ENGINE.G, m = G.models[id]; G.phase = 'deploy'; G.dep = null; for (const o of G.models) o.undeployed = 0; ENGINE.select(id); await ENGINE.clickAt(null, { x: 19, y: 0, z: 21.1 }); return m.z; }, { id: BOW });
+    expect(z).toBeCloseTo(21.01, 3);
+  });
+
+  test('the step into contact never costs the archer his shot', async ({ app }) => {
+    const { page } = app;
+    await place(page, [[BOW, 21, 17.1], [MT, 21, 13]]);   // half his Move is 3": 14.12 is within it, 14.01 is not
+    const at = await click(page, BOW, 21, 14.12);
+    expect(at.z).toBeCloseTo(14.12, 3); expect(at.moved).toBeLessThanOrEqual(3);
+  });
+});
