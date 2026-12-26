@@ -107,7 +107,9 @@ function statusText(m) {
   const bits = [];
   if (m.prone) bits.push('Prone – choose Stand up when it activates');
   if (engaged(m)) bits.push(m.st.charged ? 'charged into combat' : 'in combat');
-  if (supportingNow(m)) { const f = alive(m.side).find(o => o !== m && engaged(o) && touching(o, m)); bits.push(`supports ${nm(f)} with its spear`); }
+  if (supportingNow(m)) { // a pike in the second rank touches only the friend who Supports with a pike in front of it
+    const by = alive(m.side).filter(o => o !== m && touching(o, m)), f = by.find(engaged) || by.find(o => o.gear.pike && supportingNow(o));
+    bits.push(`supports ${nm(f)} with its ${m.gear.pike ? 'pike' : 'spear'}`); }
   else if (G.phase === 'move' && supportReach(m).length && m.side === G.active) bits.push('can reach a friend in combat to support');
   const Wb = m.gear.missile && MISSILES[m.gear.missile];
   if (Wb && Wb.bow && G.phase === 'move' && m.side === G.active) bits.push(m.st.moved > S(m).mv / 2 + 1e-6 ? 'moved too far to shoot' : `may move up to ${fmt(S(m).mv / 2)} and still shoot`);

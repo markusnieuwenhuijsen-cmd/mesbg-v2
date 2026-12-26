@@ -7,11 +7,8 @@ const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 /* Sample armies of about 500 points */
 const PRESETS = {
   MOTW: [
-    { hero: 'aragorn', opts: [], f: [['w_mt', 'shsp', 3], ['w_mt', 'banner', 1]] },
-    { hero: 'cap_mt', opts: [], f: [['w_mt', 'sh', 4], ['w_mt', 'shsp', 2], ['w_mt', 'bow', 2]] },
-    // The Captain of Rohan wears heavy armour and a shield: as a bare 45-point Hero he was the easiest
-    // Victory Points on the table and the NPC slew him in 34 of 36 test games.
-    { hero: 'cap_rohan', opts: ['heavy', 'sh'], f: [['w_rohan', 'shts', 2]] }
+    { hero: 'aragorn', opts: [], f: [['w_mt', 'shsp', 7], ['w_rohan', 'sh', 8]] },
+    { hero: 'eomer', opts: ['ff', 'sh'], f: [['w_rohan', 'sh', 1]] }
   ],
   KR: [
     { hero: 'eomer', opts: ['ff'], f: [['w_rohan', 'sh', 4]] },
@@ -68,16 +65,18 @@ const PRESETS = {
     { hero: 'cap_da', opts: ['ahorse'], f: [['knight_da', 'ahorse', 8]] }
   ],
   NUM: [
-    { hero: 'elendil', opts: [], f: [['num_w', 'shsp', 6], ['num_w', 'bow', 2]] },
-    { hero: 'isildur', opts: ['horse'], f: [['num_w', 'shsp', 4], ['num_w', 'sh', 3]] }
+    // One Hero of legend and as many Warriors as fit: with Elendil and Isildur both, the line was too thin
+    { hero: 'elendil', opts: [], f: [['num_w', 'shsp', 6], ['num_w', 'sh', 5], ['num_w', 'bow', 2]] },
+    { hero: 'cap_num', opts: [], f: [['num_w', 'shsp', 6], ['num_w', 'sh', 4], ['num_w', 'bow', 1]] }
   ],
   EG: [
     { hero: 'gwaihir', opts: [], f: [['great_eagle', '', 3]] }
   ],
   LL: [
-    { hero: 'galadriel', opts: [], f: [['gal_w', 'guard', 4], ['gal_w', 'bow', 2]] },
-    { hero: 'haldir', opts: ['bow'], f: [['gal_w', 'shsp', 4], ['gal_w', 'bow', 2], ['gal_w', 'banner', 1]] },
-    { hero: 'lor_cap', opts: [], f: [['lor_w', 'wsp', 4], ['lor_w', 'bow', 2], ['lor_w', 'throw', 1]] }
+    // The three brothers, who all fight. Galadriel (125 points, unarmed) made the army too small.
+    { hero: 'haldir', opts: ['bow', 'harm'], f: [['gal_w', 'shsp', 5], ['gal_w', 'bow', 5]] },
+    { hero: 'orophin', opts: [], f: [['guard_gc', null, 6], ['gal_w', 'sh', 5]] },
+    { hero: 'rumil', opts: [], f: [['gal_w', 'shsp', 1]] }
   ],
   LA: [
     { hero: 'elendil', opts: [], f: [['num_w', 'shsp', 6], ['num_w', 'bow', 2]] },
@@ -129,9 +128,9 @@ const PRESETS = {
     { hero: 'grimbeorn', opts: [], f: [['beorning', null, 1]] }
   ],
   MM: [
-    { hero: 'witchking', opts: ['crown'], f: [['mordor_orc', 'sh', 6], ['mordor_orc', 'sp', 4], ['mordor_orc', 'bow', 2]] },
-    { hero: 'wraith_b', opts: ['horse'], f: [['spectre', null, 4]] },
-    { hero: 'mordor_cap', opts: [], f: [['mordor_orc', 'sh', 4], ['mordor_orc', 'sp', 2]] }
+    // A Mordor Troll in place of the second Ringwraith, who was slain in nine out of ten test games
+    { hero: 'witchking', opts: ['crown'], f: [['mordor_troll', null, 1], ['mordor_orc', 'sh', 8], ['mordor_orc', 'sp', 3]] },
+    { hero: 'mordor_cap', opts: [], f: [['spectre', null, 4], ['mordor_orc', 'sh', 6], ['mordor_orc', 'sp', 2]] }
   ],
   BG: [
     { hero: 'troll_chief', opts: [], f: [['morannon_orc', 'shsp', 4], ['mordor_orc', 'sh', 4]] },
