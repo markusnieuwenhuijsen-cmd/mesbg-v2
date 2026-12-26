@@ -92,6 +92,7 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'mountain' && armyOf(m) === 'IH' ? 1   // Long March from the Iron Hills: friendly models are Mountain Dwellers
   : f === 'masterBattle' && armyOf(m) === 'IH' && m.uid === 'dain' ? 5   // "I've always found Thorin the more reasonable of the two..."
   : f === 'bannerRange' && armyOf(m) === 'DE' && ROYAL_BLOOD.includes(m.uid) ? 3   // Royal Bloodlines (Defenders of Erebor): friendly models treat each of the four as a banner
+  : f === 'bannerRange' && armyOf(m) === 'AR' && m.uid === 'thorin_king' ? 6   // The Line of Durin (Assault on Ravenhill)
   : f === 'terror' && U(m).flags.fearsomeCharge && m.st && m.st.charged ? 1   // Fearsome Charge (Dáin)
   : f === 'burly' && m.gear.burly ? 1   // Hearthguard (Khazad-dûm)
   : f === 'fearless' && m.uid === 'dwarf_king' && factionOf(m) === 'Iron Hills' ? 1   // Dwarven Lords
@@ -134,7 +135,7 @@ const kwHas = (m, k) => (k === 'Iron Hills' || k === 'Erebor') && ironToErebor(m
 const slainTheoden = side => G && G.models ? G.models.find(o => o.side === side && o.uid === 'theoden' && !o.alive && o.slain) : null;
 function outnumbered(m) {
   if (!G || G.phase !== 'fight' || !G.fights) return false;
-  const f = G.fights.find(x => x[m.side] && x[m.side].includes(m.id)); if (!f) return false;
+  const mine = x => x[m.side] && x[m.side].includes(m.id), f = G.fights.find(x => !x.done && mine(x)) || G.fights.find(mine); if (!f) return false;   // after a Heroic Combat he may be in a second one
   const n = side => f[side].filter(i => G.models[i].alive).length;
   return n(other(m.side)) > n(m.side);
 }
@@ -148,6 +149,8 @@ function hatredOf(w, t) {
 const orcTime = w => kwHas(w, 'Mordor Orc') && G.sides[w.side] && G.sides[w.side].orcTime === G.turn && alive(w.side).some(g => flag(g, 'timeOfOrc') && edge(g, w) <= 12);
 function S(m) {
   const u = U(m); let [mv, f, sh, s, d, a, w, c, i] = u.stats;
+  if (armyOf(m) === 'AR') { if (m.uid === 'legolas_mw') { f = 7; a = 3; } if (m.uid === 'kili_ch' || m.uid === 'fili_ch') a = 3; }   // Heroes of Mirkwood, The Line of Durin (Assault on Ravenhill)
+  if (kiliLost(m)) { s = 5; d = 4; }   // Vengeful Fury (Tauriel)
   if (m.fx && m.fx.smoked) f = Math.ceil(f / 2);   // Smoke Bombs: Fight halved until the End Phase (rounded up, as for the invisible halving in topF)
   if (armyOf(m) === 'COR' && m.general && m.uid === 'corsair_captain') { a = 3; w = 3; }   // The Fleetmaster (Corsair Fleets): Attacks and Wounds 3
   if (passOn(m) && m.pass.uid !== 'pippin') a = 3;   // Éowyn while Merry rides with her, Legolas while Gimli rides with him
@@ -196,6 +199,7 @@ function S(m) {
   if (m.fx.essence) { if (m.fx.essence === 'f') f += 1; if (m.fx.essence === 's') s += 1; if (m.fx.essence === 'a') a += 1; }   // Essence Leech
   if (u.flags.brawler && outnumbered(m)) a = Math.max(a, 3);   // Orcish Brawler
   if (u.flags.axeMastery && outnumbered(m)) a = Math.max(a, 4);   // Axe Mastery (Gloin)
+  a += bladeMistress(m);   // Blade Mistress (Tauriel)
   if (goodSort(m)) a = Math.max(a, 3);   // A Good Sort (Dori)
   if (u.flags.sweeterMeats && G && G.models && G.models.some(o => o.alive && o.side !== m.side && touching(o, m) && ['Man', 'Elf', 'Dwarf', 'Hobbit'].some(k => kwHas(o, k)))) a += 1;
   // Legions of Mordor
@@ -263,7 +267,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   if (u.banner) gear.banner = 1;   // the Golden Throne, the Serpent Banner
   if (u.pike && !gear.noPike) { gear.spear = 1; gear.pike = 1; }
   if (u.cloak) gear.cloak = 1;
-  for (const k of ['oakenshield', 'grasper', 'ringDurin']) if (u[k]) gear[k] = 1;   // wargear a Dwarf Hero always carries
+  for (const k of ['oakenshield', 'grasper', 'ringDurin', 'sting', 'mithril']) if (u[k]) gear[k] = 1;   // wargear a Hero always carries
   if (u.cavalry) mount = { key: u.cavalry, w: 1, alive: 1, F: 0 };
   return { gear, mount };
 }
@@ -277,6 +281,7 @@ function makeModel(side, uid, wb, gearOpts, extra = {}) {
     freeM: 0, freeW: 0, gear, mount, staff: u.flags.staffOfPower || (uid === 'gandalf_white' && G.sides && G.sides[side] && G.sides[side].key !== 'MOTW') ? 1 : 0, kills: 0, lost: 0, st: {}, fx: {}
   }, extra);
   if (ux.length) m.ux = ux;
+  if (u.missileIn && u.missileIn[armyOf(m)]) gear.missile = u.missileIn[armyOf(m)];   // Throwing Stones (Bilbo, Assault on Ravenhill)
   if (gearOpts.some(o => o && o.noStaff)) m.staff = 0;
   if (u.hero && armyOf(m) === 'BF') { gear.cloak = 1; if (uid === 'gimli') m.locks = 3; }   // Shielded from Unfriendly Eyes; Galadriel's locks: three re-rolls
   if (u.flags.marauder) { m.w = m.wMax = 3; m.gob = { sh: 1, bows: 2 }; }

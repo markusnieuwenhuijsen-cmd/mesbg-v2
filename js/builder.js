@@ -67,6 +67,10 @@ const PRESETS = {
   TC: [
     { hero: 'thorin', opts: ['orcrist', 'oak'], f: [['balin', '', 1], ['dwalin', '', 1], ['gloin', '', 1], ['fili', '', 1], ['kili', '', 1], ['bofur', '', 1]] }
   ],
+  // Assault on Ravenhill: one Warband, all of it Heroes
+  AR: [
+    { hero: 'thorin_king', opts: [], f: [['dwalin_ch', '', 1], ['fili_ch', '', 1], ['kili_ch', '', 1], ['legolas_mw', 'orcrist', 1]] }
+  ],
   ER: [
     { hero: 'thorin_king', opts: ['orcrist'], f: [] },
     { hero: 'dwalin_ch', opts: [], f: [] },
@@ -366,7 +370,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let pts = 0, models = 0, warriors = 0, bows = 0, throws = 0, cav = 0, eagles = 0;
   const seen = {};
   // lists whose General is fixed: Minas Morgul (the Witch-king), The Black Gate (a Mordor Troll Chieftain, a Hero of Valour)
-  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
+  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
   wbs.forEach(w => {
     const u = UNITS[w.hero], tier = (A.genTier && w === fixedGen && A.genTier[w.hero]) || A.heroes[w.hero];
     pts += heroPts(w); models += 1 + entryModels(w);
@@ -460,6 +464,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (wbs.filter(w => w.hero === 'king_men').length !== 1) err.push('Fields of Celebrant must include exactly one King of Men (Gondor).');
   }
   if (key === 'RM' && !fixedGen) err.push('Reclamation of Moria must include Balin, who is always the General.');
+  if (key === 'AR' && !fixedGen) err.push('Assault on Ravenhill must include Thorin, who is always the General.');
   if (key === 'IH' && !fixedGen) err.push('The Iron Hills must include Dáin Ironfoot, who is always the General.');
   if (key === 'IH' && wbs.some(w => w.hero === 'murin') && !wbs.some(w => w.hero === 'drar')) warn.push('Drár comes along with Múrin for free: add him as a warband of his own.');
   if (key === 'BF' && !fixedGen) err.push('Breaking of the Fellowship must include Aragorn (Strider), who is always the General.');
