@@ -167,6 +167,7 @@ function heroicCost(m, h) { if (qualityFree(m, h)) return 0; if (h === 'Heroic M
 function canDeclare(m, h, phase) {
   if (!m.alive || !isHero(m) || m.fx.transfix || m.st.knocked || corrupted(m)) return false;
   if (!(UNIVERSAL.includes(h) || U(m).heroics.includes(h))) return false;
+  if (h === 'Heroic Combat' && flag(m, 'chariot')) return false;   // a Hero who rides a Chariot cannot declare it (Rules Manual p.101)
   if (might(m) < heroicCost(m, h) && !rightHandOK(m, h)) return false;
   if (phase === 'move' && ['Heroic Move', 'Heroic March'].includes(h) && engaged(m)) return false;
   if (h === 'Heroic Shoot') return phase === 'shoot' && !engaged(m) && (!shootBar(m) || (!m.ringOn && looseList(m).length > 0));   // only offered when it lets somebody shoot

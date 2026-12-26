@@ -34,7 +34,7 @@ function backLineOk(m, x0, z0, x1, z1) {
 const clearOfFoes = (m, x, z) => !alive(other(m.side)).some(e => !kin(m, e) && Math.hypot(x - e.x, z - e.z) - e.r - m.r <= .06);
 // where a friend standing in the way can step to, the least distance it must, so the loser's line is open
 /* Make Way (Rules Manual p.51): up to 1", also when Prone; not when Engaged or kept from moving. Barge: up to the full 3" */
-const canMakeWay = o => !engaged(o) && o.on == null && !o.engine && !flag(o, 'warBeast') && !o.fx.transfix && !o.paralysed && !o.st.knocked;
+const canMakeWay = o => !engaged(o) && o.on == null && !o.engine && !flag(o, 'warBeast') && !flag(o, 'chariot') && !o.fx.transfix && !o.paralysed && !o.st.knocked;
 function makeWaySpot(o, l, x1, z1, taken, max = 1) {
   const dx = x1 - l.x, dz = z1 - l.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
   const dirs = [[-uz, ux], [uz, -ux], [ux, uz]];
@@ -518,7 +518,7 @@ function cutsRect(w, x0, z0, x1, z1) {
    a ledge does the same for whoever stands at its edge, unless it is taller than the attacker (then he cannot be charged from below). */
 const barrierFor = (m, h) => h >= m.height / 2 - 1e-6;
 const atWall = (e, w) => { const dx = Math.max(w[0] - e.x, 0, e.x - w[2]), dz = Math.max(w[1] - e.z, 0, e.z - w[3]); const d = Math.hypot(dx, dz); return d > 0 && d <= e.r + .12; };
-const canDefend = e => e.alive && !e.prone && e.on == null && !e.engine && !flag(e, 'warBeast');
+const canDefend = e => e.alive && !e.prone && e.on == null && !e.engine && !flag(e, 'warBeast') && !flag(e, 'chariot');
 const defendsWall = (e, w, m) => canDefend(e) && barrierFor(m, w[4]) && e.height * .88 > w[4] && atWall(e, w);
 function defendsLedge(e, m) {   // the ledge on whose edge e stands above m, or null
   if (!LEDGES.length || !canDefend(e)) return null;

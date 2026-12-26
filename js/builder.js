@@ -6,6 +6,10 @@ const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 
 /* Sample armies of about 500 points */
 const PRESETS = {
+  IH: [
+    { hero: 'dain', opts: [], f: [['iron_hills_warrior', 'shsp', 8], ['iron_hills_warrior', 'mattock', 4]] },
+    { hero: 'iron_hills_captain', opts: [], f: [['iron_hills_goat_rider', '', 4], ['iron_hills_warrior', 'xbow', 3]] }
+  ],
   MOTW: [
     { hero: 'aragorn', opts: [], f: [['w_mt', 'shsp', 7], ['w_rohan', 'sh', 8]] },
     { hero: 'eomer', opts: ['ff', 'sh'], f: [['w_rohan', 'sh', 1]] }
@@ -324,7 +328,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let pts = 0, models = 0, warriors = 0, bows = 0, throws = 0, cav = 0, eagles = 0;
   const seen = {};
   // lists whose General is fixed: Minas Morgul (the Witch-king), The Black Gate (a Mordor Troll Chieftain, a Hero of Valour)
-  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
+  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', IH: 'dain' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
   wbs.forEach(w => {
     const u = UNITS[w.hero], tier = (A.genTier && w === fixedGen && A.genTier[w.hero]) || A.heroes[w.hero];
     pts += heroPts(w); models += 1 + entryModels(w.hero);
@@ -336,6 +340,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (w.opts.includes('pippin')) { models++; if (!w.opts.includes('sfax')) err.push('Pippin can only come along if Gandalf rides Shadowfax.'); }
     if (u.companion) { models++; seen[u.companion] = 1; }
     for (const id of w.opts) { const o = optOf(w.hero, id); if (o && o.notWith && wbs.some(x => o.notWith.includes(x.hero))) err.push(`${u.name.split(',')[0]} cannot take ${o.naam} if the army includes ${o.notWith.map(h => UNITS[h].name.split(',')[0]).join(' or ')}.`); }
+    if (u.with && !wbs.some(x => x.hero === u.with)) err.push(`${hName(w.hero)} may only be taken together with ${hName(u.with)}.`);
     if (u.legacy && !R.legacy) err.push(`${hName(w.hero)} is a Legacy model; switch on Legacy models or remove ${u.siege || u.warBeast ? 'it' : 'him'}.`);
     const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = maxFol(w.hero, tier);
     if (u.howdahCrew && !u.outside && n > 12) err.push(`The Howdah of ${hName(w.hero)} holds at most 12 Haradrim Warriors.`);
@@ -403,6 +408,8 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (!fixedGen) err.push('Fields of Celebrant must include Eorl the Young, who is always the General.');
     if (wbs.filter(w => w.hero === 'king_men').length !== 1) err.push('Fields of Celebrant must include exactly one King of Men (Gondor).');
   }
+  if (key === 'IH' && !fixedGen) err.push('The Iron Hills must include Dáin Ironfoot, who is always the General.');
+  if (key === 'IH' && wbs.some(w => w.hero === 'murin') && !wbs.some(w => w.hero === 'drar')) warn.push('Drár comes along with Múrin for free: add him as a warband of his own.');
   if (key === 'BF' && !fixedGen) err.push('Breaking of the Fellowship must include Aragorn (Strider), who is always the General.');
   if (key === 'MM' && !fixedGen) err.push('Minas Morgul must include the Witch-king of Angmar, who is always the General.');
   // Army of the Great Eye: the General must be a Ringwraith (the highest Heroic Tier among them)
@@ -464,7 +471,7 @@ function drawSide(side) {
   const key = R.lists[side], A = ARMY[key], wbs = R.sides[side], c = check(side);
   const box = $(side === 'good' ? 'buildGood' : 'buildEvil');
   const taken = new Set(wbs.flatMap(w => [w.hero, UNITS[w.hero].companion, ...w.f.map(f => f.uid)]));
-  const heroOpts = Object.entries(A.heroes).filter(([h]) => !UNITS[h].companionOnly && !(UNITS[h].unique && taken.has(h)) && (R.legacy || !UNITS[h].legacy))
+  const heroOpts = Object.entries(A.heroes).filter(([h]) => !UNITS[h].companionOnly && !(UNITS[h].unique && taken.has(h)) && (!UNITS[h].with || taken.has(UNITS[h].with)) && (R.legacy || !UNITS[h].legacy))
     .map(([h, t]) => `<option value="${h}">${esc(hName(h))}${UNITS[h].companion ? ' & ' + esc(UNITS[UNITS[h].companion].name) : ''} – ${UNITS[h].pts} pts (${TIERS[t].naam})${UNITS[h].legacy ? ' · Legacy' : ''}</option>`).join('');
   const who = online() ? 'You' : R.mode === 'npc' ? (R.you === side ? 'You' : 'The NPC') : side === 'good' ? 'Player 1' : 'Player 2';
   const look = armyLook(key);
