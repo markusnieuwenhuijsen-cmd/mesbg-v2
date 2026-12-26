@@ -40,3 +40,17 @@ test('a model not yet deployed does not make a tree fade', async ({ page }) => {
   const faded = await page.evaluate(ti => ENGINE.TREE_FADE[ti].faded, ti);
   expect(faded).toBe(false);
 });
+
+test('zoomed out, a model under the leaves shows too, with a stump where the tree stands; the eye view keeps the tree', async ({ page }) => {
+  const { ti } = await setupWithTree(page);
+  const look = () => page.evaluate(ti => { const t = ENGINE.TREE_FADE[ti]; return { faded: t.faded, stump: t.stump.visible, leaves: t.parts.fair.every(o => o.visible) }; }, ti);
+  // from high above only the leaves lie over the model, right beside the trunk
+  await page.evaluate(() => {
+    const m = ENGINE.G.models.find(q => q.alive && q.side === 'good'); m.x = -12; m.z = 14.2; ENGINE.snap(m); ENGINE.G.ver++; ENGINE.refresh();
+    ENGINE.cam.controls.target.set(0, 0, 2); ENGINE.camera.position.set(0, 45, 40); ENGINE.cam.controls.update();
+  });
+  await expect.poll(look).toEqual({ faded: true, stump: true, leaves: false });
+  await page.evaluate(() => { ENGINE.select(ENGINE.G.models.find(q => q.alive && q.side === 'good').id); document.getElementById('tEye').click(); });
+  await page.evaluate(() => { const c = ENGINE.camera; c.position.set(-12, 1.2, 22); c.lookAt(-12, 1, 12); });
+  await expect.poll(look).toEqual({ faded: false, stump: false, leaves: true });
+});

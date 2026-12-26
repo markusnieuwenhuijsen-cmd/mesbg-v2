@@ -32,6 +32,18 @@ test('grass is folded away under a base and comes back when the model has left',
   expect(r.after).toBe(r.before);
 });
 
+test('a bush in the woods makes room for a model beside it, also when it does not touch the base', async ({ app }) => {
+  const { page } = app;
+  await startSmall(page, { map: 'forest' });
+  const r = await page.evaluate(() => {
+    const near = d => terrG.children.filter(o => o.isInstancedMesh && o.castShadow).map(o => {
+      const a = o.instanceMatrix.array, x = a[12], z = a[14]; SCENERY.trample([{ x: x + d, z, r: .5 }]); const y = a[13]; SCENERY.trample([]); return y; });
+    return { beside: Math.min(...near(.8)), away: Math.min(...near(1.2)) };
+  });
+  expect(r.beside).toBeLessThan(-1);
+  expect(r.away).toBeGreaterThan(-1);
+});
+
 test.describe('drawn', () => {
   test.use({ render: true, viewport: { width: 320, height: 200 } });
   test('every battlefield draws without an error in a shader, and shadows follow a change of the battle', async ({ app }) => {

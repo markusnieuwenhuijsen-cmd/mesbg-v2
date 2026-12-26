@@ -89,6 +89,8 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : (f === 'woodland' || f === 'mountain') && armyOf(m) === 'FP' ? 1   // Traverse the Wilderness: Woodland Creature and Mountain Dweller
   : f === 'generalHunter' && m.uid === 'lurtz' && armyOf(m) === 'LS' ? 1
   : f === 'generalHunter' && m.general && (U(m).flags.tribalKing || (armyOf(m) === 'NUM' && U(m).unique)) ? 1   // The Line of Kings (Numenor): the Unique General gains General Hunter
+  : f === 'fearless' && m.uid === 'dwarf_king' && factionOf(m) === 'Iron Hills' ? 1   // Dwarven Lords
+  : f === 'ancientEnemies' && m.uid === 'dwarf_king' && factionOf(m) === 'Erebor' ? 'Orc'   // Dwarven Lords
   : f === 'resistMagic' && m.on != null && G.models[m.on] && sigilsOn(G.models[m.on]) ? 1 : undefined);
 const eaglesComing = m => ['EG', 'RA'].includes(armyOf(m));   // the armies with "The Eagles are Coming!"
 /* Gifts of Galadriel (Breaking of the Fellowship): is this one of the named members, in that army? */
@@ -112,7 +114,9 @@ function armyResist(m) {
 }
 /* Relentless March (Lurtz's Scouts: every model) and "Their pace has quickened" (Uglúk's Scouts: Uruk-hai): Move 8" and Woodland Creature */
 const scoutMarch = m => armyOf(m) === 'LS' || (armyOf(m) === 'US' && U(m).kw.includes('Uruk-hai'));
-const kwHas = (m, k) => U(m).kw.includes(k);
+/* factionIn: a unit whose Faction depends on the army it is in (Dwarven Lords: the Dwarf King) */
+const factionOf = m => (U(m).factionIn || {})[armyOf(m)];
+const kwHas = (m, k) => U(m).kw.includes(k) || (!!U(m).factionIn && factionOf(m) === k);
 
 /* outnumbered in its Combat (Rules Manual: Supporting models never count) */
 const slainTheoden = side => G && G.models ? G.models.find(o => o.side === side && o.uid === 'theoden' && !o.alive && o.slain) : null;
@@ -171,7 +175,7 @@ function S(m) {
   if (m.gear.scythe) a += 1;   // Scythe Gauntlets (Gundabad Troll): 4 Attacks
   // Army of the Great Eye heroes
   if (u.flags.darkLord && G && G.models && G.models.some(o => o.alive && o.side === m.side && kwHas(o, 'Ringwraith'))) c = Math.min(c, 4);   // "For the Dark Lord!"
-  if (G && G.sides && G.sides[m.side] && G.sides[m.side].toArms === G.turn && u.kw.includes('Erebor') && G.models.some(o => o.alive && o.side === m.side && U(o).flags.toArms && (o === m || edge(o, m) <= 3))) s += 1;   // To Arms! (young Thorin)
+  if (G && G.sides && G.sides[m.side] && G.sides[m.side].toArms === G.turn && kwHas(m, 'Erebor') && G.models.some(o => o.alive && o.side === m.side && U(o).flags.toArms && (o === m || edge(o, m) <= 3))) s += 1;   // To Arms! (young Thorin)
   if (m.st.furyLow) f = Math.max(1, f - m.st.furyLow);   // Dwarven Fury: he rolled a 1
   if (m.st.reckless) { d -= 1; s += 1; }   // Reckless Fighter
   if (m.fx.mimic) { f = Math.max(f, m.fx.mimic.f); a = Math.max(a, m.fx.mimic.a); s = Math.max(s, m.fx.mimic.s); }   // Combat Mimicry

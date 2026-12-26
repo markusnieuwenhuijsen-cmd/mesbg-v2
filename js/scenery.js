@@ -194,7 +194,7 @@
     for (let i = 0; i < 6; i++) { const a = i * 1.0472, at = (t, d, h) => new V3(Math.cos(a + t) * d, h, Math.sin(a + t) * d + .01); P.tri(at(0, 0, .185), at(-.42, .042, .205), at(.42, .042, .205), up, up, up, u, u, u, y, w, w); }
     return P.geometry();
   }
-  /* no blade of grass grows through the base of a model: tufts under one are folded away until it moves on */
+  /* no blade of grass grows through the base of a model: tufts under one are folded away until it moves on (bushes keep some more room, so they do not hide it) */
   let meadow = [], trod = 0;
   function trample(models) {
     let sig = meadow.length; for (const m of models) sig = (sig * 31 + Math.round(m.x * 64) * 7 + Math.round(m.z * 64)) | 0;
@@ -203,7 +203,7 @@
       const a = f.im.instanceMatrix.array; let changed = false;
       for (let i = 0; i < f.im.count; i++) {
         const x = f.home[i * 16 + 12], z = f.home[i * 16 + 14]; let under = false;
-        for (const m of models) { const dx = x - m.x, dz = z - m.z, r = m.r + .06; if (dx * dx + dz * dz < r * r) { under = true; break; } }
+        for (const m of models) { const dx = x - m.x, dz = z - m.z, r = m.r + f.room; if (dx * dx + dz * dz < r * r) { under = true; break; } }
         const y = under ? -9 : f.home[i * 16 + 13]; if (a[i * 16 + 13] !== y) { a[i * 16 + 13] = y; changed = true; }
       }
       if (changed) f.im.instanceMatrix.needsUpdate = true;
@@ -416,7 +416,7 @@
   window.SCENERY = {
     crown, pine, limbs, twigs, bushGeo, tuftGeo, reedGeo, grassMat, bushMat, masonry, barricade, rocks, water, flowerGeo, trample, barkTex, dome, melt, snowfall, barkMat,
     land(mesh, cover) { mesh.material.map = landTex(cover); mesh.material.needsUpdate = true; const c = (LANDS[cover] || LANDS.grass).haze; haze.value.setRGB(...[1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255)); return c; },
-    grows(im) { meadow.push({ im, home: im.instanceMatrix.array.slice() }); return im; }, mown() { meadow = []; },
+    grows(im, room = .06) { meadow.push({ im, room, home: im.instanceMatrix.array.slice() }); return im; }, mown() { meadow = []; },
     tick(now) { if (!still) time.value = now / 1000 % 3600; }
   };
 })();

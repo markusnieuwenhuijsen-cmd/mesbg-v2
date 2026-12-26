@@ -6,7 +6,7 @@ const wb = (h, opts = [], f = []) => ({ hero: h, opts, f });
 const one = (uid, opt = '', n = 1) => ({ uid, opt, n });
 const SIDES = {
   good: { key: 'AT', gen: 'Thrór, King Under the Mountain', warbands: [wb('thror', [], [one('grim_w', 'guardian'), one('grim_w'), one('erebor_w', 'shsp'), one('erebor_w', 'sh'), one('erebor_w')]),
-    wb('thrain'), wb('young_thorin'), wb('young_balin'), wb('young_dwalin'), wb('erebor_cap'), wb('grim_cap')] },
+    wb('thrain'), wb('young_thorin'), wb('young_balin'), wb('young_dwalin'), wb('erebor_cap'), wb('grim_cap'), wb('dwarf_king')] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [wb('orc_cap', [], [one('orc_w', '', 3)])] }
 };
 /* everyone far apart; at() puts one model on its spot */
@@ -22,7 +22,7 @@ test('units, points, Heroic tiers, options and stats', async ({ app }) => {
   const r = await app.page.evaluate(() => {
     const A = ARMY.AT, units = {};
     for (const k of Object.keys(A.heroes).concat(A.warriors)) {
-      const u = UNITS[k]; if (k === 'dwarf_king') continue;   // shared with the other Dwarf lists, tested with them
+      const u = UNITS[k];
       units[k] = [u.pts, A.heroes[k] || '', u.stats.join(), (u.mwf || []).join(), u.opts.map(x => x.id + x.pts).join(), u.heroics ? u.heroics.map(h => h.replace('Heroic ', '')).join() : ''].join('|');
     }
     return { units, guardian: UNITS.grim_w.opts[0].up.stats.join() };
@@ -34,6 +34,7 @@ test('units, points, Heroic tiers, options and stats', async ({ app }) => {
       young_thorin: '110|valour|5,6,4,4,8,3,3,4,5|3,3,3||Challenge,Defence,Strength,Strike',
       young_balin: '60|valour|5,5,4,4,6,2,2,4,4|2,3,2||Defence,Resolve',
       young_dwalin: '90|valour|5,6,4,5,6,2,2,4,5|2,2,2||Challenge,Strength',
+      dwarf_king: '85|valour|5,6,4,4,8,2,2,4,4|2,2,2|tw0|March,Resolve',
       erebor_cap: '75|fortitude|5,5,4,4,7,3,2,5,6|2,1,1||March',
       grim_cap: '80|fortitude|5,5,4,4,8,2,2,5,5|2,1,1||March',
       erebor_w: '9||5,4,4,3,6,1,1,6,7||sh1,sp1,shsp2|',
@@ -114,6 +115,7 @@ test('To Arms!: once per game, +1 Strength for Erebor models within 3″ until t
   await page.locator('#modal [data-v="y"]').click(); await page.evaluate(() => window.__a);
   expect(await s()).toEqual([5, 4, 4]);
   await page.evaluate(() => { at('grim_w', -3, 5); }); expect(await s()).toEqual([5, 4, 5]);   // an aura: who comes near has it too
+  expect(await page.evaluate(() => { at('dwarf_king', 0, 8); return ENGINE.S(g('dwarf_king')).s; })).toBe(5);   // Dwarven Lords: he is of Erebor here
   await page.evaluate(() => { ENGINE.G.turn++; ENGINE.G.ver++; }); expect(await s()).toEqual([4, 3, 4]);
   await page.evaluate(() => { const m = g('young_thorin'); ENGINE.G.cur = null; m.st = {}; return ENGINE.beginActivation(m); });   // no second question: it would hang here
   expect(await s()).toEqual([4, 3, 4]); expect(errors).toEqual([]);

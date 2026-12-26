@@ -1,6 +1,6 @@
 /* War Table – Army of Thrór (army list). Profiles, points, options, Heroic tiers and army rules from Tabletop Admiral
    (game data 2026.12.23.00, faction "Army of Thror"). Rule texts are TTA's own definitions.
-   Most of these units also belong to the list Erebor & Dale. The young Thorin, Balin and Dwalin are not those of Thorin's Company: their profiles differ.
+   The Dwarf King is in js/data-dwarves.js; the lists share him. Most of these units also belong to the list Erebor & Dale. The young Thorin, Balin and Dwalin are not those of Thorin's Company: their profiles differ.
    Stats are [Move, Fight, Shoot, Strength, Defence, Attacks, Wounds, Courage, Intelligence]; mwf = [Might, Will, Fate]. */
 Object.assign(UNITS, {
   thror: { name: 'Thrór, King Under the Mountain', side: 'good', hero: 1, unique: 1, pts: 130, base: 25, shieldBase: 1, ringDurin: 1,
@@ -55,7 +55,7 @@ Object.assign(UNITS, {
 Object.assign(ARMY, {
   AT: {
     naam: 'Army of Thrór', side: 'good',
-    heroes: { thror: 'legend', thrain: 'valour', young_thorin: 'valour', young_dwalin: 'valour', young_balin: 'valour', erebor_cap: 'fortitude', grim_cap: 'fortitude' },
+    heroes: { thror: 'legend', thrain: 'valour', young_thorin: 'valour', young_dwalin: 'valour', young_balin: 'valour', dwarf_king: 'valour', erebor_cap: 'fortitude', grim_cap: 'fortitude' },
     warriors: ['erebor_w', 'grim_w'],
     regels: [
       ['Thrór ruled with utter surety, never doubting his house would endure', 'Friendly Erebor models treat Thrór as a banner with a range of 6″.'],
