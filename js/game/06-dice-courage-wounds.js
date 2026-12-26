@@ -306,6 +306,7 @@ async function woundRoll(o) {
   }
   if (o.strike && o.src && o.src.uid === 'azog' && armyOf(o.src) === 'GUN' && kwHas(tgt, 'Erebor')) o.failReroll = true;   // "Here ends your filthy bloodline!"
   if (o.strike && o.src && o.src.side !== tgt.side && willingHeart(o.src)) o.natReroll = true;   // “Loyalty, honour, a willing heart” (Thorin)
+  if (o.strike && o.src && o.src.side !== tgt.side && toTheKing(o.src)) o.natReroll = true;   // “To the King!” (Erebor Reclaimed)
   if (o.strike && o.src && gifted(o.src, 'merry_fp', 'pippin_fp')) o.failReroll = true;   // Daggers of the Noldorin
   // Protect the little ones!: Boromir re-rolls failed To Wound rolls in Strikes within 3" of a friendly Fellowship Hobbit
   if (o.strike && o.src && o.src.uid === 'boromir' && hobbitNear(o.src)) o.failReroll = true;
