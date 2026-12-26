@@ -102,9 +102,10 @@ function blankDie(side) {
    Online each player clicks for his own dice, one after the other. View > "Ask before I roll dice" switches the question off for that player only. */
 let peerAsks = true;   // online, on the host: the choice of the other player
 const asksRoll = side => !isAI(side) && (NET && side === peerSide() ? peerAsks : UI.askRoll !== false);
+/* who must click before a roll of this side (nobody in a fast game, in training or in most tests) */
+const gateFor = side => FAST || !G || G.training || window.WT_TEST_ROLL === 'auto' ? [] : ['good', 'evil'].filter(s => (side === 'any' || s === side) && asksRoll(s));
 async function rollGate(groups, side, title, opt = {}) {
-  const who = ['good', 'evil'].filter(s => (side === 'any' || s === side) && asksRoll(s));
-  if (!who.length || FAST || !G || G.training || window.WT_TEST_ROLL === 'auto') return;
+  const who = gateFor(side); if (!who.length) return;
   if (groups) { const done = groups.rolled || (groups.rolled = {}); if (done[side]) return; done[side] = 1; }
   if (NET && who.length > 1 && !opt.shared) { for (const s of who) await rollGate(null, s, title, opt); return; }
   const was = busy, dice = side === 'any' ? ['good', 'evil'] : Array(Math.max(1, Math.min(6, opt.n || 1))).fill(side);
