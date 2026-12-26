@@ -558,6 +558,8 @@ async function rappelDown(m, x, z) {
 }
 /* The Jump and Climb Tests along a path (Rules Manual p.32-34): 1 - he fails and his Activation ends (a climber falls Prone);
    2-5 - he gets across and stops there; 6 - he carries on. Returns the path he really follows. */
+/* Mountain Dweller: of its own, from the army, or as a Moria Goblin of Moria (Skittering Warriors) */
+const mountainDweller = m => !!flag(m, 'mountain') || (mGoblin(m) && G.sides[m.side].key === 'MO');
 async function obstacleTests(m, pts, charging) {
   const res = { pts, stop: 0, landed: 0, fell: 0, why: '' }, s = samples(pts), cs = crossings(m, pts, s);
   if (!cs.length) return res;
@@ -565,7 +567,7 @@ async function obstacleTests(m, pts, charging) {
   if (skipsTests(m)) return res;
   const cut = j => pts.slice(0, s[j].i).concat([[s[j].x, s[j].z]]), groups = [];
   const bonus = (flag(m, 'supremeAgility') ? 2 : 0) + (flag(m, 'caveDweller') ? 1 : 0), why = [flag(m, 'supremeAgility') && '+2 Supreme Agility', flag(m, 'caveDweller') && '+1 Cave Dweller'].filter(Boolean).join(', ');
-  const mtn = flag(m, 'mountain') || (mGoblin(m) && G.sides[m.side].key === 'MO');
+  const mtn = mountainDweller(m);
   for (const c of cs) {
     const T = c.kind === 'jump' ? 'Jump Test' : 'Climb Test', over = c.what === 'ledge' ? (c.down ? 'down the ledge' : 'up the ledge') : 'over the ' + c.what;
     await rollGate(groups, m.side, T, { text: `${nm(m)} ${over}: 1 fails, 2-5 across and stops, 6 carries on` });

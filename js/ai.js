@@ -772,7 +772,8 @@ function combatOptions(side, ours, theirs, f) {
   const foeD = Math.min(...theirs.map(o => x.partD(o, 'rider')));
   for (const m of ours) {
     const t = x.mType(m);
-    if (t === 'hah' && x.flag(m, 'burly')) out['two' + m.id] = true; // Burly: two-handed costs nothing on the Duel roll
+    if (t === 'hah' && m.gear.grasper) { /* Dwalin: the extra Attack of Grasper & Keeper is worth more than +1 To Wound */ }
+    else if (t === 'hah' && x.flag(m, 'burly')) out['two' + m.id] = true; // Burly: two-handed costs nothing on the Duel roll
     else if (t === 'hah' && !x.U(m).flags.bane && theirs.some(o => x.kwHas(o, x.baneOf(m)))) { }   // Aragorn's Elven dagger does D3 Wounds to an Uruk-hai: he keeps to one hand
     else if (t === 'hah' && pWin > .62 && pW(strengthOf(m), foeD) < .5) out['two' + m.id] = true;
     if (t === 'gimli' && pW(x.S(m).s, foeD) <= 1 / 3) out['gim' + m.id] = '2h';
@@ -835,6 +836,27 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     const t = struck.filter(o => o.alive).sort((a, b) => hit(b, 4, 1) - hit(a, 4, 1))[0]; if (!t) return null;
     const own = Math.max(...struck.filter(o => o.alive).map(o => hit(o, str + two, x.S(w).a * (trapped.has(o.id) ? 2 : 1))));
     return hit(t, 4, 1) >= own * .6 && t.w <= 1 ? t : null;
+  },
+  /* Mattock: give up a model's Strikes to knock an enemy down when the friends who strike after it gain more from it than its own Strikes are worth.
+     hammers: who may do it; foes: who may be struck; strikers: everyone who still strikes, the hammers included */
+  mattock(hammers, foes, strikers, trapped) {
+    const x = E(), exp = (m, t) => attacksOf(m, false, [t]) * pW(strengthOf(m), x.partD(t, 'rider')), slay = (t, lam) => { let p = 0, q = Math.exp(-lam); for (let i = 0; i < Math.max(1, t.w + (t.F || 0) * .5); i++) { p += q; q *= lam / (i + 1); } return 1 - p; };
+    let best = null;
+    for (const w of hammers) for (const t of foes) {
+      if (trapped.has(t.id)) continue;
+      const d = x.S(w).s - x.S(t).s; let ok = 0; for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a + d >= b) ok++;
+      const p = ok / 36, rest = strikers.filter(o => o !== w).reduce((s, o) => s + exp(o, t), 0);
+      const gain = p * slay(t, rest * 2) + (1 - p) * slay(t, rest) - slay(t, rest + exp(w, t));
+      if (gain > .03 && (!best || gain * value(t, w.side) > best.v)) best = { w, t, v: gain * value(t, w.side) };
+    }
+    return best;
+  },
+  worth: (m, side) => value(m, side),
+  /* the Ring of Durin (once per game) and Longbeard (a Will point): only when the armies are close, and the ring only on a fair chance */
+  rerollPriority(side, chance, balin, ring) {
+    const x = E(), close = x.alive(side).some(m => x.foesOf(side).some(e => x.edge(m, e) <= 8));
+    if (!close || chance < 1 / 3) return 'n';
+    return balin && x.will(balin) > 0 ? 'balin' : ring && chance >= .5 ? 'ring' : 'n';
   },
   /* Strikes after a won Duel: each striker in turn picks the target where its Strikes add the most to the
      chance of slaying something worth having, counting what the strikers before it will already do. */

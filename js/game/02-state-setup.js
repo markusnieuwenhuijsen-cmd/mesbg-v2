@@ -174,6 +174,7 @@ function S(m) {
   if (m.gob && isCav(m)) { if (m.gob.sh) d += 1; if (!m.st.shot) a += Math.max(0, m.gob.sh + m.gob.bows - 1); }
   if (m.fx.forFrodo) f += 1;
   if (m.gear.kingsGuard) f = Math.max(f, 6);
+  if (m.gear.grasper) a += 1;   // Grasper & Keeper (Dwalin); taken off again in a Combat he fights two-handed (grasperOff)
   if (m.gear.scythe) a += 1;   // Scythe Gauntlets (Gundabad Troll): 4 Attacks
   // Army of the Great Eye heroes
   if (u.flags.darkLord && G && G.models && G.models.some(o => o.alive && o.side === m.side && kwHas(o, 'Ringwraith'))) c = Math.min(c, 4);   // "For the Dark Lord!"
@@ -228,7 +229,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   let mount = null;
   for (const o of gearOpts) {
     if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
-    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'merry', 'redshield', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd', 'flail', 'club', 'scythe', 'orcrist']) if (o[k]) gear[k] = 1;
+    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'merry', 'redshield', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd', 'flail', 'club', 'scythe', 'mattock', 'oakenshield', 'grasper', 'ringDurin', 'orcrist']) if (o[k]) gear[k] = 1;
     if (o.pike) gear.spear = 1;   // an Easterling halberd is a pike (it Supports as a spear) or a two-handed weapon
     if (o.armour) gear.armour = o.armour;
     if (o.noPike) gear.noPike = 1;
@@ -249,6 +250,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   if (u.banner) gear.banner = 1;   // the Golden Throne, the Serpent Banner
   if (u.pike && !gear.noPike) { gear.spear = 1; gear.pike = 1; }
   if (u.cloak) gear.cloak = 1;
+  for (const k of ['oakenshield', 'grasper', 'ringDurin']) if (u[k]) gear[k] = 1;   // wargear a Dwarf Hero always carries
   if (u.cavalry) mount = { key: u.cavalry, w: 1, alive: 1, F: 0 };
   return { gear, mount };
 }

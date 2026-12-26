@@ -79,7 +79,7 @@ async function newTurn() {
     let g = d6(), e = d6();
     const mb = mirrorPrio(); if (mb === 'good') g++; else if (mb === 'evil') e++;
     if (mb && !auto) log(`The Mirror of Galadriel: ${SIDE[mb].naam} adds 1 to the Priority roll.`, mb);
-    if (!auto) { const lb = await longbeard(g, e); if (lb.good) g = lb.good; if (lb.evil) e = lb.evil; }
+    if (!auto) ({ g, e } = await rerollPriority(g, e, mb));
     if (!auto) { const add = await foresight(g, e); if (add.good) g += add.good; if (add.evil) e += add.evil; }
     if (auto) { winner = auto; tray(`Turn ${G.turn} · priority`, [{ label: 'Palantír', side: auto, dice: [], ok: true, res: `${SIDE[auto].naam} chooses` }]); break; }
     rolled = [{ label: 'Good', side: 'good', dice: [g] }, { label: 'Evil', side: 'evil', dice: [e] }];
@@ -101,6 +101,27 @@ async function newTurn() {
   await fromTheDeep();
   drumStart();
   await startMovePhase();
+}
+/* After the roll for Priority the losing side may re-roll its own dice: with the Ring of Durin (once per game) or with Longbeard (Balin, for a Will point).
+   A dice is re-rolled only once. mb: the side whose dice has the +1 of the Mirror of Galadriel */
+async function rerollPriority(g, e, mb) {
+  const roll = { g, e };
+  for (const s of ['good', 'evil']) {
+    const k = s === 'good' ? 'g' : 'e', mine = roll[k], theirs = roll[k === 'g' ? 'e' : 'g'], sd = G.sides[s];
+    const tieWins = G.turn > 1 && other(G.chooser) === s, tieLoses = G.turn > 1 && !tieWins;
+    if (mine > theirs || (mine === theirs && !tieLoses)) continue;
+    const add = mb === s ? 1 : 0, need = theirs - add + (tieWins ? 0 : 1); if (need > 6) continue;   // no dice can win it
+    const ring = sd.durinRing ? null : alive(s).find(m => m.gear.ringDurin && !m.paralysed), balin = alive(s).find(m => flag(m, 'longbeard') && will(m) > 0 && !m.paralysed);
+    if (!ring && !balin) continue;
+    let use;
+    if (isAI(s)) use = window.AI && AI.rerollPriority ? AI.rerollPriority(s, (7 - need) / 6, balin, ring) : 'n';
+    else use = (await ask(`<h3>Re-roll the Priority roll?</h3><p>${SIDE[s].naam} rolled <b>${mine}</b> for Priority against <b>${theirs}</b>. Your own dice may be rolled again; the new roll stands.</p>
+      <div class="btnrow col">${balin ? `<button class="seal" data-v="balin">Longbeard: ${esc(nm(balin))} spends a Will point (${will(balin)} left)</button>` : ''}${ring ? `<button ${balin ? '' : 'class="seal" '}data-v="ring">The Ring of Durin (once per game)</button>` : ''}<button data-v="n">Keep the ${mine}</button></div>`, s)).v;
+    if (use === 'ring' && ring) sd.durinRing = 1; else if (use === 'balin' && balin) spendWill(balin, 1); else continue;
+    roll[k] = d6() + add;
+    log(`${use === 'ring' ? `The Ring of Durin: ${nm(ring)}` : `Longbeard: ${nm(balin)} spends a Will point and`} re-rolls the Priority roll (${mine} → ${roll[k]}).`, s);
+  }
+  return roll;
 }
 /* Foresight of the Eldar: Elrond's player may spend Foresight points, each adding 1 to the Priority roll */
 async function foresight(g, e) {

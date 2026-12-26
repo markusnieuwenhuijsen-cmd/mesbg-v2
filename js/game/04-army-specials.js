@@ -550,20 +550,6 @@ async function longTermDeposit() {
   }
 }
 const atDeposit = m => { const sd = G.sides[m.side]; if (sd.deposit == null || sd.key !== 'TC' || !kwHas(m, 'Dwarf')) return false; const o = (G.obj || []).find(p => p.id === sd.deposit); return !!o && Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= 3 + 1e-6; };
-/* Longbeard (Balin): after the roll for Priority a Will Point buys his player a new roll. Returns the new roll for each side that uses it. */
-async function longbeard(g, e) {
-  const out = {};
-  for (const s of ['good', 'evil']) {
-    const b = alive(s).find(m => flag(m, 'longbeard')); if (!b || will(b) < 1) continue;
-    const my = s === 'good' ? g : e, foe = s === 'good' ? e : g;
-    if (my > foe || (my === foe && (G.turn === 1 || other(G.chooser) === s))) continue;   // he wins the roll already, or both roll again
-    const use = isAI(s) ? foe <= 4 && will(b) > 1
-      : (await ask(`<h3>Longbeard</h3><p>${SIDE[s].naam} rolled <b>${my}</b> for Priority against <b>${foe}</b>. Shall ${esc(nm(b))} spend a Will Point (${will(b)} left) to roll again?</p><div class="btnrow"><button class="seal" data-v="y">Roll again</button><button data-v="n">Keep it</button></div>`, s)).v === 'y';
-    if (!use) continue;
-    spendWill(b, 1); out[s] = d6(); log(`Longbeard: ${nm(b)} spends a Will Point and ${SIDE[s].naam} rolls again for Priority: ${my} → ${out[s]}.`, s);
-  }
-  return out;
-}
 /* Combat Synergy (Kili and Fili): at the start of a phase, within 1" of each other, they may swap places; this is not a Move */
 async function combatSynergy(phase) {
   for (const s of ['good', 'evil']) {

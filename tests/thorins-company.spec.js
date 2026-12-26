@@ -110,10 +110,24 @@ test('a long-term deposit: Dwarves within 3" of the chosen objective count as 2'
 test('Longbeard: a Will Point for a new Priority roll', async ({ app }) => {
   const { page } = app; await start(page); await dice(page, 5, 4);
   const r = await page.evaluate(async () => {
-    const b = g('balin'), a = await drive(() => ENGINE.longbeard(2, 4), ['y']), w1 = b.W, c = await drive(() => ENGINE.longbeard(2, 4), ['n']), d = await drive(() => ENGINE.longbeard(5, 4));
+    const G = ENGINE.G, b = g('balin'), roll = (x, y, ans) => drive(() => ENGINE.rerollPriority(x, y, null), ans); G.turn = 1;
+    const a = await roll(2, 4, ['balin']), w1 = b.W, c = await roll(2, 4, ['n']), d = await roll(5, 4);
     return [a.out, w1, c.out, d.asked.length, b.W];
   });
-  expect(r).toEqual([{ good: 5 }, 2, {}, 0, 2]); expect(await diceLeft(page)).toBe(1);
+  expect(r).toEqual([{ g: 5, e: 4 }, 2, { g: 2, e: 4 }, 0, 2]); expect(await diceLeft(page)).toBe(1);
+});
+
+test('shared wargear: Thorin’s Oakenshield, Dwalin’s Grasper & Keeper and Bofur’s Mattock', async ({ app }) => {
+  const { page } = app; await start(page);
+  const kit = await page.evaluate(() => ({ thorin: [!!g('thorin').gear.oakenshield, !!g('thorin').gear.orcrist, ENGINE.S(g('thorin')).d], dwalin: [!!g('dwalin').gear.grasper, ENGINE.S(g('dwalin')).a], bofur: ENGINE.hasMattock(g('bofur')), oin: ENGINE.hasMattock(g('oin')) }));
+  expect(kit).toEqual({ thorin: [true, true, 8], dwalin: [true, 3], bofur: true, oin: false });
+  // Dwalin (the NPC picks Grasper & Keeper, not two-handed) rolls three dice, and a natural 6 To Wound takes both Wounds of the Captain
+  await dice(page, 6, 6, 6, 1, 1, 6, 1, 1);
+  const r = await page.evaluate(async () => {
+    const d = g('dwalin'), c = g('orc_cap'); duel(d, c); c.w = 2; c.F = 0; c.M = 0; d.M = 0;
+    const x = await fight(d); return [x.dice, x.str.length, c.alive];
+  });
+  expect(r).toEqual([[6, 6, 6], 1, 0]);
 });
 
 test('Combat Synergy: Kili and Fili swap places and each re-roll one Duel dice', async ({ app }) => {
