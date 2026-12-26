@@ -181,6 +181,7 @@ function renderCard() {
     if (m.pass && canDismount(m)) acts.push(`<button data-act="passoff" title="The Passenger is placed in base contact. ${m.pass.uid === 'gimli' ? 'He may Activate once Legolas has finished.' : 'He can Move no further this phase.'} ${esc(nm(m).split(',')[0])} may go on.">${esc(UNITS[m.pass.uid].name.split(' ')[0])} gets down</button>`);
     if (G.phase === 'move' && G.cur === m.id) for (const o of horseOffers(m)) acts.push(`<button data-act="gethorse:${o.id}" title="Back on your horses: they change places and he rides on. This ends his Move.">Take the horse of the ${esc(nm(o))}</button>`);
     if (canDismount(m)) acts.push(`<button data-act="dismount" aria-pressed="${G.dismount === m.id}" title="The rider is placed next to his mount and carries on on foot, with his own Move less what he rode. The mount leaves the battle for good.">${G.dismount === m.id ? 'Click where he steps down' : 'Dismount'}</button>`);
+    if (crewFor(m)) acts.push(`<button data-act="crew" class="seal" title="Dwarven Crew: he ends his Activation here and leaves the table as a casualty; the Chariot regains one Wound.">Join the crew of the Chariot</button>`);
     if (herbTargets(m).length) acts.push(`<button data-act="herbs" title="Once per turn: a friend of the Company in base contact regains a Wound on a 4+.">Healing Herbs</button>`);
     if (spiritTargets(m).length) acts.push(`<button data-act="spirits" title="Once per turn: a friend of the Company within 3″ regains a Will Point on a 4+.">Raising Spirits</button>`);
     if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
@@ -407,7 +408,7 @@ function updateSelVis() {
   if (G.phase === 'move' && (!canActivate(m) || G.cur === m.id) && !m.st.moved) {
     selG.add(loop3(m.x, m.z, moveBudget(m) + m.r, 0xf3e3b5, .9));
     const Wm = m.gear.missile && MISSILES[m.gear.missile];
-    if (Wm && (Wm.bow || Wm.sling)) selG.add(loop3(m.x, m.z, S(m).mv / 2 + m.r, 0x9fe08a, .95), loop3(m.x, m.z, S(m).mv / 2 + m.r + .06, 0x9fe08a, .6));
+    if (Wm && (Wm.bow || Wm.sling) && !Wm.rapidBolt) selG.add(loop3(m.x, m.z, S(m).mv / 2 + m.r, 0x9fe08a, .95), loop3(m.x, m.z, S(m).mv / 2 + m.r + .06, 0x9fe08a, .6));
     for (const f of supportReach(m)) selG.add(loop3(f.x, f.z, f.r + .12, 0x9fe08a, .9));
     for (const e of alive(other(m.side))) if (hasCZ(e)) selG.add(loop3(e.x, e.z, e.r + 1, 0xd8432f, .5));
   }
