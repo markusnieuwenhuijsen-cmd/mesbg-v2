@@ -94,6 +94,7 @@ Two module-level variables sit outside `G`: `busy` (an action is running; input 
 
 ## Terrain and movement
 - `buildTerrain()` builds the 3D table from `MAP` (set by `setMap(key)`, line ~268). The same data drives the rules: `inWood`, `inDifficult`, `heightAt`, `levelAt`.
+- How the ground looks: `paintGround` paints the cloth, `GROUND_LOOK` (picked by `theme.cover`: grass, city, snow or mud) holds its materials, and the shader on `groundMat` adds the fine grain and the steps on the hills. The steps follow the real height of the ground (`HILL_FOOT`, `HILL_STEP`). None of this changes a rule; anything that blocks sight must be in `losMeshes`.
 - Blocking and line of sight: `blockedAt`, `los`, `canSee` (line ~1609–1648).
 - Paths: `buildGrid` and `findPath` (line ~1783–1831) search a route over a 0.5″ grid. `costMul` gives the cost of Difficult Terrain and climbs; `crossings` finds the barriers and ledges a path crosses.
 - Movement entry points: `doMove` (line ~3583), `doCharge` (~3695), `dismountSpot`, `throwStop`, `inTheWay` and the Back Away code (~1274–1430, "In The Way").
