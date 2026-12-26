@@ -18,6 +18,8 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data.js` | Rules data. `BOOKS`, `LISTS` (every army list, playable or locked), `OPEN_LISTS` (playable list key → army code), `SCENARIOS`, `TIERS` (Hero tiers), `MISSILES`, `MOUNTS`, `UNITS` (profiles by unit id), `ARMY` (per army code: name, side, Heroes with their tier, warrior units, rule texts), `RULE_TEXT`, `POWERS` (spell and power texts), `STATUS`. |
 | `js/data-mordor.js` | Adds to the same objects: Minas Morgul (`MM`), The Black Gate (`BG`), Army of the Great Eye (`AGE`), the Nazgûl and the Mordor units. |
 | `js/data-khazad-dum.js` | Adds the Kingdom of Khazad-dûm (`KD`) and its Dwarf units. |
+| `js/data-dale.js` | The Men of Dale, shared by the lists that have them. |
+| `js/data-defenders-of-erebor.js` | Adds Defenders of Erebor (`DE`). |
 | `js/data-champions.js` | Thorin, King Under the Mountain (`thorin_king`), and the twelve Champions of Erebor (`balin_ch` … `gloin_ch`), shared by the Erebor lists. A list opens one by naming it in its own `ARMY` entry. |
 | `js/data-erebor-reclaimed.js` | Adds Erebor Reclaimed (`ER`), which uses those Champions and the Iron Hills Dwarves of `js/data-dwarves.js`. |
 | `js/data-army-of-erebor.js` | Adds the Army of Erebor (`AE`): only a list. Dáin (`dain_king`) and Thorin III (`thorin3`) are in `js/data-dwarves.js`, the Champions in `js/data-champions.js`. |

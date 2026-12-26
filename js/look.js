@@ -48,6 +48,7 @@ const ARMY_LOOK = {
   ER: { c: '#4a9a8c', e: 'peak', g: 'Dwarves' },
   IH: { c: '#a65a3a', e: 'axe', g: 'Dwarves' },
   KD: { c: '#7c93b8', e: 'axe', g: 'Dwarves' },
+  DE: { c: '#b5483a', e: 'swords', g: 'Dwarves' },
   AE: { c: '#4f8f78', e: 'peak', g: 'Dwarves' },
   RM: { c: '#8b7bb0', e: 'axe', g: 'Dwarves' },
   AT: { c: '#d0a040', e: 'peak', g: 'Dwarves' },
