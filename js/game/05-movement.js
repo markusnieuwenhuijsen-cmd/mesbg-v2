@@ -121,6 +121,13 @@ function doBackAway(l, sp, notes) {
   // the Log is shared online, so both players see where each model went after a Duel
   log(`${nm(l)} backs away${sp.mw && sp.mw.length ? ' (' + sp.mw.map(w => nm(G.models[w.id])).join(', ') + ' make way)' : ''}.`, l.side);
 }
+/* would this model count as Trapped if its side lost the Duel? The question of A Bond Forged in War and Stoic Fighter, asked before any dice are rolled */
+function wouldBeTrapped(m, f) {
+  const foes = f[other(m.side)].map(i => G.models[i]).filter(o => o.alive);
+  if (!m.alive || !f[m.side].includes(m.id) || !foes.length || flag(m, 'immovable')) return false;
+  const B = barrierOf(f); if (B && B.safe && B.d.side === m.side) return false;   // a defender does not have to Back Away
+  return !!m.prone || (!flag(m, 'agility') && !backAwaySpot(m, foes) && !dropSpot(m, foes));
+}
 /* "We cannot get out, they are coming.": Moria Goblins fighting an enemy that would be Trapped gain +1 Fight */
 function cannotGetOut(f) {
   const out = new Set();

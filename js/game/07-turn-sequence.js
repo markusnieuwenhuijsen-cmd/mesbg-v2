@@ -182,7 +182,7 @@ const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil') || (m.uid === '
 const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m.rampageUsed && m.on != null && !!G.models[m.on] && G.models[m.on].cmd === m.id && (G.models[m.on].uid === 'mumak' || G.models[m.on].uid === 'royal_mumak');
 /* A Chance for Faramir … to show his Quality (Minas Tirith): once his army is Broken, a Heroic Resolve is free for him each turn */
 const qualityFree = (m, h) => h === 'Heroic Resolve' && m.uid === 'faramir' && !!G.sides[m.side].broken;
-function heroicCost(m, h) { if (qualityFree(m, h)) return 0; if (h === 'Heroic March' && raisedBanner(m.side, 'gundabad') && kwHas(m, 'Gundabad')) return 0;   // Raise the Banners: the Banner of Gundabad
+function heroicCost(m, h) { if (qualityFree(m, h) || (h === 'Heroic Combat' && m.st.bond != null)) return 0; if (h === 'Heroic March' && raisedBanner(m.side, 'gundabad') && kwHas(m, 'Gundabad')) return 0;   // Raise the Banners: the Banner of Gundabad
   if (m.st.death && (h === 'Heroic Combat' || h === 'Heroic Strike')) return 0;   // “Death!” (Riders of Théoden)
   if (h === 'Heroic Move' && m.fury != null && m.fury === G.turn - 1) return 0;   // Beorn's Fury (Radagast's Alliance)
   if (h === 'Heroic Combat' && (freeCombat(m) || rampageFree(m, h))) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
@@ -249,7 +249,8 @@ function peekBack() {
 $('box').addEventListener('click', e => { const b = e.target.closest('[data-peek]'); if (b) peekHero(+b.dataset.peek); });
 async function declareHeroics(phase) {
   const cols = {}, dec = {};
-  for (const s of ['good', 'evil']) cols[s] = alive(s).filter(m => HEROIC[phase].some(h => canDeclare(m, h, phase)));
+  if (phase === 'fight') await royalBonds(dec);
+  for (const s of ['good', 'evil']) cols[s] = alive(s).filter(m => !dec[m.id] && HEROIC[phase].some(h => canDeclare(m, h, phase)));
   const frodoOK = phase === 'fight' && G.sides.good.key === 'MOTW' && !G.sides.good.forFrodo && alive('good').some(m => m.uid === 'aragorn');
   let frodo = false;
   // the NPC declares first, so the player can respond
@@ -381,7 +382,7 @@ async function forcedCharge(t, e, spot, groups, why) {
   if (terrorOf(e, t)) { const ok = await courage(t, 'terror', groups, { vs: e }); if (!ok) { log(`${nm(t)} freezes in terror before ${nm(e)} and stays where it is.`, t.side); return false; } }
   t.x = spot.x; t.z = spot.z; t.st.moved = spot.cost || .001; t.st.charged = 1; t.st.chargeTerrain = roughCharge(t);
   t.rot = Math.atan2(e.x - t.x, e.z - t.z); e.rot = Math.atan2(t.x - e.x, t.z - e.z); snapRot(e); G.ver++;
-  animPath(t, spot.pts || [[t.x, t.z]]);
+  noteCharge(t, e); animPath(t, spot.pts || [[t.x, t.z]]);
   log(`${why}: ${nm(t)} is made to charge ${nm(e)}.`, e.side);
   return true;
 }

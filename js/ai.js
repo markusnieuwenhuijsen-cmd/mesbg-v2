@@ -296,6 +296,7 @@ function posValue(m, x0, z0, side, cost) {
   if (!x.isHero(m)) { const cap = fr.find(o => o.captain && o.wb === m.wb); if (cap && Math.hypot(cap.x - x0, cap.z - z0) - cap.r - m.r <= 6) v += W(side, 'leader') * .35; }
   if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || 3))) v += .2;
   else if (x.G.sides[side].key === 'AT' && fr.some(o => o.uid === 'thror' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 6)) v += .2;   // Army of Thrór: he counts as a banner
+  if (x.G.sides[side].key === 'DE' && fr.some(o => x.kwHas(o, x.kwHas(m, 'Dale') ? 'Erebor' : 'Dale') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 1)) v += .2;   // Long-standing Alliance
   if (x.flag(m, 'shieldwall') && m.gear.shield && fr.filter(o => x.flag(o, 'shieldwall') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1).length >= 2) v += .35;
   if (x.isCav(m) && x.inDifficult(x0, z0)) v -= .8;   // cavalry keep out of woods, marsh, water and rubble
   v -= lightningRisk(m, x0, z0, side, dN);
@@ -1139,6 +1140,11 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     // a free Heroic Combat (Lurtz in his own army) is declared whenever nothing better was chosen
     for (const { m, opts } of list) if (phase === 'fight' && !dec[m.id] && opts.includes('Heroic Combat') && x.heroicCost(m, 'Heroic Combat') === 0) dec[m.id] = 'Heroic Combat';
     return dec;
+  },
+  /* A Bond Forged in War, The Heirs to the Kingdoms (Defenders of Erebor): take the free Heroic Combat when his side can slay all it fights */
+  royalBond(h, f) {
+    const x = E(), G = x.G, live = s => f[s].map(i => G.models[i]).filter(o => o.alive), ours = live(h.side), theirs = live(x.other(h.side));
+    return theirs.reduce((s, o) => s + o.w, 0) <= ours.reduce((s, o) => s + attacksOf(o, o.st.charged, theirs), 0) + f.sup[h.side].length;
   },
   /* Drums in the Deep: beat them once fights are close (3+ Moria Goblins within 8" of an enemy), or late in the game */
   drumsDeep(side) { const x = E(), foes = x.foesOf(side); return x.G.turn >= 8 || x.alive(side).filter(m => x.U(m).kw.includes('Moria Goblin') && foes.some(o => x.edge(m, o) <= 8)).length >= 3; },

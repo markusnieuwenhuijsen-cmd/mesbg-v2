@@ -297,6 +297,8 @@ async function woundRoll(o) {
   if (o.strike && o.src && o.src.st.charged && armyOf(o.src) === 'GE' && kwHas(o.src, 'Gondor')) o.natReroll = true;   // Ride of Dol Amroth (The Grief of Éomer)
   if (o.strike && o.src && armyOf(o.src) === 'FC' && kwHas(o.src, 'Gondor') && byObjective(o.src)) o.natReroll = true;   // Gondor's Last Defence (Fields of Celebrant)
   if (o.strike && o.src && armyOf(o.src) === 'AT' && kwHas(o.src, 'Erebor') && inZone(o.src.side, o.src.x, o.src.z, -o.src.r)) o.natReroll = true;   // Erebor Treasure Hoard (Army of Thrór): any part of the base in the deployment zone counts as within
+  if (o.strike && o.src && o.src.side !== tgt.side && longstanding(o.src)) o.natReroll = true;   // Long-standing Alliance (Defenders of Erebor)
+  if (o.strike && o.src && flag(o.src, 'wallBlades') && o.src.gear.spear && (tgt.st.chargedAt || []).includes(o.src.id)) o.mod = (o.mod || 0) + 1;   // Wall of Blades (Bard II, Knight of Dale)
   if (o.strike && o.src && o.src.st.fury) o.failReroll = true;   // Dwarven Fury (young Dwalin)
   if (o.strike && o.src && flag(o.src, 'recklessCharge') && o.src.st.charged) o.failReroll = true;   // Reckless Charge (Théodred)
   // I shall kill you if you touch him (Éowyn): re-roll 1s near Théoden, and every failed roll against the model that slew him
