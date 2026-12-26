@@ -9,9 +9,7 @@ test.setTimeout(600000);
 // code-built on purpose, see models/SOURCES.md: Ashrak (heap of rock, left out)
 const ALLOWED = ['ashrak sword',
   // no fitting model among the sculpts. Take a unit out when it gets its model.
-  'mumak_leader spear', 'orc_shaman spear', 'tainted sword', 'war_mumak spear', 'war_mumak sword',
-  // young Thorin with the Oakenshield: not among the sculpts
-  'young_thorin sword'
+  'mumak_leader spear', 'orc_shaman spear', 'tainted sword', 'war_mumak spear', 'war_mumak sword'
 ];
 const ROOT = path.join(__dirname, '..');
 

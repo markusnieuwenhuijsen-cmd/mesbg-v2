@@ -120,7 +120,7 @@ async function standUp(m, forAI) {
   if (m.paralysed) return flash(`${nm(m)} is Paralysed and cannot stand up.`);
   if (canActivate(m, forAI) && G.cur !== m.id) return flash(canActivate(m, forAI));
   if (!m.prone) return;
-  if (m.st.stunned) return flash(`${nm(m)} was stunned by the Frying Pan and cannot Move this turn.`);
+  if (m.st.stunned) return flash(`${nm(m)} cannot Move this turn.`);
   if (!await beginActivation(m)) return;
   m.prone = 0; m.st.stood = 1; setProne(m); G.ver++; log(`${nm(m)} stands up.`, m.side);
   if (m.st.moved) finishActivation(m);   // after a Crawl, standing up is all the Moving he can do (p.18)
@@ -156,6 +156,7 @@ async function nextMove() {
     const p = t || foe || { x: b.x + Math.sin(b.rot), z: b.z + Math.cos(b.rot) };
     await doTrample(b, p.x, p.z, { forAI: true, quiet: true });
   }
+  await npcCare();
   // and a Chariot must drive, or turn on the spot, if it can Move at all
   for (const c of alive(G.active).filter(c => flag(c, 'chariot') && !c.st.moved && c.st.act !== 2 && (G.mv.sub !== 'heroic' || c.st.withMe === G.mv.hero) && (G.cur === c.id || !canActivate(c, true)) && chariotCanMove(c))) {
     if (!isAI(c.side)) { setSelFor(c.side, c.id); return flash(`${nm(c)} must Move if it can: click where it drives to. To keep it here, click behind it and let it turn on the spot.`); }
@@ -223,7 +224,7 @@ function canTarget(c, key, t) {
   if (P.beast && !kwHas(t, 'Beast')) return 'not a Beast';
   if (key === 'collapse' && !inRuins(t)) return 'not in a ruin or among rocks';
   if (key === 'renew' && t.w >= t.wMax && !(isCav(t) && t.mount.w < MOUNTS[t.mount.key].w)) return 'has lost no Wounds';
-  if ((key === 'compel' || key === 'winds') && flag(t, 'immovable')) return 'cannot be moved (Immovable Object)';
+  if ((key === 'winds' || (key === 'compel' && !t.foot)) && flag(t, 'immovable')) return 'cannot be moved (Immovable Object)';
   if (t.engine && !['blackdart', 'blast', 'flameburst', 'collapse'].includes(key)) return 'a Siege Engine ignores every power that does no damage';
   if (key === 'transfix' && flag(t, 'warBeast')) return 'a War Beast is immune to powers that stop it Activating (target its Commander instead)';
   if (edge(c, t) > pw[1]) return `out of range (${pw[1]}″)`;
@@ -253,6 +254,7 @@ async function castResolve(m, key, cv, nd, tgt) {
   if (P.enemy && tgt !== m) {
     const res = await resist(m, tgt, Math.max(...dice), groups, key);
     if (res) { if (m.st.nature) { m.W += m.st.nature; m.st.nature = 0; log(`${nm(m)} regains the Will through the Powers of Nature.`, m.side); } log(`${nm(tgt)} resists ${P.naam}.`, tgt.side); tray('Magic', groups); busy = false; return afterCast(m); }
+    if (await steadfast(tgt, P.naam, groups)) { m.st.nature = 0; tray('Magic', groups); busy = false; return afterCast(m); }
   }
   // Rules Manual p.116: a power that targets all models in range may be Resisted by one of its targets; if it is resisted, none is affected
   if (key === 'bruinen' || key === 'naturesWrath') {
@@ -283,13 +285,14 @@ async function resist(caster, t, best, groups, key) {
     }
   }
   if (!paid && !free) { if (!flag(t, 'barahir')) return false; await barahirGate(t, groups); return barahir(t, groups); }
+  const mineW = Math.min(paid, ownPts(t, 'W')), kinW = paid > mineW || t.kinFirst ? familyPayer(t, 'W') : t;   // Family Ties: who paid gets a natural 6 back
   spendWill(t, paid);
   const dec = caster.uid === 'saruman' && G.sides.evil.deceit === t.id ? 1 : 0;
   if (!paid) await rollGate(null, t.side, `Resist ${POWERS[key].naam}`, { text: `${nm(t)} has ${free} free dice`, need: best, n: free });   // spending Will was already a click
   const dice = Array.from({ length: paid + free }, d6);
   const mod = dice.map(v => v === 6 ? 6 : Math.max(1, v - dec));
   let top = Math.max(...mod);
-  dice.forEach((v, i) => { if (i < paid && v === 6) t.W++; });
+  dice.forEach((v, i) => { if (i < paid && v === 6) (i < mineW && !t.kinFirst ? t : kinW).W++; });
   if (top < best) top = await askMight(t, top, best, 'Resist Test');
   const ok = top >= best;
   groups.push({ label: `Resist ${nm(t)}${dec ? ' (Saruman’s Deceit -1)' : ''}`, side: t.side, dice: mod, ok, res: ok ? 'resisted' : 'failed' });
@@ -360,13 +363,14 @@ async function applyPower(m, key, t, groups) {
     }
     case 'naturesWrath': {
       const hit = alive(other(m.side)).filter(o => edge(o, m) <= 3);
-      for (const o of hit) if (o.alive) await knockOver(o, groups, m);   // Cavalry: Knocked Flying
+      for (const o of hit) if (o.alive && !await steadfast(o, P.naam, groups)) await knockOver(o, groups, m);   // Cavalry: Knocked Flying
       log(hit.length ? `Nature’s Wrath throws ${hit.length} enem${hit.length === 1 ? 'y' : 'ies'} to the ground.` : 'Nature’s Wrath finds no enemy within 3″.', m.side); break;
     }
     case 'bruinen': {
       const hit = alive(other(m.side)).filter(o => edge(o, m) <= 3);
       if (!hit.length) { log('The waters rise, but no enemy stands within 3″.', m.side); break; }
       for (const o of hit) {
+        if (await steadfast(o, P.naam, groups)) continue;
         const wet = AREAS.some(a => a.kind === 'water' && Math.hypot(o.x - a.x, o.z - a.z) < a.r);   // in a water feature: a Strength 8 hit instead
         await woundRoll({ src: m, str: wet ? 8 : 2, tgt: o, groups, label: `Wrath of Bruinen S${wet ? 8 : 2} → ${nm(o)}`, noMight: 1 });
         if (!o.alive) continue;
@@ -374,7 +378,10 @@ async function applyPower(m, key, t, groups) {
       }
       log(`The Wrath of Bruinen throws down ${hit.length} enem${hit.length === 1 ? 'y' : 'ies'}.`, m.side); break;
     }
-    case 'compel': G.compel = { caster: m.id, target: t.id }; if (!isAI(m.side)) flash(`Click where ${nm(t)} must go (max ${fmt(Math.ceil(S(t).mv / 2))}).`); break;
+    case 'compel':
+      // a Hero on a Chariot: the power takes hold of the driver, but the Chariot itself is not moved
+      if (flag(t, 'chariot')) { t.st.compelled = 1; log(`${nm(t)} cannot steer the Chariot this turn.`, m.side); break; }
+      G.compel = { caster: m.id, target: t.id }; if (!isAI(m.side)) flash(`Click where ${nm(t)} must go (max ${fmt(Math.ceil(S(t).mv / 2))}).`); break;
     case 'banish': { const part = await riderOrMount(m, t, P.naam, () => 'rider'); log(`${nm(t)}${part === 'mount' ? '’s ' + MOUNTS[t.mount.key].naam : ''} is struck by the power of Banishment.`, m.side); await wound(t, part, m, groups); break; }
     case 'drain': {
       // a Cavalry model tests with the rider's Courage, so a drained Mount only matters once it is on its own

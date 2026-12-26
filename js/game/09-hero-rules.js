@@ -319,6 +319,7 @@ async function startMovePhase() {
   await kardushRites();
   await temptationOfSauron();
   await wraithWills('move');
+  await freedAxe(); await combatSynergy('move');
   const dec = await declareHeroics('move'); G.dec = dec;
   for (const [id, h] of Object.entries(dec)) { const m = G.models[id];
     if (h === 'Heroic Resolve') m.fx.hresolve = 1; if (h === 'Heroic Channelling') m.fx.hchannel = 1; if (h === 'Heroic March') m.fx.hmarch = 1; }
@@ -434,7 +435,7 @@ async function beginActivation(m, charging) {
   if (mindlessTest(m) && !await mindlessKillers(m, charging)) return false;
   if (flag(m, 'toArms') && !G.sides[m.side].toArms) await toArms(m);
   if (gifted(m, 'frodo') && !m.st.light) { await rollGate(null, m.side, 'Light of Eärendil', { text: nm(m), need: 3 }); lightOfEarendil(m); }
-  if (m.ringOn && !m.st.ringWill) { m.st.ringWill = 1; if (!await sauronsWill(m)) return false; }
+  if (m.ringOn && !m.st.ringWill && !flag(m, 'notAwoken')) { m.st.ringWill = 1; if (!await sauronsWill(m)) return false; }
   if (G.mv.sub === 'heroic' && G.mv.hero === m.id) {
     // “With Me!” is optional (Rules Manual, Heroic Move section): it binds the friends around him, so the player chooses
     if (await shoutOK(m, 'With Me!', 'Move')) {
@@ -542,7 +543,7 @@ function canActivate(m, forAI) {
 }
 const drumBonus = m => !!(m.gear.drum && !m.st.marched && !m.fx.hmarch && m.st.atDouble == null && G.mv && G.mv.sub !== 'heroic');
 function moveBudget(m) {
-  if (m.st.stunned) return 0;   // Sam's Frying Pan: no Move this turn
+  if (m.st.stunned) return 0;   // Sam's Frying Pan, Oin's Hearing Trumpet: no Move this turn
   if (G.phase === 'fight' && G.hcMove && G.hcMove.ids.includes(m.id)) return hcMv(m) - (m.st.hcWalked || 0);   // a Heroic Combat or Barge move
   let mv = S(m).mv;
   if (m.st.atDouble != null || m.fx.hmarch || drumBonus(m)) mv += isCav(m) || flag(m, 'fly') ? 5 : 3;
@@ -597,6 +598,7 @@ async function obstacleTests(m, pts, charging) {
     const T = c.kind === 'jump' ? 'Jump Test' : 'Climb Test', over = c.what === 'ledge' ? (c.down ? 'down the ledge' : 'up the ledge') : 'over the ' + c.what;
     await rollGate(groups, m.side, T, { text: `${nm(m)} ${over}: 1 fails, 2-5 across and stops, 6 carries on` });
     let r = roll();
+    if (r === 6 && flag(m, 'lumbering')) { groups.push({ label: `Lumbering: ${nm(m)} re-rolls the 6`, side: m.side, dice: [6] }); r = roll(); }
     if (r === 1 && mtn) { groups.push({ label: `Mountain Dweller: ${nm(m)} re-rolls the ${T}`, side: m.side, dice: [1] }); r = roll(); }
     if (r === 1 && c.kind === 'jump' && isCav(m) && flag(m, 'expertRider')) { const r2 = roll(); groups.push({ label: `Expert Rider re-rolls the ${T}: ${nm(m)}`, side: m.side, dice: [r2], ok: r2 > 1, res: 'the new roll stands' }); r = r2; }   // Expert Rider (Rules Manual p.125): re-roll any Jump Test
     if (r === 1 && isHero(m)) r = await askMight(m, r, 2, T);
@@ -810,7 +812,7 @@ async function doCharge(m, e, forAI, pref) {
   if (e.engine) return flash(`A Siege Engine cannot be charged: move a model into base contact and, if it does nothing else this turn, it disables the engine in the End Phase.`);
   const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
   if (m.st.moved) return flash(`${nm(m)} has already moved.`);
-  if (m.st.stunned) return flash(`${nm(m)} was stunned by the Frying Pan and cannot Move this turn.`);
+  if (m.st.stunned) return flash(`${nm(m)} cannot Move this turn.`);
   if (m.prone) return flash(`${nm(m)} is Prone and cannot charge.`);
   if (m.on != null && !(await rappelDown(m, e.x, e.z))) return;   // Rappelling Lines: climb down, then charge
   if (cried(m)) return flash(`Piercing Cry: ${nm(m)} cannot charge this turn.`);
@@ -842,7 +844,8 @@ async function doCharge(m, e, forAI, pref) {
     const ok = await courage(m, 'fearful', groups); tray(flag(m, 'fearful') ? 'Fearful' : G.fx.thunder === m.side ? 'Call Thunder' : 'Instill Fear', groups);
     if (!ok) { m.st.noMove = 1; m.st.act = 2; G.cur = null; log(`${nm(m)} dares not charge.`, m.side); return afterAction(); }
   }
-  if (terrorOf(e, m) && !m.st.ringDrag) {
+  if (terrorOf(e, m) && !m.st.ringDrag && !courageAuto(m, 'terror', e) && await steadfast(m, `the Terror of ${nm(e)}`, groups)) tray('Terror', groups);
+  else if (terrorOf(e, m) && !m.st.ringDrag) {
     const ok = await courage(m, 'terror', groups, { vs: e }); tray('Terror', groups);
     if (!ok) { m.st.noMove = 1; m.st.act = 2; G.cur = null; if (flag(e, 'visage')) m.st.visage = 1; log(`${nm(m)} freezes in terror before ${nm(e)}${flag(e, 'visage') ? ' (Visage of Terror: no shooting, and no Heroic Combat move, this turn)' : ''}.`, m.side); return afterAction(); }
   }
@@ -1125,7 +1128,7 @@ async function whirlOfSteel(m, list) {
   }
   tray('Whirl of Steel', groups); G.ver++;
 }
-function terrorOf(e, m) { return !!(flag(e, 'terror') || (e.gob && isCav(e)) || (flag(e, 'spiderKin') && alive(e.side).some(o => o !== e && kwHas(o, 'Spider') && edge(o, e) <= 3)) || e.fx.lay || G.powers.some(p => p.key === 'terrifying' && p.caster === e.id) || (e.gear.brand && (isCav(m) || flag(m, 'beast')))); }
+function terrorOf(e, m) { return !!(flag(e, 'terror') || (e.gear.orcrist && ORCRIST.some(k => kwHas(m, k))) || (e.gob && isCav(e)) || (flag(e, 'spiderKin') && alive(e.side).some(o => o !== e && kwHas(o, 'Spider') && edge(o, e) <= 3)) || e.fx.lay || G.powers.some(p => p.key === 'terrifying' && p.caster === e.id) || (e.gear.brand && (isCav(m) || flag(m, 'beast')))); }
 const RING = Array.from({ length: 36 }, (_, i) => i / 36 * Math.PI * 2);
 const spotCache = new Map();
 /* Spots in base contact with e. With pref: the reachable spot nearest that point; otherwise the cheapest. */

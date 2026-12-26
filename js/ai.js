@@ -251,7 +251,7 @@ function posValue(m, x0, z0, side, cost) {
     v -= Math.abs(dN - 10) * .1 * W(side, 'magic');
     if (dN <= 12) v += .6 * W(side, 'magic');
     if (dH <= 17) v += .5 * W(side, 'magic');
-  } else if (Wm && Wm.bow && (side !== 'good' || en.some(e => !x.engaged(e)))) {
+  } else if (Wm && (Wm.bow || Wm.sling) && (side !== 'good' || en.some(e => !x.engaged(e)))) {
     // Good may never shoot into a fight: once every enemy is locked in combat, a Good archer joins the fighting instead
     const marks = side === 'good' ? en.filter(e => !x.engaged(e)) : en, dB = Math.min(...marks.map(ed));
     const ideal = Wm.r * .8;
@@ -705,7 +705,13 @@ async function activate(m, side, allowCharge, mayWait) {
   const x = E(), G = x.G;
   if (m.traitor && m.alive && !m.prone && !x.canActivate(m, true)) return traitorMove(m, side);
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
-  if (x.flag(m, 'chariot')) return driveChariot(m);
+  if (x.flag(m, 'chariot')) {   // a Wizard on it uses a power before the drive, or after it
+    if (!x.U(m).powers) return driveChariot(m);
+    if (!m.st.cast) await castFor(m, side, true);
+    if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
+    await driveChariot(m); if (m.alive && x.flag(m, 'chariot') && !m.st.cast && G.cur === m.id) await castFor(m, side);
+    x.finishActivation(m); return;
+  }
   if (x.flag(m, 'warBeast')) { const p = !m.st.moved && steerBeast(m, side); if (p) await x.doMove(m, p.x, p.z, true); return; }
   if (x.U(m).powers && !m.st.cast) await castFor(m, side, true);
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
@@ -825,7 +831,8 @@ function combatOptions(side, ours, theirs, f) {
   const foeD = Math.min(...theirs.map(o => x.partD(o, 'rider')));
   for (const m of ours) {
     const t = x.mType(m);
-    if (t === 'hah' && x.flag(m, 'burly')) out['two' + m.id] = true; // Burly: two-handed costs nothing on the Duel roll
+    if (t === 'hah' && m.gear.grasper) { /* Dwalin: the extra Attack of Grasper & Keeper is worth more than +1 To Wound */ }
+    else if (t === 'hah' && x.flag(m, 'burly')) out['two' + m.id] = true; // Burly: two-handed costs nothing on the Duel roll
     else if (t === 'hah' && !x.U(m).flags.bane && theirs.some(o => x.kwHas(o, x.baneOf(m)))) { }   // Aragorn's Elven dagger does D3 Wounds to an Uruk-hai: he keeps to one hand
     else if (t === 'hah' && pWin > .62 && pW(strengthOf(m), foeD) < .5) out['two' + m.id] = true;
     if (t === 'gimli' && pW(x.S(m).s, foeD) <= 1 / 3) out['gim' + m.id] = '2h';
@@ -880,6 +887,14 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     const x = E(), t = pool.slice().sort((a, b) => value(b, w.side) - value(a, w.side))[0];
     const hurt = Math.max(0, ...struck.filter(o => o.alive).map(o => Math.min(1, attacksOf(w, false, [o]) * pW(strengthOf(w), x.partD(o, 'rider')) / Math.max(1, o.w)) * value(o, w.side)));
     return .5 * .4 * value(t, w.side) > hurt ? t : null;
+  },
+  /* Bifur's Embedded Axe: only while the axe is still stuck, and only when a headbutt wounds about as well as his Strikes would */
+  headbutt(w, struck, trapped, D) {
+    const x = E(); if (w.axeFree) return null;
+    const two = D.use2h[w.id] ? 1 : 0, str = strengthOf(w), hit = (t, s, n) => 1 - Math.pow(1 - pW(s, x.partD(t, 'rider')), n);
+    const t = struck.filter(o => o.alive).sort((a, b) => hit(b, 4, 1) - hit(a, 4, 1))[0]; if (!t) return null;
+    const own = Math.max(...struck.filter(o => o.alive).map(o => hit(o, str + two, x.S(w).a * (trapped.has(o.id) ? 2 : 1))));
+    return hit(t, 4, 1) >= own * .6 && t.w <= 1 ? t : null;
   },
   /* Mattock: give up a model's Strikes to knock an enemy down when the friends who strike after it gain more from it than its own Strikes are worth.
      hammers: who may do it; foes: who may be struck; strikers: everyone who still strikes, the hammers included */
@@ -1108,8 +1123,11 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       if (phase === 'move') {
         if (G.sides[side].broken) score('Heroic Resolve', 2);
         // Might wins fights: march only while the enemy is still two moves away and a Might point is left for the fighting
+        // March to the Lonely Mountain (Thorin's Company): paid with Will, by one Dwarf for everybody around him
+        const byWill = opts.includes('Heroic March') && x.marchWill(m, 'Heroic March');
+        if (dN > x.S(m).mv * 2 + 2 && byWill) { if (x.will(m) >= 2 && !m.fx.hmarch && !Object.entries(dec).some(([i, h]) => h === 'Heroic March' && x.edge(G.models[i], m) <= 5)) dec[m.id] = 'Heroic March'; continue; }
         if (dN > x.S(m).mv * 2 + 2 && (x.might(m) >= 2 || x.heroicCost(m, 'Heroic March') === 0)) score('Heroic March', 1.1);
-        if (G.priority !== side && dN <= x.moveBudget(m) + 1) score('Heroic Move', 1.3);
+        if (G.priority !== side && dN <= x.moveBudget(m) + 1) { if (m.st.freeMove && opts.includes('Heroic Move')) { dec[m.id] = 'Heroic Move'; continue; } score('Heroic Move', 1.3); }
         if (x.U(m).powers && x.will(m) >= 1 && dN <= 14) score('Heroic Channelling', .9 * W(side, 'magic'));
       } else if (phase === 'shoot') {
         const shooters = x.alive(side).filter(o => o.gear.missile && x.edge(o, m) <= 6).length;

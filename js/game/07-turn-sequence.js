@@ -55,7 +55,7 @@ async function newTurn() {
   G.turn++; G.fights = []; G.passed = {}; G.standFast = []; G.fx = {}; G.dec = {}; undo = []; G.cur = null; G.hcMove = null; G.hurlT = [];
   for (const m of G.models) { m.st = {}; m.fx = {}; if (m.paralysed) m.fx.transfix = 1; if (m.stunT === G.turn) m.st.stunned = 1; m.freeM = 0; m.freeW = 0; }
   freePoints();
-  if (G.turn === 1) await serpentTarget();
+  if (G.turn === 1) { await serpentTarget(); await longTermDeposit(); }
   G.powers = G.powers.filter(p => p.dur === 'e');
   for (const s of ['good', 'evil']) { const sd = G.sides[s]; if (!sd.broken && brokenNow(s)) { sd.broken = 1; log(`${sd.naam} is Broken: models must pass a Courage Test when they Activate.`, s); } }
   G.phase = 'priority'; refresh();
@@ -184,13 +184,17 @@ const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m
 const qualityFree = (m, h) => h === 'Heroic Resolve' && m.uid === 'faramir' && !!G.sides[m.side].broken;
 function heroicCost(m, h) { if (qualityFree(m, h)) return 0; if (h === 'Heroic March' && raisedBanner(m.side, 'gundabad') && kwHas(m, 'Gundabad')) return 0;   // Raise the Banners: the Banner of Gundabad
   if (m.st.death && (h === 'Heroic Combat' || h === 'Heroic Strike')) return 0;   // “Death!” (Riders of Théoden)
+  if (h === 'Heroic Move' && m.st.freeMove) return 0;   // Embedded Axe (Bifur)
   if (h === 'Heroic Move' && m.fury != null && m.fury === G.turn - 1) return 0;   // Beorn's Fury (Radagast's Alliance)
   if (h === 'Heroic Combat' && (freeCombat(m) || rampageFree(m, h))) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
-function canDeclare(m, h, phase) {
+/* free: another rule lets him declare it without paying for it, also when it is not on his profile (Hearing Trumpet) */
+function canDeclare(m, h, phase, free) {
   if (!m.alive || !isHero(m) || m.fx.transfix || m.st.knocked || corrupted(m)) return false;
-  if (!(UNIVERSAL.includes(h) || U(m).heroics.includes(h))) return false;
   if (h === 'Heroic Combat' && flag(m, 'chariot')) return false;   // a Hero who rides a Chariot cannot declare it (Rules Manual p.101)
-  if (might(m) < heroicCost(m, h) && !rightHandOK(m, h)) return false;
+  if (h === 'Heroic Move' && flag(m, 'lumbering')) return false;   // Lumbering (Bombur)
+  const byWill = marchWill(m, h);   // March to the Lonely Mountain (Thorin's Company)
+  if (!free && !byWill && !(UNIVERSAL.includes(h) || U(m).heroics.includes(h))) return false;
+  if (!free && !byWill && might(m) < heroicCost(m, h) && !rightHandOK(m, h)) return false;
   if (phase === 'move' && ['Heroic Move', 'Heroic March'].includes(h) && engaged(m)) return false;
   if (h === 'Heroic Shoot') return phase === 'shoot' && !engaged(m) && (!shootBar(m) || (!m.ringOn && looseList(m).length > 0));   // only offered when it lets somebody shoot
   if (phase === 'shoot' && engaged(m)) return false;   // Heroic Accuracy: never while Engaged (Rules Manual, Heroic Accuracy section); Deadly Shot only lets him shoot
@@ -291,6 +295,7 @@ async function declareHeroics(phase) {
   clearPeekRing();
   const whips = [], mob = [], free = await masterOfBattle(dec, phase, mob);
   if (mob.length) tray('Master of Battle', mob);
+  const heard = []; await hearingTrumpet(dec, phase, heard, free); if (heard.length) tray('Hearing Trumpet', heard);
   await coolHeaded(dec, phase, at);
   for (const [id, h] of Object.entries(dec)) {
     const m = G.models[id];
@@ -304,6 +309,9 @@ async function declareHeroics(phase) {
       if (ok) { log(`${nm(m)} declares ${h}; Cool-headed: it is free.`, m.side); continue; }
     }
     if (await rightHand(m, h)) continue;
+    if (await payMarch(m, h)) continue;
+    // Family Ties: two relatives may have counted on the same Might Point
+    if (might(m) < heroicCost(m, h)) { delete dec[id]; log(`${nm(m)} has no Might left for his ${h}: his family has spent it.`, m.side); continue; }
     spendMight(m, heroicCost(m, h)); log(`${nm(m)} declares ${h}.`, m.side);
   }
   if (whips.length) tray('Whips of the Master', whips);
@@ -408,6 +416,7 @@ async function temptationOfSauron() {
     log(`Temptation of Sauron: the Eye turns on ${nm(t)}.`, s);
     await intGate(t, groups); const ok = intTest(t, groups); tray('Temptation of Sauron', groups);
     if (ok) { log(`${nm(t)} resists the Temptation of Sauron.`, t.side); continue; }
+    if (await steadfast(t, 'the Temptation of Sauron')) continue;
     t.st.compelled = 1;   // it cannot move later this Move Phase, whatever the outcome
     await temptMove(s, t);
     refresh();
@@ -448,6 +457,7 @@ async function fellLight(m) {
   await intGate(t, groups);
   const ok = intTest(t, groups);
   if (ok) { tray('A Fell Light is in Them', groups); log(`${nm(t)} resists the fell light of ${nm(m)}.`, t.side); return; }
+  if (await steadfast(t, 'the fell light', groups)) { tray('A Fell Light is in Them', groups); return; }
   t.st.compelled = 1; t.st.noMove = 1; t.st.act = 2; t.st.fellLight = 1;   // no further move, no Active abilities this turn
   // straight towards the Spectre, stopping at another enemy's Control Zone, an obstacle or another model
   const L = cdist(t, m) || 1, dx = (m.x - t.x) / L, dz = (m.z - t.z) / L, mv = S(t).mv, step = .1;
