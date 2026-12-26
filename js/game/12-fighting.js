@@ -108,6 +108,8 @@ function aimShield(m, on) {
   G.ver++;
 }
 const canShieldWith = m => hasShield(m) || m.gear.woodSpear || (flag(m, 'pikeShield') && m.gear.pike) || flag(m, 'shieldBlades') || flag(m, 'defendWhiteCity');   // Shield of Blades (Dragon Knight); Defend the White City! (Irolas, shields without a shield)   // Shield of Blades (Dragon Knight)
+/* Heroes whom the models of their people treat as a banner, per army: the keyword and the range */
+const LORD_BANNERS = { AT: { thror: { kw: 'Erebor', r: 6 } }, ED: { thror: { kw: 'Erebor', r: 3 }, girion: { kw: 'Dale', r: 3 } } };
 /* Banners (Rules Manual p.80): a friendly model within range of a standing banner, with Line of Sight to it, that is in
    the Combat or Supporting in it lets one model of the Combat re-roll one Duel dice. A banner that only affects models
    with some keyword (Imrahil for Dol Amroth, a Bear for Beornings) needs one of those models in range itself, and only
@@ -130,8 +132,11 @@ function bannerFor(f, side) {
   for (const i of ids) { const o = G.models[i]; if (flag(o, 'bearFollower') && alive(side).some(b => b !== o && kwHas(b, 'Bear') && !b.prone && edge(b, o) <= 3 && canSee(o, b))) out.add(i); }
   // Westfold Redshields treat Erkenbrand as a banner (3", Line of Sight)
   for (const b of alive(side).filter(b => b.uid === 'erkenbrand' && !b.prone)) for (const i of ids) { const o = G.models[i]; if (o.gear.redshield && edge(b, o) <= 3 && canSee(o, b)) out.add(i); }
-  // Army of Thrór: friendly Erebor models treat Thrór as a banner (6", Line of Sight)
-  for (const b of alive(side).filter(b => b.uid === 'thror' && armyOf(b) === 'AT' && !b.prone)) for (const i of ids) { const o = G.models[i]; if (kwHas(o, 'Erebor') && edge(b, o) <= 6 && (o === b || canSee(o, b))) out.add(i); }
+  // Friendly Erebor models treat Thrór as a banner: 6" in the Army of Thrór, the usual 3" in Erebor & Dale, where Dale models treat Girion as one (Lords of the Kingdoms). Line of Sight
+  for (const b of alive(side).filter(b => !b.prone)) {
+    const L = LORD_BANNERS[armyOf(b)] && LORD_BANNERS[armyOf(b)][b.uid]; if (!L) continue;
+    for (const i of ids) { const o = G.models[i]; if (kwHas(o, L.kw) && edge(b, o) <= L.r && (o === b || canSee(o, b))) out.add(i); }
+  }
   // Du Bekar (Thorin, King Under the Mountain): friendly Dwarves treat him as a banner (3″, Line of Sight)
   for (const b of alive(side).filter(b => flag(b, 'duBekar') && !b.prone)) for (const i of ids) { const o = G.models[i]; if (kwHas(o, 'Dwarf') && edge(b, o) <= 3 && (o === b || canSee(o, b))) out.add(i); }
   // Official Meals (Bill the Pony): friendly Fellowship models treat Bill as a banner (3″, Line of Sight)
@@ -1313,6 +1318,15 @@ async function royalBonds(dec) {
 }
 /* Long-standing Alliance (Defenders of Erebor): a Dale model within 1" of a friendly Erebor model, and the other way round */
 const longstanding = m => armyOf(m) === 'DE' && [['Dale', 'Erebor'], ['Erebor', 'Dale']].some(([a, b]) => kwHas(m, a) && alive(m.side).some(o => o !== m && kwHas(o, b) && edge(o, m) <= 1 + 1e-6));
+/* Alliance of Men and Dwarves (Erebor & Dale): a Dale model that Strikes in a Combat in which a friendly Erebor model is Engaged, and the other way round.
+   The one who Strikes may be Supporting; a friend who only Supports is not Engaged (Rules Manual, spears), so he does not count */
+const menAndDwarves = m => {
+  if (armyOf(m) !== 'ED' || !G.fights) return false;
+  const f = G.fights.find(f => !f.done && (f[m.side].includes(m.id) || f.sup[m.side].includes(m.id))); if (!f) return false;
+  return [['Dale', 'Erebor'], ['Erebor', 'Dale']].some(([a, b]) => kwHas(m, a) && f[m.side].some(i => G.models[i].alive && kwHas(G.models[i], b)));
+};
+/* Lord of Dale (Girion): friendly Dale models within 3" of him, himself included */
+const girionNear = m => kwHas(m, 'Dale') && alive(m.side).some(o => flag(o, 'girionLord') && (o === m || edge(o, m) <= 3 + 1e-6));
 /* whom a model Charged this turn: the enemy it chose and every other it ended in base contact with (Wall of Blades asks) */
 function noteCharge(m, e) { m.st.chargedAt = [...new Set((m.st.chargedAt || []).concat(e.id, alive(other(m.side)).filter(o => touching(m, o)).map(o => o.id)))]; }
 async function letHimGoDeclare(dec) {
