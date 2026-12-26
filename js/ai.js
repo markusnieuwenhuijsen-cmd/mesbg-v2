@@ -1187,6 +1187,11 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     for (const { m, opts } of list) if (phase === 'fight' && !dec[m.id] && opts.includes('Heroic Defence') && x.heroicCost(m, 'Heroic Defence') === 0) dec[m.id] = 'Heroic Defence';
     return dec;
   },
+  /* Orcrist (Assault on Ravenhill): Thorin gets it when he has Orcs before him and Legolas has nobody better to use it on */
+  throwOrcrist(l, t) {
+    const x = E(), foes = m => x.foesOf(m.side).filter(e => x.touching(e, m)), prey = m => foes(m).filter(e => x.baneVs(l, e)).reduce((n, e) => Math.max(n, e.w), 0);
+    return prey(t) ? prey(t) >= prey(l) : !foes(l).length;
+  },
   /* A Bond Forged in War, The Heirs to the Kingdoms (Defenders of Erebor): take the free Heroic Combat when his side can slay all it fights */
   royalBond(h, f) {
     const x = E(), G = x.G, live = s => f[s].map(i => G.models[i]).filter(o => o.alive), ours = live(h.side), theirs = live(x.other(h.side));
