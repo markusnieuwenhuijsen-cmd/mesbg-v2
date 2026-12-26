@@ -49,7 +49,7 @@ button.x:hover{color:var(--text);background:rgba(255,255,255,.06);border-color:t
 button svg,.mainbtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 select,input[type=number],input[type=text],input.code{background:var(--bg2);border:1px solid var(--line2);border-radius:var(--rs);padding:8px 10px;min-height:44px;font-size:16px;color:var(--text)}
 select:hover,input:hover{border-color:#5a5a62}
-input[type=checkbox]{width:18px;height:18px;accent-color:var(--gold)}
+input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--gold)}
 .muted{color:var(--muted);margin:0;font-size:15px}
 .chip{display:inline-block;padding:1px 9px;border-radius:999px;color:#fff;font-size:.9em;font-weight:500}
 .chip.good{background:var(--goodBg);color:#dfe8f7}.chip.evil{background:var(--evilBg);color:#f6ddd8}

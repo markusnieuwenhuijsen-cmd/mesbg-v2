@@ -104,7 +104,10 @@ test('Shielding in the first Duel does not upset the lesson', async ({ app }) =>
   const { page, errors } = app;
   await begin(page, 'fight'); await order(page, SPEAR(0), ORC(0)); await step(page, 1); await order(page, SPEAR(1), SPEAR(0)); await step(page, 3);
   await page.click('#next'); await step(page, 5); await expect(page.locator('#next')).toBeEnabled(); await page.click('#next'); await step(page, 6);
-  await page.click('#markers .mk'); await page.check('#box [name="shield_good"]', { timeout: 15000 }); await box(page, '.seal');
+  await page.click('#markers .mk');
+  // beside the long text of a supported fight the box to tick was squeezed to nothing; how far depended on the font of the computer
+  await expect.poll(() => page.evaluate(() => { const r = document.querySelector('#box [name="shield_good"]'); return r && r.getBoundingClientRect().width; })).toBe(18);
+  await page.check('#box [name="shield_good"]', { timeout: 15000 }); await box(page, '.seal');
   await expect(page.locator('#box .state')).toContainText('Good leads'); expect(errors).toEqual([]);
 });
 
