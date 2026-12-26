@@ -170,7 +170,7 @@ test.describe('shooting past a friend: 1 mm between the bases is close enough', 
   test('in the deployment a click beside a friend puts the archer in contact too', async ({ app }) => {
     const { page } = app;
     await place(page, [[0, 15, 20], [BOW, 21, 22], [MT, 19, 20]]);
-    const z = await page.evaluate(async ({ id }) => { const G = ENGINE.G, m = G.models[id]; G.phase = 'deploy'; G.dep = null; ENGINE.select(id); await ENGINE.clickAt(null, { x: 19, y: 0, z: 21.1 }); return m.z; }, { id: BOW });
+    const z = await page.evaluate(async ({ id }) => { const G = ENGINE.G, m = G.models[id]; G.phase = 'deploy'; G.dep = null; for (const o of G.models) o.undeployed = 0; ENGINE.select(id); await ENGINE.clickAt(null, { x: 19, y: 0, z: 21.1 }); return m.z; }, { id: BOW });
     expect(z).toBeCloseTo(21.01, 3);
   });
 
