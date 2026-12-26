@@ -222,16 +222,19 @@ function openCombat(f) {
     const showFor = ['good', 'evil'].filter(s => !isAI(s) && optsFor(s));
     if (showFor.length && NET) {
       for (const sd of showFor) {
-        const r = await ask(`<h3>Fight – ${SIDE[sd].naam} chooses</h3><div class="cols"><div class="col good"><h4>Good</h4>${sumSide('good')}${sd === 'good' ? optsFor('good') : ''}</div><div class="vs">vs</div><div class="col evil"><h4>Evil</h4>${sumSide('evil')}${sd === 'evil' ? optsFor('evil') : ''}</div></div><div class="btnrow"><button class="seal" data-v="go">${sd === showFor[showFor.length - 1] ? 'Roll dice' : 'Confirm'}</button></div>`, sd);
+        const r = await ask(`<h3>Fight – ${SIDE[sd].naam} chooses</h3><div class="cols"><div class="col good"><h4>Good</h4>${sumSide('good')}${sd === 'good' ? optsFor('good') : ''}</div><div class="vs">vs</div><div class="col evil"><h4>Evil</h4>${sumSide('evil')}${sd === 'evil' ? optsFor('evil') : ''}</div></div><div class="btnrow"><button class="seal" data-v="go">Roll dice</button></div>`, sd);
         Object.assign(vals, r.vals);
       }
     } else if (showFor.length) {
       const r = await ask(`<h3>Fight</h3><div class="cols"><div class="col good"><h4>Good</h4>${sumSide('good')}${showFor.includes('good') ? optsFor('good') : ''}</div><div class="vs">vs</div><div class="col evil"><h4>Evil</h4>${sumSide('evil')}${showFor.includes('evil') ? optsFor('evil') : ''}</div></div><div class="btnrow"><button class="seal" data-v="go">Roll dice</button></div>`);
       Object.assign(vals, r.vals);
     }
-    if (!horn && !showFor.length) {
+    // online a player without a choice to make still throws his own dice
+    if (!horn && (NET || !showFor.length)) {
       const names = s => ms(s).concat(f.sup[s].map(i => G.models[i])).map(m => fnames[m.id]).join(', ');
-      await rollGate(null, 'any', 'Duel roll', { text: `${names('good')} against ${names('evil')}` });
+      const text = `${names('good')} against ${names('evil')}`;
+      if (!showFor.length) await rollGate(null, 'any', 'Duel roll', { text });
+      else for (const s of ['good', 'evil'].filter(s => !showFor.includes(s))) await rollGate(null, s, 'Duel roll', { text });
     }
     const use2h = id => { const m = G.models[id], t = mType(m); return t === '2h' || m.gear.twoH || (t === 'hah' && vals['two' + id]) || (t === 'gimli' && vals['gim' + id] === '2h') || (t === 'twin' && vals['twin' + id] === 'hah'); };
     const twinOf = id => vals['twin' + id] || 'three';
@@ -455,7 +458,7 @@ async function resolveDuel() {
     const engBone = m => { const bs = bbFoes(m.side); if (!bs.length) return false; if (bs.some(b => touching(m, b))) return true; const k = f.supOf && f.supOf[m.id]; return k != null && bs.some(b => touching(G.models[k], b)); };
     const elf = s => ms(s).some(m => elvenArms(m, D.use2h[m.id]) && !D.shielding[s] && !engBone(m));
     const eg = elf('good'), ee = elf('evil');
-    await rollGate(null, 'any', 'The Duel is a draw', { text: eg !== ee ? `Equal dice and Fight: ${SIDE[eg ? 'good' : 'evil'].naam} has the Elven weapon and wins on ${eg ? 'a 3+' : 'a 1-4'}` : 'Equal dice and Fight: Evil wins on 1-3, Good on 4+' });
+    await rollGate(null, 'any', 'The Duel is a draw', { text: eg !== ee ? `Equal dice and Fight: ${SIDE[eg ? 'good' : 'evil'].naam} has the Elven weapon and wins on ${eg ? 'a 3+' : 'a 1-4'}` : 'Equal dice and Fight: Evil wins on 1-3, Good on 4+', shared: 1 });
     const r = d6();
     if (eg && !ee) { win = r >= 3 ? 'good' : 'evil'; why = `tie, Elven weapon: rolled ${r}`; }
     else if (ee && !eg) { win = r <= 4 ? 'evil' : 'good'; why = `tie, Elven weapon: rolled ${r}`; }
@@ -504,7 +507,7 @@ async function resolveDuel() {
     const big = flag(l, 'immovable') && winners.find(w => flag(w, 'immovable') && touching(w, l));
     if (big) {
       let mover = footBase(l) < footBase(big) ? l : footBase(big) < footBase(l) ? big : null;
-      if (!mover) { await rollGate(null, 'any', 'Who Backs Away?', { text: '1-3 Evil, 4+ Good' }); const r = d6(); mover = (r <= 3 ? 'evil' : 'good') === l.side ? l : big; groups.push({ label: 'Immovable Objects of one size: who Backs Away? (1-3 Evil, 4+ Good)', side: 'n', dice: [r], ok: true, res: nm(mover) }); }
+      if (!mover) { await rollGate(null, 'any', 'Who Backs Away?', { text: '1-3 Evil, 4+ Good', shared: 1 }); const r = d6(); mover = (r <= 3 ? 'evil' : 'good') === l.side ? l : big; groups.push({ label: 'Immovable Objects of one size: who Backs Away? (1-3 Evil, 4+ Good)', side: 'n', dice: [r], ok: true, res: nm(mover) }); }
       const sp = backAwaySpot(mover, mover === l ? winners : [l], { noMakeWay: true }) || backAwaySpot(mover, mover === l ? winners : [l]);
       if (sp) doBackAway(mover, sp, notes); notes.push(`${nm(l)} and ${nm(big)} are both Immovable: ${nm(mover)} Backs Away.`);
       continue;

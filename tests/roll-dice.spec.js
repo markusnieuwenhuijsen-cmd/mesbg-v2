@@ -120,6 +120,23 @@ test.describe('online', () => {
     await button(guest).click();
     await host.evaluate(() => window.__c);
     await expect(host.locator('#modal')).toBeHidden();
+    // a roll of both armies: each player clicks for his own dice, and nothing is thrown before both have
+    await host.evaluate(() => { window.WT_TEST_DICE = [6, 1]; window.__p = rollGate(null, 'any', 'Priority').then(() => 'both'); });
+    await expect(button(host)).toBeEnabled({ timeout: 15000 });
+    await expect(button(guest)).toBeDisabled({ timeout: 15000 });
+    await button(host).click();
+    await expect(button(guest)).toBeEnabled({ timeout: 15000 });
+    await expect(button(host)).toBeDisabled();
+    expect(await diceLeft(host)).toBe(2);
+    await button(guest).click();
+    expect(await host.evaluate(() => window.__p)).toBe('both');
+    // the switch in the View menu counts for one player: the guest turns it off, the host keeps his click
+    await guest.evaluate(() => { UI.askRoll = false; tellAskRoll(); });
+    await host.waitForFunction(() => peerAsks === false);
+    await host.evaluate(() => { window.__q = (async () => { await rollGate(null, 'evil', 'Guest'); await rollGate(null, 'good', 'Host'); return 1; })(); });
+    await expect(host.locator('#box h3')).toHaveText('Host');
+    await button(host).click();
+    expect(await host.evaluate(() => window.__q)).toBe(1);
     expect(errs).toEqual([]);
   });
 });

@@ -98,16 +98,20 @@ function blankDie(side) {
 }
 /* The player throws his own dice: before a roll of a human player the table waits for a click on "Roll dice". NPC rolls go on by themselves.
    groups: the rolls that are shown together; one click per player covers all of them (null: always ask). side: who rolls, 'any' for a roll of both armies.
-   opt: text (a line under the title), need (the number to reach), n (how many dice to show). View > "Ask before I roll" switches the question off (online: on the host's table). */
+   opt: text (a line under the title), need (the number to reach), n (how many dice to show), shared (one die decides for both: either player may click).
+   Online each player clicks for his own dice, one after the other. View > "Ask before I roll dice" switches the question off for that player only. */
+let peerAsks = true;   // online, on the host: the choice of the other player
+const asksRoll = side => !isAI(side) && (NET && side === peerSide() ? peerAsks : UI.askRoll !== false);
 async function rollGate(groups, side, title, opt = {}) {
-  const who = ['good', 'evil'].filter(s => (side === 'any' || s === side) && !isAI(s));
-  if (!who.length || FAST || !G || G.training || UI.askRoll === false || window.WT_TEST_ROLL === 'auto') return;
+  const who = ['good', 'evil'].filter(s => (side === 'any' || s === side) && asksRoll(s));
+  if (!who.length || FAST || !G || G.training || window.WT_TEST_ROLL === 'auto') return;
   if (groups) { const done = groups.rolled || (groups.rolled = {}); if (done[side]) return; done[side] = 1; }
+  if (NET && who.length > 1 && !opt.shared) { for (const s of who) await rollGate(null, s, title, opt); return; }
   const was = busy, dice = side === 'any' ? ['good', 'evil'] : Array(Math.max(1, Math.min(6, opt.n || 1))).fill(side);
   busy = true;
   await ask(`<h3>${esc(title)}</h3>${opt.text ? `<p>${labelHTML(opt.text)}</p>` : ''}
     <div class="needline toroll">${dice.map(blankDie).join('')}${opt.need ? `<span>needs <b class="need">${opt.need}+</b></span>` : ''}</div>
-    <div class="btnrow"><button class="seal rolldice" data-v="go">Roll dice</button></div>`, side === 'any' ? (who.length > 1 ? 'any' : who[0]) : side);
+    <div class="btnrow"><button class="seal rolldice" data-v="go">Roll dice</button></div>`, who.length > 1 ? 'any' : who[0]);
   busy = was;
 }
 /* Fate is optional: a human player is asked before each Fate roll; the NPC always spends it.
