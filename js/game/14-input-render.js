@@ -59,6 +59,7 @@ async function clickAt(model, pt, shift) {
     if (pt && !model) return depPlaceObj(G.dep.who, pt.x, pt.z);
     return;
   }
+  if (G.phase === 'deploy' && G.dep && G.dep.stage === 'mirrors') { if (mine(G.dep.who) && pt && !model) return depPlaceMirror(G.dep.who, pt.x, pt.z); return; }
   if (G.phase === 'deploy' && G.dep && model && mine(model.side) && !canDeployNow(model)) return flash(G.dep.cur && G.dep.cur.side === model.side ? `Only the Warband of ${nm(capOf(G.dep.cur.side, G.dep.cur.wb))} is being deployed now; the others are already placed.` : 'Wait: it is the other army’s turn to deploy.');
   if (G.phase === 'deploy') {
     const prop = !model && pt ? liveProps().find(o => o.owner && mine(o.owner) && (!G.dep || (G.dep.cur && G.dep.cur.side === o.owner && !propHidden(o))) && Math.hypot(pt.x - o.x, pt.z - o.z) <= o.r + .2) : null;
@@ -136,6 +137,7 @@ function hover(e) {
   if (G.pick && model) { const c = G.models[G.pick.caster], why = G.pick.key.startsWith('song_') ? songTarget(c, G.pick.key.slice(5), model) : canTarget(c, G.pick.key, model); return tipShow(e, `${nm(model)} · ${fmt(edge(c, model))}${why ? ' · ' + why : ''}`, !!why); }
   const s = selM();
   if (G.phase === 'deploy' && G.dep && G.dep.stage === 'objectives' && pt && !model && mine(G.dep.who)) { const why = objSpotWhy(pt.x, pt.z); prevG.add(loop3(pt.x, pt.z, OBJR + .1, why ? 0xd8432f : 0xf3e3b5, .95)); prevG.add(loop3(pt.x, pt.z, OBJR + 3, why ? 0xd8432f : 0xf3e3b5, .35)); return tipShow(e, why ? `Not here: ${why}` : `Place objective ${G.obj.length + 1} here`, !!why); }
+  if (G.phase === 'deploy' && G.dep && G.dep.stage === 'mirrors' && pt && !model && mine(G.dep.who)) { const why = mirrorWhy(G.dep.who, pt.x, pt.z); prevG.add(loop3(pt.x, pt.z, MIRR, why ? 0xd8432f : 0xf3e3b5, .95)); prevG.add(loop3(pt.x, pt.z, MIRR + 6, why ? 0xd8432f : 0xf3e3b5, .35)); return tipShow(e, why ? `Not here: ${why}` : 'Set a Dwarven Mirror down here', !!why); }
   if (G.phase === 'deploy' && pt && !model && G.propSel != null) { const o = liveProps().find(q => q.id === G.propSel); if (o && o.kind === 'drum') { const ok = crewOf(o).some(c => Math.hypot(pt.x - c.x, pt.z - c.z) - o.r - c.r <= 1); return tipShow(e, ok ? 'Set the Drum down here' : 'More than 1″ from its Drummers', !ok); } if (o && o.kind === 'nest') return tipShow(e, 'Set the Nest down here', false); if (o) { const gal = alive(o.owner).find(m => m.gear.mirror), ok = !gal || Math.hypot(pt.x - gal.x, pt.z - gal.z) - o.r - gal.r <= 6; return tipShow(e, ok ? 'Set the Mirror down here' : 'More than 6″ from Galadriel', !ok); } }
   if ((!s || !s.alive || !mine(s.side)) && pt && !model && (G.obj || G.props)) { const o = (G.obj || []).concat(G.props || []).find(q => Math.hypot(q.x - pt.x, q.z - pt.z) <= q.r + .4); if (o) return tipShow(e, objTip(o)); }
   if (!s || !s.alive || !mine(s.side)) return;
@@ -313,6 +315,7 @@ async function pressNext() {
     const D = G.dep;
     if (D.stage === 'warbands' && D.cur && mine(D.cur.side)) return depDone(D.cur.side);
     if (D.stage === 'objectives') return flash('Click the table to place the objective.');
+    if (D.stage === 'mirrors') return flash('Click the table to set down the Dwarven Mirror.');
     return;
   }
   if (NET && G.phase === 'deploy') {

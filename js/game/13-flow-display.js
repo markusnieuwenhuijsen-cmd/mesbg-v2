@@ -3,7 +3,7 @@
 async function advance() {
   if (!G) return;
   if (G.compel && G.compel.done) return escape();   // leave the model where it stands
-  if (G.phase === 'deploy') { const bad = deployProblems(); if (bad) return flash(bad); undo = []; placeMirror(); await goldSetup(); await ballistaeAssault(); G.phase = 'priority'; return newTurn(); }
+  if (G.phase === 'deploy') { const bad = deployProblems(); if (bad) return flash(bad); undo = []; placeMirror(); autoDwarfMirrors(); await goldSetup(); await ballistaeAssault(); G.phase = 'priority'; return newTurn(); }
   if (G.phase === 'move') { G.compel = null; G.pick = null; G.lightning = null; return nextMove(); }
   if (G.phase === 'shoot') return nextShoot();
   if (G.phase === 'fight') return nextFight();
@@ -22,6 +22,7 @@ async function aiStep() {
     if (G.phase === 'deploy' && G.dep) {
       const D = G.dep;
       if (D.stage === 'objectives' && isAI(D.who)) { const sp = aiObjSpot(D.who); if (sp) depPlaceObj(D.who, sp[0], sp[1]); }
+      else if (D.stage === 'mirrors' && isAI(D.who)) { autoDwarfMirrors(); await depFinish(); }
       else if (D.stage === 'warbands' && D.cur && isAI(D.cur.side)) depDone(D.cur.side, true);   // its warband stands where the engine put it: a spot the terrain leaves no room for must not stop the battle
     }
     else if (G.phase === 'deploy') await advance();
@@ -86,7 +87,7 @@ function renderTop() {
   else if (aiTurn()) lab = 'NPC is playing…';
   else if (NET && G.phase === 'deploy' && G.depReady && G.depReady[NET.side]) lab = 'Waiting for opponent…';
   else if (blocked()) lab = 'Opponent is playing…';
-  else if (G.phase === 'deploy' && G.dep) lab = G.dep.stage === 'warbands' && G.dep.cur ? 'Warband placed' : G.dep.stage === 'objectives' ? 'Place an objective' : 'Deployment';
+  else if (G.phase === 'deploy' && G.dep) lab = G.dep.stage === 'warbands' && G.dep.cur ? 'Warband placed' : G.dep.stage === 'objectives' ? 'Place an objective' : G.dep.stage === 'mirrors' ? 'Place a mirror' : 'Deployment';
   else if (G.phase === 'deploy') lab = 'Deployment done';
   else if (G.compel && G.compel.done) lab = 'Leave it there';
   else if (G.hcMove) lab = G.hcMove.what === 'Barge' ? 'Done with the Barge' : 'Done with Heroic Combat';
@@ -159,7 +160,7 @@ function renderCard() {
   const m = selM(), c = $('card'); if (!m || !G) { c.hidden = true; return; } c.hidden = false;
   const u = U(m), s = S(m), tier = m.tier ? TIERS[m.tier].naam : u.hero ? 'Hero' : 'Warrior';
   const W = m.gear.missile ? MISSILES[m.gear.missile] : null;
-  const gearBits = [u.gear, m.gear.shield ? 'shield' : '', m.gear.lightShield ? 'light shield' : '', m.gear.spear ? 'spear' : '', m.gear.twoH ? 'two-handed weapon' : '', m.gear.banner ? 'banner' : '', m.gear.horn ? 'war horn' : '', m.gear.brand ? 'Flaming Brand' : '', m.gear.cloak ? 'Elven cloak' : '', m.gear.armour ? (m.gear.armour === 2 ? 'heavy armour' : 'extra armour') : '', m.gear.woodSpear ? 'Wood Elf spear' : '', m.gear.pike ? 'pike' : '', m.gear.lorienGuard ? 'Lórien Guard' : '', m.gear.mirror ? 'Mirror of Galadriel' : '', W ? `${W.naam} (${W.r}″, S${W.s})` : '', isCav(m) ? MOUNTS[m.mount.key].naam : ''].filter(Boolean).join(', ');
+  const gearBits = [u.gear, m.gear.shield ? 'shield' : '', m.gear.lightShield ? 'light shield' : '', m.gear.spear ? 'spear' : '', m.gear.twoH || (m.gear.hahGear && !m.gear.flail && !m.gear.hadhafang) ? 'two-handed weapon' : '', m.gear.burly ? 'Hearthguard (Burly)' : '', m.gear.banner ? 'banner' : '', m.gear.horn ? 'war horn' : '', m.gear.brand ? 'Flaming Brand' : '', m.gear.cloak ? 'Elven cloak' : '', m.gear.armour ? (m.gear.armour === 2 ? 'heavy armour' : 'extra armour') : '', m.gear.woodSpear ? 'Wood Elf spear' : '', m.gear.pike ? 'pike' : '', m.gear.lorienGuard ? 'Lórien Guard' : '', m.gear.mirror ? 'Mirror of Galadriel' : '', W ? `${W.naam} (${W.r}″, S${W.s})` : '', isCav(m) ? MOUNTS[m.mount.key].naam : ''].filter(Boolean).join(', ');
   const acts = [];
   if (canTake(m) && mine(m.mad) && !blocked()) acts.push(`<button data-act="madden" class="seal" title="Broken Mind: you control him this turn. He may Move or Charge, also his own men.">Activate him</button>`);
   if (G.phase === 'move' && m.side === G.active && m.alive && mine(m.side) && !blocked()) {

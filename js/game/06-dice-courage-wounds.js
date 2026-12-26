@@ -121,12 +121,13 @@ async function rollGate(groups, side, title, opt = {}) {
 }
 /* Fate is optional: a human player is asked before each Fate roll; the NPC always spends it.
    what: 'hero' (his own Wound), 'mount' (the Mount's Fate) or 'rider' (Horse Lord: his own Fate to save his Mount). */
-async function askFate(t, what) {
+/* what: 'hero' his own Fate, 'mount' his Mount's, 'rider' his own for his Mount, 'guard' that of the Herald `by` for his King's Champion */
+async function askFate(t, what, by) {
   if (isAI(t.side) || window.WT_TEST_FATE === 'auto') return true;
-  const onMount = what !== 'hero', pts = what === 'mount' ? t.mount.F : t.F, wl = onMount ? t.mount.w : t.w;
+  const onMount = what === 'mount' || what === 'rider', pts = what === 'guard' ? by.F : what === 'mount' ? t.mount.F : t.F, wl = onMount ? t.mount.w : t.w;
   const whom = onMount ? `${esc(nm(t))}’s ${esc(MOUNTS[t.mount.key].naam)}` : esc(nm(t));
   const r = await ask(`<h3>Spend Fate?</h3><p>${whom} is about to suffer a Wound (${wl} Wound${wl === 1 ? '' : 's'} left).</p>
-    <p>Spend a Fate point${what === 'rider' ? ` of ${esc(nm(t))}’s own (Horse Lord)` : ''} and roll a D6: on a ${!onMount && flag(t, 'arkenstone') ? '3+ the Wound is prevented, and on a 4+ the Fate point is not spent' : '4+ the Wound is prevented'}. (${pts} Fate left)</p>
+    <p>Spend a Fate point${what === 'guard' ? ` of a ${esc(nm(by))} (The Life Guard)` : what === 'rider' ? ` of ${esc(nm(t))}’s own (Horse Lord)` : ''} and roll a D6: on a ${!onMount && what !== 'guard' && flag(t, 'arkenstone') ? '3+ the Wound is prevented, and on a 4+ the Fate point is not spent' : '4+ the Wound is prevented'}. (${pts} Fate left)</p>
     <div class="btnrow"><button class="seal" data-v="y">Yes, roll Fate</button><button data-v="n">No, take the Wound</button></div>`, t.side);
   if (r.v !== 'y') log(`${nm(t)} does not spend Fate.`, t.side);
   return r.v === 'y';
@@ -223,6 +224,7 @@ function courageBonus(m, why) {
     || drumsDeep(other(side)) || liveProps().some(o => o.kind === 'drum' && o.owner !== side && drumPlaying(o))
     || (!flag(m, 'harbinger') && alive(other(side)).some(h => flag(h, 'harbinger') && edge(h, m) <= flag(h, 'harbinger')))   // a Harbinger ignores enemy Harbingers
     || eyeNear(m);   // The Great Eye (Army of the Great Eye)
+  if ((flag(m, 'caveDweller') || kwHas(m, 'Orc') || kwHas(m, 'Goblin')) && byDwarfMirror(m, other(side))) bonus--;   // Dwarven Mirrors (Khazad-dûm)
   if (gundabadHorn(other(side))) bonus -= 2;   // The Horn of Gorgoroth: -2, not cumulative with the penalties of 1 above
   else if (pen) bonus--;
   return bonus;
@@ -277,8 +279,15 @@ function poisonNow(o) {
   const src = o.src, p = flag(src, 'poisoned'), mis = o.shot ? MISSILES[src.gear.missile] : null;
   return !!((p === 'all' && (o.strike || o.shot)) || (p === 'bow' && mis && mis.bow) || (mis && mis.poison));
 }
+/* any part of the model's base in Difficult Terrain */
+const baseInDifficult = m => [[0, 0], [m.r, 0], [-m.r, 0], [0, m.r], [0, -m.r]].some(([x, z]) => inDifficult(m.x + x, m.z + z));
 const poisonMastered = m => alive(m.side).some(b => b.fx.poisons && edge(b, m) <= 6);
 async function woundRoll(o) {
+  if (o.strike && o.src && o.src.side !== o.tgt.side && !o.extra) {
+    if (armyOf(o.src) === 'KD') o.natReroll = true;   // "The wealth of Moria lay not in gold or jewels, but in Mithril" (Khazad-dûm)
+    if (flag(o.src, 'monsterBane') && isMonster(o.tgt)) o.mod = (o.mod || 0) + 1;   // Torozul (Mardin)
+    if (flag(o.src, 'mountainFighter') && baseInDifficult(o.tgt)) o.mod = (o.mod || 0) + 1;   // Mountain Fighters (Dwarf Ranger)
+  }
   // Piercing Talons (War Bat): +1 To Wound when making Strikes in a turn in which it Charges
   if (o.strike && o.src && flag(o.src, 'piercingTalons') && o.src.st.charged) o.mod = (o.mod || 0) + 1;
   if (window.__wounds) window.__wounds.push({ src: o.src ? o.src.id : null, str: o.str, tgt: o.tgt ? o.tgt.id : null, mod: o.mod || 0 });   // read-only test hook
@@ -410,6 +419,13 @@ async function wound(t, part, src, groups, opt = {}) {
   }
   if (kwHas(t, 'Bear') && armyOf(t) === 'BE') await rollGate(groups, t.side, 'Great Resilience', { text: nm(t), need: 6 });
   if (greatResilience(t, groups)) return;
+  // The Life Guard: a Herald touching the King's Champion of his own group may spend his Fate points for him; they go first, the Champion's own point last
+  if (t.uid === 'kings_champion') for (const h of alive(t.side).filter(o => flag(o, 'lifeGuard') && o.wb === t.wb && baseTouch(o, t))) while (h.F > 0) {
+    if (!(await askFate(t, 'guard', h))) break;
+    h.F--; const f = d6(), ok = f >= 4;
+    groups.push({ label: `The Life Guard: Fate of a ${nm(h)}`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' });
+    if (ok) { log(`The Life Guard: a ${nm(h)} spends Fate and saves ${nm(t)} from a Wound.`, t.side); return; }
+  }
   while (t.F > 0) {
     if (!(await askFate(t, 'hero'))) break;
     const need = flag(t, 'arkenstone') ? 3 : 4;   // the Arkenstone passes Fate on a 3+
@@ -429,6 +445,8 @@ async function wound(t, part, src, groups, opt = {}) {
   }
   // Sigils of Defiance: the Mûmak and the models in its Howdah prevent a Wound on a natural 6
   if (sigilsOn(t) || (t.on != null && sigilsOn(G.models[t.on]))) { await rollGate(groups, t.side, 'Sigils of Defiance', { text: nm(t), need: 6 }); const r = d6(); groups.push({ label: `Sigils of Defiance ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'prevented' : 'wounded' }); if (r === 6) { log(`Sigils of Defiance: the Wound on ${nm(t)} is prevented.`, t.side); return; } }
+  // The Crown of Kings (Durin): a Wound is prevented on a natural 6
+  if (flag(t, 'crownKings')) { await rollGate(groups, t.side, 'The Crown of Kings', { text: nm(t), need: 6 }); const r = d6(); groups.push({ label: `The Crown of Kings ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'prevented' : 'wounded' }); if (r === 6) { log(`The Crown of Kings: the Wound on ${nm(t)} is prevented.`, t.side); return; } }
   // Raise the Banners, the Banner of Angmar: Gundabad models ignore a Wound on a natural 6; Berserkers pass Oblivious to Pain on a 5+ instead
   const angmar = raisedBanner(t.side, 'angmar') && kwHas(t, 'Gundabad');
   if (flag(t, 'oblivious') || angmar) { const n = angmar && t.uid === 'gundabad_berserker' ? 5 : 6; await rollGate(groups, t.side, flag(t, 'oblivious') ? 'Oblivious to Pain' : 'The Banner of Angmar', { text: nm(t), need: n }); const r = d6(), ok = r >= n; groups.push({ label: `${flag(t, 'oblivious') ? 'Oblivious to Pain' : 'The Banner of Angmar'} ${nm(t)}`, side: t.side, dice: [r], ok, res: ok ? 'ignored' : 'wounded' }); if (ok) return; }

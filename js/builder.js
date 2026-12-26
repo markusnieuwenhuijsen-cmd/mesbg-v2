@@ -177,6 +177,11 @@ const PRESETS = {
     { hero: 'ingold', opts: [], f: [['w_mt', 'bow', 5]] },
     { hero: 'hurin', opts: [], f: [['knight_mt', '', 3]] }
   ],
+  // Kingdom of Khazad-dûm: Durin with his Hearthguard, a Captain with Vault Wardens in the middle of a line of shields
+  KD: [
+    { hero: 'durin', opts: [], f: [['khazad_guard', 'hg', 6], ['dwarf_warrior', 'banner', 1], ['dwarf_warrior', 'sh', 1]] },
+    { hero: 'dwarf_captain', opts: [], f: [['vault_warden_team', '', 2], ['dwarf_warrior', 'sh', 4], ['dwarf_warrior', 'bow', 2], ['dwarf_warrior', '2h', 2]] }
+  ],
   // Gundabad: a second Hero, and two Ogres instead of one Troll
   GUN: [
     { hero: 'azog', opts: ['harm'], f: [['gundabad_ogre', null, 2], ['gundabad_orc_warrior', 'sh', 5], ['gundabad_orc_warrior', 'bsh', 1]] },
@@ -315,13 +320,15 @@ $('npcLevel').onchange = e => { window.AI && AI.setLevel(e.target.value); };
 $('toBuild').onclick = () => show('scrBuild');
 
 /* ------- points and checks ------- */
-const crewN = uid => UNITS[uid].crew ? UNITS[uid].crew[1] : 1;
+/* how many models one choice puts on the table: a Drum with its crew, a team of two */
+const crewN = uid => UNITS[uid].crew ? UNITS[uid].crew[1] : UNITS[uid].team ? UNITS[uid].team.length : 1;
 /* the name a hero entry has in the list: a War Beast or a Siege Engine is named after the beast or engine, not its Commander or Veteran */
 const hName = uid => UNITS[uid].entry || UNITS[uid].name;
-/* extra models that come with a hero entry: the War Beast under its Commander, the crew of a Siege Engine */
-const entryModels = uid => { const u = UNITS[uid]; return (u.warBeast ? 1 : 0) + (u.siege ? u.siege.crew.reduce((s, c) => s + c[1], 0) : 0); };
-/* followers a Hero may lead: none for a Siege Veteran, whose warband holds only the engine and its crew */
-const maxFol = (uid, tier) => UNITS[uid].siege ? 0 : TIERS[tier].max;
+/* extra models that come with a hero entry: the War Beast under its Commander, the crew of a Siege Engine, the others of a group */
+const entryModels = uid => { const u = UNITS[uid]; return (u.warBeast ? 1 : 0) + (u.group ? u.group.length : 0) + (u.siege ? u.siege.crew.reduce((s, c) => s + c[1], 0) : 0); };
+/* followers a Hero may lead: none for a Siege Veteran, whose warband holds only the engine and its crew;
+   the others of a group take a place each */
+const maxFol = (uid, tier) => UNITS[uid].siege ? 0 : TIERS[tier].max - (UNITS[uid].group ? UNITS[uid].group.length : 0);
 const optOf = (uid, id) => UNITS[uid].opts.find(o => o.id === id);
 /* some options are only available in certain army lists (Tabletop Admiral: availableIn) */
 const heroPts = w => UNITS[w.hero].pts + w.opts.reduce((s, id) => s + (optOf(w.hero, id) || { pts: 0 }).pts, 0);
@@ -375,6 +382,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if ((key === 'FC' || key === 'GE') && !unitLegal(key, w.hero, f.uid)) err.push(f.uid === 'son_eorl' ? 'Sons of Eorl may only join Eorl’s warband.' : f.uid === 'citadel_guard' && UNITS[w.hero].kw.includes('Gondor') ? 'Citadel Guard may only join the warband of the King of Men.' : `${fu.name} may only join the warband of a ${allyKw(f.uid)} Hero.`);
       if (key === 'LOM' && !unitLegal(key, w.hero, f.uid)) err.push(lomWhy(w.hero, f.uid));
       if (key === 'MT' && !unitLegal(key, w.hero, f.uid)) err.push(mtWhy(w.hero, f.uid));
+      if (key === 'KD' && f.uid === 'khazad_guard' && w.hero !== 'durin' && w !== kdKing(wbs)) err.push('Khazad Guard may only join the warband of Durin, or of a Dwarf King who is your General.');
     }
   });
   // Harad: up to half of the warriors may carry bows (Tabletop Admiral adjustLimits, bow 50%)
@@ -436,6 +444,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   if (key === 'LS') gen = wbs.find(w => w.hero === 'lurtz');
   if (key === 'US') gen = wbs.find(w => w.hero === 'ugluk');
   if (fixedGen) gen = fixedGen;
+  if (key === 'KD') gen = kdKing(wbs);   // a Dwarf King who leads Khazad Guard has to be the General
   if (wraithGen) gen = wraithGen;
   if (!gen) { let b = -1; for (const w of wbs) { const r = TIERS[A.heroes[w.hero]].rank; if (r > b && w.hero !== 'grima') { b = r; gen = w; } } }
   // a Dragon may take up to two options; Beast of Legend lets the General of Dragons of the North take three
@@ -518,7 +527,9 @@ const mtWhy = (hero, uid) => uid === 'citadel_guard' ? `${UNITS[uid].name} may o
 /* Fields of Celebrant and The Grief of Éomer: Rohan Warriors join a Rohan Hero, Gondor Warriors a Gondor Hero; Sons of Eorl and Citadel Guard need their Leader */
 const allyKw = uid => UNITS[uid].kw.includes('Rohan') ? 'Rohan' : 'Gondor';
 const allyLegal = (hero, uid) => uid === 'son_eorl' ? !!UNITS[hero].flags.leaderEorl : uid === 'citadel_guard' ? !!UNITS[hero].flags.leaderCitadel : allyKw(uid) === allyKw(hero);
-const unitLegal = (key, hero, uid) => UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+/* Khazad-dûm: without Durin a Dwarf King can be the General, and then he leads Khazad Guard. The King who has them is the one meant */
+const kdKing = wbs => wbs.some(w => w.hero === 'durin') ? null : wbs.find(w => w.hero === 'dwarf_king' && w.f.some(f => f.uid === 'khazad_guard')) || null;
+const unitLegal = (key, hero, uid) => uid === 'khazad_guard' ? hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 const meter = (v, max) => `<span class="meter ${v > max ? 'over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i></span>`;
 /* which warband cards are open, by side and position */
 const openWb = { good: new Set(), evil: new Set() };
@@ -536,7 +547,7 @@ function wbHTML(side, w, i) {
       <span class="step"><button data-act="dec" data-side="${side}" data-i="${i}" data-j="${j}" aria-label="One fewer">−</button><span>${f.n}</span><button data-act="inc" data-side="${side}" data-i="${i}" data-j="${j}" aria-label="One more">+</button></span>
       <span class="rp">${folPts(f)} pts</span></li>`; }).join('');
   const gearName = f => { const o = f.opt && optOf(f.uid, f.opt); return o ? ` (${o.naam})` : ''; };
-  const crewTxt = u.siege ? 'The engine with ' + u.siege.crew.map(([c, k]) => `${k}× ${UNITS[c].name}`).concat(['its Siege Veteran']).join(', ') : u.warBeast ? `${u.name} rides the ${UNITS[u.warBeast].name}` : '';
+  const crewTxt = u.siege ? 'The engine with ' + u.siege.crew.map(([c, k]) => `${k}× ${UNITS[c].name}`).concat(['its Siege Veteran']).join(', ') : u.warBeast ? `${u.name} rides the ${UNITS[u.warBeast].name}` : u.group ? `${u.name} with ${[...new Set(u.group)].map(c => `${u.group.filter(x => x === c).length}× ${UNITS[c].name}`).join(', ')}` : '';
   const summary = w.f.length ? (crewTxt ? esc(crewTxt) + ' · ' : '') + w.f.map(f => `${f.n}× ${esc(UNITS[f.uid].name)}${esc(gearName(f))}`).join(' · ') : crewTxt ? esc(crewTxt) : max ? 'No followers yet' : 'Leads no followers';
   const heroGear = w.opts.map(id => (optOf(w.hero, id) || {}).naam).filter(Boolean);
   return `<div class="wb ${open ? 'open' : ''}">
