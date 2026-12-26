@@ -583,6 +583,8 @@ function overSpot(m, e) {
   }
   return best;
 }
+/* did it Charge within Difficult Terrain? (no Extra Attack, no lance) A War goat is at home among the rocks: rubble does not count for it */
+const roughCharge = m => { const a = areaAt(m.x, m.z); return !!a && !(a.kind === 'rubble' && isCav(m) && (MOUNTS[m.mount.key].flags || {}).mountain); };
 function costMul(m, x, z) {
   const vine = G && G.powers.some(p => p.key === 'vines' && G.models[p.caster].side !== m.side && Math.hypot(x - p.x, z - p.z) <= 3.5 + m.r);
   if (flag(m, 'fly') || flag(m, 'spectralWalk')) return 1;   // Spectral Walk: never slowed by Difficult Terrain
@@ -595,8 +597,8 @@ function costMul(m, x, z) {
   if (flag(m, 'swift') && area.kind !== 'water') return 1;   // Swift Movement: not slowed, except by water features
   // Woodland Creatures move through woods as open ground, but not through marsh, water or rubble
   if (area.kind === 'wood' && (isCav(m) ? MOUNTS[m.mount.key].woodland : flag(m, 'woodland'))) return vine ? 2 : 1;
-  // Mountain Dwellers move through rocky Difficult Terrain (the rubble) as open ground; the rule does not help the Mount
-  if (area.kind === 'rubble' && !isCav(m) && mountainDweller(m)) return vine ? 2 : 1;
+  // Mountain Dwellers move through rocky Difficult Terrain (the rubble) as open ground; the rule does not help the Mount, unless it has it itself (War goat)
+  if (area.kind === 'rubble' && (isCav(m) ? (MOUNTS[m.mount.key].flags || {}).mountain : mountainDweller(m))) return vine ? 2 : 1;
   if (isCav(m)) return MOUNTS[m.mount.key].mearas ? 2 : 4; return 2;
 }
 /* The half-inch grid a route is searched on. A cell is worked out when the search first asks for it, and what blocks it apart from the

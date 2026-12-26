@@ -59,6 +59,7 @@ Object.assign(MOUNTS, {
   warBoar: { naam: 'War boar', mv: 8, f: 4, s: 4, d: 6, a: 0, w: 2, c: 7, base: 40, look: 'horse', height: 1.9 }
 });
 Object.assign(RULE_TEXT, {
+  'Master of Battle (5+)': ['When an enemy Hero within 6" declares a Heroic Action, roll a D6: on a 5+ he may declare one of the same kind for free, even without Might or the action itself. If it fails he may still declare one he could anyway, paying the Might.', 1],
   'Lord of the Iron Hills': ['Friendly Iron Hills models within 12″ of him pass every Courage Test automatically.', 1],
   'Fiery Temper': ['Once he has killed an enemy, he must Charge an enemy, if possible, whenever he Moves.', 1],
   'Fearsome Charge': ['If he Charges, he has Terror until the end of the turn.', 1],

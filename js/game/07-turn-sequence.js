@@ -379,7 +379,7 @@ function bruinenSpots(side) {
    A charge follows the usual rules: a Terror target needs a Courage Test first. */
 async function forcedCharge(t, e, spot, groups, why) {
   if (terrorOf(e, t)) { const ok = await courage(t, 'terror', groups, { vs: e }); if (!ok) { log(`${nm(t)} freezes in terror before ${nm(e)} and stays where it is.`, t.side); return false; } }
-  t.x = spot.x; t.z = spot.z; t.st.moved = spot.cost || .001; t.st.charged = 1; t.st.chargeTerrain = inDifficult(t.x, t.z);
+  t.x = spot.x; t.z = spot.z; t.st.moved = spot.cost || .001; t.st.charged = 1; t.st.chargeTerrain = roughCharge(t);
   t.rot = Math.atan2(e.x - t.x, e.z - t.z); e.rot = Math.atan2(t.x - e.x, t.z - e.z); snapRot(e); G.ver++;
   animPath(t, spot.pts || [[t.x, t.z]]);
   log(`${why}: ${nm(t)} is made to charge ${nm(e)}.`, e.side);
