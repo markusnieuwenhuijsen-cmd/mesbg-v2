@@ -313,8 +313,10 @@ function ledgeMeshes(th) {
   }
 }
 const TREE_FADE = [];   // per tree: its meshes and rough size, so a tree in the way can be seen through
+const TREE_BALLS = [[[1.9, 1.75], [3.1, 1.2], [4.2, .75], [.7, .35]], [[2.75, 2.05], [.7, .35]], [[1.8, 1], [.7, .35]]];   // per kind of tree: height and radius of the balls that roughly fill it
 function treeMeshes(th) {
   TREE_FADE.length = 0;
+  const stumpBark = M(0x7a6448, { map: SCENERY.barkTex, roughness: 1 }), stumpTop = M(0xa98a5e, { roughness: 1 });
   TREES.forEach(([x, z, kind], i) => {
     const pid = 't' + i, y = heightAt(x, z), from = terrG.children.length, seedT = 100 + i;
     // the plain crown that blocks sight is only drawn while the tree is see-through; otherwise its leaves are (fair)
@@ -322,7 +324,8 @@ function treeMeshes(th) {
     const done = () => {   // this tree gets its own materials, so it can fade without the others
       const parts = terrG.children.slice(from).filter(o => !o.userData.fair); parts.fair = terrG.children.slice(from).filter(o => o.userData.fair);
       for (const o of parts) { o.material = o.material.clone(); o.userData.ownMat = true; }
-      TREE_FADE.push({ x, z, y, r: kind === 1 ? 1.8 : kind === 2 ? .6 : 1.6, top: kind === 2 ? 3 : kind === 1 ? 3.6 : 4.8, parts, faded: false });
+      const stump = part(new THREE.CylinderGeometry(.27, .33, .5, 10), [stumpBark, stumpTop, stumpBark], x, y + .2, z); stump.visible = false; tAdd(stump);
+      TREE_FADE.push({ x, z, y, balls: TREE_BALLS[kind === 3 ? 0 : kind], parts, stump, faded: false });
     };
     if (kind === 2) {   // a dead tree: bare grey trunk and crooked branches
       const tm = M(0x4a443c, { roughness: 1, flatShading: true });
@@ -342,27 +345,33 @@ function treeMeshes(th) {
     done();
   });
 }
-/* a tree that stands between the camera and a model is seen through, so the model behind it stays visible (only how it looks; sight and cover are unchanged) */
-const TREE_SEE_THROUGH = .18, TREE_SEE_THROUGH_NEAR = .06;   // a tree in the way; one right by the camera nearly disappears, so it does not cover the whole view
+/* a tree that stands between the camera and a model is seen through, so the model behind it stays visible (only how it looks; sight and cover are unchanged).
+   In the model's eye view every tree stays solid: that view shows what the model can really see. */
+const TREE_SEE_THROUGH = .06, TREE_SEE_THROUGH_NEAR = .03;   // the tree nearly goes (its parts overlap, so they add up); a stump keeps showing where it stands
 function seeThroughTrees() {
   if (!TREE_FADE.length) return;
-  const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
-  const pts = G ? G.models.filter(m => m.alive && !hiddenM(m)).map(m => ({ x: m.x, z: m.z, y: heightAt(m.x, m.z) + m.height * .5 })) : [];
+  const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, pts = [];
+  if (G && tool !== 'eye') for (const m of G.models) { if (!m.alive || hiddenM(m)) continue;   // look at the middle, the head, the feet and both sides of a model
+    const y = heightAt(m.x, m.z), h = m.height, hl = Math.hypot(m.x - cx, m.z - cz) || 1, sx = -(m.z - cz) / hl * m.r, sz = (m.x - cx) / hl * m.r;
+    pts.push([m.x, y + h * .5, m.z], [m.x, y + h, m.z], [m.x, y + .05, m.z], [m.x + sx, y + h * .4, m.z + sz], [m.x - sx, y + h * .4, m.z - sz]); }
   for (const t of TREE_FADE) {
     let hide = false;
-    for (const p of pts) {
-      const dx = p.x - cx, dz = p.z - cz, hl = dx * dx + dz * dz;
-      if (hl < 1) continue;   // right at the camera (eye view): nothing in between
-      const s = ((t.x - cx) * dx + (t.z - cz) * dz) / hl;   // where the line of sight passes the tree
-      if (s < 0 || s > .96) continue;                        // the tree must stand in front of the model
-      const ox = cx + dx * s - t.x, oz = cz + dz * s - t.z, h = cy + (p.y - cy) * s;
-      if (ox * ox + oz * oz < t.r * t.r && h > t.y - .2 && h < t.y + t.top) { hide = true; break; }
+    const tx = t.x - cx, tz = t.z - cz;
+    for (const [px, py, pz] of pts) {
+      const dx = px - cx, dy = py - cy, dz = pz - cz, side = tx * dz - tz * dx, hl = dx * dx + dz * dz;
+      if (side * side > 4.5 * hl && hl > 4.5) continue;   // the line of sight passes well beside this tree
+      const L = dx * dx + dy * dy + dz * dz;
+      for (const [by, br] of t.balls) {   // does the line from the camera to the model go through this part of the tree?
+        const ty = t.y + by - cy, s = Math.max(0, Math.min(1, (tx * dx + ty * dy + tz * dz) / L)), ox = dx * s - tx, oy = dy * s - ty, oz = dz * s - tz;
+        if (ox * ox + oy * oy + oz * oz < br * br) { hide = true; break; }
+      }
+      if (hide) break;
     }
-    const op = hide ? (Math.hypot(t.x - cx, t.z - cz) < 8 ? TREE_SEE_THROUGH_NEAR : TREE_SEE_THROUGH) : 1;
+    const op = hide ? (Math.hypot(tx, tz) < 8 ? TREE_SEE_THROUGH_NEAR : TREE_SEE_THROUGH) : 1;
     if (hide === t.faded && op === t.op) continue;
     const changed = hide !== t.faded;
     t.faded = hide; t.op = op;
-    if (changed) { for (const o of t.parts.fair) o.visible = !hide; for (const o of t.parts) if (o.userData.label && o.geometry.type !== 'CylinderGeometry') o.visible = hide; }
+    if (changed) { t.stump.visible = hide; for (const o of t.parts.fair) o.visible = !hide; for (const o of t.parts) if (o.userData.label && o.geometry.type !== 'CylinderGeometry') o.visible = hide; }
     for (const o of t.parts) { const mt = o.material; mt.transparent = hide; mt.opacity = op; mt.depthWrite = !hide; if (changed) mt.needsUpdate = true; }
   }
 }
@@ -409,9 +418,9 @@ function buildTerrain() {
     if (bare.some(b => Math.hypot((x - b.x) / b.rx, (z - b.z) / b.rz) < 1) || terrainBlock(x, z, .2, 1) || (a && a.kind !== 'wood')) return null;
     return [x, heightAt(x, z) - .02, z, .6 + terrRnd() * .7, .2]; }));
   const woods = AREAS.filter(a => a.kind === 'wood');
-  if (woods.length) scatter(woods.reduce((s, a) => s + Math.round(a.r * 13.5), 0), SCENERY.bushGeo(), SCENERY.bushMat(th.bush), () => {
+  if (woods.length) SCENERY.grows(scatter(woods.reduce((s, a) => s + Math.round(a.r * 13.5), 0), SCENERY.bushGeo(), SCENERY.bushMat(th.bush), () => {
     const a = woods[Math.floor(terrRnd() * woods.length)], ang = terrRnd() * 6.28, d = a.r * (.6 + terrRnd() * .5), x = a.x + Math.cos(ang) * d, z = a.z + Math.sin(ang) * d;
-    return terrainBlock(x, z, .3, 1) || Math.abs(x) > 23 || Math.abs(z) > 23 ? null : [x, heightAt(x, z) + .15, z, .6 + terrRnd() * .8, 0, .7]; }, 1);
+    return terrainBlock(x, z, .3, 1) || Math.abs(x) > 23 || Math.abs(z) > 23 ? null : [x, heightAt(x, z) + .15, z, .6 + terrRnd() * .8, 0, .7]; }, 1), .5);
   /* small dressing, no rules: tufts of grass on open ground, and stones, more of them on the slopes of the hills */
   const free = (x, z, r) => !terrainBlock(x, z, r, 1) && !levelAt(x, z);
   if (th.tuftN) SCENERY.grows(scatter(th.tuftN * 1.7 | 0, SCENERY.tuftGeo(8, .24, .17), SCENERY.grassMat(th.tuft || th.grass), () => {
