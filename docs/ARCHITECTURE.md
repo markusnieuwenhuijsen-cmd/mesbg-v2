@@ -7,7 +7,7 @@ How War Table is put together, file by file. Everything here was checked against
 - Two kinds of script:
   - **Data**: `js/data.js`, `js/data-mordor.js`, `js/data-harad.js`, `js/maps.js`, `js/look.js`. Plain objects and arrays.
   - **Code**: everything else. Most code files are one `{ … }` block, so their top-level names are private. They talk to each other through `window.*` objects (see below).
-- Screens (`index.html`): `scrMenu`, `scrArmies`, `scrBuild`, `scrOnline`, `scrNpc`, `scrRecord`, `scrHow`, `scrRules`, plus the 3D table with its HUD (`#hud`, `#modal`, `#box`, `#logList`). `showScreen` in `js/builder.js` switches between them.
+- Screens (`index.html`): `scrMenu`, `scrArmies`, `scrBuild`, `scrOnline`, `scrNpc`, `scrRecord`, `scrHow`, `scrLearn`, `scrRules`, plus the 3D table with its HUD (`#hud`, `#modal`, `#box`, `#logList`). `showScreen` in `js/builder.js` switches between them.
 
 ## Files
 
@@ -30,6 +30,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/game/01-…` to `16-…` | The rules engine and the table, in sixteen parts that share their names (see below). |
 | `js/ai.js` | The NPC. `window.AI`: scores moves, shots, charges, priority and heroics with the real rule odds, weighted by a "temperament" (`GENES`) that it learns (see below). |
 | `js/builder.js` | Menus and the army builder: `PRESETS` (a starting army per list), army and option choice, the NPC journal, training games. Exposes `window.WTB`. |
+| `js/tutorial.js` | Learn to play: `LESSONS`, five guided lessons on the real table. Each step has a text, what to light up and a `done()` that looks at `G`; a check every 150 ms moves the lesson on. Adds `MAPS.lesson` (the practice field, not in `MAP_ORDER`). Finished lessons are kept in `localStorage` (`wartable-lessons`). |
 | `js/net.js` | Online play (PeerJS). `window.WTNET`: lobby, seats, sending and receiving messages. |
 | `js/record.js` | The Book of Battles: finished battles kept in `localStorage` (`window.WTREC`). |
 | `js/usage.js` | Anonymous usage counts. Sent only from the public `github.io` site. `window.WTUSE`. |
@@ -74,6 +75,7 @@ They were one file, `js/game.js`. Where a comment or the text below says game.js
 | `window.WTGAME` | game.js | net.js (host and guest messages) |
 | `window.WTNET` | net.js | builder.js, game.js |
 | `window.WTB` | builder.js | tests and the menu |
+| `window.WTLEARN` | tutorial.js | builder.js (the list of lessons), game.js (`enemy(phase)` plays the enemy in a lesson), tests |
 | `window.WTREC`, `window.WTUSE` | record.js, usage.js | game.js, builder.js |
 | `window.MAPS`, `window.MAP_ORDER` | maps.js | builder.js |
 | `window.SCENERY` | scenery.js | game.js |
@@ -93,6 +95,7 @@ The battle is one object, `G` (read it with `ENGINE.G` from tests or from the co
 - `G.fights`: the fights of this turn. `G.duel`: the open combat dialog.
 - `G.obj`, `G.props`, `G.links`, `G.chal`, `G.powers`: objectives and supplies, scenario props (Mirror, drums, nests, Great Eye), linked models (riding, doors), Challenges, active powers.
 - `G.log`, `G.over`, `G.scen`, `G.zone`, `G.edge`, `G.obj`.
+- `G.lesson`: the id of the lesson when this is a lesson and not a battle (not saved, not in the Book of Battles). `G.lessonDice`: the dice a lesson has laid ready; `d6` takes them first.
 
 Two module-level variables sit outside `G`: `busy` (an action is running; input waits) and `aiBusy` (the NPC is acting).
 

@@ -1369,7 +1369,7 @@ function scoreVP() {
 }
 /* ---------- the Book of Battles ---------- */
 function recordBattle() {
-  if (!window.WTREC || !G || !G.over || G.training || !G.gid) return;
+  if (!window.WTREC || !G || !G.over || G.training || G.lesson || !G.gid) return;
   const bothAI = isAI('good') && isAI('evil');
   if (bothAI) return;
   const mode = NET ? 'online' : (isAI('good') || isAI('evil')) ? 'npc' : 'hotseat';
@@ -1391,9 +1391,9 @@ function finishGame() {
   let win = vp.good === vp.evil ? null : vp.good > vp.evil ? 'good' : 'evil';
   if (!standing('good')) win = 'evil'; if (!standing('evil')) win = 'good';
   G.over = { win, vp, rows, notes: ['good', 'evil'].map(unbrokenWhy).filter(Boolean) }; G.phase = 'over';
-  recordBattle(); if (!G.training) dropSave();
+  recordBattle(); if (!G.training && !G.lesson) dropSave();
   log(win ? `${SIDE[win].naam} wins the battle, ${vp[win]} to ${vp[other(win)]} Victory Points.` : `A draw: ${vp.good} to ${vp.evil}.`, win || '');
-  if (window.AI && (isAI('good') || isAI('evil'))) AI.endGame(G.over, G.ctrl, G.turn);
+  if (window.AI && !G.lesson && (isAI('good') || isAI('evil'))) AI.endGame(G.over, G.ctrl, G.turn);
   refresh();
   if (G.onOver) { const f = G.onOver; G.onOver = null; f(G.over); }
   else showOver();

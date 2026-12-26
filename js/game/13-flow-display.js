@@ -26,6 +26,7 @@ async function aiStep() {
       else if (D.stage === 'warbands' && D.cur && isAI(D.cur.side)) depDone(D.cur.side, true);   // its warband stands where the engine put it: a spot the terrain leaves no room for must not stop the battle
     }
     else if (G.phase === 'deploy') await advance();
+    else if (G.lesson && (G.phase === 'move' || G.phase === 'shoot')) { await WTLEARN.enemy(G.phase); await advance(); }   // in a lesson the enemy does what the lesson needs
     else if (G.phase === 'move') { await AI.movePhase(G.active); await advance(); }
     else if (G.phase === 'shoot') { await AI.shootPhase(G.active); await advance(); }
     else if (G.phase === 'fight') {
@@ -81,7 +82,7 @@ function renderTop() {
   document.querySelectorAll('#phases li').forEach(li => { const j = order.indexOf(li.dataset.p); li.className = j === i ? 'now' : j < i ? 'done' : ''; if (li.dataset.p === 'priority') li.innerHTML = G.priority && ['move', 'shoot', 'fight', 'end'].includes(G.phase) ? `Priority <span class="pw ${G.priority}" title="${SIDE[G.priority].naam} has Priority">⚑ ${SIDE[G.priority].naam}</span>` : 'Priority'; });
   const br = ['good', 'evil'].filter(s => G.sides[s].broken).map(s => SIDE[s].naam);
   $('turn').innerHTML = G.phase === 'deploy' ? 'Before the battle' : G.phase === 'over' ? 'Battle over' : `Turn ${G.turn} · <span class="chip ${G.active}">${SIDE[G.active].naam}${isAI(G.active) ? ' · NPC' : NET ? (G.active === NET.side ? ' · you' : ' · opponent') : ''}</span>${br.length ? ' · Broken: ' + br.join(', ') : ''}`;
-  { const os = objStatus(); if (os || G.phase !== 'deploy') $('turn').innerHTML += ` · <a id="objBar" title="Show the Victory Points right now">${os || 'Score'}</a>`; }
+  { const os = objStatus(); if (os || G.phase !== 'deploy') $('turn').innerHTML += `<span class="tsep"> · </span><a id="objBar" title="Show the Victory Points right now">${os || 'Score'}</a>`; }
   const n = $('next'); let lab = 'Done', dis = busy || blocked();
   if (G.phase === 'over') { lab = 'To the menu'; dis = false; }
   else if (aiTurn()) lab = 'NPC is playing…';

@@ -40,6 +40,7 @@ function freshFile(f) {
         <button id="mHot"><b>Local</b><small>One screen, take turns</small></button>
         <button id="mOnline"><b>Online</b><small>Each on their own screen</small></button>
       </div>
+      <button id="mLearn" class="mainbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5zM6 11.5V17c3 2.5 9 2.5 12 0v-5.5M22 9v6"/></svg><span><b>Learn to play</b><small id="mLearnNote">Five short lessons on the table</small></span></button>
     </nav>
     <nav class="minor" aria-label="More">
       <button id="mHow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14"/></svg>How to play</button>
@@ -125,11 +126,22 @@ function freshFile(f) {
   </div>
 </section>
 
+<!-- The lessons (js/tutorial.js) -->
+<section id="scrLearn" class="screen" hidden>
+  <div class="page">
+    <header class="pagehead"><button class="back" data-go="scrMenu">Back</button><h2>Learn to play</h2><span></span></header>
+    <p class="learnintro">Five short lessons on a real table. They teach the game and the app at the same time; you need to know nothing yet.</p>
+    <div id="learnList"></div>
+    <p class="muted learnintro">The lessons use the real rules. A few dice are laid ready, so that you get to see what the lesson is about. A battle in progress is kept: Continue in the menu brings it back.</p>
+  </div>
+</section>
+
 <!-- How to play -->
 <section id="scrHow" class="screen" hidden>
   <div class="page">
     <header class="pagehead"><button class="back" data-go="scrMenu">Back</button><h2>How to play</h2><span></span></header>
     <div class="prose how">
+      <p class="howlearn"><button id="howLearn" class="seal">Learn it on the table: five short lessons</button></p>
       <p>War Table plays the Middle-earth Strategy Battle Game on a 48″ table. Choose two armies, muster them within the points limit and fight. You throw your dice with <b>Roll dice</b>, the table keeps to the rules and you make the choices.</p>
       <h3>A turn</h3>
       <ol>
@@ -294,6 +306,7 @@ function freshFile(f) {
 <script>freshFile('js/record.js')</script>
 <script>freshFile('js/look.js')</script>
 <script>freshFile('js/builder.js')</script>
+<script>freshFile('js/tutorial.js')</script>
 <script>freshFile('js/net.js')</script>
 </body>
 </html>
