@@ -813,6 +813,31 @@ async function steadfast(t, why, groups) {
   log(`Steadfast: ${nm(t)} ${ok ? 'ignores' : 'does not shake off'} ${why} (rolled ${r}).`, t.side);
   return ok;
 }
+/* ================= Assault on Ravenhill ================= */
+/* Orcrist: at the start of a Fight Phase Legolas may throw it to Thorin, within 6" of him and Engaged in Combat, who carries it from then on */
+async function throwOrcrist() {
+  for (const s of ['good', 'evil']) if (G.sides[s].key === 'AR') {
+    const l = alive(s).find(m => m.uid === 'legolas_mw' && m.gear.orcrist), t = alive(s).find(m => m.uid === 'thorin_king' && !m.gear.orcrist);
+    if (!l || !t || !engaged(t) || edge(l, t) > 6 + 1e-6) continue;
+    const go = isAI(s) ? !window.AI || !AI.throwOrcrist || AI.throwOrcrist(l, t)
+      : (await ask(`<h3>Orcrist</h3><p>${esc(nm(t))} is in Combat within 6″ of Legolas. Shall Legolas throw Orcrist to him? Thorin carries it for the rest of the battle; Legolas keeps his daggers and his bow.</p><div class="btnrow"><button class="seal" data-v="y">Throw Orcrist to Thorin</button><button data-v="n">Legolas keeps it</button></div>`, s)).v === 'y';
+    if (!go) continue;
+    delete l.gear.orcrist; t.gear.orcrist = 1; G.ver++;
+    log('Legolas throws Orcrist to Thorin, who carries it from now on.', s); refresh();
+  }
+}
+/* The King's Protector: Thorin is Engaged in Combat within 6" of Dwalin. Dwalin's Heroic Combat is free, and if it succeeds he must go to Thorin. Returns Thorin */
+function kingsProtector(m) {
+  if (m.uid !== 'dwalin_ch' || armyOf(m) !== 'AR') return null;
+  return alive(m.side).find(o => o.uid === 'thorin_king' && engaged(o) && edge(o, m) <= 6 + 1e-6) || null;
+}
+/* Blade Mistress (Tauriel): while she is outnumbered, one more Attack for each enemy she is Engaged with after the first. m.st.blades holds the bonus from the
+   start of the Combat until its end, also when one of those enemies falls */
+const bladeMistress = m => !U(m).flags.bladeMistress ? 0 : m.st.blades != null ? m.st.blades : outnumbered(m) ? Math.max(0, alive(other(m.side)).filter(o => touching(o, m)).length - 1) : 0;
+/* Vengeful Fury (Tauriel): the Kili of her army has been removed as a casualty */
+const kiliLost = m => U(m).flags.vengefulFury && G && G.models ? G.models.find(o => o.side === m.side && (o.uid === 'kili_ch' || o.uid === 'kili') && !o.alive && !o.reserve && !hiddenM(o)) || null : null;
+/* The Line of Durin: a living Thorin counts as a banner for Victory Points */
+const thorinBanner = side => G.sides[side].key === 'AR' && alive(side).some(m => m.uid === 'thorin_king') ? 1 : 0;
 /* ================= Champions of Erebor and Erebor Reclaimed ================= */
 /* "The Dwarves, they're rallying" (`rallying` in the ARMY entry): every Infantry Hero may declare a Heroic March, and Infantry that takes part in one can still Charge */
 const rallies = m => !!(ARMY[armyOf(m)] || {}).rallying && kwHas(m, 'Infantry') && !isCav(m);
