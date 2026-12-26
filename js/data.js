@@ -1124,7 +1124,7 @@ const ARMY = {
     warriors: ['gob_w', 'prowler', 'cave_troll', 'gob_drum', 'bs_w', 'bs_drum', 'dweller', 'warg_marauder'],
     regels: [
       ['“We cannot get out, they are coming.”', 'Friendly Moria Goblins Engaged in Combat with an enemy that would be Trapped gain +1 Fight for that Combat.'],
-      ['Skittering Warriors', 'Friendly Moria Goblins gain Mountain Dweller: they re-roll Jump Tests (this table has no rocky Difficult Terrain).'],
+      ['Skittering Warriors', 'Friendly Moria Goblins gain Mountain Dweller: they move through rubble as if it were open ground and re-roll Jump, Leap and Climb Tests.'],
       ['Durbûrz’s Will', 'Once per game, at the start of his Activation, Durbûrz may give up his move: all friendly Moria Goblins gain +2 Move until the End Phase, and Moria Goblins within 6" of him automatically pass Courage Tests to charge a Terror model this turn.'],
       ['Composition', 'A Dragon here is a Hero of Valour and may take up to two options. Ashrak and the Warg Marauder are Legacy models.']
     ]
@@ -1211,7 +1211,7 @@ const RULE_TEXT = {
   'Superior Intellect': ['Automatically passes Intelligence Tests. Each Might point it spends comes back on a 4+.', 1],
   'Tough Hide': ['Defence and Wounds 9.', 1],
   'Wyrm Magic': ['A free Will point every turn (lost if unspent). Compel (12", 3+), Transfix (12", 3+) and Foil Magic (12", 4+).', 1],
-  'Mountain Dweller': ['Moves through rocky Difficult Terrain (rubble and ruins) as if it were open ground and re-rolls Jump, Leap and Climb Tests.', 1],
+  'Mountain Dweller': ['Moves through rocky Difficult Terrain (rubble) as if it were open ground and re-rolls Jump, Leap and Climb Tests.', 1],
   'Protect the Nest': ['After deployment its player places a Nest Marker anywhere on the table (in War Table: during deployment, click the marker to move it). Within 3" of a friendly Nest the Cave Drake is Fearless.', 1],
   'Cornered Beast': ['If it loses a Duel while Trapped, after the Strikes it lashes out: every model, friend or foe, that was fighting it or is within 1" suffers a Strength 4 hit.', 1],
   'Gaping Maw': ['Brutal Power Attack: instead of Strikes, pick one enemy on a 25mm base in its fight and roll a D6. On a 2+ it suffers a Wound; if the Wound is not prevented it is swallowed whole (slain) and the Drake regains a Wound.', 1],

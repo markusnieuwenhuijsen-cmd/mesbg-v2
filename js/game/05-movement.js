@@ -602,7 +602,8 @@ function costMul(m, x, z) {
   if (flag(m, 'swift') && area.kind !== 'water') return 1;   // Swift Movement: not slowed, except by water features
   // Woodland Creatures move through woods as open ground, but not through marsh, water or rubble
   if (area.kind === 'wood' && (isCav(m) ? MOUNTS[m.mount.key].woodland : flag(m, 'woodland'))) return vine ? 2 : 1;
-  if (area.kind === 'rubble' && !isCav(m) && flag(m, 'mountain')) return vine ? 2 : 1;   // Mountain Dweller: rocky terrain is open ground (a Mount without the rule is still slowed)
+  // Mountain Dwellers move through rocky Difficult Terrain (the rubble) as open ground; the rule does not help the Mount
+  if (area.kind === 'rubble' && !isCav(m) && mountainDweller(m)) return vine ? 2 : 1;
   if (isCav(m)) return MOUNTS[m.mount.key].mearas ? 2 : 4; return 2;
 }
 /* The half-inch grid a route is searched on. A cell is worked out when the search first asks for it, and what blocks it apart from the

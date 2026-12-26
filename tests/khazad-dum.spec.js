@@ -259,6 +259,16 @@ test('the player sets down both mirrors by hand once both sides have deployed', 
   expect(errors).toEqual([]);
 });
 
+test('The Ring of Durin: once per game his side re-rolls the Priority roll', async ({ app }) => {
+  const { page, errors } = app;
+  await begin(page, kd([wb('durin')]));
+  await page.evaluate(() => { window.WT_TEST_DICE = [6]; at('durin', 0, 0, 10); ENGINE.G.turn = 1; window.rolled = ENGINE.rerollPriority(2, 5, null); });
+  await page.locator('#box button[data-v="ring"]').click();
+  expect(await page.evaluate(() => window.rolled)).toEqual({ g: 6, e: 5 });
+  expect(await page.evaluate(() => ENGINE.rerollPriority(2, 5, null))).toEqual({ g: 2, e: 5 });
+  expect(errors).toEqual([]);
+});
+
 /* the special models together, played by the NPC to the end */
 for (const [scenario, evil] of [['to_the_death', TROLLS], ['domination', MO]]) test(`NPC game with the King's Champion, Vault Wardens and the Ballista, ${scenario}`, async ({ app }, info) => {
   test.setTimeout(240000);

@@ -88,6 +88,10 @@ function pairCombats() {
   G.ver++;
 }
 const mType = m => m.gear && (m.gear.hammer || m.gear.halberd || m.gear.hahGear) ? 'hah' : m.gear && m.gear.noHah ? 'hand' : U(m).melee.type === 'twin' && isCav(m) ? 'hand' : U(m).melee.type; // Twin Elven Blades only on foot
+/* Mattock (Tabletop Admiral): a two-handed weapon whose bearer may, having won the Duel, try to knock one enemy down instead of making Strikes */
+const hasMattock = m => !!(U(m).melee.mattock || m.gear.mattock);
+/* Grasper & Keeper (Dwalin): +1 Attack (counted in S) while he uses them, so not in a Combat he fights two-handed */
+const grasperOff = (m, twoHanded) => m.gear.grasper && twoHanded ? 1 : 0;
 const hasShield = m => !!(m.gear.shield || (U(m).shieldBase && !m.noShield));
 /* Shield Throw (Lurtz): once per game, while he still carries his shield */
 const shieldReady = m => !!(flag(m, 'shieldThrow') && m.gear.shield && !m.gear.shieldThrown);
@@ -258,7 +262,7 @@ function openCombat(f) {
         if (flag(m, 'monstrousCharge') && m.st.charged) a++;   // a Fell Beast rider gets both this and the Cavalry charge bonus
         if (ms(other(side)).some(t => touching(m, t) && chalFoe(m, t))) a++;
         if (shielding[side]) a *= 2;
-        const twoH = use2h(m.id); D.use2h[m.id] = twoH; if (m.gear.flail) m.st.flail = twoH ? 1 : 0;
+        const twoH = use2h(m.id); a -= grasperOff(m, twoH) * (shielding[side] ? 2 : 1); D.use2h[m.id] = twoH; if (m.gear.flail) m.st.flail = twoH ? 1 : 0;
         const pen = twoH && !U(m).melee.masterForged && mType(m) !== 'gimli' && !flag(m, 'burly') ? 1 : 0, bpen = (m.gear.banner && !flag(m, 'noBannerPen') ? 1 : 0) + (U(m).melee.unarmed ? 1 : 0) + (D.unh[m.id] ? 1 : 0) + sunInEyes(m, ms(other(side))) + bareIronShield(m, f);
         if (!horn) for (let i = 0; i < a; i++) { const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: pen + bpen, v: nat === 6 && pen && !U(m).melee.unarmed ? 6 : Math.max(1, nat - pen - bpen) }); }
         if (!horn && flag(m, 'sebastian')) { const nat = d6(); D.dice[side].push({ mid: m.id, nat, pen: 0, v: nat, seb: 1 }); D.notes.push(`Sebastian: ${nm(m).split(',')[0]} rolls one more dice, which Might cannot change.`); }
@@ -631,6 +635,27 @@ async function resolveDuel() {
     groups.push({ label: `Frying Pan: ${nm(t)} (4+)`, side: win, dice: [r], ok, res: ok ? 'stunned' : 'no effect' });
     if (ok) { t.stunT = G.turn + 1; notes.push(`${nm(w)} stuns ${nm(t)} with his Frying Pan: it cannot Move next turn.`); log(`${nm(w)} stuns ${nm(t)} with his Frying Pan.`, win); }
   }
+  // Mattock: before the Strikes a winner may give up its own to knock one enemy of the Combat down: both roll a D6 + Strength, equal or higher does it
+  let hammers = D.shielding[win] ? [] : winners.filter(w => hasMattock(w) && w.alive && !w.prone && !w.fx.transfix && !w.st.knocked && !bpa[w.id] && !panned.has(w.id));
+  while (hammers.length) {
+    const pool = losers.concat(f.sup[lose].map(i => G.models[i])).filter(l => l.alive && !l.prone && !l.engine && !flag(l, 'immovable') && !ownFriend(win, l)); if (!pool.length) break;
+    let c = null;
+    if (isAI(win)) c = window.AI && AI.mattock ? AI.mattock(hammers, pool.filter(l => sl.includes(l)), winners.filter(w => w.alive && !w.prone && !w.fx.transfix && !w.st.knocked && !panned.has(w.id)).concat(f.sup[win].map(i => G.models[i]).filter(m => m.alive)), trapped) : null;
+    else {
+      const kinds = hammers.filter((w, i) => hammers.findIndex(o => o.uid === w.uid) === i), nmOf = shortNames(kinds.concat(pool));   // two Warriors of one kind are the same choice
+      const q = await ask(`<h3>Mattock</h3><p>${hammers.length > 1 ? 'A model with a Mattock' : esc(nm(hammers[0]))} may try to knock an enemy down instead of making Strikes. Both roll a D6 and add their Strength; on an equal or higher total the enemy is Prone, and Strikes against it are doubled.</p>
+        <div class="btnrow col"><button class="seal" data-v="n">Make Strikes</button>${kinds.flatMap(w => pool.map(l => `<button class="who" data-mid="${l.id}" data-v="${w.id}-${l.id}">${kinds.length > 1 ? esc(nmOf[w.id]) + ': k' : 'K'}nock down ${esc(nmOf[l.id])} <small>(Strength ${S(w).s} against ${S(l).s})</small></button>`)).join('')}</div>`, win);
+      if (q.v !== 'n') { const [a, b] = q.v.split('-'); c = { w: G.models[+a], t: G.models[+b] }; }
+    }
+    if (!c || !c.w || !c.t) break;
+    const { w, t } = c; panned.add(w.id); hammers = hammers.filter(o => o !== w);
+    await rollGate(null, 'any', 'Mattock', { text: `${nm(w)} against ${nm(t)}: a D6 + Strength each` });
+    const a = d6(), b = d6(), sw = S(w).s, st = S(t).s, ok = a + sw >= b + st;
+    groups.push({ label: `Mattock: ${nm(w)} (D6 + ${sw})`, side: win, dice: [a] }, { label: `${nm(t)} (D6 + ${st})`, side: lose, dice: [b], ok, res: ok ? 'knocked Prone' : 'stays up' });
+    if (ok) { await knockOver(t, groups, w); if (t.prone) trapped.add(t.id); notes.push(`${nm(w)} knocks ${nm(t)} down with his Mattock: Strikes against it are doubled.`); }
+    else notes.push(`${nm(w)} swings his Mattock at ${nm(t)}, who keeps his feet.`);
+    log(`Mattock: ${nm(w)} ${ok ? 'knocks' : 'fails to knock'} ${nm(t)} down (${a + sw} against ${b + st}).`, win);
+  }
   // Morgul Blade: once per game, declared before Strikes; all Strikes go to one enemy, a Wound slays it outright
   const mblade = {};
   if (!D.shielding[win]) for (const w of winners) {
@@ -654,6 +679,18 @@ async function resolveDuel() {
     if (!t) continue;
     dwc[w.id] = t.id;
     notes.push(`${nm(w)} makes a single Strike against ${nm(t)} (Defend the White City!).`); log(`${nm(w)} defends the White City: one Strike against ${nm(t)}.`, win);
+  }
+  // The Oakenshield: if Thorin shielded with it and wins the Combat, he may inflict a single Strength 4 hit on one enemy model involved in it
+  if (D.shielding[win]) for (const w of winners) {
+    if (!w.gear.oakenshield || !w.alive || w.prone || w.fx.transfix || w.st.knocked) continue;
+    const tg = sl.concat(f.sup[lose].map(i => G.models[i])).filter(x => x.alive && !ownFriend(win, x)); if (!tg.length) continue;
+    let t = tg[0];
+    if (tg.length > 1) {
+      if (isAI(win)) t = tg.slice().sort((a, b) => a.w - b.w || (window.AI && AI.worth ? AI.worth(b, win) - AI.worth(a, win) : 0))[0];
+      else t = G.models[+(await ask(`<h3>The Oakenshield</h3><p>${esc(nm(w))} shielded and won. Which enemy suffers a single Strength 4 hit?</p><div class="btnrow col">${whoBtns(tg)}</div>`, win)).v] || t;
+    }
+    notes.push(`The Oakenshield: ${nm(w)} strikes back at ${nm(t)} (one Strength 4 hit).`); log(`The Oakenshield: ${nm(w)} strikes back at ${nm(t)}.`, win);
+    await woundRoll({ src: w, str: 4, tgt: t, part: isCav(t) ? easier(4, t) : 'rider', groups, label: `The Oakenshield S4 → ${nm(t)}` });
   }
   // over a Barrier: an In The Way Test for every Strike of the attacker and of those who support him
   const pastBarrier = async (w, t) => {
@@ -707,7 +744,7 @@ async function resolveDuel() {
       || (flag(w, 'twin') && alive(w.side).some(o => o.uid === flag(w, 'twin') && edge(o, w) <= 3));
     const friendRe = flag(w, 'friendOf') && alive(w.side).some(o => o.uid === flag(w, 'friendOf') && edge(o, w) <= 3);
     const horseRe = kwHas(w, 'Dunland') && alive(w.side).some(o => flag(o, 'goForHorse') && edge(o, w) <= 3);
-    let attacks = mb && isCav(w) ? U(w).stats[5] : S(w).a;
+    let attacks = (mb && isCav(w) ? U(w).stats[5] : S(w).a) - grasperOff(w, D.use2h[w.id]);
     if (ud.type === 'gimli' && !D.use2h[w.id]) attacks = 3;
     if (ud.type === 'twin' && D.twin && D.twin[w.id] === 'three') attacks = 3;
     if (!held && cavCharging(w, losers)) attacks++;
@@ -736,7 +773,7 @@ async function resolveDuel() {
         // Son of Gondor (Boromir, Minas Tirith): +1 To Wound in a turn in which he Charges
         if (flag(w, 'sonOfGondor') && w.st.charged) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Son of Gondor'))) groups.push({ label: `Son of Gondor: ${nm(w)} charged, +1 To Wound`, side: w.side, dice: [] }); }
         await woundRoll({ src: w, str, tgt: t, part, iAmTheMaster: await chooseMaster(w, t), mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || hurinGuarded(w) || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || (w.uid === 'faramir' && (!!G.sides[w.side].broken || brokenNow(w.side))) || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || !!w.st.mindless || orcTime(w), strike: 1,
-          cleave: !!flag(w, 'cleave'), bane: baneOf(w, D.use2h[w.id]) && kwHas(t, baneOf(w, D.use2h[w.id])) ? baneOf(w, D.use2h[w.id]) : null, anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, mighty: !!(w.gear.club || ((w.gear.flail || flag(w, 'whiteSword')) && D.use2h[w.id])), morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
+          cleave: !!flag(w, 'cleave'), grasper: !!w.gear.grasper && !D.use2h[w.id], bane: baneOf(w, D.use2h[w.id]) && kwHas(t, baneOf(w, D.use2h[w.id])) ? baneOf(w, D.use2h[w.id]) : null, anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, mighty: !!(w.gear.club || ((w.gear.flail || flag(w, 'whiteSword')) && D.use2h[w.id])), morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
         // Crushing Club and Stone Flail: remember whom they struck, for the end of the Combat (afterStrikes)
         if (t.alive && (w.gear.club || (w.gear.flail && D.use2h[w.id]))) (w.st.struck = w.st.struck || []).push(t.id);
     };
