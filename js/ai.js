@@ -327,6 +327,7 @@ function posValue(m, x0, z0, side, cost) {
   else if (x.G.sides[side].key === 'ED' && fr.some(o => (o.uid === 'thror' && x.kwHas(m, 'Erebor') || o.uid === 'girion' && x.kwHas(m, 'Dale')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 3)) v += .2;   // Lords of the Kingdoms
   else if (x.G.sides[side].key === 'SL' && m.uid !== 'alfrid' && x.kwHas(m, 'Lake-town') && fr.some(o => o.uid === 'bard' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 6)) v += .35;   // Saviour of Lake-town: a banner and +1 Fight
   if (x.G.sides[side].key === 'EE' && fr.some(o => x.kwHas(o, x.kwHas(m, 'Dwarf') ? 'Gondor' : 'Dwarf') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 1)) v += .2;   // Unlikely Allies
+  if (x.G.sides[side].key === 'BFA' && fr.some(o => x.otherRace(o, m) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 1)) v += .2;   // We stand together
   if (['DE', 'ED'].includes(x.G.sides[side].key) && fr.some(o => x.kwHas(o, x.kwHas(m, 'Dale') ? 'Erebor' : 'Dale') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 1)) v += .2;   // Long-standing Alliance; in Erebor & Dale it brings both peoples into the same Combats
   if (x.flag(m, 'shieldwall') && m.gear.shield && fr.filter(o => x.flag(o, 'shieldwall') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1).length >= 2) v += .35;
   if (x.flag(m, 'holdBack')) v += dN * .09 * W(side, 'advance') * stance(side) - Math.max(0, 5.5 - dN) * .4;   // he stays behind the fighting, but near enough for the rules that reach 6″
