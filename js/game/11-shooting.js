@@ -158,6 +158,7 @@ async function doShoot(m, e, opt = {}) {
   let h = d6();
   if (W.shieldThrow && h < need && h < 6 && !only6) { groups.push({ label: `Shield Throw: ${nm(m)} re-rolls the To Hit roll`, side: m.side, dice: [h] }); h = d6(); }
   if (h === 1 && G.sides[m.side].key === 'LL' && kwHas(m, 'Lothlórien') && los(e, m).stalk) { groups.push({ label: `${nm(m)} shoots from hiding: re-roll the 1`, side: m.side, dice: [1] }); h = d6(); }
+  if (h === 1 && archersThisWay(m)) { groups.push({ label: `Archers, this way!: ${nm(m)} re-rolls the 1`, side: m.side, dice: [1] }); h = d6(); }
   if (pinSpears(m) && h < 6 && (only6 || h < need)) { groups.push({ label: `Pinpoint Accuracy: ${nm(m)} re-rolls the miss`, side: m.side, dice: [h] }); h = d6(); }
   if (gifted(m, 'legolas') && h < 6 && (only6 || h < need) && nearLorien(m)) { groups.push({ label: `Bow of the Galadhrim: ${nm(m)} re-rolls the miss`, side: m.side, dice: [h] }); h = d6(); }
   // “Tangado haid, leithio i philinn!” (Lindon): a Warrior within 3" of a friendly Hero that did not move re-rolls a failed To Hit roll
