@@ -87,10 +87,11 @@ const PRESETS = {
     { hero: 'militia_captain', opts: [], f: [['lake_militia', 'lsh', 6], ['lake_militia', 'sp', 6]] },
     { hero: 'percy', opts: [], f: [['lake_militia', 'bow', 7]] }
   ],
-  // The Battle of Five Armies
+  // The Battle of Five Armies: Dáin's Dwarves, the Elves of Mirkwood and a few of the Militia, so that different peoples stand in one Combat
   BFA: [
-    { hero: 'dain', opts: [], f: [['iron_hills_warrior', 'shsp', 12]] },
-    { hero: 'bard', opts: ['armhorse'], f: [['lake_militia', 'lsh', 6]] }
+    { hero: 'dain', opts: [], f: [['iron_hills_warrior', 'shsp', 9]] },
+    { hero: 'mirkwood_captain', opts: [], f: [['mirkwood_warrior', 'sh', 6], ['mirkwood_warrior', 'bow', 4]] },
+    { hero: 'hilda', opts: [], f: [['lake_militia', 'lsh', 3]] }
   ],
   ER: [
     { hero: 'thorin_king', opts: ['orcrist'], f: [] },
