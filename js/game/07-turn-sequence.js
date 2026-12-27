@@ -188,6 +188,7 @@ function heroicCost(m, h) { if (qualityFree(m, h) || (h === 'Heroic Combat' && m
   if (m.st.death && (h === 'Heroic Combat' || h === 'Heroic Strike')) return 0;   // “Death!” (Riders of Théoden)
   if (h === 'Heroic Move' && m.st.freeMove) return 0;   // Embedded Axe (Bifur)
   if (h === 'Heroic Move' && m.fury != null && m.fury === G.turn - 1) return 0;   // Beorn's Fury (Radagast's Alliance)
+  if (h === 'Heroic Combat' && m.elvenking != null && m.elvenking === G.turn - 1) return 0;   // Fury of the Elvenking (Thranduil)
   if (h === 'Heroic Combat' && (freeCombat(m) || rampageFree(m, h) || ereborFree(m, h))) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
 /* free: another rule lets him declare it without paying for it, also when it is not on his profile (Hearing Trumpet) */
 function canDeclare(m, h, phase, free) {
@@ -417,6 +418,7 @@ async function forcedCharge(t, e, spot, groups, why) {
   t.rot = Math.atan2(e.x - t.x, e.z - t.z); e.rot = Math.atan2(t.x - e.x, t.z - e.z); snapRot(e); G.ver++;
   noteCharge(t, e); animPath(t, spot.pts || [[t.x, t.z]]); await greedTest(t);
   log(`${why}: ${nm(t)} is made to charge ${nm(e)}.`, e.side);
+  await elkCharge(t, e);
   return true;
 }
 const temptTargets = s => alive(other(s)).filter(t => !t.undeployed && !engaged(t) && !t.paralysed && !warded(t, s));

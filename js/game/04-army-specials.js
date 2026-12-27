@@ -846,6 +846,73 @@ const moreBlades = m => {
   if (!G || G.phase !== 'fight' || !hasBlades(m)) return 0; if (m.st.blades != null) return m.st.blades; if (!outnumbered(m)) return 0;
   const n = Math.max(0, alive(other(m.side)).filter(o => touching(o, m)).length - 1); return flag(m, 'bladeMistress') ? n : Math.min(3, n);
 };
+/* ---------- The Elves of Mirkwood ---------- */
+/* Thranduil of the same side within r" */
+const kingNear = (m, r) => !!(G && G.models && alive(m.side).some(o => o.uid === 'thranduil' && !hiddenM(o) && edge(o, m) <= r + 1e-6));
+/* the army rule of Halls of Thranduil: Mirkwood Warriors within 3" of Thranduil have +1 To Wound in Strikes */
+const elvesOfMirkwood = m => armyOf(m) === 'HT' && !isHero(m) && kwHas(m, 'Mirkwood') && kingNear(m, 3);
+/* Elven glaive: Engaged and nobody Supports him, so he has the choice before the Duel Roll */
+const glaiveFree = (m, f) => !!(m.gear.glaive && !isCav(m) && !Object.entries(f.supOf || {}).some(([i, k]) => k === m.id && G.models[i].alive && f.sup[m.side].includes(+i)));
+/* Majestic Steed (Great Elk): the Strength of his Strikes in a turn in which he Charged on it */
+const onElk = m => isCav(m) && !!MOUNTS[m.mount.key].majestic;
+const elkStrength = (m, s) => m.st.majestic && onElk(m) ? Math.max(5, s) : s;
+/* each Charge on the Elk: one Strength 4 hit on one model he Charged, on rider and Mount alike. foe: the model he chose to Charge, also: others he met at the same time.
+   Returns true when nobody is left in base contact, so that he may go on with his Move */
+async function elkCharge(m, foe, also) {
+  if (!onElk(m)) return false;
+  m.st.majestic = 1;
+  const hit = [foe, ...(also || [])].filter((t, i, l) => t.alive && l.indexOf(t) === i && touching(m, t)); if (!hit.length) return false;
+  const odds = t => { const n = woundNeed(4, partD(t, 'rider')); return n ? n.reduce((p, k) => p * (7 - k) / 6, 1) / Math.max(1, t.w) * U(t).pts : 0; };
+  let t = hit.slice().sort((a, b) => odds(b) - odds(a))[0];
+  if (hit.length > 1 && !isAI(m.side)) t = G.models[+(await ask(`<h3>Majestic Steed</h3><p>The Great Elk inflicts one Strength 4 hit on a model it Charged. Which one?</p><div class="choice">${hit.map(o => `<button data-v="${o.id}">${esc(nm(o))}</button>`).join('')}</div>`, m.side)).v] || t;
+  const groups = [], horse = isCav(t) ? t.mount : null;
+  await woundRoll({ src: m, str: 4, tgt: t, part: 'rider', noMight: 1, groups, label: `Great Elk S4 → ${nm(t)}` });
+  if (horse && t.alive && t.mount === horse && horse.alive) await woundRoll({ src: m, str: 4, tgt: t, part: 'mount', noMight: 1, groups, label: `Great Elk S4 → ${MOUNTS[horse.key].naam}` });
+  await flushThrown(groups); tray('Majestic Steed', groups); G.ver++;
+  return m.alive && !engaged(m);
+}
+/* Do not talk to me of Dragon fire (Thranduil): at the start of his Activation, before he Moves, for a Will Point */
+function canDragonFire(m) {
+  if (!flag(m, 'dragonFire') || !m.alive || !G || G.phase !== 'move' || m.side !== G.active || m.st.dragonFire || will(m) < 1) return false;
+  if (m.st.moved || m.st.walked || engaged(m)) return false;
+  return G.cur === m.id ? m.st.act === 1 : !canActivate(m, true);
+}
+const dragonFireFoes = m => alive(other(m.side)).filter(o => !hiddenM(o) && !o.engine && o.on == null && !engaged(o) && edge(o, m) <= 3 + 1e-6);
+async function dragonFire(m) {
+  if (!canDragonFire(m) || !await beginActivation(m) || !m.alive || will(m) < 1) return false;
+  spendWill(m, 1); m.st.dragonFire = 1; undo.length = 0; G.ver++;
+  log(`“Do not talk to me of Dragon fire”: ${nm(m)} causes Terror until the end of the turn.`, m.side);
+  if (isCav(m)) { refresh(); return true; }
+  const left = dragonFireFoes(m).sort((a, b) => edge(b, m) - edge(a, m)), groups = [];   // the farthest first: he then makes room for the others
+  let all = isAI(m.side);
+  while (left.length) {
+    let t = left[0];
+    if (!all && left.length > 1) {
+      const r = await ask(`<h3>Do not talk to me of Dragon fire</h3><p>Each of these enemies takes a Courage Test and flees from ${esc(nm(m).split(',')[0])} if it fails. Who is next?</p><div class="choice">${left.map(o => `<button data-v="${o.id}">${esc(nm(o))} (${fmt(edge(o, m))}, Courage ${S(o).c}+)</button>`).join('')}</div><div class="btnrow"><button class="seal" data-v="all">All of them, the farthest first</button></div>`, m.side);
+      if (r.v === 'all') all = true; else t = left.find(o => o.id === +r.v) || t;
+    }
+    left.splice(left.indexOf(t), 1); if (!t.alive) continue;
+    if (!await courage(t, 'dragonFire', groups, { vs: m })) await fleeFrom(t, m);
+  }
+  if (groups.length) tray('Do not talk to me of Dragon fire', groups);
+  G.ver++; refresh(); return true;
+}
+/* Move Directly Away from m: straight back, as far as the Move goes or until something is in the way. Whoever Moved cannot Move again this turn */
+async function fleeFrom(t, m) {
+  if (t.fx.transfix || t.paralysed || t.st.knocked || flag(t, 'immovable') && !flag(t, 'chariot')) { log(`${nm(t)} fails the test but cannot move.`, t.side); return; }
+  const L = cdist(t, m) || 1, ux = (t.x - m.x) / L, uz = (t.z - m.z) / L, bud = t.prone ? 1 : S(t).mv;
+  let to = null;
+  for (let d = bud; d >= .25 && !to; d -= .25) {
+    const x = t.x + ux * d, z = t.z + uz * d;
+    if (flag(t, 'fly') && !t.prone) { const p = findPath(t, x, z, 'move'); if (!p.err) to = { x, z, d }; continue; }
+    const pts = [[t.x, t.z], [x, z]]; if (endBlocked(t, x, z) || segClear(t, t.x, t.z, x, z, 'move') || pathCost(t, pts) > bud + 1e-6) continue;
+    to = { x, z, d };
+  }
+  if (!to) { log(`${nm(t)} fails the test but has nowhere to go.`, t.side); return; }
+  const from = [t.x, t.z]; t.x = to.x; t.z = to.z; t.rot = Math.atan2(ux, uz); if (flag(t, 'warBeast')) syncAboard(t);
+  t.st.moved = (t.st.moved || 0) + to.d; t.st.stunned = 2; G.ver++; animPath(t, [from, [t.x, t.z]]);
+  log(`${nm(t)} flees ${fmt(to.d)} from ${nm(m)} and cannot Move again this turn.`, t.side);
+}
 /* Vengeful Fury (Tauriel): the Kili of her army has been removed as a casualty */
 const kiliLost = m => U(m).flags.vengefulFury && G && G.models ? G.models.find(o => o.side === m.side && (o.uid === 'kili_ch' || o.uid === 'kili') && !o.alive && !o.reserve && !hiddenM(o)) || null : null;
 /* The Line of Durin: a living Thorin counts as a banner for Victory Points */

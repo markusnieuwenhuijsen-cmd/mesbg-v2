@@ -310,6 +310,7 @@ async function woundRoll(o) {
   if (o.strike && o.src && o.src.side !== o.tgt.side && !o.extra && standByMen(o.src)) o.mod = (o.mod || 0) + 1;   // Stand by our Men! (Hilda-Bianca)
   // Piercing Talons (War Bat): +1 To Wound when making Strikes in a turn in which it Charges
   if (o.strike && o.src && flag(o.src, 'piercingTalons') && o.src.st.charged) o.mod = (o.mod || 0) + 1;
+  if (o.strike && o.src && o.src.side !== o.tgt.side && !o.extra && elvesOfMirkwood(o.src)) o.mod = (o.mod || 0) + 1;   // The Elves of Mirkwood (Halls of Thranduil)
   if (window.__wounds) window.__wounds.push({ src: o.src ? o.src.id : null, str: o.str, tgt: o.tgt ? o.tgt.id : null, mod: o.mod || 0 });   // read-only test hook
   const { tgt } = o; const part = o.part || 'rider';
   if (o.strike && o.src && o.src.priceGrief) o.failReroll = true;   // The Price of Grief (Éomer)
@@ -326,6 +327,7 @@ async function woundRoll(o) {
   if (o.strike && o.src && flag(o.src, 'puppet') && masterNear(o.src)) o.failReroll = true;   // The Master's Puppet (Braga)
   if ((o.strike || o.shot) && o.src && o.src.side !== tgt.side && stubborn(o.src)) o.failReroll = true;   // Stubborn to a Fault (Army of Lake-town)
   if (o.strike && o.src && o.src.side !== tgt.side && stoic(o.src.side)) o.failReroll = true;   // Stoic Defence (Army of Dale)
+  if (o.strike && o.src && o.src.st.outnum && flag(o.src, 'bladelord')) { if (isCav(o.src)) o.natReroll = true; else o.failReroll = true; }   // Bladelord (Thranduil)
   if (o.strike && o.src && o.src.st.fury) o.failReroll = true;   // Dwarven Fury (young Dwalin)
   if (o.strike && o.src && flag(o.src, 'recklessCharge') && o.src.st.charged) o.failReroll = true;   // Reckless Charge (Théodred)
   // I shall kill you if you touch him (Éowyn): re-roll 1s near Théoden, and every failed roll against the model that slew him

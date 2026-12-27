@@ -95,7 +95,7 @@ function attacksOf(m, charging, foes) {
   if (charging && (x.flag(m, 'monstrousCharge') || x.flag(m, 'chariot'))) a++;
   return a;
 }
-function strengthOf(m) { const x = E(); if (x.flag(m, 'gauntlets')) return 10; let s = x.S(m).s; if (x.U(m).melee.glamdring) s++; if (m.gear.sting) s++; return s; }
+function strengthOf(m) { const x = E(); if (x.flag(m, 'gauntlets')) return 10; let s = x.S(m).s; if (x.U(m).melee.glamdring) s++; if (m.gear.sting) s++; return x.onElk(m) && (m.st.majestic || x.G.phase === 'move') ? Math.max(5, s) : s; }
 function defOf(m) { const x = E(); return x.S(m).d + (m.fx.shieldwall ? 1 : 0); }
 
 /* ---------- charges ---------- */
@@ -323,6 +323,7 @@ function posValue(m, x0, z0, side, cost) {
   if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || 3))) v += .2;
   else if (x.kwHas(m, 'Dwarf') && fr.some(o => x.flag(o, 'duBekar') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 3)) v += .2;   // Du Bekar (Thorin)
   else if (x.G.sides[side].key === 'AT' && fr.some(o => o.uid === 'thror' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 6)) v += .2;   // Army of Thrór: he counts as a banner
+  else if (x.G.sides[side].key === 'HT' && !x.isHero(m) && x.kwHas(m, 'Mirkwood') && fr.some(o => o.uid === 'thranduil' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 3)) v += .25;   // The Elves of Mirkwood, the King's Guard
   else if (x.G.sides[side].key === 'ED' && fr.some(o => (o.uid === 'thror' && x.kwHas(m, 'Erebor') || o.uid === 'girion' && x.kwHas(m, 'Dale')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 3)) v += .2;   // Lords of the Kingdoms
   else if (x.G.sides[side].key === 'SL' && m.uid !== 'alfrid' && x.kwHas(m, 'Lake-town') && fr.some(o => o.uid === 'bard' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 6)) v += .35;   // Saviour of Lake-town: a banner and +1 Fight
   if (x.G.sides[side].key === 'EE' && fr.some(o => x.kwHas(o, x.kwHas(m, 'Dwarf') ? 'Gondor' : 'Dwarf') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 1)) v += .2;   // Unlikely Allies
@@ -740,8 +741,8 @@ function wantForm(m) { const x = E(), u = x.U(m); return !!(x.flag(m, 'skinChang
 function rank(m) { const x = E(); if (x.flag(m, 'dubiousCounsel')) return -1; if (x.flag(m, 'lifeGuard')) return .5; if (x.isHero(m)) return 0; if (m.gear.missile && MISSILES[m.gear.missile].bow) return 3; if (m.gear.spear) return 2; return 1; }
 /* the throw before a charge has slain its target: charge someone else, or walk on, with the Move that is left */
 async function followUp(m, side) {
-  const x = E(); if (!m.alive || !m.st.threw || m.st.moved || x.G.cur !== m.id || x.engaged(m)) return;
-  const c = bestCharge(m, side); if (c && c.v > W(side, 'chargeMin')) await x.doCharge(m, c.e, true);
+  const x = E(); if (!m.alive || !(m.st.threw || m.st.rode) || m.st.moved || x.G.cur !== m.id || x.engaged(m)) return;
+  const c = bestCharge(m, side); if (c && c.v > W(side, 'chargeMin')) { const left = x.moveBudget(m); await x.doCharge(m, c.e, true); if (m.st.rode && !m.st.moved && x.moveBudget(m) < left - .01) return followUp(m, side); }   // Majestic Steed: the Great Elk may ride on again
   else { const mv = bestMove(m, side); if (!mv.stay) await x.doMove(m, mv.x, mv.z, true); }
   x.finishActivation(m);
 }
@@ -778,6 +779,7 @@ async function activate(m, side, allowCharge, mayWait) {
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
   if (x.flag(m, 'song') && !m.st.sang && x.canSing(m)) await singFor(m, side);
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
+  if (x.canDragonFire(m) && AI.dragonFire(m)) await x.dragonFire(m);
   if (wantForm(m) && x.canChangeForm(m)) { await x.changeForm(m); if (!m.alive) return; }
   if (m.prone && !x.stoicStand(m)) { await x.standUp(m, true); if (!m.alive) return; }
   // siege crew stay with their engine to push or fire it
@@ -903,6 +905,8 @@ function combatOptions(side, ours, theirs, f) {
     if (x.flag(m, 'reckless')) { const st = x.S(m), foeS = Math.max(0, ...theirs.map(o => x.S(o).s)); if (pW(st.s + 1, foeD) > pW(st.s, foeD) && (pWin > .5 || pW(foeS, st.d - 1) <= pW(foeS, st.d))) out['reck' + m.id] = true; }
     // The King's Axemen: the extra Strength against the D3 Defence, when he is likely to win
     if (x.axemenNear(m) && pWin > .6 && pW(strengthOf(m) + 1, foeD) > pW(strengthOf(m), foeD)) out['axe' + m.id] = true;
+    // Elven glaive: the extra Attack for the Strikes when he should win the Duel anyway, or the sword in two hands against heavy armour
+    if (x.glaiveFree(m, f)) { out['gla' + m.id] = out['two' + m.id] ? '2h' : pWin > .62 ? 'strikes' : 'duel'; delete out['two' + m.id]; }
     if (t === 'twin') out['twin' + m.id] = pWin < .3 && bD >= aD + 2 ? 'parry' : pW(x.S(m).s, foeD) <= 1 / 3 && pWin > .55 ? 'hah' : 'three';
   }
   const canShield = ours.every(m => (m.gear.shield || x.U(m).shieldBase || m.gear.lightShield || m.gear.woodSpear || (x.flag(m, 'pikeShield') && m.gear.pike)) && !x.isCav(m));
@@ -942,8 +946,9 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       let best = null;
       // an enemy whose fight is already over this turn is no use: it would not be fought again
       const over = new Set(x.G.fights.filter(f => f.done).flatMap(f => f.good.concat(f.evil)));
-      for (const e of x.foesOf(m.side)) { if (over.has(e.id) || x.edge(m, e) > x.hcMv(m)) continue; if (!x.canSee(m, e)) continue; const s = x.chargeSpot(m, e); if (!s) continue; const v = chargeValue(m, e, m.side); if (!best || v > best.v) best = { e, v }; }
-      if (best && best.v > 0) await x.hcMoveTo(m, 0, 0, best.e);
+      for (const e of x.foesOf(m.side)) { if (over.has(e.id) || x.edge(m, e) > x.moveBudget(m)) continue; if (!x.canSee(m, e)) continue; const s = x.chargeSpot(m, e); if (!s) continue; const v = chargeValue(m, e, m.side); if (!best || v > best.v) best = { e, v }; }
+      m.st.rode = 0; if (best && best.v > 0) await x.hcMoveTo(m, 0, 0, best.e);
+      if (m.alive && m.st.rode && x.G.hcMove && x.G.hcMove.ids.includes(id)) ids.push(id);   // Majestic Steed: he rides on
     }
   },
   /* Sam's Frying Pan: worth it against a strong enemy his Strikes would hardly harm */
@@ -1246,6 +1251,12 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     const best = list.map(t => ({ t, v: odds(t) })).sort((a, b) => b.v - a.v)[0]; return best && best.v > .1 ? best.t : null;
   },
   counselWhat(m, t, nat, can) { return AI.counselBest(m, t, nat, can).k; },
+  /* Do not talk to me of Dragon fire (Thranduil): Terror pays when enemies who have yet to move can reach him; on foot it also breaks up a crowd round him */
+  dragonFire(m) {
+    const x = E(), foes = x.foesOf(m.side).filter(o => !x.engaged(o) && !x.flag(o, 'fearless')), near = x.isCav(m) ? 0 : x.dragonFireFoes(m).filter(o => !x.flag(o, 'fearless')).length;
+    const reach = foes.filter(o => o.st.act !== 2 && x.edge(o, m) <= x.S(o).mv + 1).length;
+    return near >= 3 || (reach >= 3 && x.will(m) > 1);
+  },
   /* Moneybags: worth a Will Point when two or more of his men are fighting. His last point also feeds Everyone has a Price, so that one needs more */
   moneybags(m, men) { return men.length >= (E().will(m) > 1 ? 2 : 5); },
   /* The Master's Coin: Braga's own Will only matters once it is gone (Captain of the Guard) */
