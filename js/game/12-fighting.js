@@ -112,7 +112,7 @@ function aimShield(m, on) {
 }
 const canShieldWith = m => hasShield(m) || m.gear.woodSpear || (flag(m, 'pikeShield') && m.gear.pike) || flag(m, 'shieldBlades') || flag(m, 'defendWhiteCity');   // Shield of Blades (Dragon Knight); Defend the White City! (Irolas, shields without a shield)   // Shield of Blades (Dragon Knight)
 /* Heroes whom the models of their people treat as a banner, per army: the keyword and the range */
-const LORD_BANNERS = { AT: { thror: { kw: 'Erebor', r: 6 } }, ED: { thror: { kw: 'Erebor', r: 3 }, girion: { kw: 'Dale', r: 3 } } };
+const LORD_BANNERS = { AT: { thror: { kw: 'Erebor', r: 6 } }, ED: { thror: { kw: 'Erebor', r: 3 }, girion: { kw: 'Dale', r: 3 } }, SL: { bard: { kw: 'Lake-town', r: 6, others: 1, not: 'alfrid' } } };
 /* Banners (Rules Manual p.80): a friendly model within range of a standing banner, with Line of Sight to it, that is in
    the Combat or Supporting in it lets one model of the Combat re-roll one Duel dice. A banner that only affects models
    with some keyword (Imrahil for Dol Amroth, a Bear for Beornings) needs one of those models in range itself, and only
@@ -138,7 +138,7 @@ function bannerFor(f, side) {
   // Friendly Erebor models treat Thrór as a banner: 6" in the Army of Thrór, the usual 3" in Erebor & Dale, where Dale models treat Girion as one (Lords of the Kingdoms). Line of Sight
   for (const b of alive(side).filter(b => !b.prone)) {
     const L = LORD_BANNERS[armyOf(b)] && LORD_BANNERS[armyOf(b)][b.uid]; if (!L) continue;
-    for (const i of ids) { const o = G.models[i]; if (kwHas(o, L.kw) && edge(b, o) <= L.r && (o === b || canSee(o, b))) out.add(i); }
+    for (const i of ids) { const o = G.models[i]; if (kwHas(o, L.kw) && o.uid !== L.not && edge(b, o) <= L.r && (o === b ? !L.others : canSee(o, b))) out.add(i); }
   }
   // Moneybags: the men he paid this turn treat the Master of Lake-town as a banner (3″, Line of Sight)
   for (const i of ids) { const o = G.models[i], b = o.st.moneybags != null ? G.models[o.st.moneybags] : null; if (b && b.alive && !b.prone && edge(b, o) <= 3 && canSee(o, b)) out.add(i); }

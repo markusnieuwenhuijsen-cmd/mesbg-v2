@@ -82,6 +82,11 @@ const PRESETS = {
   AR: [
     { hero: 'thorin_king', opts: [], f: [['dwalin_ch', '', 1], ['fili_ch', '', 1], ['kili_ch', '', 1], ['legolas_mw', 'orcrist', 1]] }
   ],
+  SL: [
+    { hero: 'bard', opts: ['armhorse'], f: [['bards_family', '', 1], ['lake_militia', 'lsh', 8], ['lake_militia', 'sp', 4]] },
+    { hero: 'militia_captain', opts: [], f: [['lake_militia', 'lsh', 6], ['lake_militia', 'sp', 6]] },
+    { hero: 'percy', opts: [], f: [['lake_militia', 'bow', 7]] }
+  ],
   ER: [
     { hero: 'thorin_king', opts: ['orcrist'], f: [] },
     { hero: 'dwalin_ch', opts: [], f: [] },
@@ -396,7 +401,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let pts = 0, models = 0, warriors = 0, bows = 0, throws = 0, cav = 0, eagles = 0;
   const seen = {};
   // lists whose General is fixed: Minas Morgul (the Witch-king), The Black Gate (a Mordor Troll Chieftain, a Hero of Valour)
-  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king', GD: 'girion', AOD: 'brand' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
+  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king', GD: 'girion', AOD: 'brand', SL: 'bard' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
   wbs.forEach(w => {
     const u = UNITS[w.hero], tier = (A.genTier && w === fixedGen && A.genTier[w.hero]) || A.heroes[w.hero];
     pts += heroPts(w); models += 1 + entryModels(w);
@@ -504,6 +509,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   if (key === 'RM' && !fixedGen) err.push('Reclamation of Moria must include Balin, who is always the General.');
   if (key === 'AR' && !fixedGen) err.push('Assault on Ravenhill must include Thorin, who is always the General.');
   if (key === 'AOD' && !fixedGen) err.push('The Army of Dale must include Brand, King of Dale, who is always the General.');
+  if (key === 'SL' && !fixedGen) err.push('Survivors of Lake-town must include Bard the Bowman, who is always the General.');
   if (key === 'IH' && !fixedGen) err.push('The Iron Hills must include Dáin Ironfoot, who is always the General.');
   if (key === 'EE' && wbs.length && !wbs.some(w => UNITS[w.hero].unique)) err.push('Expedition to the East must include a unique Hero (Múrin, Drár or Cirion) as its General.');
   if ((key === 'IH' || key === 'EE') && wbs.some(w => w.hero === 'murin') && !wbs.some(w => w.hero === 'drar')) warn.push('Drár comes along with Múrin for free: add him as a warband of his own.');
