@@ -235,7 +235,7 @@ function openCombat(f) {
     if (!f.good.some(i => G.models[i].alive) || !f.evil.some(i => G.models[i].alive)) { f.done = 1; log('This fight falls away: one side is gone.'); afterAction(); return done(); }
     busy = true;
     if (['good', 'evil'].some(s => !isAI(s))) focusFight(f);
-    for (const i of f.good.concat(f.evil)) { const m = G.models[i]; if (flag(m, 'bladeMistress')) { m.st.blades = null; m.st.blades = bladeMistress(m); if (m.st.blades) log(`Blade Mistress: ${nm(m)} has ${m.st.blades} more Attack${m.st.blades > 1 ? 's' : ''} in this Combat.`, m.side); } }
+    for (const i of f.good.concat(f.evil)) { const m = G.models[i]; if (hasBlades(m)) { m.st.blades = null; m.st.blades = moreBlades(m); if (m.st.blades) log(`${flag(m, 'bladeMistress') ? 'Blade Mistress' : 'Knife Fighter'}: ${nm(m)} has ${m.st.blades} more Attack${m.st.blades > 1 ? 's' : ''} in this Combat.`, m.side); } }
     for (const i of f.good.concat(f.evil)) await dwarvenFury(G.models[i]);
     const horn = await hornOfGondor(f);
     const ms = side => f[side].map(i => G.models[i]).filter(m => m.alive);
