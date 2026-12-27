@@ -40,6 +40,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-assault-upon-helms-deep.js` | Adds Assault Upon Helm's Deep (`AUH`), with the Isengard Assault Ballista (`isengard_ballista`, `uruk_ballista`, `uruk_siege_crew`) and the Demolition Team (`demo_team`: `demo_warrior`, `demo_berserker` and the Charge, `demo_charge`). |
 | `js/data-halls-of-thranduil.js` | Adds Halls of Thranduil (`HT`): only a list. |
 | `js/data-rangers-of-mirkwood.js` | Adds Rangers of Mirkwood (`RMW`): only a list. Legolas and Tauriel are in `js/data-assault-on-ravenhill.js`, the Rangers in `js/data-mirkwood.js`, the Dwarves and Bilbo in `js/data-thorins-company.js`. |
+| `js/data-cirith-ungol.js` | Adds Cirith Ungol (`CU`): only a list. Its units are in `js/data-mordor.js`. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/data-army-of-gothmog.js` | Adds the Army of Gothmog (`AOG`): only a list. Its units are in `js/data-mordor.js`. |
 | `js/maps.js` | The five battlefields: `MAPS`, `MAP_ORDER` (`classic`, `forest`, `ruins`, `pass`, `marsh`). Plain data: `name`, `theme`, `hills`, `walls`, `lowWalls`, `areas` (woods, water, marsh, rubble), `trees`, `rocks`, `doors`. |

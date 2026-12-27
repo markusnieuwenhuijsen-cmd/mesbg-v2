@@ -189,6 +189,18 @@ async function shelobHungry(m) {
   if (!v || !v.alive) return;
   kill(v, 'is devoured by Shelob'); m.fx.hungry = 1; G.ver++;
 }
+/* Swift Hunter (Cirith Ungol): while Heroic Actions are declared in the Move Phase, Shelob may kill a friend within 1" to declare a Heroic Move for free,
+   without With Me!. said: what the NPC has declared already, for the question to the player */
+async function swiftHunter(side, dec, at, said = []) {
+  for (const m of alive(side).filter(o => o.uid === 'shelob' && armyOf(o) === 'CU' && !dec[o.id] && !o.paralysed && !hiddenM(o) && canDeclare(o, 'Heroic Move', 'move', true))) {
+    const food = alive(side).filter(o => o !== m && !hiddenM(o) && edge(o, m) <= 1); if (!food.length) continue;
+    let v;
+    if (isAI(side)) v = window.AI && AI.swiftHunter ? AI.swiftHunter(m, food) : null;
+    else { const q = await ask(`<h3>Swift Hunter</h3><p>Shelob may kill a friendly model within 1″. If she does, she declares a Heroic Move for free, without With Me!</p>${said.length ? `<p class="npcsay">The NPC declares: ${said.map(esc).join(' · ')}</p>` : ''}<div class="btnrow col">${whoBtns(food)}<button class="seal" data-v="n">Let it live</button></div>`, side); v = q.v === 'n' ? null : G.models[+q.v] || null; }
+    if (!v || !v.alive) continue;
+    kill(v, 'is devoured by Shelob'); m.st.swiftHunter = 1; dec[m.id] = 'Heroic Move'; at[m.id] = 0; G.ver++;
+  }
+}
 /* Adaptive Fighter (Gorbag): having won, he backs one enemy of the Combat away in the direction he chooses before the others Back Away */
 function adaptiveSpot(l, g) {
   const mates = alive(g.side).filter(o => o !== g);
@@ -451,7 +463,7 @@ async function beginActivation(m, charging) {
   if (flag(m, 'toArms') && !G.sides[m.side].toArms) await toArms(m);
   if (gifted(m, 'frodo') && !m.st.light) { await rollGate(null, m.side, 'Light of Eärendil', { text: nm(m), need: 3 }); lightOfEarendil(m); }
   if (m.ringOn && !m.st.ringWill && !flag(m, 'notAwoken')) { m.st.ringWill = 1; if (!await sauronsWill(m)) return false; }
-  if (G.mv.sub === 'heroic' && G.mv.hero === m.id) {
+  if (G.mv.sub === 'heroic' && G.mv.hero === m.id && !m.st.swiftHunter) {
     // “With Me!” is optional (Rules Manual, Heroic Move section): it binds the friends around him, so the player chooses
     if (await shoutOK(m, 'With Me!', 'Move')) {
       for (const o of alive(m.side)) if (!m.ringOn && o !== m && heroReach(m, o) <= 6 && (!engaged(o) || flag(o, 'warBeast')) && !o.st.act && heroicFor(m, o) && (!flag(m, 'windlord') || flag(o, 'eagle') || flag(o, 'wizard'))) o.st.withMe = m.id;

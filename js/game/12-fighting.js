@@ -392,12 +392,20 @@ function openCombat(f) {
     // She is always hungry: having fed this turn, Shelob may re-roll one of her Duel dice
     for (const side of ['good', 'evil']) for (const h of ms(side).filter(m => m.fx.hungry && !m.fx.transfix)) {
       const ld = leader(D); if (!ld || ld === side) break;
-      const own = D.dice[side].filter(d => d.mid === h.id); if (!own.length) continue;
+      const own = D.dice[side].filter(d => d.mid === h.id && !d.rr); if (!own.length) continue;
       const low = own.reduce((a, b) => a.v <= b.v ? a : b), old = low.v;
       if (doomStop(low)) { D.notes.push(`${nm(G.models[low.mid])}: Sense of impending doom: no re-roll of a 1.`); continue; }
       const nat = d6();
-      low.nat = nat; low.v = Math.max(1, nat - low.pen);
+      low.nat = nat; low.v = Math.max(1, nat - low.pen); low.rr = 1;
       D.notes.push(`She is always hungry: ${nm(h)} re-rolls a ${old} → ${low.v}.`); log(`She is always hungry: ${nm(h)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
+    }
+    // Rivals for Power (Cirith Ungol): the one of Gorbag and Shagrat with fewer kills re-rolls a single one of his Duel dice (the lowest that was not re-rolled yet)
+    for (const side of ['good', 'evil']) for (const k of ms(side).filter(m => rivalBehind(m))) {
+      const ld = leader(D); if (horn || !ld || ld === side) break;
+      const own = D.dice[side].filter(d => d.mid === k.id && !d.rr && !doomStop(d)); if (!own.length) continue;
+      const low = own.reduce((a, b) => a.v <= b.v ? a : b), old = low.v, nat = d6();
+      low.nat = nat; low.v = Math.max(1, nat - low.pen); low.rr = 1;
+      D.notes.push(`Rivals for Power: ${nm(k)} re-rolls a ${old} → ${low.v}.`); log(`Rivals for Power: ${nm(k)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
     }
     await galadrielsLocks(D, ms);
     await companyRerolls(D, ms);
@@ -1076,12 +1084,16 @@ async function afterStrikes(f, win, trapped, groups, notes) {
 }
 /* The Dragon's Hoard: with 1 gold a model may re-roll one To Wound roll in each fight */
 function hoardOnce(D, w) { if (hoardGold(w) < 1) return null; D.hoard = D.hoard || {}; return D.hoard[w.id] = D.hoard[w.id] || { why: 'The Dragon’s Hoard' }; }
-/* Animosity (Uglúk's Scouts) and "Looks like meat's back on the menu, boys!": +1 To Wound in Strikes */
+/* Animosity (Uglúk's Scouts and Cirith Ungol) and "Looks like meat's back on the menu, boys!": +1 To Wound in Strikes */
 function animosity(w, f) {
-  if (!f || armyOf(w) !== 'US') return 0;
+  if (!f || !['US', 'CU'].includes(armyOf(w))) return 0;
   const eng = f[w.side].map(i => G.models[i]).filter(o => o.alive && o !== w);
   return (kwHas(w, 'Orc') && eng.some(o => kwHas(o, 'Uruk-hai'))) || (kwHas(w, 'Uruk-hai') && eng.some(o => kwHas(o, 'Orc'))) ? 1 : 0;
 }
+/* Rivals for Power (Cirith Ungol): the rival who has killed more than he has, or null. A slain rival's kills still count */
+const RIVALS = { shagrat: 'gorbag', gorbag: 'shagrat' };
+const rivalOf = m => armyOf(m) === 'CU' && RIVALS[m.uid] ? G.models.find(o => o.side === m.side && o.uid === RIVALS[m.uid]) || null : null;
+const rivalBehind = m => { const o = rivalOf(m); return !!o && m.kills < o.kills; };
 /* The Hordes of Mordor (The Black Gate): Mordor Orcs Engaged in a Combat gain +1 To Wound against an outnumbered opponent
    (only the models in base contact count, supporters do not) */
 function hordesOfMordor(w, f, win) {

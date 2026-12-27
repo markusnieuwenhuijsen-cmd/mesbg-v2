@@ -132,6 +132,7 @@ function statusText(m) {
   if (m.traitor) bits.push('A Traitor Within: the enemy takes him for a friend, until he charges, burns supplies or Saruman is wounded');
   if (m.ringOn) bits.push('wears the One Ring: Invisible');
   if (m.axeFree) bits.push(m.st.freeMove && G.phase === 'move' ? 'the axe is free: a free Heroic Move this turn' : 'the axe is free from his skull');
+  { const o = rivalOf(m); if (o) bits.push(`Rivals for Power: ${m.kills} slain, ${nm(o).split(',')[0]} ${o.kills}${rivalBehind(m) ? ' (one Duel re-roll)' : ''}`); }
   if (m.syn === G.turn) bits.push(m.synDuel === G.turn ? 'Combat Synergy used' : 'Combat Synergy: one Duel re-roll this turn');
   if (family(m).length) bits.push(`Family Ties with ${family(m).map(o => nm(o).split(' ')[0]).join(' and ')}`);
   if (m.alive && G.phase !== 'deploy' && atDeposit(m)) bits.push('at the long-term deposit: counts as 2');

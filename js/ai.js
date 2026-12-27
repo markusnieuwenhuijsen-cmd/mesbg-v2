@@ -1225,10 +1225,16 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   orcTime(g, orcs) { return orcs.length >= 3; },
   /* Dunlending War Cry: a big clash, or late in the battle with anyone fighting */
   warCry(t, men) { return men.length >= 4 || E().G.turn >= 8; },
-  /* She is always hungry: a cheap friend is eaten only when an enemy is within her reach this turn */
+  /* She is always hungry: a cheap friend is eaten only when an enemy is within her reach this turn, and never when that Breaks her own army */
   shelobFeed(m, food) {
-    const x = E(); if (!x.foesOf(m.side).some(e => x.edge(e, m) <= x.S(m).mv)) return null;
+    const x = E(), sd = x.G.sides[m.side]; if (!x.foesOf(m.side).some(e => x.edge(e, m) <= x.S(m).mv)) return null;
+    if (!sd.broken && x.casualties(m.side) + 1 > sd.start * .5) return null;
     return food.filter(o => !x.isHero(o)).sort((a, b) => value(a, m.side) - value(b, m.side))[0] || null;
+  },
+  /* Swift Hunter: only when the enemy would move first */
+  swiftHunter(m, food) {
+    const x = E();
+    return x.G.priority === m.side ? null : this.shelobFeed(m, food);
   },
   heartDark(k, orcs) {
     const x = E(); if (k.W > 1) return null;

@@ -157,6 +157,7 @@ window.WTGAME = {
 
 /* Engine interface for the NPC */
 window.ENGINE = {
+  rivalBehind, swiftHunter,
   dunlendingWarCry, warCry, warChiefFavour, guardedHero,
   timeOfTheOrc, orcTime, ruthlessAssault,
   kingNear, elvesOfMirkwood, glaiveFree, onElk, elkCharge, canDragonFire, dragonFire, dragonFireFoes,
