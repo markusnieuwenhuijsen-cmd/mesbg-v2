@@ -24,7 +24,6 @@ Collection: MESBG_Cleaned for all files. Steam Workshop id = source_id.
 | eagle.glb | Great Eagle | MESBG_Cleaned | 3517347780 | MESBG_Modellen_02.zip |
 | knight_da.glb | Knight of Dol Amroth | MESBG_Cleaned | 3517347780 | MESBG_Modellen_03.zip |
 | maa_da.glb | Man-at-arms of Dol Amroth | MESBG_Cleaned | 3517347780 | MESBG_Modellen_03.zip |
-| w_mt.glb | Warrior of Minas Tirith: Shield | MESBG_Cleaned | 3517347780 | MESBG_Modellen_04.zip |
 | w_rohan.glb | Warrior of Rohan: Shield | MESBG_Cleaned | 3517347780 | MESBG_Modellen_04.zip |
 
 ## eomer_foot.glb

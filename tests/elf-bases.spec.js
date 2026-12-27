@@ -4,21 +4,14 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
+const { readGlb } = require('./glb');
 
 const MODELS = path.join(__dirname, '..', 'models');
 const ELF = /^(galadriel|celeborn|haldir|rumil|lor_|gal_|orophin|elrond|glorfindel|mirror|sword|spear|archer|sentinel|guard_gc)/;
 
-function readGlb(file) {
-  const b = fs.readFileSync(file);
-  const jlen = b.readUInt32LE(12);
-  const j = JSON.parse(b.slice(20, 20 + jlen).toString('utf8'));
-  const binStart = 20 + jlen + 8;
-  return { j, bin: b.slice(binStart) };
-}
-
 // world-space vertices of each node's mesh, as [name, x,y,z] triples in flat Float64Arrays
-function worldVerts(file) {
-  const { j, bin } = readGlb(file);
+async function worldVerts(file) {
+  const { j, bin } = await readGlb(file);
   const parent = {};
   j.nodes.forEach((n, i) => (n.children || []).forEach(c => { parent[c] = i; }));
   const local = n => {
@@ -57,7 +50,7 @@ test('every elf base sits under its feet, far and close', async () => {
   const files = fs.readdirSync(MODELS).filter(f => f.endsWith('.glb') && ELF.test(f)).sort();
   const rows = [];
   for (const f of files) {
-    const parts = worldVerts(path.join(MODELS, f));
+    const parts = await worldVerts(path.join(MODELS, f));
     const base = [], sculpt = [];
     for (const p of parts) (/^(shared_base|uniform_base|grass_top)$/.test(p.name) ? base : sculpt).push(p.v);
     if (!base.length) { rows.push({ name: f, error: 'no base' }); continue; }

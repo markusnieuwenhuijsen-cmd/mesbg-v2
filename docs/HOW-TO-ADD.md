@@ -36,14 +36,12 @@ An army is a set of units (profiles and points), a list entry, a builder preset 
 
 The table shows a sculpted GLB file for a unit when one exists; otherwise the code-made figure from `js/models.js` is used.
 
-1. **Files.** Put two GLB files in `models/`:
-   - `<name>_far_512.glb` for the table (small texture, about 512 px);
-   - `<name>_close_1k.glb` (or `_2k`) for close-up views.
-   Keep each file small (ideally a few hundred KB). The original models are many tens of MB and stay outside the repository; `tools/base/` has the scripts that cut and shrink them.
+1. **Files.** Put one GLB file per figure in `models/<army>/` and use it for `far` and `close`. The original models are many tens of MB and stay outside the repository; `tools/base/` has the scripts that cut and shrink them. If another unit already uses the same sculpt, name that file instead of adding a copy.
+   **Last step: pack it.** `node tools/pack_models.mjs models/<army>/<name>.glb` halves a file without a visible difference (the top of the script says how to install what it needs). Do this after the Python tools, because they cannot read a packed file; `--unpack` makes a plain copy if you must change one later. A packed file is usually 0.3 to 1 MB. All files together must stay under the 1 GB of GitHub Pages: `tests/model-files.spec.js` fails on a file that is not packed, not used or there twice.
 2. **Register.** In the army's file in `js/figs/` (for example `js/figs/lothlorien.js`), add the unit to `FigFiles.add({...})`:
    ```js
    FigFiles.add({
-     some_unit: { archer: { far: 'models/<name>_far_512.glb', close: 'models/<name>_close_1k.glb' } },
+     some_unit: { archer: { far: 'models/<army>/<name>.glb', close: 'models/<army>/<name>.glb' } },
    });
    ```
    The kinds are `archer`, `spear`, `sword`, `hero` (a named Hero on foot), `mounted`, `mountedSh`, `banner` and `mirror`. A kind with no files stays code-made.
@@ -54,4 +52,4 @@ The table shows a sculpted GLB file for a unit when one exists; otherwise the co
 - [ ] No official rule, profile or point was changed without a source (Tabletop Admiral or the Rules Manual), and the PR says which.
 - [ ] `npm test` passes, or the failing tests are named in the PR.
 - [ ] New files are listed in `index.html` in the right order.
-- [ ] No large raw model files were added to `models/`.
+- [ ] New model files went through `tools/pack_models.mjs`; no raw model files were added to `models/`.

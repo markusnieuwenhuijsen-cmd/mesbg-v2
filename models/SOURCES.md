@@ -2,6 +2,8 @@
 
 # Sources of the sculpted model files in models/
 
+Since 2026-12-27 every file here is packed with `tools/pack_models.mjs`. Where a table below (or in another SOURCES.md) says that a texture is byte for byte the original, or gives a hash of the file, that is the file before packing.
+
 | File | Model | Source (the project owner's MESBG pack) | Collection | Workshop id | Model id | Notes |
 |---|---|---|---|---|---|---|
 | smaug.glb | Smaug | models/MESBG_Cleaned/Smaug__faeb7bd5.glb | MESBG_Cleaned | 3517347780 | faeb7bd54011262b | Sculpt texture is the original JPEG, byte for byte (sha256 a51accbf22a5ceaa). Base rebuilt with tools/base/rebase4.py to a round 182 mm base: grass top from the Elf grass, dark rim. Used for far and close view. |
@@ -82,7 +84,6 @@ Original sculpt textures kept (SHA-256 checked). Facing: turned by tools/rotate_
 | arwen_tts.glb | arwen | Arwen Undomiel (01, a87702e8) | 25 | 180 |
 | lindir_tts.glb | lindir | Lindir of Rivendell (03, 9c3ebd74) | 25 | 0 |
 | cirdan_tts.glb | cirdan | Cirdan of the Grey Havens (01, ee5a4ce4) | 25 | 180 |
-| elladan_tts.glb | elladan | Elladan (01, 25c77eb7) | 25 | 0 |
 | elrohir_tts.glb | elrohir | Elrohir (01, 712ba28d) | 25 | 0 |
 | num_w_sword_tts.glb | num_w (sword) | Warrior of Numenor: Shield (04, 02b72168) | 25 | 180 |
 | num_w_spear_tts.glb | num_w (spear) | Warrior of Numenor: Shield and spear (04, 94789940) | 25 | 180 |
@@ -107,24 +108,16 @@ Alle bestanden komen uit de MESBG Models-map van de projecteigenaar (collectie, 
 
 | bestand | collectie | naam in index | model-id | SHA-256 |
 |---|---|---|---|---|
-| mm_drummer.glb | MESBG_Cleaned | Mordor Orc Drummer | 38230734 | 260aae3957c8fc37 |
-| mm_kardush.glb | MESBG_Cleaned | Kardûsh the Firecaller | 9a7a70c0 | 64fd712320316174 |
-| mm_morannon_captain.glb | MESBG_Cleaned | Morannon Orc Captain | 9ea30087 | 322ded5ee64d1216 |
 | mm_morannon_warrior.glb | MESBG_Cleaned | Morannon Orc Warrior | fb5b6b8a | 03eb11b5bba1214c (turned 180°) |
-| mm_mordor_troll.glb | MESBG_Cleaned | Mordor Troll | dddf406c | 24c0dfab5ff6f598 |
-| mm_morgul_stalker.glb | MESBG_Cleaned | Morgul Stalker | efc34bfd | 50b6f526677edafa |
 | mm_orc_captain.glb | MESBG_Cleaned | Orc Commander (Mordor Orc Captain, proposal) | c9b65aef | 9c805c88058e0188 |
 | mm_orc_tracker.glb | MESBG_Cleaned | Orc Tracker | 6c2b0a11 | 881acd2e8b9e556d |
 | mm_ringwraith_foot.glb | MESBG_Cleaned | Ringwraith C | 6bd2e338 | 7454fca45040da71 |
 | mm_ringwraith_horse.glb | MESBG_Cleaned | Ringwraith B: Horse | 50ad253f | ee77012b99e989c7 |
 | mm_spectre.glb | MESBG_Cleaned | Spectre | a5b521e4 | a20665ddb354e868 |
-| mm_taskmaster.glb | MESBG_Cleaned | Mordor Orc Taskmaster | f3e5d404 | 051f1e022004fca5 |
 | mm_witchking_afb.glb | MESBG_Cleaned | The Witch-King of Angmar A: Armoured Fell Beast, Morgul Blade | 6055b420 | a836cedb316f7d16 |
 | mm_witchking_foot.glb | MESBG_Cleaned | The Witch-King of Angmar C: Morgul Blade, Two-handed weapon | b3415eff | e1873786f6c720a0 |
 | mm_witchking_horse.glb | MESBG_Cleaned | The Witch-King of Angmar A: Horse, Morgul Blade | bb65d5fd | 39f829b2c9b71b80 |
 | mm_orc_warrior.glb | LOTR_Evil | Orc Warrior | 8e0c6777 | 8862249696697db8 (turned 180°, output b2a257d9) |
-| bg_mouth.glb | MESBG_Cleaned | The Mouth of Sauron: | 84cc3e62 | fdd0fe281ee8e898 |
-| bg_troll_chief.glb | MESBG_Cleaned | Mordor Troll Chieftain: | 1523a8e0 | 34fd468a64d982c5 |
 
 
 ## Legions of Mordor (lom_*)
@@ -152,7 +145,6 @@ Alle bestanden komen uit de MESBG Models-map van de projecteigenaar (collectie, 
 | lom_amdur.glb | MESBG_Cleaned | Amdur, Lord of Blades: | fbddb6f2 | d4a84b188ddcad61 | 25 mm |
 | lom_amdur_horse.glb | MESBG_Cleaned | Amdur, Lord of Blades: Armoured Horse | 9573eaec | f7ccaf93de41e38a | 40 mm |
 | lom_gothmog_warg.glb | MESBG_Cleaned | Gothmog, Lieutenant of Sauron: Warg | 6bf66a39 | d79bf26a37e38b52 | 40 mm |
-| lom_ringwraith_fb.glb | MESBG_Cleaned | Ringwraith C: Armoured fell beast | 1ffd8ff4 | 72866ee09609a9bc | 60 mm |
 | lom_royal_mumak.glb | MESBG_Cleaned | Royal War Mumak: | 516c2be9 | 596ad41ef92a52fc | 160 mm |
 | lom_bn_marshal_horse.glb | MESBG_Cleaned | Black Númenórean Marshal: Armoured horse | 96463b21 | e3e37c13264d4997 | 40 mm |
 | lom_haradrim_taskmaster.glb | MESBG_Cleaned | Haradrim Taskmaster: | a1a36f03 | 662e982eeaa39766 | 25 mm |
