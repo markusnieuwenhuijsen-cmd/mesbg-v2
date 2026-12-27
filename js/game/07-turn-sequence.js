@@ -184,7 +184,7 @@ const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m
 const ereborFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'AE' && !m.ereborUsed;
 /* A Chance for Faramir … to show his Quality (Minas Tirith): once his army is Broken, a Heroic Resolve is free for him each turn */
 const qualityFree = (m, h) => h === 'Heroic Resolve' && m.uid === 'faramir' && !!G.sides[m.side].broken;
-function heroicCost(m, h) { if (qualityFree(m, h) || (h === 'Heroic Combat' && m.st.bond != null) || (h === 'Heroic Defence' && lastStandDefence(m))) return 0; if (h === 'Heroic March' && raisedBanner(m.side, 'gundabad') && kwHas(m, 'Gundabad')) return 0;   // Raise the Banners: the Banner of Gundabad
+function heroicCost(m, h) { if (qualityFree(m, h) || (h === 'Heroic March' && unleashed(m)) || (h === 'Heroic Combat' && m.st.bond != null) || (h === 'Heroic Defence' && lastStandDefence(m))) return 0; if (h === 'Heroic March' && raisedBanner(m.side, 'gundabad') && kwHas(m, 'Gundabad')) return 0;   // Raise the Banners: the Banner of Gundabad
   if (m.st.death && (h === 'Heroic Combat' || h === 'Heroic Strike')) return 0;   // “Death!” (Riders of Théoden)
   if (h === 'Heroic Move' && m.st.freeMove) return 0;   // Embedded Axe (Bifur)
   if (h === 'Heroic Move' && m.fury != null && m.fury === G.turn - 1) return 0;   // Beorn's Fury (Radagast's Alliance)
@@ -196,7 +196,7 @@ function canDeclare(m, h, phase, free) {
   if (h === 'Heroic Combat' && flag(m, 'chariot')) return false;   // a Hero who rides a Chariot cannot declare it (Rules Manual p.101)
   if (h === 'Heroic Move' && flag(m, 'lumbering')) return false;   // Lumbering (Bombur)
   const byWill = marchWill(m, h);   // March to the Lonely Mountain (Thorin's Company)
-  if (!free && !byWill && !(UNIVERSAL.includes(h) || U(m).heroics.includes(h) || (h === 'Heroic March' && rallies(m)) || (h === 'Heroic Defence' && lastStandDefence(m)))) return false;
+  if (!free && !byWill && !(UNIVERSAL.includes(h) || U(m).heroics.includes(h) || (h === 'Heroic March' && (rallies(m) || unleashed(m))) || (h === 'Heroic Strike' && captainStrike(m)) || (h === 'Heroic Defence' && lastStandDefence(m)))) return false;
   if (!free && !byWill && might(m) < heroicCost(m, h) && !rightHandOK(m, h)) return false;
   if (phase === 'move' && ['Heroic Move', 'Heroic March'].includes(h) && engaged(m)) return false;
   if (h === 'Heroic Shoot') return phase === 'shoot' && !engaged(m) && (!shootBar(m) || (!m.ringOn && looseList(m).length > 0));   // only offered when it lets somebody shoot
@@ -319,7 +319,7 @@ async function declareHeroics(phase) {
     // Family Ties: two relatives may have counted on the same Might Point
     if (might(m) < heroicCost(m, h)) { delete dec[id]; log(`${nm(m)} has no Might left for his ${h}: his family has spent it.`, m.side); continue; }
     const last = h === 'Heroic Defence' && lastStandDefence(m);
-    spendMight(m, heroicCost(m, h)); log(`${nm(m)} declares ${h}${last ? ' for free: Balin’s Last Stand' : ''}.`, m.side);
+    spendMight(m, heroicCost(m, h)); log(`${nm(m)} declares ${h}${last ? ' for free: Balin’s Last Stand' : h === 'Heroic March' && unleashed(m) ? ' for free: Isengard Unleashed' : ''}.`, m.side);
   }
   if (whips.length) tray('Whips of the Master', whips);
   await sapFortitude(dec);

@@ -31,10 +31,12 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-assault-on-ravenhill.js` | Adds Assault on Ravenhill (`AR`), with Legolas, Prince of Mirkwood (`legolas_mw`), Tauriel (`tauriel`) and Bilbo, Master Burglar (`bilbo_mb`) for the other lists that have them. |
 | `js/data-survivors-of-lake-town.js` | Adds Survivors of Lake-town (`SL`), with the Lake-town Militia (`lake_militia`), their Captain, Percy and Hilda-Bianca, and the Horse options of Bard and Gandalf the Grey. |
 | `js/data-battle-of-five-armies.js` | Adds The Battle of Five Armies (`BFA`): only a list. Its Dwarves, Elves, people of Lake-town, Wizards, Eagles and Beorn are shared units. |
+| `js/data-army-of-dunland.js` | Adds the Army of Dunland (`DUN`) and the Dunlending Huscarl (`dun_huscarl`), who also joins the Army of the White Hand; the other units are in `js/data.js`. |
 | `js/data-lake-town.js` | Bard the Bowman (`bard`), Bard's Family (`bards_family`: `bain`, `sigrid`, `tilda`) and Alfrid (`alfrid`), shared by the Lake-town lists. |
 | `js/data-army-of-lake-town.js` | Adds the Army of Lake-town (`ALT`): the Master (`master_laketown`), Braga, the Guard Captain and the Lake-town Guard. |
 | `js/data-mirkwood.js` | The Elves of Mirkwood, shared by the lists that have them: Thranduil (`thranduil`) with the Great Elk, the Mirkwood Elf Captain, Warrior and Knight, the Mirkwood Ranger and the Palace Guard with their Captains; also the options of Legolas and Tauriel in those lists. |
 | `js/data-isengard.js` | The armoured Uruk-hai (Captain, Warrior, Berserker) that Muster of Isengard and Assault Upon Helm's Deep share: only units. |
+| `js/data-muster-of-isengard.js` | Adds Muster of Isengard (`MI`): only a list. |
 | `js/data-assault-upon-helms-deep.js` | Adds Assault Upon Helm's Deep (`AUH`), with the Isengard Assault Ballista (`isengard_ballista`, `uruk_ballista`, `uruk_siege_crew`) and the Demolition Team (`demo_team`: `demo_warrior`, `demo_berserker` and the Charge, `demo_charge`). |
 | `js/data-halls-of-thranduil.js` | Adds Halls of Thranduil (`HT`): only a list. |
 | `js/data-rangers-of-mirkwood.js` | Adds Rangers of Mirkwood (`RMW`): only a list. Legolas and Tauriel are in `js/data-assault-on-ravenhill.js`, the Rangers in `js/data-mirkwood.js`, the Dwarves and Bilbo in `js/data-thorins-company.js`. |

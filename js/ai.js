@@ -326,7 +326,7 @@ function posValue(m, x0, z0, side, cost) {
   v += W(side, 'cohesion') * Math.min(3, placed) * .25;
   if (x.canSpear(m) && fr.some(o => x.engaged(o) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1)) v += W(side, 'support') * 1.4;
   if (!x.isHero(m)) { const cap = fr.find(o => o.captain && o.wb === m.wb); if (cap && Math.hypot(cap.x - x0, cap.z - z0) - cap.r - m.r <= 6) v += W(side, 'leader') * .35; }
-  if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || 3))) v += .2;
+  if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || x.flag(o, 'standard') || 3))) v += .2;
   else if (x.kwHas(m, 'Dwarf') && fr.some(o => x.flag(o, 'duBekar') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 3)) v += .2;   // Du Bekar (Thorin)
   else if (x.G.sides[side].key === 'AT' && fr.some(o => o.uid === 'thror' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 6)) v += .2;   // Army of Thrór: he counts as a banner
   else if (x.G.sides[side].key === 'HT' && !x.isHero(m) && x.kwHas(m, 'Mirkwood') && fr.some(o => o.uid === 'thranduil' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 3)) v += .25;   // The Elves of Mirkwood, the King's Guard
@@ -1223,6 +1223,8 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   /* Master of Battle after a failed roll: pay for the same Heroic Action only when it is a Heroic Move or Combat and Might is plentiful */
   masterOfBattle(g, h, phase) { const x = E(); return x.might(g) >= 2 && (h === 'Heroic Move' || (h === 'Heroic Combat' && phase === 'fight')); },
   orcTime(g, orcs) { return orcs.length >= 3; },
+  /* Dunlending War Cry: a big clash, or late in the battle with anyone fighting */
+  warCry(t, men) { return men.length >= 4 || E().G.turn >= 8; },
   /* She is always hungry: a cheap friend is eaten only when an enemy is within her reach this turn */
   shelobFeed(m, food) {
     const x = E(); if (!x.foesOf(m.side).some(e => x.edge(e, m) <= x.S(m).mv)) return null;
@@ -1270,7 +1272,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
           const near = x.alive(side).filter(o => o === m || x.edge(o, m) <= 6), marching = near.some(o => dec[o.id] === 'Heroic March');
           const reach = near.filter(o => x.rallies(o) && !x.engaged(o) && (d => d > x.S(o).mv && d <= x.S(o).mv + 3)(Math.min(99, ...en.map(e => x.edge(o, e))))).length;
           if (!marching && x.might(m) >= 2 && (reach >= 2 || (near.length >= 4 && dN > x.S(m).mv * 2 + 2))) score('Heroic March', reach >= 2 ? 1.25 : 1.1);
-        } else if (dN > x.S(m).mv * 2 + 2 && (x.might(m) >= 2 || x.heroicCost(m, 'Heroic March') === 0)) score('Heroic March', 1.1);
+        } else if (!m.gear.drum && dN > x.S(m).mv * 2 + 2 && (x.might(m) >= 2 || x.heroicCost(m, 'Heroic March') === 0)) score('Heroic March', 1.1);   // a Drummer beats his drum instead: it reaches further
         if (G.priority !== side && dN <= x.moveBudget(m) + 1) { if (m.st.freeMove && opts.includes('Heroic Move')) { dec[m.id] = 'Heroic Move'; continue; } score('Heroic Move', 1.3); }
         if (x.U(m).powers && x.will(m) >= 1 && dN <= 14) score('Heroic Channelling', .9 * W(side, 'magic'));
       } else if (phase === 'shoot') {

@@ -1315,7 +1315,6 @@ const RULE_TEXT = {
   'An Unlikely Friendship': ['Within 3" of Pippin: re-roll failed To Wound rolls.', 1],
   'Pike': ['Supports like a spear, and may also support a friend who is supporting with a pike (two ranks).', 1],
   'Two-handed weapon': ['May fight two-handed: -1 on the Duel roll (unless a natural 6), +1 To Wound.', 1],
-  'Leader (Dunlending Huscarl)': ['May lead Dunlending Huscarls (not in this list).', 0],
   'Readied Stance': ['Cavalry fighting her, or a model she supports, gain no Extra Attack or Knock to the Ground.', 1],
   '“Go for the Horse!”': ['Friendly Dunland models within 3" re-roll failed To Wound rolls against Mounts.', 1],
   'Ironskin': ['If he starts the Fight Phase in combat with an enemy Hero, he gets a free Heroic Defence.', 1],
@@ -1408,7 +1407,7 @@ const STATUS = {
     'The Beornings (Tabletop Admiral game data 2026.12.18): Beorn and Grimbeorn who change between Man and Bear with Skin-changer, Beorn the Bear’s Berserk, Crushing Strength, Leader of the Beornings, Beornings with hand-and-a-half axes or great bows, Burly, Followers of the Bear; Great Resilience, Natural Resistance and Ursine Fury.'
   ],
   later: [
-    'Unbreakable Bond forcing a charge, choosing whom a Bodyguard protects, the Huscarls that Dunlending heroes may lead.',
+    'Unbreakable Bond forcing a charge, choosing whom a Bodyguard protects.',
     'Hold Ground, Reconnoitre, Fog of War, the other scenarios and army lists.'
   ]
 };
