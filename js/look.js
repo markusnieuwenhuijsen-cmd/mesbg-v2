@@ -25,7 +25,7 @@ const EMBLEMS = {
   swords: '<path d="M10 10l32 32M54 10L22 42M40 46l8 8M24 46l-8 8M44 38l8 8M20 38l-8 8"/>'
 };
 /* the headings under which the army cards stand, in this order; g in ARMY_LOOK is one of them */
-const ARMY_GROUPS = ['The Fellowship', 'Gondor and Númenor', 'Rohan', 'Elves', 'Dwarves', 'Eagles and Beornings', 'Mordor', 'Isengard', 'Moria and the North', 'Dragons', 'Harad and Umbar', 'Other armies'];
+const ARMY_GROUPS = ['The Fellowship', 'Gondor and Númenor', 'Rohan', 'Elves', 'Dwarves', 'Dale and Lake-town', 'Eagles and Beornings', 'Mordor', 'Isengard', 'Moria and the North', 'Dragons', 'Harad and Umbar', 'Other armies'];
 const ARMY_LOOK = {
   FP: { c: '#c9a45c', e: 'ring', g: 'The Fellowship' },
   BF: { c: '#8fa06a', e: 'ring', g: 'The Fellowship' },
@@ -55,6 +55,7 @@ const ARMY_LOOK = {
   EE: { c: '#b8763a', e: 'swords', g: 'Dwarves' },
   AR: { c: '#6fa3a8', e: 'swords', g: 'Dwarves' },
   AT: { c: '#d0a040', e: 'peak', g: 'Dwarves' },
+  ALT: { c: '#5b8aa0', e: 'ship', g: 'Dale and Lake-town' },
   EG: { c: '#b08a55', e: 'wing', g: 'Eagles and Beornings' },
   RA: { c: '#9a7a55', e: 'staff', g: 'Eagles and Beornings' },
   BE: { c: '#a8703f', e: 'paw', g: 'Eagles and Beornings' },

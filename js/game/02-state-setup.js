@@ -96,6 +96,7 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'bannerRange' && armyOf(m) === 'DE' && ROYAL_BLOOD.includes(m.uid) ? 3   // Royal Bloodlines (Defenders of Erebor): friendly models treat each of the four as a banner
   : f === 'bannerRange' && armyOf(m) === 'AR' && m.uid === 'thorin_king' ? 6   // The Line of Durin (Assault on Ravenhill)
   : f === 'terror' && U(m).flags.fearsomeCharge && m.st && m.st.charged ? 1   // Fearsome Charge (Dáin)
+  : f === 'fearless' && m.st && m.st.counsel === 4 ? 1   // Dubious Counsel (Alfrid)
   : f === 'burly' && m.gear.burly ? 1   // Hearthguard (Khazad-dûm)
   : f === 'fearless' && m.uid === 'dwarf_king' && factionOf(m) === 'Iron Hills' ? 1   // Dwarven Lords
   : f === 'ancientEnemies' && m.uid === 'dwarf_king' && factionOf(m) === 'Erebor' ? 'Orc'   // Dwarven Lords
@@ -209,6 +210,10 @@ function S(m) {
   if (u.flags.tribalKing && m.general) a = Math.max(a, 3);   // Tribal King
   if (u.flags.cultWarrior && G && G.models && G.models.some(o => o.alive && o.side === m.side && o !== m && isHero(o) && kwHas(o, 'Black Dragon') && edge(o, m) <= 3)) f += 1;   // Warrior of the Dragon Cult
   if (u.flags.serpentWeapon && G && G.sides && G.sides[m.side] && G.sides[m.side].razaT != null) { const t = G.models[G.sides[m.side].razaT]; if (t && t.alive && touching(t, m)) f += 2; }   // The Serpent's Weapon
+  if (u.flags.downHere && downHere(m)) f += 1;   // Da! Down Here! (Bard)
+  if (m.st.counsel === 5) f += 1;   // Dubious Counsel (Alfrid)
+  if (m.st.moneybags != null) f += 1;   // Moneybags (the Master of Lake-town)
+  if (u.flags.familyBond && nearSisters(m)) a = Math.max(a, 2);   // Family Bond (Bain)
   if (m.fx.hstrike) f = Math.min(10, f + m.fx.hstrike);   // Heroic Strike section: applied after every other effect on Fight Value, max 10
   if (u.flags.corrupted && corrupted(m)) f = Math.min(f, 3);   // The will of men is easily corrupted (Théoden)
   if (m.gear.flail && m.st && m.st.flail) f = Math.min(f, 6);   // Stone Flail (Azog): Fight 6 for the Combat, even after a Heroic Strike
@@ -338,7 +343,7 @@ function buildArmies(roster) {
         if (fu.crew) {
           const drum = { id: 200 + G.models.length, kind: 'drum', drumKind: fu.drumKind, owner: side, x: 0, z: 0, r: fu.drumKind === 'blackshield' ? .3 : .55, w: 3, d: 10, carried: fu.drumKind === 'blackshield' ? 1 : 0 };
           for (let c = 0; c < fu.crew[1]; c++) { const cm = makeModel(side, fu.crew[0], i, [], { drumOf: drum.id, crewRole: c ? 'bearer' : 'drummer' }); if (!c) cm.drumHolder = drum; }
-        } else if (fu.team) for (const id of fu.team) makeModel(side, id, i, []);   // one choice, more models (the Vault Warden Team)
+        } else if (fu.team) for (const id of fu.team) makeModel(side, id, i, [], UNITS[id].hero ? { tier: (A.tiers || {})[id] || 'independent' } : {});   // one choice, more models (the Vault Warden Team, Bard's Family)
         else makeModel(side, f.uid, i, f.opt ? [UNITS[f.uid].opts.find(o => o.id === f.opt)] : [], A.tiers && A.tiers[f.uid] ? { tier: A.tiers[f.uid] } : {});
       }
       // the crew of a War Mûmak's Howdah: up to 12 Haradrim Warriors ride in it (the Mûmak War Leader's other followers deploy outside)

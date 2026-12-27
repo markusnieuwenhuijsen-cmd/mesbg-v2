@@ -197,7 +197,8 @@ function courageAuto(m, why, vs) {
   if (side === 'good' && G.sides.good.key === 'MOTW' && alive('good').some(o => o.uid === 'aragorn')) return 'This day we fight!';
   if (kwHas(m, 'Dunland') && alive(side).some(o => o.uid === 'oathmaker' && edge(o, m) <= 6)) return 'Bloodoath';
   if (G.sides[side].key === 'FI' && alive(side).some(o => o.uid === 'theodred' && !hiddenM(o))) return 'Protect the Prince';   // Fords of Isen: everyone is his Sworn Protector
-  if (flag(m, 'sworn') && alive().some(o => armySide(o) === side && o.uid === flag(m, 'sworn') && !hiddenM(o))) return 'Sworn Protector';   // Raza, while Suladân lives
+  if (flag(m, 'sworn') && alive().some(o => armySide(o) === side && [].concat(flag(m, 'sworn')).includes(o.uid) && !hiddenM(o))) return 'Sworn Protector';   // Raza, while Suladân lives; Bard, while any of his children does
+  if (flag(m, 'puppet') && masterNear(m)) return 'The Master’s Puppet';
   if (hurinGuarded(m)) return 'In Defence of the King';
   if (armyOf(m) === 'GE' && kwHas(m, 'Rohan')) { if (m.uid === 'eomer') return 'Fear no enemy'; const eo = alive(side).find(o => o.uid === 'eomer' && !hiddenM(o)); if (eo && canSee(m, eo)) return 'Fear no enemy'; }
   if (G.passed[m.id + why]) return 'already passed this turn';
@@ -208,6 +209,7 @@ const alliance = m => armyOf(m) === 'FC' && ['Rohan', 'Gondor'].every(k => alive
 function courageBonus(m, why) {
   const side = m.side; let bonus = alliance(m);
   if (m.gob && isCav(m)) bonus++;   // Lethal Union
+  if (flag(m, 'familyBond') && nearSisters(m)) bonus++;   // Family Bond (Bain)
   if (side === 'good' && G.sides[side].key === 'NUM' && kwHas(m, 'Númenor')) bonus++;   // The Resolve of Men (Numenor): +1 to Courage Tests
   // Ursine Fury: this turn a charge on a Terror model costs -1 on the Courage Test
   if (why === 'terror' && G.sides[other(side)] && G.sides[other(side)].ursine === G.turn) bonus--;
@@ -293,6 +295,7 @@ async function woundRoll(o) {
     if (o.strike && armyOf(o.src) === 'RM' && (G.sides[o.src.side].broken || brokenNow(o.src.side))) o.mod = (o.mod || 0) + 1;   // A Desperate Defence
     if (o.strike || o.shot) o.mod = (o.mod || 0) + loreMod(o.src, o.tgt);   // Loremaster (Flói)
   }
+  if (o.strike && o.src && protects(o.src)) o.mod = (o.mod || 0) + 1;   // “I Shall Protect You” (Tauriel, Army of Lake-town)
   // Piercing Talons (War Bat): +1 To Wound when making Strikes in a turn in which it Charges
   if (o.strike && o.src && flag(o.src, 'piercingTalons') && o.src.st.charged) o.mod = (o.mod || 0) + 1;
   if (window.__wounds) window.__wounds.push({ src: o.src ? o.src.id : null, str: o.str, tgt: o.tgt ? o.tgt.id : null, mod: o.mod || 0 });   // read-only test hook
@@ -305,6 +308,10 @@ async function woundRoll(o) {
   if (o.strike && o.src && o.src.side !== tgt.side && longstanding(o.src)) o.natReroll = true;   // Long-standing Alliance (Defenders of Erebor)
   if (o.strike && o.src && o.src.side !== tgt.side && (girionNear(o.src) || menAndDwarves(o.src))) o.natReroll = true;   // Lord of Dale (Girion); Alliance of Men and Dwarves (Erebor & Dale)
   if (o.strike && o.src && flag(o.src, 'wallBlades') && o.src.gear.spear && (tgt.st.chargedAt || []).includes(o.src.id)) o.mod = (o.mod || 0) + 1;   // Wall of Blades (Bard II, Knight of Dale)
+  if (o.strike && o.src && o.src.st.counsel === 3) o.natReroll = true;   // Dubious Counsel (Alfrid)
+  if (o.strike && o.src && flag(o.src, 'hasPrice') && masterNear(o.src)) o.natReroll = true;   // Everyone has a Price (the Lake-town Guard)
+  if (o.strike && o.src && flag(o.src, 'puppet') && masterNear(o.src)) o.failReroll = true;   // The Master's Puppet (Braga)
+  if ((o.strike || o.shot) && o.src && o.src.side !== tgt.side && stubborn(o.src)) o.failReroll = true;   // Stubborn to a Fault (Army of Lake-town)
   if (o.strike && o.src && o.src.st.fury) o.failReroll = true;   // Dwarven Fury (young Dwalin)
   if (o.strike && o.src && flag(o.src, 'recklessCharge') && o.src.st.charged) o.failReroll = true;   // Reckless Charge (Théodred)
   // I shall kill you if you touch him (Éowyn): re-roll 1s near Théoden, and every failed roll against the model that slew him
@@ -584,6 +591,7 @@ function kill(m, how) {
   // The Price of Grief (Éomer): if Théoden or Éowyn is removed as a casualty, a friendly Éomer in the army re-rolls failed To Wound rolls in Strikes for the rest of the game
   if (m.uid === 'theoden' || m.uid === 'eowyn') G.models.forEach(o => { if (o.alive && o.side === m.side && o.uid === 'eomer') o.priceGrief = 1; });
   if (!/flees/.test(how || '')) m.slain = 1;
+  if (isHero(m)) for (const o of alive(other(m.side))) if (flag(o, 'moneybags') && edge(o, m) <= 3 + 1e-6) saveTheGold(o, `${nm(m)} is gone`);
   if (sel === m.id) sel = null;
   log(`${nm(m)} ${how || 'is slain'}.`, m.side);
   if (m.pass) passengerOff(m).st.passDue = 1;   // the rider is slain: his Passenger is thrown (Thrown Rider Test in wound)

@@ -47,7 +47,9 @@ function endHeroicShoot() {
   const id = G.sh.hero, h = G.models[id]; if (h) h.st.looseDone = 1;
   for (const m of alive()) if (m.st.loosed === id) m.st.looseDone = 1;
 }
-const shotsAllowed = m => flag(m, 'orcArchers') ? (m.howdah ? m.howdah.w : 0) : m.gob && isCav(m) ? m.gob.bows : flag(m, 'tentacles') ? (m.st.tentN || 0) : flag(m, 'deadlyShot') ? 3 : flag(m, 'expertShot') ? 2 : rapidBolt(m) ? m.st.rapid || 1 : m.gear.missile === 'sling' && !m.st.moved ? 2 : 1;
+const shotsAllowed = m => rapidBow(m) ? (m.st.rapidOn ? Math.min(3, (m.st.shots || 0) + 1) : 1) : flag(m, 'orcArchers') ? (m.howdah ? m.howdah.w : 0) : m.gob && isCav(m) ? m.gob.bows : flag(m, 'tentacles') ? (m.st.tentN || 0) : flag(m, 'deadlyShot') ? 3 : flag(m, 'expertShot') ? 2 : rapidBolt(m) ? m.st.rapid || 1 : m.gear.missile === 'sling' && !m.st.moved ? 2 : 1;
+/* Rapid Fire (Bard): after a hit with the great bow (st.rapidOn) another shot, within 3" of the initial target (st.rapidAt), three in all */
+const rapidBow = m => !!(m.gear.missile === 'greatbow' && flag(m, 'rapidFire'));
 const rapidBolt = m => !!(m.gear.missile && MISSILES[m.gear.missile].rapidBolt);   // the Iron Hills Chariot's Bolt Thrower: D6 shots, rolled with the first one
 function combatOf(m) { return G.models.filter(o => o.alive && o.side !== m.side && touching(o, m)).map(o => o.id).sort().join(','); }
 function canShoot(m) {
@@ -92,6 +94,7 @@ function shotInfo(m, e) {
   else if (W.rapidBolt && !inArc(m, e, 45)) err = 'more than 45° to its left or right';
   else if (W.s <= 6 && !W.siege && twirls().length && twirlCross(m, e)) err = 'The Old Twirly Whirlies are in the air there';
   else if (eng && m.side === 'good' && !flag(m, 'pinpoint') && !flag(e, 'colossal')) err = 'Good never shoots into a fight';
+  else if (rapidBow(m) && m.st.rapidAt != null && e.id !== m.st.rapidAt && edge(e, G.models[m.st.rapidAt]) > 3 + 1e-6) err = `Rapid Fire: more than 3″ from ${nm(G.models[m.st.rapidAt])}, his first target`;
   else if (eng && flag(m, 'pinpoint') && (m.st.shots || 0) > 0) err = 'Pinpoint Shot must be his only shot this phase';
   const dx = e.x - m.x, dz = e.z - m.z, L2 = dx * dx + dz * dz;
   // Shooting into a Combat (Rules Manual p.26): no In The Way Test for any model in the same Combat as the target
@@ -118,7 +121,7 @@ const pinSpears = m => !!flag(m, 'pinpointSpears') && m.gear.missile === 'tspear
 function shootNeed(m, e) {
   if (carriesCatapult(m)) return { need: S(m).sh + (inArc(m, e) ? 0 : 1) + (warded(e, m.side) ? 1 : 0) + mirrorGlare(e, m.side), only6: m.st.moved > 0, movePen: false };
   let need = m.engine && engOf(m).rapid ? crewShoot(m, siegeFiring(m)) : flag(m, 'orcArchers') && m.howdah ? m.howdah.sh : S(m).sh;
-  const movePen = m.st.moved > 0 && !rapidBolt(m) && !pinSpears(m) && !(flag(m, 'deadlyShot') && !isCav(m)) && !flag(m, 'tentacles') && !flag(m, 'orcArchers');
+  const movePen = m.st.moved > 0 && !rapidBolt(m) && !pinSpears(m) && !flag(m, 'swiftShot') && !(flag(m, 'deadlyShot') && !isCav(m)) && !flag(m, 'tentacles') && !flag(m, 'orcArchers');
   if (movePen) need++;
   if (e.gear.cloak && !isCav(e)) need++;
   if (warded(e, m.side)) need++;   // Protection of the Valar
@@ -165,12 +168,13 @@ async function doShoot(m, e, opt = {}) {
   const nat = h;
   if (!only6 && h < need && h < 6) h = await askMight(by, h, Math.min(6, need), 'To Hit roll');
   const hit = nat === 6 || (!only6 && h >= need);
+  if (rapidBow(m)) { if (m.st.rapidAt == null) m.st.rapidAt = e.id; m.st.rapidOn = hit ? 1 : 0; if (hit && m.st.shots < 3) log(`Rapid Fire: ${nm(m)} hits and may shoot again, within 3″ of ${nm(G.models[m.st.rapidAt])}.`, m.side); }
   // Smoke Bombs: a natural 1 To Hit means Dalamyr's supply has run out for the rest of the game
   if (W.smoke && nat === 1) { m.gear.missile = m.gear.missile2 || null; delete m.gear.missile2; m.smokeOut = 1; log(`${nm(m)} rolls a 1 with the Smoke Bombs: his supply has run out.`, m.side); }
   groups.push({ label: `${nm(m)} shoots (${only6 ? '6 only' : need + '+'})${movePen ? ' after moving' : m.engine && m.st.rotated ? ' after turning' : ''}${m.engine || rapidBolt(m) ? `, shot ${m.st.shots} of ${m.st.rapid}` : ''}`, side: m.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
   let tgt = hit && !(W.s > 6 && await twirlRoll(m, e, groups)) ? e : null;
   const wayNeed = flag(m, 'masterArcher') ? 2 : 4;   // Master Archer (King's Huntsman): only a natural 1 fails an In The Way Test
-  const accurate = m.fx.haccuracy || pinSpears(m) || !m.engine && alive(m.side).some(o => o.fx.haccuracy && edge(o, m) <= 6);
+  const accurate = m.fx.haccuracy || pinSpears(m) || !m.engine && alive(m.side).some(o => o.fx.haccuracy && edge(o, m) <= 6 && !snubs(o, m));
   const pin = info.eng && flag(m, 'pinpoint'), pointBlank = touching(m, e) && flag(m, 'deadlyShot');
   if (pin) { m.st.shots = shotsAllowed(m); groups.push({ label: 'Pinpoint Shot: no In The Way rolls, uses all his shots', side: m.side, dice: [] }); }
   const dead = hit && nat === 6 && !!flag(m, 'deadeye');   // Deadeye (Ori): no In The Way Tests, no To Wound roll, a single Wound
