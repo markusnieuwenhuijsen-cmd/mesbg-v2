@@ -56,7 +56,7 @@
     black_dragon: { sword: one('lom_black_dragon'), banner: one('lom_black_dragon_banner'), spear: one('lom_black_dragon_halberd') },
     // the Mordor warriors and troll: same files as the Minas Morgul list, plus the banner and the drum
     morannon_orc: { sword: one('mm_morannon_warrior'), spear: one('mm_morannon_warrior'), archer: one('mm_morannon_warrior'), banner: one('lom_morannon_banner') },
-    mordor_troll: { sword: one('mm_mordor_troll'), drum: one('lom_mordor_troll_drum') },
+    mordor_troll: { drum: one('lom_mordor_troll_drum') },
     // no plain Warrior in the index: the Warrior with halberd and shield (same unit) is the standard model
     east_warrior: { sword: one('lom_easterling_warrior_halberd'), banner: one('lom_easterling_warrior_banner'), spear: one('lom_easterling_warrior_halberd'), archer: one('lom_easterling_warrior_bow') },
     harad_warrior: { sword: one('lom_haradrim_warrior'), banner: one('lom_haradrim_warrior_banner'), archer: one('lom_haradrim_warrior_bow'), spear: one('lom_haradrim_warrior_spear'), own: ['horn'] },

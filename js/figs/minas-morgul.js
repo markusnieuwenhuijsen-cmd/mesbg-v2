@@ -10,15 +10,13 @@
     witchking: { hero: one('mm_witchking_foot'), mounted: one('mm_witchking_horse'), beast: one('mm_witchking_afb') },
     // Ringwraith (Minas Morgul): his foot model and his horse
     wraith_b: { hero: one('mm_ringwraith_foot'), mounted: one('mm_ringwraith_horse') },
-    kardush: { hero: one('mm_kardush') },
-    // the Morannon Orc Captain, Mordor Orc Captain and Taskmaster: one model per weapon, in great-eye.js
-    mordor_drummer: { hero: one('mm_drummer'), own: ['drum'] },  // the drum is part of the sculpt
+    // the Captains, Taskmaster, Drummer, Kardûsh and Morgul Stalker have their files in great-eye.js
+    mordor_drummer: { own: ['drum'] },  // the drum is part of the sculpt
     mordor_orc: Object.assign(warrior('mm_orc_warrior'), { banner: one('mm_orc_warrior_banner') }),           // Orc Warrior (LOTR_Evil), as the Mordor Orc
     morannon_orc: warrior('mm_morannon_warrior'),
-    mordor_troll: { sword: one('mm_mordor_troll') },
+    mordor_troll: { sword: one('age/mordor_troll_sword') },
     spectre: { sword: one('mm_spectre') },
-    orc_tracker: warrior('mm_orc_tracker'),
-    morgul_stalker: { sword: one('mm_morgul_stalker') }
+    orc_tracker: warrior('mm_orc_tracker')
     // mordor_shaman: no Mordor Orc Shaman in the index (checked 2026-12-24): still code-built
   };
   FigFiles.add(MM);

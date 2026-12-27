@@ -4,8 +4,6 @@ All models come from MESBG_Cleaned, except the Mordor Orc (LOTR_Evil, the same m
 
 | File | Unit | Source (index id) | Base |
 |---|---|---|---|
-| mordor_orc_archer.glb | Mordor Orc (bow) | LOTR_Evil Orc Warrior (8e0c677727449f32) | 25 mm |
-| morannon_orc_sword.glb | Morannon Orc Warrior | Morannon Orc Warrior (fb5b6b8abb6d6954) | 25 mm |
 | morannon_orc_spear.glb | Morannon Orc Warrior, spear | Morannon Orc Warrior: Spear (a7e8f4b2a79ebe9a) | 25 mm |
 | mordor_uruk_sword.glb | Mordor Uruk-hai | Mordor Uruk-Hai (103c039883077c64) | 25 mm |
 | mordor_uruk_twohand.glb | Mordor Uruk-hai, two-handed | Mordor Uruk-Hai: Two-handed weapon (193360d50e97637a); turned 180° | 25 mm |
@@ -13,7 +11,6 @@ All models come from MESBG_Cleaned, except the Mordor Orc (LOTR_Evil, the same m
 | bn_warrior_sword.glb | Black Númenórean Warrior | Black Numenorean Warrior (36d89e028e385699); turned 180° | 25 mm |
 | mordor_warg_archer.glb | Mordor Warg Rider (bow) | Mordor Warg Rider: Orc bow (3394b1d5d7864e91) | 40 mm (mount) |
 | mordor_troll_sword.glb | Mordor Troll | Mordor Troll (dddf406c31409707) | 60 mm |
-| orc_tracker_archer.glb | Orc Tracker | Orc Tracker (6c2b0a112f53754a) | 25 mm |
 | morgul_stalker_sword.glb | Morgul Stalker | Morgul Stalker (efc34bfdb2a2a980) | 25 mm |
 
 Open: black_guard_sword faces away from the camera on the front sheet; turning it did not clearly help, so it is left unturned. Bn knight (mounted) is not in this batch.
@@ -27,7 +24,6 @@ Open: black_guard_sword faces away from the camera on the front sheet; turning i
 | morannon_cap_shield.glb | Morannon Orc Captain, shield | Morannon Orc Captain: Shield (a84610b3e6131cfa) | 25 mm |
 | bg_cap_sword.glb | Captain of the Black Guard | Captain of the Black Guard (bc047a4883b1afeb) | 25 mm |
 | troll_chief_sword.glb | Mordor Troll Chieftain | Mordor Troll Chieftain (1523a8e046eff7a9); turned 180° from the upload, matching the Minas Morgul and Black Gate Troll Chieftain (checked in game beside a Lothlórien Warrior) | 60 mm |
-| mordor_cap_sword.glb | Mordor Orc Captain | Orc Commander (c9b65aef60d28e25), same file as PR 51 | 25 mm |
 | taskmaster_sword.glb | Mordor Orc Taskmaster | Mordor Orc Taskmaster (f3e5d404a5a12763); turned 180° | 25 mm |
 
 Open: check the Troll Chieftain against PR 51 before merging; the Captain of the Black Guard is kept unturned (the ±90° tests were not clearly better).
@@ -57,7 +53,6 @@ Twijfelgeval: the fell-beast riders exist only in LOTR_Evil, so the Witch-king (
 | zagdush.glb | Zagdush, Orc Captain | 5553057b | 25 mm |
 | goroth.glb | Goroth, Captain of the Morannon | f74d195b | 25 mm |
 | mouth.glb | The Mouth of Sauron | 84cc3e62 | 25 mm |
-| orc_commander.glb | Orc Commander (rides the Great Beast of Gorgoroth) | MESBG_Cleaned 941, Orc_Commander | 25 mm |
 | shelob.glb | Shelob | 56c9e800 | 80 mm |
 | kardush.glb | Kardûsh the Firecaller | 9a7a70c0 | 25 mm |
 | razgush.glb | Razgûsh, War Leader of the North | a530ac05 | 25 mm |
@@ -82,4 +77,4 @@ Twijfelgevallen: Gothmog and Wraith C are very low in triangles, so they may loo
 
 Mordor Warg sword: no plain Mordor Warg Rider sword model in the index. The Warg Marauder (314cad97) is a Moria unit, so it is not used; the Mordor Warg sword stays code-built and is listed for the project owner.
 
-Bn Warrior (Great Eye): this file is bn_warrior_ge_sword.glb, a separate copy from the Legions file bn_warrior_sword.glb on main. It is turned 180° to face Good. Kept apart because the two armies had different files.
+Bn Warrior (Great Eye): the same file as the Legions of Mordor, bn_warrior_sword.glb.

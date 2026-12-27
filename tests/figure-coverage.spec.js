@@ -91,9 +91,11 @@ test('a Nazgûl has his own model on foot, on a horse and on a Fell Beast', asyn
 // A figure is drawn so that the base in its file gets the size of the rules. A rider on a 25 mm base in the file would
 // come out 1.6 times too large, and a War Beast on a rider's base far too small.
 test('every sculpt stands on a base of the size its unit has', async ({ page }) => {
+  test.setTimeout(240000);
   await openApp(page, { http: true });
-  const wrong = await page.evaluate(async () => {
-    const T = FigFiles.table(), uids = Object.keys(T).filter(u => UNITS[u]), out = [];
+  const all = await page.evaluate(() => Object.keys(FigFiles.table()).filter(u => UNITS[u]));
+  const measure = part => page.evaluate(async uids => {
+    const T = FigFiles.table(), out = [];
     await FigModel.load(uids);
     for (const uid of uids) for (const kind of Object.keys(T[uid])) {
       if (['own', 'pick', 'seats', 'mirror'].includes(kind)) continue;
@@ -104,7 +106,14 @@ test('every sculpt stands on a base of the size its unit has', async ({ page }) 
       if (scale < .85 || scale > 1.15) out.push(`${uid} ${kind}: ${T[uid][kind].far} drawn ${scale.toFixed(2)} times its own size`);
     }
     return out;
-  });
+  }, part);
+  // all models at once do not fit in the memory of a test machine: the page starts afresh for every 25 units
+  const wrong = [];
+  for (let i = 0; i < all.length; i += 25) {
+    if (i) { await page.goto('about:blank'); await page.goto('http://wartable.test/index.html'); await page.waitForFunction(() => window.ENGINE && window.AI); }
+    wrong.push(...await measure(all.slice(i, i + 25)));
+  }
+  expect(all.length).toBeGreaterThan(200);
   expect(wrong).toEqual([]);
 });
 

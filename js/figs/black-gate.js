@@ -4,11 +4,9 @@
   const one = f => ({ far: 'models/' + f + '.glb', close: 'models/' + f + '.glb' });
   const warrior = f => ({ sword: one(f), spear: one(f), archer: one(f) });
   const BG = {
-    mouth: { hero: one('bg_mouth') },
-    // the Mordor Troll and warriors are the Minas Morgul files; the Captains, Taskmaster and Troll Chieftain are in great-eye.js
+    // the warriors are the Minas Morgul files; the Mouth of Sauron, Captains, Taskmaster, Mordor Troll and Troll Chieftain are in great-eye.js
     mordor_orc: warrior('mm_orc_warrior'),
-    morannon_orc: warrior('mm_morannon_warrior'),
-    mordor_troll: { sword: one('mm_mordor_troll') }
+    morannon_orc: warrior('mm_morannon_warrior')
     // wraith_c (Ringwraith, Fell Beast) and mordor_shaman (no model) are not registered yet
   };
   FigFiles.add(BG);

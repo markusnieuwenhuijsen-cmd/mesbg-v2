@@ -6,8 +6,7 @@ const path = require('path');
 
 const MODELS = path.join(__dirname, '..', 'models');
 const FILES = ['mm_witchking_foot', 'mm_witchking_horse', 'mm_witchking_afb', 'mm_ringwraith_foot', 'mm_ringwraith_horse',
-  'mm_kardush', 'mm_morannon_captain', 'mm_orc_captain', 'mm_taskmaster', 'mm_drummer', 'mm_morannon_warrior',
-  'mm_orc_warrior', 'mm_mordor_troll', 'mm_morgul_stalker', 'mm_orc_tracker', 'mm_spectre'];
+  'mm_orc_captain', 'mm_morannon_warrior', 'mm_orc_warrior', 'mm_orc_tracker', 'mm_spectre'];
 
 test('every Minas Morgul model file is a GLB with its source note', () => {
   const notes = fs.readFileSync(path.join(MODELS, 'SOURCES.md'), 'utf8');

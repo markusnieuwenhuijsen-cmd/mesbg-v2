@@ -78,8 +78,10 @@
     return { minY, cx, cz, diam: 2 * rad };
   }
   function gltf(url) {
+    // the files are packed (tools/pack_models.mjs): this decoder unpacks their meshes
+    const loader = new THREE.GLTFLoader(); if (window.MeshoptDecoder) loader.setMeshoptDecoder(MeshoptDecoder);
     // a download that fails (a phone that loses its connection for a moment) is tried twice more, and again when the unit is next asked for
-    const get = again => new Promise(res => new THREE.GLTFLoader().load(url, gl => res(gl.scene), undefined, () => {
+    const get = again => new Promise(res => loader.load(url, gl => res(gl.scene), undefined, () => {
       if (again.length) return setTimeout(() => get(again.slice(1)).then(res), again[0]);
       delete byUrl[url]; res(null);
     }));

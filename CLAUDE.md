@@ -56,5 +56,6 @@ These come from the project owner. They override anything else in this file.
 - Comments and rule texts are in English. The UI is in English.
 - Keep the `window.*` names listed above stable. The tests and the other files depend on them.
 - Models in `models/` are referenced by name from `js/figmodel.js` and `js/figs/*.js`. Check those files before you rename or delete one.
+- Every file in `models/` is packed with `tools/pack_models.mjs` as its last step, because GitHub Pages serves at most 1 GB. `tests/model-files.spec.js` checks it. The Python tools need an unpacked copy (`--unpack`).
 - `tools/base/` holds one-off Python and Node scripts that prepared the 3D models. The app does not load them.
 - Do not commit local scratch files, screenshots from test runs, or `test-results/`.

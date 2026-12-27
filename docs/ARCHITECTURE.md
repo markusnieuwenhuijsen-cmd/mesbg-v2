@@ -37,7 +37,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/scenery.js` | How the scenery looks: leaves, stones, logs, rocks, grass, water, and the sky and hills round the table (`LANDS`, picked by `theme.cover`). Only dressing: sight and movement use the plain shapes in `js/game/01-terrain-scene.js`, which are in the scene but not drawn. `window.SCENERY`. |
 | `js/look.js` | Emblem, colour and heading for each army card in the menus (`ARMY_LOOK`); the emblem is also on the 6 of the army's dice. |
 | `js/models.js` | Builds the code-made 3D figures: bodies, helmets, shields, banners, horses, and `STYLES` per unit look. `buildFigure(m)` draws one model. Also sets `MATS`/textures. |
-| `js/figmodel.js` | Loads the sculpted GLB figures from `models/`. `FigFiles` lists which files a unit set uses. `FigModel.load(ids)` loads only the units in the battle. Until a file has loaded, the code-made figure from `models.js` is used. |
+| `js/figmodel.js` | Loads the sculpted GLB figures from `models/`. `FigFiles` lists which files a unit set uses. The files are packed; the meshopt decoder that `index.html` loads next to three.js unpacks them. `FigModel.load(ids)` loads only the units in the battle. Until a file has loaded, the code-made figure from `models.js` is used. |
 | `js/figs/lake-town.js` | The sculpted files of the people of Lake-town (`models/lake-town/`). |
 | `js/figs/khazad-dum.js` | The sculpted files of the Kingdom of Khazad-dûm (`models/kd/`). |
 | `js/figs/champions.js` | The sculpted files of the Champions of Erebor (`models/champions/`). |
@@ -56,7 +56,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `playwright.config.js`, `package.json` | Test setup. `npm test` runs Playwright. The app itself needs nothing from npm. |
 | `.github/workflows/tests.yml` | CI: ten test shards per pull request and on `main`. |
 | `tools/base/` | One-off Python and Node scripts that prepared the GLB models (cutting, decimating, recolouring). Not used by the app. Needs `trimesh`, `numpy`, `Pillow`, and `@gltf-transform/*` for the `.cjs` script. |
-| `models/` | The sculpted figures the app loads (`*_far_*.glb` for the table, `*_close_*.glb` for close-ups). |
+| `models/` | The sculpted figures the app loads (packed with `tools/pack_models.mjs`). |
 | `docs/maps/`, `docs/ui-redesign/` | Screenshots of the battlefields and of the redesigned screens. Not used by the app. |
 | `img/` | `tree.png` and `vista.png` (used by the terrain). |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. Keep it. |

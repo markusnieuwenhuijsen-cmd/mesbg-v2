@@ -5,7 +5,7 @@
   window.FigFiles.add({
     imrahil: { mounted: f('imrahil_horse_1a640ac3') },
     cap_da: { mounted: f('cap_da_horse_ed42495c') },
-    knight_da: { mounted: f('knight_da_lance_c6e1306f'), mountedBanner: f('knight_da_horse_banner_1f933a74'), mountedHorn: f('knight_da_horse_horn_1eec89b7'),
+    knight_da: { mountedBanner: f('knight_da_horse_banner_1f933a74'), mountedHorn: f('knight_da_horse_horn_1eec89b7'),
       banner: f('knight_da_banner_3f15c90f'), horn: f('knight_da_horn_52945670'),
       pick: m => m.mount && m.mount.alive ? (m.gear.banner ? 'mountedBanner' : m.gear.horn ? 'mountedHorn' : 'mounted') : m.gear.banner ? 'banner' : m.gear.horn ? 'horn' : 'sword' }
   });
