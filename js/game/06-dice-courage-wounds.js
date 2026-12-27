@@ -199,6 +199,7 @@ function courageAuto(m, why, vs) {
   if (G.sides[side].key === 'FI' && alive(side).some(o => o.uid === 'theodred' && !hiddenM(o))) return 'Protect the Prince';   // Fords of Isen: everyone is his Sworn Protector
   if (flag(m, 'sworn') && alive().some(o => armySide(o) === side && [].concat(flag(m, 'sworn')).includes(o.uid) && !hiddenM(o))) return 'Sworn Protector';   // Raza, while Suladân lives; Bard, while any of his children does
   if (flag(m, 'puppet') && masterNear(m)) return 'The Master’s Puppet';
+  if (G.sides[side].key === 'AOD' && alive(side).some(o => o.uid === 'brand' && !hiddenM(o))) return 'Protect the King';   // Army of Dale: everyone is his Sworn Protector
   if (hurinGuarded(m)) return 'In Defence of the King';
   if (armyOf(m) === 'GE' && kwHas(m, 'Rohan')) { if (m.uid === 'eomer') return 'Fear no enemy'; const eo = alive(side).find(o => o.uid === 'eomer' && !hiddenM(o)); if (eo && canSee(m, eo)) return 'Fear no enemy'; }
   if (G.passed[m.id + why]) return 'already passed this turn';
@@ -321,6 +322,7 @@ async function woundRoll(o) {
   if (o.strike && o.src && flag(o.src, 'hasPrice') && masterNear(o.src)) o.natReroll = true;   // Everyone has a Price (the Lake-town Guard)
   if (o.strike && o.src && flag(o.src, 'puppet') && masterNear(o.src)) o.failReroll = true;   // The Master's Puppet (Braga)
   if ((o.strike || o.shot) && o.src && o.src.side !== tgt.side && stubborn(o.src)) o.failReroll = true;   // Stubborn to a Fault (Army of Lake-town)
+  if (o.strike && o.src && o.src.side !== tgt.side && stoic(o.src.side)) o.failReroll = true;   // Stoic Defence (Army of Dale)
   if (o.strike && o.src && o.src.st.fury) o.failReroll = true;   // Dwarven Fury (young Dwalin)
   if (o.strike && o.src && flag(o.src, 'recklessCharge') && o.src.st.charged) o.failReroll = true;   // Reckless Charge (Théodred)
   // I shall kill you if you touch him (Éowyn): re-roll 1s near Théoden, and every failed roll against the model that slew him

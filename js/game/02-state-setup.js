@@ -31,6 +31,10 @@ const standing = s => G.models.filter(m => armySide(m) === s && !m.engine && (m.
 const fielded = s => G.models.some(m => armySide(m) === s && !m.engine && (m.alive || (m.reserve && !m.leftWith)));
 const isDM = s => G && G.sides && G.sides[s] && G.sides[s].key === 'DM';
 /* Drums in the Deep (army bonus): declared once per game at the start of a Move Phase, it lasts until that turn's End Phase */
+/* Stoic Defence (Army of Dale), declared at the start of a Move Phase and lasting the turn. stoicStand: in that Move Phase nobody of the army Moves in his Activation */
+const stoic = s => G.sides[s].stoic === G.turn;
+const stoicStand = m => G.phase === 'move' && stoic(m.side);
+const STOIC_WHY = 'Stoic Defence: your models cannot Move in this Move Phase.';
 /* The Army of Gundabad: The Horn of Gorgoroth (this turn) and the banner raised on the signal tower (until the End Phase) */
 const gundabadHorn = s => !!(G.sides[s] && G.sides[s].key === 'GUN' && G.sides[s].hornG === G.turn);
 const raisedBanner = (s, k) => !!(G.sides[s] && G.sides[s].key === 'GUN' && G.sides[s].raised && G.sides[s].raised.turn === G.turn && G.sides[s].raised.k === k && G.phase !== 'end');
@@ -159,7 +163,7 @@ function S(m) {
   if (m.fx && m.fx.smoked) f = Math.ceil(f / 2);   // Smoke Bombs: Fight halved until the End Phase (rounded up, as for the invisible halving in topF)
   if (armyOf(m) === 'COR' && m.general && m.uid === 'corsair_captain') { a = 3; w = 3; }   // The Fleetmaster (Corsair Fleets): Attacks and Wounds 3
   if (passOn(m) && m.pass.uid !== 'pippin') a = 3;   // Éowyn while Merry rides with her, Legolas while Gimli rides with him
-  if (armyOf(m) === 'GD' && u.kw.includes('Dale')) sh = Math.min(sh, 3);   // "Girion, lord of the city, rallied his bowmen" (Garrison of Dale)
+  if (['GD', 'AOD'].includes(armyOf(m)) && u.kw.includes('Dale')) sh = Math.min(sh, 3);   // "Girion, lord of the city, rallied his bowmen" (Garrison of Dale); Skilled Bowmen (Army of Dale)
   if (m.withered) s -= m.withered;   // Wither
   if (m.drained) c += m.drained;     // Drain Courage
   if (u.flags.endRace && G && G.models && G.models.some(o => o.alive && o.side !== m.side && touching(o, m) && kwHas(o, 'Man'))) f += 1;   // End the Race of Men

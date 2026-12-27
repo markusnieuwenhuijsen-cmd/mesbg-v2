@@ -22,6 +22,7 @@ const EMBLEMS = {
   peak: '<path d="M4 54l18-34 8 14 8-20 22 40z"/><path d="M16 32l6 5 5-6M33 27l5 5 7-5"/>',
   paw: '<path d="M32 32c9 0 16 8 16 15 0 6-5 8-9 7-5-1-9-1-14 0-4 1-9-1-9-7 0-7 7-15 16-15z"/><ellipse cx="12" cy="29" rx="4" ry="6"/><ellipse cx="24" cy="17" rx="4.5" ry="7"/><ellipse cx="40" cy="17" rx="4.5" ry="7"/><ellipse cx="52" cy="29" rx="4" ry="6"/>',
   staff: '<path d="M32 60V24M32 24c-8-2-10-10-5-15 5-4 13-1 13 6 0 5-6 7-8 4"/><path d="M20 40c4-1 8 1 12 6M44 34c-5 0-9 3-12 8"/>',
+  bow: '<path d="M18 8c22 6 30 34 14 48M18 8l14 48M10 40l42-18M44 20l8 2-4 8"/>',
   swords: '<path d="M10 10l32 32M54 10L22 42M40 46l8 8M24 46l-8 8M44 38l8 8M20 38l-8 8"/>'
 };
 /* the headings under which the army cards stand, in this order; g in ARMY_LOOK is one of them */
@@ -50,6 +51,7 @@ const ARMY_LOOK = {
   KD: { c: '#7c93b8', e: 'axe', g: 'Dwarves' },
   DE: { c: '#b5483a', e: 'swords', g: 'Dwarves' },
   ED: { c: '#c98f5a', e: 'peak', g: 'Dwarves' },
+  AOD: { c: '#5f8fb5', e: 'bow', g: 'Dale and Lake-town' },
   GD: { c: '#b06a3c', e: 'star', g: 'Dale and Lake-town' },
   AE: { c: '#4f8f78', e: 'peak', g: 'Dwarves' },
   RM: { c: '#8b7bb0', e: 'axe', g: 'Dwarves' },

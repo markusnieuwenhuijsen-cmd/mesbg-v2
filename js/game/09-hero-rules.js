@@ -312,7 +312,7 @@ async function startMovePhase() {
   G.phase = 'move'; G.mv = { sub: 'normal', queue: [], hero: null }; G.active = G.priority; refresh();
   for (const e of alive().filter(m => m.engine)) e.st.pushers = alive(e.side).filter(o => o !== e && !o.engine && o.on == null && baseTouch(o, e)).map(o => o.id);
   await ursineFury();
-  await drumsInTheDeep();
+  await drumsInTheDeep(); await stoicDefence();
   await invokeBruinen();
   await hammerhandHorn(); await deepHorn();
   await piercingCry();
@@ -545,6 +545,7 @@ function canActivate(m, forAI) {
 }
 const drumBonus = m => !!(m.gear.drum && !m.st.marched && !m.fx.hmarch && m.st.atDouble == null && G.mv && G.mv.sub !== 'heroic');
 function moveBudget(m) {
+  if (stoicStand(m)) return 0;   // Stoic Defence (Army of Dale)
   if (m.st.stunned) return 0;   // Sam's Frying Pan, Oin's Hearing Trumpet: no Move this turn
   if (G.phase === 'fight' && G.hcMove && G.hcMove.ids.includes(m.id)) return hcMv(m) - (m.st.hcWalked || 0);   // a Heroic Combat or Barge move
   let mv = S(m).mv;
@@ -649,6 +650,7 @@ async function doMove(m, x, z, forAI, quiet) {
   if (flag(m, 'warBeast')) return doTrample(m, x, z, { forAI });
   const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
   if (m.st.moved) return flash(`${nm(m)} has already moved.`);
+  if (stoicStand(m)) return flash(STOIC_WHY);
   if (m.prone) return crawl(m, x, z);   // a Prone model may only Crawl (Rules Manual p.18), or Stand Up
   if (m.on != null && !(await rappelDown(m, x, z))) return;   // Rappelling Lines: climb down from the Howdah first
   const mc = mustCharge(m);
@@ -814,6 +816,7 @@ async function doCharge(m, e, forAI, pref) {
   if (e.engine) return flash(`A Siege Engine cannot be charged: move a model into base contact and, if it does nothing else this turn, it disables the engine in the End Phase.`);
   const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
   if (m.st.moved) return flash(`${nm(m)} has already moved.`);
+  if (stoicStand(m)) return flash(STOIC_WHY);
   if (m.st.stunned) return flash(`${nm(m)} cannot Move this turn.`);
   if (m.prone) return flash(`${nm(m)} is Prone and cannot charge.`);
   if (m.on != null && !(await rappelDown(m, e.x, e.z))) return;   // Rappelling Lines: climb down, then charge
@@ -1211,13 +1214,14 @@ function supportSpot(m, f, pref) {
 }
 const supportingNow = m => canSpear(m) && m.alive && !engaged(m) && !m.prone && alive(m.side).some(o => o !== m && touching(o, m) && (engaged(o) || (m.gear.pike && o.gear.pike && !engaged(o) && o !== m && alive(m.side).some(q => q !== o && q !== m && engaged(q) && touching(q, o)))));
 function supportReach(m) {
-  if (!canSpear(m) || m.st.moved || engaged(m) || m.prone) return [];
+  if (!canSpear(m) || stoicStand(m) || m.st.moved || engaged(m) || m.prone) return [];
   const b = moveBudget(m);
   return alive(m.side).filter(o => o !== m && engaged(o) && edge(m, o) <= b + .05);
 }
 async function doSupport(m, f, forAI, pref) {
   const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
   if (m.st.moved) return flash(`${nm(m)} has already moved.`);
+  if (stoicStand(m)) return flash(STOIC_WHY);
   if (m.prone) return flash(`${nm(m)} is Prone: choose Stand up first.`);
   const spot = supportSpot(m, f, pref); if (!spot) return flash(`${nm(m)} cannot reach a spot behind ${nm(f)}.`);
   if (!await beginActivation(m)) return;

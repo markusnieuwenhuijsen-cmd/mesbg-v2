@@ -363,6 +363,20 @@ async function raiseTheBanners() {
     sd.raised = { k, turn: G.turn }; log(`Raise the Banners: ${TOWER[k][0]} (${TOWER[k][1]}).`, s); G.ver++;
   }
 }
+/* Stoic Defence (Army of Dale): once per game, at the start of a Move Phase, before Heroic Actions. A human player is only asked when an enemy is within 24" */
+async function stoicDefence() {
+  for (const s of ['good', 'evil']) {
+    const sd = G.sides[s]; if (sd.key !== 'AOD' || sd.stoic) continue;
+    const mine = alive(s).filter(m => !hiddenM(m)), foes = alive(other(s)).filter(m => !hiddenM(m) && !m.engine);
+    if (!mine.some(m => foes.some(e => edge(e, m) <= 24))) continue;
+    const near = foes.filter(e => mine.some(m => edge(e, m) <= S(e).mv)).length;
+    const go = isAI(s) ? !!(window.AI && AI.stoicDefence && AI.stoicDefence(s))
+      : (await ask(`<h3>Stoic Defence</h3><p>Once per game: your models cannot Move this Move Phase, but may otherwise act as normal. Until the End Phase they have Dominant (2) and may re-roll failed To Wound rolls when making Strikes (${near} enem${near === 1 ? 'y is' : 'ies are'} within reach of your line now). Use it this turn?</p><div class="btnrow"><button data-v="y">Stand firm</button><button class="seal" data-v="n">Not now</button></div>`, s)).v === 'y';
+    if (!go) continue;
+    sd.stoic = G.turn; G.ver++;
+    log('Stoic Defence: the Men of Dale hold their ground. They do not Move this Move Phase, have Dominant (2) and re-roll failed To Wound rolls in Strikes.', s);
+  }
+}
 async function drumsInTheDeep() {
   for (const s of ['good', 'evil']) {
     if (!isDM(s) || G.sides[s].drumsDeep || !alive(s).length) continue;
