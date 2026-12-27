@@ -129,3 +129,17 @@ for (const scenario of ['domination', 'to_the_death']) test(`NPC game with the s
   }), scenario);
   expect(['good', 'evil', null]).toContain(r.win); expect(errors).toEqual([]);
 });
+
+test('full warbands with Trolls stand legally on every map', async ({ app }) => {
+  test.setTimeout(120000);
+  const { page, errors } = app, bad = [];   // a Troll without a place left the NPC waiting for ever after the deployment
+  const lists = { sample: await page.evaluate(() => WTB.preset('AOG')), one: [wb('gothmog', [], [one('mordor_orc', 'sh', 17), one('mordor_troll')])], three: [wb('gothmog', [], [one('mordor_orc', 'sh', 15), one('mordor_troll', '', 3)])] };
+  for (const [name, warbands] of Object.entries(lists)) for (const map of ['classic', 'forest', 'ruins', 'pass', 'marsh']) {
+    const why = await page.evaluate(([map, good, evil]) => {
+      window.startGame({ limit: 500, scenario: 'to_the_death', map, sides: { good, evil }, ctrl: { good: 'human', evil: 'human' } }, { fast: true });
+      ENGINE.G.models.forEach(m => { m.undeployed = 0; }); return ENGINE.deployProblems('evil');
+    }, [map, MEN, { key: 'AOG', gen: GEN, warbands }]);
+    if (why) bad.push(`${name} ${map}: ${why}`);
+  }
+  expect(bad).toEqual([]); expect(errors).toEqual([]);
+});

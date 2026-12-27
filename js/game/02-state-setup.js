@@ -456,7 +456,8 @@ function deployWarband(side, wb) {
       }
       let k = 0;
       if (gunner) { ccx = gunner.x; ccz = gunner.z; }   // his warband stands round him, out of the line of fire
-      for (const m of ms) if (m !== cap && !atGun.has(m)) for (let t = 0; t < (gunner ? 600 : 200); t++, k++) {
+      // a Troll takes his place before the others: once they stand round the Captain there may be no gap left for his base
+      for (const m of ms.slice().sort((a, b) => (b.r >= 1) - (a.r >= 1))) if (m !== cap && !atGun.has(m)) for (let t = 0; t < (gunner ? 600 : 200); t++, k++) {
         const ring = Math.floor(Math.sqrt(k / 2)) + 1, ang = k * 2.39996, rr = gunner ? Math.min(5.8, .9 + ring * .8) : big ? Math.min(cap.r + (cars.length ? 6.4 : 4.5), cap.r + .3 + ring * (cars.length ? .7 : 1.05)) : Math.min(cars.length ? 6.4 : 5.2, .9 + ring * (cars.length ? .7 : 1.05));
         const x = ccx + Math.cos(ang) * rr, z = ccz + Math.sin(ang) * rr * (big ? 1 : .8);
         if (gunner && inArc(eng, { x, z, r: m.r })) continue;
