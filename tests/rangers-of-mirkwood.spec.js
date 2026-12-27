@@ -53,14 +53,14 @@ test('composition: the General, compulsory wargear, who leads the Rangers and th
 test('Knife Mastery and The Prince of Mirkwood: more Attacks while outnumbered, or Shielding, never both in a turn', async ({ app }) => {
   const { page, errors } = app; await start(page);
   const r = await page.evaluate(async () => {
-    const E = ENGINE, l = g('legolas_mw'), t = g('tauriel'), k = g('mirkwood_ranger'), a = (m, n) => { round(m, n); const x = E.S(m).a; g('orc_w', 0); E.G.models.forEach((o, i) => { if (o.side === 'evil' || o === m) { o.x = -66 + i * 7; o.z = o.side === 'good' ? 60 : -60; } }); return x; }, out = {};
+    const E = ENGINE, l = g('legolas_mw'), t = g('tauriel'), k = g('mirkwood_ranger'), a = (m, n) => { round(m, n); const x = E.S(m).a; E.G.models.forEach((o, i) => { if (o.side === 'evil' || o === m) { o.x = -66 + i * 7; o.z = o.side === 'good' ? 60 : -60; } }); return x; }, out = {};
     for (const m of [l, t, k]) m.M = 0;
     out.a = [a(l, 1), a(l, 3), a(t, 3), a(k, 1), a(k, 4)];
     // Shielding: twice his own Attacks and no Strikes; the bonus is gone for the rest of the turn
     round(l, 3); window.WT_TEST_DICE = Array(40).fill(6); const s = await fight(l, { shield_good: true }); out.shield = [s.n, s.lost, s.wounds, l.st.noKnives, l.st.knivesOut || 0];
     round(l, 3); out.after = E.S(l).a;
     // the bonus first: then no Shielding later in the turn
-    round(t, 3); window.WT_TEST_DICE = Array(60).fill(6); const u = await fight(t); out.blades = [u.n, t.st.knivesOut]; window.WT_TEST_DICE = [];
+    at(l, -60, 60); round(t, 3); window.WT_TEST_DICE = Array(60).fill(6); const u = await fight(t); out.blades = [u.n, t.st.knivesOut]; window.WT_TEST_DICE = [];
     return out;
   });
   expect(r).toEqual({ a: [2, 4, 5, 1, 4], shield: [4, 'evil', 0, 1, 0], after: 2, blades: [5, 1] });
@@ -80,6 +80,7 @@ test('Shielding is offered to the Elves only, and no longer after the extra Atta
 
 test('Knife Mastery: Elves re-roll a natural 1 To Wound in Strikes, not with a bow; Dwarves do not', async ({ app }) => {
   const { page } = app; await start(page);
+  await page.evaluate(() => at(g('thorin'), 40, 0));   // away from Kili: Thorin has a re-roll of his own for his Company
   const left = (who, how) => page.evaluate(async ({ who, how }) => { window.WT_TEST_DICE = [1, 1, 1]; await ENGINE.woundRoll({ src: g(who), str: 4, tgt: g('orc_w'), [how]: 1, noMight: 1, groups: [], label: 'x' }); return window.WT_TEST_DICE.length; }, { who, how });
   expect([await left('mirkwood_ranger', 'strike'), await left('legolas_mw', 'strike'), await left('mirkwood_ranger', 'shot'), await left('kili', 'strike')]).toEqual([1, 1, 2, 2]);
 });
