@@ -13,6 +13,7 @@ async function startFightPhase() {
   await deathCry();
   await combatSynergy('fight');
   await throwOrcrist();
+  await moneybags();
   const dec = await declareHeroics('fight');
   for (const [id, h] of Object.entries(dec)) {
     const m = G.models[id];
@@ -139,6 +140,8 @@ function bannerFor(f, side) {
     const L = LORD_BANNERS[armyOf(b)] && LORD_BANNERS[armyOf(b)][b.uid]; if (!L) continue;
     for (const i of ids) { const o = G.models[i]; if (kwHas(o, L.kw) && edge(b, o) <= L.r && (o === b || canSee(o, b))) out.add(i); }
   }
+  // Moneybags: the men he paid this turn treat the Master of Lake-town as a banner (3″, Line of Sight)
+  for (const i of ids) { const o = G.models[i], b = o.st.moneybags != null ? G.models[o.st.moneybags] : null; if (b && b.alive && !b.prone && edge(b, o) <= 3 && canSee(o, b)) out.add(i); }
   // Du Bekar (Thorin, King Under the Mountain): friendly Dwarves treat him as a banner (3″, Line of Sight)
   for (const b of alive(side).filter(b => flag(b, 'duBekar') && !b.prone)) for (const i of ids) { const o = G.models[i]; if (kwHas(o, 'Dwarf') && edge(b, o) <= 3 && (o === b || canSee(o, b))) out.add(i); }
   // Official Meals (Bill the Pony): friendly Fellowship models treat Bill as a banner (3″, Line of Sight)
@@ -901,7 +904,7 @@ async function resolveDuel() {
   // Rules Manual, Heroic Combat section: the winning side must have a Hero who declared Heroic Combat in this fight; War Beasts (and Chariots) never move
   // on it, and a model that already had its Heroic Combat move this turn may fight again but not move.
   const hcHero = f.hc ? f.hc.map(id => G.models[id]).find(h => h.alive && h.side === win) : null;
-  if (hcHero && losers.every(l => !l.alive)) { hcWin = winners.filter(w => w.alive && !w.st.visage && !flag(w, 'warBeast') && !flag(w, 'chariot') && w.st.hcMoved !== G.turn && (!hcHero.ringOn || w.id === hcHero.id)).map(w => w.id);
+  if (hcHero && losers.every(l => !l.alive)) { hcWin = winners.filter(w => w.alive && !w.st.visage && !flag(w, 'warBeast') && !flag(w, 'chariot') && w.st.hcMoved !== G.turn && f.hc.some(id => G.models[id].alive && G.models[id].side === win && !snubs(G.models[id], w)) && (!hcHero.ringOn || w.id === hcHero.id)).map(w => w.id);
     if (!hcWin.length) hcWin = null;   // every winner already had a Heroic Combat move this turn: nobody moves
     if (hcWin) { notes.push('Heroic Combat succeeds: the winners may move or charge again.');
       for (const id of hcWin) { const o = G.models[id]; o.st.hcMoved = G.turn; if (flag(o, 'cunningMind') && id !== hcHero.id) { o.st.cunning = 0; await cunningMind(o, 'gains from a friend’s Heroic Combat'); } } } }
@@ -1297,6 +1300,7 @@ async function hcMoveTo(m, x, z, e) {
   if (e && G.hcMove.what === 'Barge') m.st.charged = 1;
   animPath(m, p.pts); goldPickup(m, p.pts); log(`${nm(m)} ${e ? 'charges ' + nm(e) : 'moves'} after the ${G.hcMove.what === 'Barge' ? 'Barge' : 'Heroic Combat'}.`, m.side);
   if (p.tread && p.tread.length) await relentlessHits(m, p.pts, []);
+  if (e) await greedTest(m);
   await hcMoveDone(m);
 }
 /* A free Heroic Combat to reach a friend (TTA): "Let him go or I'll have you, Longshanks!" (Sam, for Frodo) "For Théoden!" (Déorwine), Durin's Protector (Mardin) and In Defence of the King (Dwarf Shieldbearer). If the friend is
@@ -1306,7 +1310,8 @@ const JOIN_COMBAT = [
   { uid: 'sam', flag: 'letgo', ward: 'frodo', rule: "Let him go or I'll have you, Longshanks!" },
   { uid: 'deorwine', flag: 'forTheoden', ward: 'theoden', rule: 'For Théoden!' },
   { uid: 'mardin', flag: 'durinsProtector', ward: 'durin', rule: 'Durin’s Protector' },
-  { uid: 'dwarf_shieldbearer', flag: 'defenceKing', general: 'Dwarf', rule: 'In Defence of the King' }];   // general: the friend is the General, if he is of that people
+  { uid: 'dwarf_shieldbearer', flag: 'defenceKing', general: 'Dwarf', rule: 'In Defence of the King' },   // general: the friend is the General, if he is of that people
+  { uid: 'bard', flag: 'downHere', wards: ['sigrid', 'tilda'], rule: 'Da! Down Here!' }];   // wards: any one of these friends
 /* f.letGoers: the Heroes who go to a friend's Combat after this one; f.letTo: where each of them goes */
 function joinAfter(f, m, to, rule) { f.letGo = to; f.letGoers = (f.letGoers || []).concat(m.id); (f.letTo = f.letTo || {})[m.id] = { id: to, rule }; }
 /* A Bond Forged in War and The Heirs to the Kingdoms (Defenders of Erebor): while one of the pair would be Trapped, the other, in another Combat, may declare a
@@ -1338,11 +1343,15 @@ const girionNear = m => kwHas(m, 'Dale') && alive(m.side).some(o => flag(o, 'gir
 function noteCharge(m, e) { m.st.chargedAt = [...new Set((m.st.chargedAt || []).concat(e.id, alive(other(m.side)).filter(o => touching(m, o)).map(o => o.id)))]; }
 async function letHimGoDeclare(dec) {
   for (const J of JOIN_COMBAT) for (const sam of alive('good').filter(m => m.uid === J.uid && flag(m, J.flag))) {   // an army may hold more than one Dwarf Shieldbearer
-    const fro = alive('good').find(m => J.general ? m.general && kwHas(m, J.general) : m.uid === J.ward);
-    if (!sam || !fro || sam.fx.transfix || sam.paralysed || dec[sam.id] || !engaged(fro) || edge(fro, sam) > 6) continue;
     const f = G.fights.find(x => !x.done && (x.good.includes(sam.id) || x.evil.includes(sam.id)));
-    if (!f || f.good.includes(fro.id) || f.evil.includes(fro.id) || f.hc && f.hc.length && f.hc.includes(sam.id)) continue;
-    const use = isAI('good') ? true : (await ask(`<h3>${esc(J.rule)}</h3><p>${esc(nm(sam))} may declare a free Heroic Combat in his own Combat. If he wins it and kills every enemy in it, he makes his Move to join the Combat of ${esc(nm(fro))}, or moves as close to him as he can.</p><div class="btnrow"><button class="seal" data-v="y">Declare it</button><button data-v="n">No</button></div>`, 'good')).v === 'y';
+    if (!f || sam.fx.transfix || sam.paralysed || dec[sam.id] || f.hc && f.hc.length && f.hc.includes(sam.id)) continue;
+    const friends = alive('good').filter(m => (J.general ? m.general && kwHas(m, J.general) : J.wards ? J.wards.includes(m.uid) : m.uid === J.ward) && engaged(m) && edge(m, sam) <= 6 && !f.good.includes(m.id) && !f.evil.includes(m.id));
+    let fro = friends[0]; if (!fro) continue;
+    if (friends.length > 1 && !isAI('good')) {
+      const r = await ask(`<h3>${esc(J.rule)}</h3><p>${esc(nm(sam))} may declare a free Heroic Combat in his own Combat. If he wins it and kills every enemy in it, he makes his Move to join the Combat of the one you choose, or moves as close to her as he can.</p><div class="btnrow col">${friends.map(o => `<button data-v="${o.id}">Declare it, for ${esc(nm(o))}</button>`).join('')}<button class="seal" data-v="n">No</button></div>`, 'good');
+      if (r.v === 'n') continue; fro = G.models[+r.v] || fro;
+    }
+    const use = isAI('good') || friends.length > 1 ? true : (await ask(`<h3>${esc(J.rule)}</h3><p>${esc(nm(sam))} may declare a free Heroic Combat in his own Combat. If he wins it and kills every enemy in it, he makes his Move to join the Combat of ${esc(nm(fro))}, or moves as close to him as he can.</p><div class="btnrow"><button class="seal" data-v="y">Declare it</button><button data-v="n">No</button></div>`, 'good')).v === 'y';
     if (!use) continue;
     f.hc = (f.hc || []).concat(sam.id); joinAfter(f, sam, fro.id, J.rule);
     log(`${nm(sam)} declares a free Heroic Combat: "${J.rule}"`, 'good');
@@ -1415,6 +1424,7 @@ async function endPhase() {
   removeDwarfMirrors();
   await mirrorFate();
   willOfEvilEnd();
+  saveAtMarkers();
   await greatEyeRing();
   for (const s of ['good', 'evil']) { const left = alive(s); if (left.length === 1 && left[0].ringOn && !flag(left[0], 'notAwoken')) kill(left[0], 'succumbs to the Ring and is lost (My Precious!)'); }
   const low = ['good', 'evil'].filter(s => standing(s) <= G.sides[s].start * .25 || !fielded(s));

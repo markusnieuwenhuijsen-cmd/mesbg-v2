@@ -192,6 +192,7 @@ function renderCard() {
     for (const p of searchable(m)) acts.push(`<button data-act="search:${p.id}" class="seal" title="Spoils of War: he ends his Activation here and looks for the treasure. If he finds it he leaves the battle with it (no casualty) and you score 2 more Victory Points.">Search ${pieceName(p)}</button>`);
     if (herbTargets(m).length) acts.push(`<button data-act="herbs" title="Once per turn: a friendly Hero of his people in base contact regains a Wound on a 4+.">Healing Herbs</button>`);
     if (spiritTargets(m).length) acts.push(`<button data-act="spirits" title="Once per turn: a friendly Hero of his people within 3″ regains a Will Point on a 4+.">Raising Spirits</button>`);
+    if (coinTarget(m)) acts.push(`<button data-act="coin" title="The Master’s Coin: he ends his Activation and spends a Will Point; Braga, within 3″, regains one.">The Master’s Coin</button>`);
     if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
     if (groupable(m)) {
       const n = groupList().length;
@@ -235,6 +236,7 @@ async function cardAct(act, m) {
   if (!m || !m.alive || !mine(m.side) || G.phase !== 'move' || m.side !== G.active) return;
   if (act === 'fire') await getFire(m);
   if (act === 'herbs' || act === 'spirits') return companyCare(m, act);
+  if (act === 'coin') return masterCoin(m);
   if (act === 'cast') await castMenu(m);
   if (act === 'lore') await aimLore(m);
   if (act === 'sing') await songMenu(m);

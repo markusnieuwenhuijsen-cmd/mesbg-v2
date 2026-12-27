@@ -419,7 +419,7 @@ async function beginActivation(m, charging) {
     else if (m.fx.hresolve) pass = await courage(m, 'broken', groups, { resolve: 1 });
     else if (m.general && m.tier === 'legend' && !sd.lastStand) { sd.lastStand = 1; groups.push({ label: `Last Stand ${nm(m)}`, side: m.side, dice: [], ok: true, res: 'stands firm' }); pass = true; }
     else {
-      const holds = extra => s => { const h = G.models[s.id]; return h.alive && (!s.pend || G.cur !== s.pend) && h !== m && heroicFor(h, m) && (edge(h, m) <= s.r + extra || flag(m, 'vanguard')) && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); };
+      const holds = extra => s => { const h = G.models[s.id]; return h.alive && (!s.pend || G.cur !== s.pend) && h !== m && heroicFor(h, m, true) && (edge(h, m) <= s.r + extra || flag(m, 'vanguard')) && (!isHero(m) || s.heroes === true || (s.heroes && kwHas(m, s.heroes))) && (!s.windlord || flag(m, 'eagle') || flag(m, 'wizard')) && canSee(m, h); };
       let sf = miasma(m) ? null : G.standFast.find(holds(0));
       if (!sf && !miasma(m)) sf = await blowHorn(m, G.standFast.filter(holds(3)));
       if (sf) { groups.push({ label: `Stand Fast from ${nm(G.models[sf.id])}`, side: m.side, dice: [], ok: true, res: 'stays' }); pass = true; }
@@ -433,6 +433,7 @@ async function beginActivation(m, charging) {
   if (G.sides[m.side].broken && isHero(m) && engaged(m)) { m.st.act = 2; if (G.cur === m.id) G.cur = null; log(`${nm(m)} calls Stand Fast from combat (Heroic Resolve).`, m.side); refresh(); return false; }
   m.st.act = 1; G.cur = m.id;
   if (mindlessTest(m) && !await mindlessKillers(m, charging)) return false;
+  if (flag(m, 'dubiousCounsel') && !m.st.counselled) { m.st.counselled = 1; await dubiousCounsel(m); }
   if (flag(m, 'toArms') && !G.sides[m.side].toArms) await toArms(m);
   if (gifted(m, 'frodo') && !m.st.light) { await rollGate(null, m.side, 'Light of Eärendil', { text: nm(m), need: 3 }); lightOfEarendil(m); }
   if (m.ringOn && !m.st.ringWill && !flag(m, 'notAwoken')) { m.st.ringWill = 1; if (!await sauronsWill(m)) return false; }
@@ -493,8 +494,9 @@ async function uglukStart(m) {
   refresh();
 }
 /* Leader of the Beornings (Grimbeorn) and Berserk (Beorn the Bear): who may gain from Hero h's Heroic Actions and Stand Fast! */
-function heroicFor(h, o) {
+function heroicFor(h, o, standFast) {
   if (h === o) return true;
+  if (!standFast && snubs(h, o)) return false;   // Air of Self-importance; Stand Fast! is not a Heroic Action
   // War Beasts: only their own Commander's Heroic Move or March affects them, and his With Me! or At the Double! affects only them
   if (flag(o, 'warBeast')) return o.cmd === h.id;
   if (h.on != null) return o.on === h.on;
@@ -826,6 +828,9 @@ async function doCharge(m, e, forAI, pref) {
   if (mc && mc !== e) { if (forAI || isAI(m.side)) e = mc; else return flash(`${nm(m)} accepted a Heroic Challenge and must charge ${nm(mc)}.`); }
   const lust = mc ? [] : lustTargets(m);
   if (lust.length && !lust.includes(e)) { if (forAI || isAI(m.side)) e = lust[0]; else return flash(`Lust for Gold: ${nm(m)} must charge ${lust.map(nm).join(' or ')}, who carr${lust.length > 1 ? 'y' : 'ies'} his gold.`); }
+  // the model that slew one of his family comes before every other enemy he can Charge
+  const kin0 = !m.st.act || G.cur === m.id ? slainKin(m) : [], first = kin0.length ? berserkTarget(m) : null, slew = o => kin0.some(k => k.slayer === o.id);
+  if (first && slew(first) && !slew(e)) { if (forAI || isAI(m.side)) e = first; else return flash(`${nm(m)} can charge ${nm(first)}, who slew his kin, so he must.`); }
   const ghost = e.ringOn && e.side !== m.side && !flag(m, 'willOfEvil');
   if (!ghost && !seesToCharge(m, e)) return flash(`${nm(m)} cannot see ${nm(e)} at the start of its move.`);
   if (ghost && m.st.ghostFail === e.id) return flash(`${nm(m)} has lost sight of ${nm(e)} this turn.`);
@@ -884,6 +889,7 @@ async function doCharge(m, e, forAI, pref) {
       m.st.charged = 1; m.st.moved = (m.st.walked || 0) + .001; m.st.chargeTerrain = roughCharge(m); if (G.mv && G.mv.sub === 'heroic') m.st.hmCharge = 1;
       m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); G.ver++; noteCharge(m, e);
       log(`${nm(e)} is dragged into base contact: the charge is made without ${nm(m)} taking a step.`, m.side);
+      await greedTest(m);
       if (!U(m).powers || m.st.cast) finishActivation(m);
       afterAction(); return true;
     }
@@ -914,6 +920,7 @@ async function doCharge(m, e, forAI, pref) {
   if (flag(m, 'devastating')) await devastatingCharge(m, groups);
   if (flag(m, 'pluck')) await pluck(m, e, spot.pts, groups);
   if (whirl.length) await whirlOfSteel(m, whirl);
+  await greedTest(m);
   if (flag(m, 'fellLight')) { undo[undo.length - 1].clean = false; await fellLight(m); }
   if (!U(m).powers || m.st.cast) finishActivation(m);
   afterAction();
@@ -1012,7 +1019,7 @@ async function changeForm(m, pref) {
   refresh();
   return true;
 }
-const bzWhy = m => lordsWill(m) ? 'must do his lord’s will' : m.st.mindless ? 'fails his Intelligence Test (Mindless Killers)' : 'is Berserk';
+const bzWhy = m => flag(m, 'avenges') && slainKin(m).length ? 'must avenge his family' : lordsWill(m) ? 'must do his lord’s will' : m.st.mindless ? 'fails his Intelligence Test (Mindless Killers)' : 'is Berserk';
 /* Reckless Charge (Théodred), all Cavalry of Ride Out ("Now for wrath, now for ruin, and the red dawn") and, once Théoden or Éowyn has fallen, The Price of Grief (Éomer): when he Moves he must Charge if possible.
    Returns the enemies he can charge, the nearest first. */
 const hotTemper = m => !!flag(m, 'fieryTemper') && m.kills > 0;   // Fiery Temper (Dáin): once he has killed an enemy
@@ -1029,14 +1036,14 @@ function forcedCharges(m) {
 /* Berserk (Beorn the Bear): if at the start of his Activation he can charge an enemy, he must */
 function berserkTarget(m) {
   // Unbreakable Bond (Elladan / Elrohir): once the brother is slain, the model must Charge an enemy if it can, and prefers the model that slew him
-  const brother = flag(m, 'twin') ? G.models.find(o => o.uid === flag(m, 'twin') && o.side === m.side && !o.alive) : null;
-  const bond = !!brother;
+  // Bard's Family: Bard does the same once one of his children is slain
+  const lost = slainKin(m), bond = lost.length > 0;
   if (!(flag(m, 'berserk') || bond || m.st.mindless || lordsWill(m)) || !m.alive || m.st.formed || m.st.moved || m.prone || noMarchCharge(m) || engaged(m) || m.arrived === G.turn || cried(m) || m.st.noMove) return null;
   let best = null, killer = null;
   for (const e of foesOf(m.side)) {
     if (e.ringOn || edge(m, e) > moveBudget(m) + .2 || !seesToCharge(m, e)) continue;
     const sp = chargeSpot(m, e); if (!sp || endTether(m, sp.x, sp.z)) continue;
-    if (bond && brother.slayer === e.id) killer = { e, c: sp.cost };
+    if (bond && lost.some(k => k.slayer === e.id) && (!killer || sp.cost < killer.c)) killer = { e, c: sp.cost };
     if (!best || sp.cost < best.c) best = { e, c: sp.cost };
   }
   if (killer) return killer.e;   // Unbreakable Bond: prioritise the model that killed the brother

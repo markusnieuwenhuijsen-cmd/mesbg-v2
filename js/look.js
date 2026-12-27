@@ -58,6 +58,7 @@ const ARMY_LOOK = {
   EE: { c: '#b8763a', e: 'swords', g: 'Dwarves' },
   AR: { c: '#6fa3a8', e: 'swords', g: 'Dwarves' },
   AT: { c: '#d0a040', e: 'peak', g: 'Dwarves' },
+  ALT: { c: '#5b8aa0', e: 'ship', g: 'Dale and Lake-town' },
   EG: { c: '#b08a55', e: 'wing', g: 'Eagles and Beornings' },
   RA: { c: '#9a7a55', e: 'staff', g: 'Eagles and Beornings' },
   BE: { c: '#a8703f', e: 'paw', g: 'Eagles and Beornings' },

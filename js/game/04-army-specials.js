@@ -712,6 +712,10 @@ async function companyRerolls(D, ms) {
       if (!isAI(side) && (await ask(`<h3>Combat Synergy</h3><p>${esc(SIDE[side].naam)}’s best dice is <b>${best(D, side)}</b> against <b>${best(D, other(side))}</b>. Shall ${esc(nm(h))} re-roll his ${low.v}? He may do so once this turn.</p><div class="btnrow"><button class="seal" data-v="y">Re-roll the ${low.v}</button><button data-v="n">Keep it</button></div>`, side)).v !== 'y') continue;
       h.synDuel = G.turn; re(low, 'Combat Synergy', side);
     }
+    for (const b of ms(side).filter(m => flag(m, 'downHere') && !m.fx.transfix && downHere(m) === 2)) {
+      if (leader(D) === side) break;
+      const low = lowest(m => m === b); if (low) re(low, 'Da! Down Here!', side);
+    }
     const oin = alive(side).find(m => flag(m, 'portents') && !m.fx.transfix && !hiddenM(m));
     while (oin && will(oin) > 0 && leader(D) !== side) {
       const low = lowest(m => isHero(m) && kwHas(m, circleOf(oin, 'portents')) && edge(m, oin) <= 6 + 1e-6); if (!low) break;
@@ -780,6 +784,10 @@ async function companyCare(m, kind) {
 /* the NPC uses both before its side ends its Activations */
 async function npcCare() {
   if (!isAI(G.active)) return;
+  for (const m of alive(G.active).filter(o => flag(o, 'moneybags') && !engaged(o) && o.st.act === 2)) {
+    const last = G.lastAct; if (G.cur == null) G.lastAct = m.id;
+    if (coinTarget(m) && (!window.AI || !AI.masterCoin || AI.masterCoin(m, coinTarget(m)))) await masterCoin(m); G.lastAct = last;
+  }
   for (const m of alive(G.active)) for (const k of ['herbs', 'spirits']) {
     if (!(k === 'herbs' ? flag(m, 'healingHerbs') : flag(m, 'raisingSpirits')) || engaged(m)) continue;
     const act = m.st.act, last = G.lastAct, cur = G.cur;
@@ -838,6 +846,101 @@ const bladeMistress = m => !U(m).flags.bladeMistress ? 0 : m.st.blades != null ?
 const kiliLost = m => U(m).flags.vengefulFury && G && G.models ? G.models.find(o => o.side === m.side && (o.uid === 'kili_ch' || o.uid === 'kili') && !o.alive && !o.reserve && !hiddenM(o)) || null : null;
 /* The Line of Durin: a living Thorin counts as a banner for Victory Points */
 const thorinBanner = side => G.sides[side].key === 'AR' && alive(side).some(m => m.uid === 'thorin_king') ? 1 : 0;
+/* ================= The people of Lake-town ================= */
+const isLakeTown = m => kwHas(m, 'Lake-town');
+/* Da! Down Here! (Bard): how many of Sigrid and Tilda are within 6" of him */
+const SISTERS = ['sigrid', 'tilda'];
+const sistersOf = (m, r) => G && G.models ? alive(m.side).filter(o => SISTERS.includes(o.uid) && !hiddenM(o) && edge(o, m) <= r + 1e-6) : [];
+const downHere = m => sistersOf(m, 6).length;
+/* Family Bond (Bain) */
+const nearSisters = m => sistersOf(m, 3).length > 0;
+/* the slain kin that a model must avenge: a brother (Unbreakable Bond, Elladan and Elrohir) or a member of Bard's Family */
+const slainKin = m => {
+  const brother = flag(m, 'twin') ? G.models.find(o => o.uid === flag(m, 'twin') && o.side === m.side && !o.alive) : null;
+  return brother ? [brother] : flag(m, 'avenges') ? G.models.filter(o => flag(m, 'avenges').includes(o.uid) && o.side === m.side && !o.alive && o.slain) : [];
+};
+/* Dubious Counsel (Alfrid): at the start of his Activation, for another friendly Lake-town Hero within 6" */
+const COUNSEL = ['', 'loses a Might Point, and Alfrid gains one', 'regains a Will Point', 're-rolls To Wound rolls of a natural 1 in Strikes this turn', 'is Fearless this turn', 'has +1 Fight this turn', 'regains a Might Point'];
+const counselTargets = m => alive(m.side).filter(o => o !== m && isHero(o) && isLakeTown(o) && !hiddenM(o) && edge(o, m) <= 6 + 1e-6);
+async function dubiousCounsel(m) {
+  const list = counselTargets(m); if (!list.length) return;
+  const ai = isAI(m.side); let t;
+  if (ai) t = window.AI && AI.counselWho ? AI.counselWho(m, list) : null;
+  else {
+    const r = await ask(`<h3>Dubious Counsel</h3><p>${esc(nm(m))} may give counsel to another Lake-town Hero within 6″. The D6 decides what it does (on a 1 the Hero loses a Might Point), and Alfrid may change it by 1 for each Will Point he spends (${will(m)} left).</p><div class="btnrow col">${list.map(o => `<button data-v="${o.id}">${esc(nm(o))} · ${o.M} Might, ${o.W} Will</button>`).join('')}<button class="seal" data-v="n">No counsel this turn</button></div>`, m.side);
+    t = r.v === 'n' ? null : G.models[+r.v];
+  }
+  if (!t) return;
+  await rollGate(null, m.side, 'Dubious Counsel', { text: nm(t) });
+  const nat = d6(), w = will(m), can = [1, 2, 3, 4, 5, 6].filter(k => Math.abs(k - nat) <= w); let v = nat;
+  if (can.length > 1) {
+    if (ai) v = window.AI && AI.counselWhat ? AI.counselWhat(m, t, nat, can) : nat;
+    else v = +(await ask(`<h3>Dubious Counsel: a ${nat}</h3><p>What does ${esc(nm(t))} make of it? Each point of difference costs Alfrid a Will Point (${w} left).</p><div class="btnrow col">${can.map(k => `<button ${k === nat ? 'class="seal"' : ''} data-v="${k}">${k}: he ${COUNSEL[k]}${k === nat ? '' : ` · ${Math.abs(k - nat)} Will`}</button>`).join('')}</div>`, m.side)).v || nat;
+  }
+  if (v !== nat) spendWill(m, Math.abs(v - nat));
+  const [M0, W0] = U(t).mwf; let done = true;
+  if (v === 1) { if (t.M > 0) { t.M--; m.M++; } else done = false; }
+  else if (v === 2) { if (t.W < W0) t.W++; else done = false; }
+  else if (v === 6) { if (t.M < M0) t.M++; else done = false; }
+  else t.st.counsel = v;
+  undo.length = 0; G.ver++;
+  const res = done ? `${nm(t)} ${COUNSEL[v]}` : 'no effect';
+  tray('Dubious Counsel', [{ label: `Dubious Counsel: ${nm(t)}${v !== nat ? `, ${nat} changed to ${v}` : ''}`, side: m.side, dice: [nat], ok: done && v !== 1, res }]);
+  log(`Dubious Counsel: Alfrid rolls ${nat}${v !== nat ? ` and spends ${Math.abs(v - nat)} Will to make it a ${v}` : ''}: ${res}.`, m.side); refresh();
+}
+/* The Master of Lake-town. masterNear: the friendly Master with Will left, within 6" and sight of m (The Master's Puppet, Everyone has a Price) */
+const masterNear = m => alive(m.side).find(o => flag(o, 'moneybags') && !hiddenM(o) && will(o) > 0 && edge(o, m) <= 6 + 1e-6 && canSee(m, o)) || null;
+const GUARDS = ['braga', 'guard_captain', 'laketown_guard'];
+const guardOfBraga = m => flag(m, 'hasPrice') && alive(m.side).some(o => flag(o, 'guardCaptain') && will(o) > 0 && edge(o, m) <= 3 + 1e-6);
+/* Air of Self-importance (Army of Lake-town): these three take no part in a Heroic Action of Bard or his Family */
+const snubs = (h, o) => armyOf(o) === 'ALT' && ['master_laketown', 'alfrid', 'braga'].includes(o.uid) && ['bard', 'bain', 'sigrid', 'tilda'].includes(h.uid);
+/* Stubborn to a Fault and "I Shall Protect You" (Army of Lake-town) */
+const stubborn = m => armyOf(m) === 'ALT' && kwHas(m, 'Dwarf');
+const protects = m => armyOf(m) === 'ALT' && m.uid === 'tauriel' && alive(m.side).some(o => kwHas(o, 'Dwarf') && engaged(o) && edge(o, m) <= 3 + 1e-6);
+/* Moneybags: before the Heroic Actions of the Fight Phase. st.moneybags is the Master they serve as their banner */
+const moneyMen = m => alive(m.side).filter(o => GUARDS.includes(o.uid) && !hiddenM(o) && edge(o, m) <= 6 + 1e-6);
+async function moneybags() {
+  for (const m of alive().filter(o => flag(o, 'moneybags') && !o.fx.transfix && !o.paralysed && will(o) > 0)) {
+    const men = moneyMen(m), fighting = men.filter(o => engaged(o)); if (!fighting.length) continue;
+    const go = isAI(m.side) ? !window.AI || !AI.moneybags || AI.moneybags(m, fighting)
+      : (await ask(`<h3>Moneybags</h3><p>${esc(nm(m))} may spend a Will Point (${will(m)} left). ${men.length} of his men within 6″, ${fighting.length} of them in Combat, then have +1 Fight and treat him as a banner until the end of the turn.</p><div class="btnrow"><button class="seal" data-v="y">Spend a Will Point</button><button data-v="n">Keep it</button></div>`, m.side)).v === 'y';
+    if (!go) continue;
+    spendWill(m, 1); for (const o of men) o.st.moneybags = m.id;
+    G.ver++; log(`Moneybags: ${nm(m)} opens his purse. ${men.length} of his men have +1 Fight and treat him as a banner this turn.`, m.side); refresh();
+  }
+}
+/* The Master's Coin: once the Master is done, within 3" of Braga */
+const coinTarget = m => !flag(m, 'moneybags') || armyOf(m) !== 'ALT' || m.st.coin || will(m) < 1 || !inActivation(m) ? null : alive(m.side).find(o => o.uid === 'braga' && o.W < U(o).mwf[1] && edge(o, m) <= 3 + 1e-6) || null;
+async function masterCoin(m) {
+  const b = coinTarget(m); if (!b) return;
+  if (!m.st.act && !await beginActivation(m)) return;
+  m.st.coin = 1; spendWill(m, 1); b.W++; undo.length = 0;
+  if (G.cur === m.id) finishActivation(m);
+  G.ver++; log(`The Master’s Coin: ${nm(m)} spends a Will Point and ${nm(b)} regains one.`, m.side); refresh();
+}
+/* Price of Greed: at the start of the battle the enemy names the Hero who bears the gold; his coming is a Courage Test for the Master */
+async function priceOfGreed() {
+  for (const m of alive().filter(o => flag(o, 'moneybags') && o.greedBearer == null)) {
+    const foe = other(m.side), list = alive(foe).filter(o => isHero(o) && !o.engine); if (!list.length) continue;
+    let t = list.slice().sort((a, b) => S(b).mv + S(b).f - S(a).mv - S(a).f || U(b).pts - U(a).pts)[0];
+    if (!isAI(foe) && list.length > 1) t = G.models[+(await ask(`<h3>Price of Greed</h3><p>Name the Hero who bears a great sum of gold. If he Moves into base contact with the ${esc(nm(m))}, the Master must pass a Courage Test or flee the battle.</p><div class="btnrow col">${list.map(o => `<button ${o === t ? 'class="seal"' : ''} data-v="${o.id}">${esc(nm(o))} · Move ${S(o).mv}″, Fight ${S(o).f}</button>`).join('')}</div>`, foe)).v] || t;
+    m.greedBearer = t.id; G.ver++; log(`Price of Greed: ${nm(t)} bears a great sum of gold. The ${nm(m)} had better keep away from him.`, foe);
+  }
+}
+async function greedTest(b) {
+  const m = alive(other(b.side)).find(o => o.greedBearer === b.id && touching(o, b)); if (!m || !b.alive) return;
+  delete G.passed[m.id + 'greed']; if (undo.length) undo[undo.length - 1].clean = false;
+  const groups = [], ok = await courage(m, 'greed', groups); tray('Price of Greed', groups);
+  if (ok) return;
+  kill(m, 'flees with his gold'); refresh();
+}
+/* Save the Gold! */
+function saveTheGold(m, why) {
+  if (m.W >= U(m).mwf[1]) return;
+  m.W++; G.ver++; log(`Save the Gold!: ${nm(m)} regains a Will Point (${why}).`, m.side);
+}
+const atMarker = m => objLive().some(o => (o.kind === 'obj' || o.kind === 'supply') && Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= .06);
+function saveAtMarkers() { for (const m of alive()) if (flag(m, 'moneybags') && atMarker(m)) saveTheGold(m, 'at an Objective Marker'); }
 /* ================= Champions of Erebor and Erebor Reclaimed ================= */
 /* "The Dwarves, they're rallying" (`rallying` in the ARMY entry): every Infantry Hero may declare a Heroic March, and Infantry that takes part in one can still Charge */
 const rallies = m => !!(ARMY[armyOf(m)] || {}).rallying && kwHas(m, 'Infantry') && !isCav(m);

@@ -174,6 +174,13 @@ async function doSiegeShot(e, t) {
   // the War Catapult may hurl Severed Heads instead
   let heads = false;
   if (e.ammo && e.ammo.heads) heads = isAI(e.side) ? !!(window.AI && AI.siegeHeads && AI.siegeHeads(e, t)) : (await ask(`<h3>${esc(nm(e))}: ammunition</h3><div class="btnrow col"><button class="seal" data-v="rock">Rocks (Strength ${E.s})</button><button data-v="heads">Severed Heads: the target and every enemy within 3″ take a Courage Test or flee</button></div>`, e.side)).v === 'heads';
+  // The Black Arrow (Bard with his own Windlance): once per game, declared before the To Hit roll
+  const archer = ownGunner(e, crew); let black = false;
+  if (archer && flag(archer, 'blackArrow') && !archer.blackArrow) {
+    black = isAI(e.side) ? !window.AI || !AI.blackArrow || AI.blackArrow(archer, t)
+      : (await ask(`<h3>The Black Arrow</h3><p>Once per game ${esc(nm(archer))} may shoot the Black Arrow. Against ${esc(nm(t))} he then re-rolls a failed To Hit roll and failed In The Way Tests, and a hit does not scatter.</p><div class="btnrow"><button class="seal" data-v="n">An ordinary bolt</button><button data-v="y">Shoot the Black Arrow</button></div>`, e.side)).v === 'y';
+    if (black) { archer.blackArrow = 1; log(`${nm(archer)} shoots the Black Arrow at ${nm(t)}!`, e.side); }
+  }
   const aim = t.howdah && t.howdah.w > 0 && !heads ? await aimHowdah(e, t) : 'rider';
   busy = true;
   const groups = [];
@@ -189,6 +196,7 @@ async function doSiegeShot(e, t) {
   const troll = E.trollLoader && crew.some(o => o.uid === 'catapult_troll');
   if (troll && h < need && h < 6) { groups.push({ label: 'Troll Loader: re-roll the To Hit roll', side: e.side, dice: [h] }); h = d6(); }
   if (h < need && h < 6 && crew.every(o => dragonBane(o, t))) { groups.push({ label: 'Bring down the Dragon: re-roll the To Hit roll', side: e.side, dice: [h] }); h = d6(); }
+  if (black && h < need && h < 6) { groups.push({ label: 'The Black Arrow: re-roll the To Hit roll', side: e.side, dice: [h] }); h = d6(); }
   const nat = h;
   if (vet && h < need && h < 6) h = await askMight(vet, h, Math.min(6, need), 'To Hit roll');
   const hit = nat === 6 || h >= need;
@@ -199,7 +207,8 @@ async function doSiegeShot(e, t) {
   if (await twirlRoll(e, t, groups)) { tray('Siege Engine', groups); busy = false; afterAction(); return true; }
   // a Battlefield Target: roll on the Scatter Table
   let act = t;
-  if (!siegeTarget(t)) {
+  if (black && !siegeTarget(t)) groups.push({ label: 'The Black Arrow: Dead On, without a Scatter roll', side: e.side, dice: [], ok: true, res: nm(t) });
+  else if (!siegeTarget(t)) {
     let sc = d6();
     if (sc < 6 && isMonster(t) && ownGunner(e, crew)) { sc++; groups.push({ label: `Windlance Trained: +1 on the Scatter Table against a Monster`, side: e.side, dice: [] }); }
     if (vet && sc < 6) sc = await askMight(vet, sc, 6, 'Scatter roll (6 = Dead On)');
@@ -218,7 +227,7 @@ async function doSiegeShot(e, t) {
   }
   // In The Way: a Direct Shot makes the usual tests; an Arcing Shot only the Howdah above a War Beast
   let part = act === t && aim === 'howdah' ? 'howdah' : 'rider';
-  const way = () => { let r = d6(); if (r < 4 && vet && vet.fx.haccuracy) { groups.push({ label: `Heroic Accuracy: ${nm(vet)} re-rolls the In The Way Test`, side: e.side, dice: [r] }); r = d6(); } return r; };
+  const way = () => { let r = d6(); if (r < 4 && black) { groups.push({ label: 'The Black Arrow: re-roll the In The Way Test', side: e.side, dice: [r] }); r = d6(); } else if (r < 4 && vet && vet.fx.haccuracy) { groups.push({ label: `Heroic Accuracy: ${nm(vet)} re-rolls the In The Way Test`, side: e.side, dice: [r] }); r = d6(); } return r; };
   if (!E.arcing) {
     const iw = shotInfoPlain(e, act);
     for (const p of iw.l.pieces) { const r = way(); const ok = r >= 4; groups.push({ label: `In The Way: ${p.label}`, side: e.side, dice: [r], ok, res: ok ? 'past it' : 'blocked' }); if (!ok) { act = null; break; } }
