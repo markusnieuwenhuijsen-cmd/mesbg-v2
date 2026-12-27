@@ -10,6 +10,7 @@ async function startFightPhase() {
   await crownFire();
   await wraithWills('fight');
   await timeOfTheOrc();
+  await dunlendingWarCry();
   await deathCry();
   await combatSynergy('fight');
   await throwOrcrist();
@@ -28,6 +29,7 @@ async function startFightPhase() {
   for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Challenge') await issueChallenge(G.models[id]);
   for (const m of alive()) { const bk = bondKiller(m); if (bk) await issueChallenge(m, bk); }   // Unbreakable Bond: a free Challenge against the slayer of the brother
   for (const m of alive()) if (flag(m, 'ironskin') && !m.fx.hdefence && G.fights.some(f => f[m.side].includes(m.id) && f[other(m.side)].some(i => isHero(G.models[i])))) { m.fx.hdefence = 1; log(`${nm(m)}: Ironskin – a free Heroic Defence.`, m.side); }
+  await demolitions();
   if (!G.fights.length) log('No fights this turn.');
   refresh();
 }
@@ -234,6 +236,7 @@ function openCombat(f) {
     if (questionOpen()) { flash(ANSWER_FIRST); return done(); }
     const hcLeft = G.fights.filter(x => !x.done && x.hc && x.hc.length);
     if (hcLeft.length && !(f.hc && f.hc.length)) { flash(`Resolve the Heroic Combat fight${hcLeft.length > 1 ? 's' : ''} first (the red marker${hcLeft.length > 1 ? 's' : ''} with !).`); return done(); }
+    if (!(f.hc && f.hc.length) && await demolitions()) { afterAction(); return done(); }   // the Combats have been paired anew: choose one of them
     // Heroic Strike (Rules Manual, Heroic Strike section): the D3 is rolled at the start of the first Combat the Hero is involved in this Fight Phase
     { const F = fightMembers(f); for (const m of F.good.concat(F.evil)) if (m.fx.hstrikeDue) { await rollGate(null, m.side, 'Heroic Strike', { text: `${nm(m)} adds a D3 to his Fight` }); const r = d3(); m.fx.hstrikeDue = 0; m.fx.hstrike = r; log(`${nm(m)}: Heroic Strike +${r} Fight.`, m.side); } }
     if (!f.good.some(i => G.models[i].alive) || !f.evil.some(i => G.models[i].alive)) { f.done = 1; log('This fight falls away: one side is gone.'); afterAction(); return done(); }
@@ -466,11 +469,13 @@ function aiDuelMight() {
   }
 }
 function best(D, side) { return D.dice[side].length ? Math.max(...D.dice[side].map(d => d.v)) : 0; }
+/* Favour of the War Chief (Dunlending Huscarl): +1 Fight while he Supports a Combat within 3" of a friendly Dunland Hero */
+const warChiefFavour = m => flag(m, 'warChiefFavour') && alive(m.side).some(h => isHero(h) && kwHas(h, 'Dunland') && edge(h, m) <= 3) ? 1 : 0;
 function topF(D, side) {
   const ids = D.f[side].concat(D.f.sup[side]), foes = D.f[other(side)].map(i => G.models[i]).filter(m => m.alive);
   // Invisible: alone in the fight he halves the Fight of the enemies fighting him; with Slip Away (Bilbo) even when friends are there
   const ghost = foes.find(g => g.ringOn && (flag(g, 'slipAway') || (foes.length === 1 && !D.f.sup[other(side)].length)));
-  const fv = m => S(m).f + (D.cno && D.cno.has(m.id) ? 1 : 0);
+  const fv = m => S(m).f + (D.cno && D.cno.has(m.id) ? 1 : 0) + (D.f.sup[side].includes(m.id) ? warChiefFavour(m) : 0);
   return Math.max(0, ...ids.map(i => G.models[i]).filter(m => m.alive && !m.paralysed).map(m => ghost && touching(m, ghost) && !flag(m, 'willOfEvil') ? Math.ceil(fv(m) / 2) : fv(m)));
 }
 function leader(D) { if (D.auto) return D.auto; const g = best(D, 'good'), e = best(D, 'evil'); if (g !== e) return g > e ? 'good' : 'evil'; const fg = topF(D, 'good'), fe = topF(D, 'evil'); if (fg !== fe) return fg > fe ? 'good' : 'evil'; return null; }
@@ -716,13 +721,17 @@ async function resolveDuel() {
     if (t) { panned.add(w.id); butts.push([w, t]); }
   }
   // Flail (Bombur): instead of his Strikes a single Strike against each enemy model that was in the Combat
+  // Berserker Blade (Uruk-hai Berserker): the same, but only when he used it two-handed, and only against the enemies he was Engaged with (no supporters)
   const sweeps = {};
   if (!D.shielding[win]) for (const w of winners) {
-    if (!flag(w, 'sweep') || !w.alive || w.prone || w.fx.transfix || w.st.knocked || bpa[w.id] || panned.has(w.id)) continue;
-    const pool = sl.concat(f.sup[lose].map(i => G.models[i])).filter(l => l.alive && !ownFriend(win, l)); if (pool.length < 2) continue;
+    const blade = flag(w, 'berserkerBlade') && D.use2h[w.id];
+    if (!(flag(w, 'sweep') || blade) || !w.alive || w.prone || w.fx.transfix || w.st.knocked || bpa[w.id] || panned.has(w.id)) continue;
+    const met = blade ? ((contacts.get(w.id) || []).length ? contacts.get(w.id) : sl) : sl.concat(f.sup[lose].map(i => G.models[i]));
+    const pool = met.filter(l => l.alive && !ownFriend(win, l)); if (pool.length < 2) continue;
+    const what = blade ? 'Berserker Blade' : 'Flail';
     const go = isAI(win) ? pool.length > S(w).a
-      : (await ask(`<h3>Flail</h3><p>${esc(nm(w))} may swing his flail at everyone: a single Strike against each of the ${pool.length} enemies in the Combat, instead of his ${S(w).a} normal Strikes.</p><div class="btnrow"><button class="seal" data-v="n">Make Strikes</button><button data-v="y">Strike each enemy once</button></div>`, win)).v === 'y';
-    if (go) { sweeps[w.id] = pool; notes.push(`${nm(w)} swings his flail: a single Strike against each enemy.`); log(`Flail: ${nm(w)} strikes at each enemy in the Combat.`, win); }
+      : (await ask(`<h3>${what}</h3><p>${esc(nm(w))} may swing his ${blade ? 'blade' : 'flail'} at everyone: a single Strike against each of the ${pool.length} enemies ${blade ? 'he was Engaged with' : 'in the Combat'}, instead of his ${S(w).a} normal Strikes.</p><div class="btnrow"><button class="seal" data-v="n">Make Strikes</button><button data-v="y">Strike each enemy once</button></div>`, win)).v === 'y';
+    if (go) { sweeps[w.id] = pool; notes.push(`${nm(w)} swings his ${blade ? 'blade' : 'flail'}: a single Strike against each enemy.`); log(`${what}: ${nm(w)} strikes at each enemy in the Combat.`, win); }
   }
   // Mattock: before the Strikes a winner may give up its own to knock one enemy of the Combat down: both roll a D6 + Strength, equal or higher does it
   let hammers = D.shielding[win] ? [] : winners.filter(w => hasMattock(w) && w.alive && !w.prone && !w.fx.transfix && !w.st.knocked && !bpa[w.id] && !panned.has(w.id));
@@ -853,7 +862,7 @@ async function resolveDuel() {
         if (seb) return woundRoll({ src: w, str: 1, tgt: t, part: isCav(t) ? easier(1, t) : 'rider', noMight: 1, strike: 1, groups, label: `Sebastian → ${nm(t)}` });
         const part = isCav(t) ? easier(str, t) : 'rider';
         let m2 = mod;
-        m2 += hatredOf(w, t);
+        m2 += hatredOf(w, t) + warCry(w);
         if (flag(w, 'countGimli') && alive('good').some(o => o.uid === 'legolas') && w.kills < (G.models.find(o => o.uid === 'legolas') || { kills: 0 }).kills) m2++;
         m2 += lorienMod(w) + allianceMod(w, t) + (chalFoe(w, t) ? 1 : 0) + (w.fx.callous ? 1 : 0) + scoutsMod(w, f);
         if (flag(w, 'backstab') && trapped.has(t.id)) m2++;
@@ -894,7 +903,7 @@ async function resolveDuel() {
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || strikable(sl).sort((a, b) => a.w - b.w)[0]; if (!t) break;
     if (!await pastBarrier(s, t)) continue;
     const nT = trapped.has(t.id) ? 2 : 1;   // Rules Manual p.51: a Trapped model takes two To Wound rolls per Strike, the Supporting spear's single Strike included
-    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + foeSpearMod(s, t, f) + wallOfSteel(s), natReroll: !!s.gear.lorienGuard || ruthlessAssault(s, t, trapped) || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneVs(s, t), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
+    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + warCry(s) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + foeSpearMod(s, t, f) + wallOfSteel(s), natReroll: !!s.gear.lorienGuard || ruthlessAssault(s, t, trapped) || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneVs(s, t), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
   }
   // pushed over the edge of a drop (Rules Manual p.33-34): the Strikes came first, now the model falls (p.17)
   for (const { l, sp } of falls) {
@@ -1440,6 +1449,11 @@ async function endHcMove() {
   if (J) { G.hcMove = null; if (G.models[J.id].alive && G.models[J.to].alive && await letHimGo(G.models[J.id], J.to, 1)) return; }
   const again = G.hcMove && G.hcMove.what === 'Barge' ? G.hcMove.all : [];
   G.hcMove = null;
+  repairCombats(again);
+  refresh();
+}
+/* the Combats as the models stand now. Who has fought stays done, except again: after a Barge they fight once more */
+function repairCombats(again = []) {
   const doneIds = new Set(G.fights.filter(f => f.done).flatMap(f => f.good.concat(f.evil)).filter(i => !again.includes(i))), prevDone = G.fights.filter(f => f.done);
   const due = G.fights.filter(f => !f.done && f.hc && f.hc.length);
   pairCombats();
@@ -1450,12 +1464,13 @@ async function endHcMove() {
   }
   for (const f of G.fights) if (f.good.concat(f.evil).every(i => doneIds.has(i))) f.done = 1;
   G.fights = prevDone.concat(G.fights.filter(f => !f.done)).map((f, i) => Object.assign(f, { k: i }));
-  refresh();
 }
 async function nextFight() {
   if (G.hcMove) return endHcMove();
   if (G.fights.some(f => !f.done)) return flash('Resolve all fights first.');
+  if (await demolitions() && G.fights.some(f => !f.done)) return refresh();
   await attackProps();
+  await strikeCharges();
   await endPhase();
 }
 async function endPhase() {

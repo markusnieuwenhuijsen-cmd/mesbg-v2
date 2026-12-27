@@ -105,6 +105,7 @@ async function twirlRoll(m, e, groups) {
   return ok;
 }
 function engineCanShoot(e) {
+  if (isCharge(e)) return 'a Demolition Charge does not shoot';
   const k = engOf(e).large ? 2 : 1;
   if ((e.st.shots || 0) >= (engOf(e).rapid && e.st.rapid || 1)) return 'has already shot';
   if (e.st.looseDone) return 'had its chance with the Heroic Shoot';
@@ -196,6 +197,8 @@ async function doSiegeShot(e, t) {
   const troll = E.trollLoader && crew.some(o => o.uid === 'catapult_troll');
   if (troll && h < need && h < 6) { groups.push({ label: 'Troll Loader: re-roll the To Hit roll', side: e.side, dice: [h] }); h = d6(); }
   if (h < need && h < 6 && crew.every(o => dragonBane(o, t))) { groups.push({ label: 'Bring down the Dragon: re-roll the To Hit roll', side: e.side, dice: [h] }); h = d6(); }
+  const walls = armyOf(e) === 'AUH' && e.uid === 'uruk_ballista';   // Break the Walls: To Hit and Scatter rolls of a 1 are re-rolled
+  if (walls && h === 1) { groups.push({ label: 'Break the Walls: re-roll the 1 To Hit', side: e.side, dice: [h] }); h = d6(); }
   if (black && h < need && h < 6) { groups.push({ label: 'The Black Arrow: re-roll the To Hit roll', side: e.side, dice: [h] }); h = d6(); }
   const nat = h;
   if (vet && h < need && h < 6) h = await askMight(vet, h, Math.min(6, need), 'To Hit roll');
@@ -210,6 +213,7 @@ async function doSiegeShot(e, t) {
   if (black && !siegeTarget(t)) groups.push({ label: 'The Black Arrow: Dead On, without a Scatter roll', side: e.side, dice: [], ok: true, res: nm(t) });
   else if (!siegeTarget(t)) {
     let sc = d6();
+    if (walls && sc === 1) { groups.push({ label: 'Break the Walls: re-roll the Scatter roll of a 1', side: e.side, dice: [sc] }); sc = d6(); }
     if (sc < 6 && isMonster(t) && ownGunner(e, crew)) { sc++; groups.push({ label: `Windlance Trained: +1 on the Scatter Table against a Monster`, side: e.side, dice: [] }); }
     if (vet && sc < 6) sc = await askMight(vet, sc, 6, 'Scatter roll (6 = Dead On)');
     const rad = E.accurate ? 3 : 6;
@@ -308,6 +312,7 @@ async function flingBack(e, t, groups) {
 function enginePushers(e) { return (e.st.pushers || []).map(i => G.models[i]).filter(o => o && o.alive && baseTouch(o, e) && o.st.act !== 2 && !o.st.moved && !engaged(o) && !o.prone && !o.fx.transfix && !o.paralysed && o.side === e.side); }
 function engineMoveWhy(e, turnOnly) {
   if (G.phase !== 'move' || e.side !== G.active) return 'not now';
+  if (isCharge(e)) return 'it is carried: select a model on foot that touches it, and choose Carry the Charge';
   if (U(e).flags.static) return 'it is Static';
   if (stoicStand(e)) return 'its crew cannot Move this Move Phase (Stoic Defence)';
   if (e.st.moved || e.st.rotated) return 'it has already been moved this turn';
@@ -375,8 +380,158 @@ function foughtIds() {
 function disableEngines() {
   const fought = foughtIds();
   for (const e of alive().filter(m => m.engine)) {
-    const by = alive(other(e.side)).find(o => !o.engine && o.on == null && baseTouch(o, e) && !o.st.shot && !o.st.shots && !o.st.cast && !o.st.powered && !fought.has(o.id));
+    const by = alive(other(e.side)).find(o => !o.engine && o.on == null && baseTouch(o, e) && !o.st.shot && !o.st.shots && !o.st.cast && !o.st.powered && !o.st.struck && !fought.has(o.id));
     if (by) { kill(e, `is disabled by ${nm(by)}`); }
+  }
+}
+/* ================= Demolition Charge (Assault Upon Helm's Deep) =================
+   A Heavy Object (Rules Manual p.135) that is a model of its own, built like a Siege Engine (m.engine): it never Activates, never counts as a model and is never
+   Engaged. Its team knows it by m.demo. While a player aims a carry, m.st.lug is the id of the Charge and m.st.lugMate that of the second carrier. */
+const isCharge = m => !!(m && m.engine && engOf(m).charge);
+/* who can carry it: on foot, free to Activate and not Moved yet (Cavalry cannot carry a Heavy Object) */
+const canLug = m => G.phase === 'move' && m.alive && m.on == null && !m.engine && !isCav(m) && !flag(m, 'warBeast') && !flag(m, 'chariot') && !m.prone && !m.st.moved && !m.traitor && !stoicStand(m) && (!canActivate(m, true) || G.cur === m.id);
+/* fn while these models are off the table: whoever carries the Charge walks through the place it stands on, and beside his mate */
+function withoutThem(ms, fn) { const was = ms.map(o => o.alive); try { for (const o of ms) o.alive = 0; return fn(); } finally { ms.forEach((o, i) => { o.alive = was[i]; }); } }
+/* the way on foot of a carrier, or null. With a Heavy Object in hand nobody Jumps or Climbs */
+function lugPath(m, x, z, max) {
+  if (Math.hypot(x - m.x, z - m.z) > max + 1e-6 || endTether(m, x, z)) return null;
+  const p = Math.hypot(x - m.x, z - m.z) < .02 ? { pts: [[m.x, m.z], [x, z]], cost: 0 } : findPath(m, x, z, 'move');
+  return p.err || p.cost > max + 1e-6 || crossings(m, p.pts).length ? null : p;
+}
+/* the shortest way into contact with it: he may pick it up on his way */
+function lugReach(m, c) {
+  if (baseTouch(m, c)) return { pts: [[m.x, m.z]], cost: 0 };
+  const max = moveBudget(m); if (edge(m, c) > max) return null;
+  const a0 = Math.atan2(m.x - c.x, m.z - c.z), d = c.r + m.r + .02;
+  for (let k = 0; k < 12; k++) { const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 6, p = lugPath(m, c.x + Math.sin(a) * d, c.z + Math.cos(a) * d, max); if (p) return p; }
+  return null;
+}
+const lugCharges = m => canLug(m) ? alive(m.side).filter(c => isCharge(c) && !c.st.lugged && !!lugReach(m, c)) : [];
+const lugMates = (m, c) => baseTouch(m, c) ? alive(m.side).filter(o => o !== m && baseTouch(o, c) && canLug(o)) : [];
+const lugTeam = m => [m, m.st.lugMate != null ? G.models[m.st.lugMate] : null].filter(Boolean);
+function aimLug(m, c, mate) {
+  if (m.st.lug === c && (m.st.lugMate == null ? mate == null : m.st.lugMate === mate)) { delete m.st.lug; delete m.st.lugMate; G.ver++; return; }
+  const e = G.models[c]; if (!lugCharges(m).includes(e) || (mate != null && !lugMates(m, e).includes(G.models[mate]))) return;
+  m.st.lug = c; if (mate == null) delete m.st.lugMate; else m.st.lugMate = mate;
+  G.ver++; flash('Click where the Demolition Charge must stand; its carriers end touching it.');
+}
+/* where the carriers end when the Charge goes to (x, z). One alone carries it at half of the Move he has left once he holds it (a Monster or a Burly model at full
+   Move); two who touch it already carry it together at full Move. Returns { spots: [{ m, x, z, pts, cost }], budget } or { err } */
+function lugPlan(c, ms, x, z) {
+  if (c.st.lugged) return { err: 'it has already been moved this turn' };
+  if (ms.some(m => !canLug(m))) return { err: 'its carriers cannot Activate' };
+  if (ms.length > 1 && !ms.every(m => baseTouch(m, c))) return { err: 'both must touch it before they Move' };
+  const m0 = ms[0], full = m => ms.length > 1 || flag(m, 'burly') || isMonster(m), first = ms.length > 1 ? null : lugReach(m0, c);
+  if (ms.length < 2 && !first) return { err: 'he cannot reach the Demolition Charge' };
+  const left = m => (moveBudget(m) - (first ? first.cost : 0)) / (full(m) ? 1 : 2), budget = Math.min(...ms.map(left));
+  if (Math.hypot(x - c.x, z - c.z) > budget + 2 * (c.r + m0.r)) return { err: `too far: ${fmt(budget)} at most` };
+  return withoutThem([c, ...ms], () => {
+    const why = endBlocked(c, x, z); if (why) return { err: why };
+    const seen = new Map(), a0 = Math.atan2(c.x - x, c.z - z), from = first && first.pts[first.pts.length - 1];
+    const spot = (m, k) => {   // twelve places round it
+      const key = m.id + '.' + k; if (seen.has(key)) return seen.get(key);
+      const a = a0 + k * Math.PI / 6, d = c.r + m.r + .02, sx = x + Math.sin(a) * d, sz = z + Math.cos(a) * d, was = [m.x, m.z]; let p;
+      try { if (from) [m.x, m.z] = from; p = lugPath(m, sx, sz, left(m)); } finally { [m.x, m.z] = was; }
+      const r = p && { m, x: sx, z: sz, pts: first ? first.pts.concat(p.pts.slice(1)) : p.pts, cost: p.cost + (first ? first.cost : 0) }; seen.set(key, r); return r;
+    };
+    let best = null;
+    for (let k = 0; k < 12; k++) {
+      const p = spot(m0, k); if (!p) continue;
+      if (ms.length < 2) { if (!best || p.cost < best.v) best = { v: p.cost, spots: [p] }; continue; }
+      for (let j = 2; j <= 10; j++) {   // at least 60 degrees apart, so that they fit beside each other
+        const q = spot(ms[1], (k + j) % 12); if (!q || Math.hypot(p.x - q.x, p.z - q.z) < ms[0].r + ms[1].r) continue;
+        const v = Math.max(p.cost, q.cost) + (p.cost + q.cost) * .1 + Math.abs(j - 6) * .05; if (!best || v < best.v) best = { v, spots: [p, q] };
+      }
+    }
+    return best ? { spots: best.spots, budget: full(m0) || !first ? budget : first.cost + budget } : { err: `no way there for ${ms.length > 1 ? 'both carriers' : 'him'} within ${fmt(budget)}` };
+  });
+}
+async function doLug(c, ms, x, z, forAI) {
+  for (const m of ms) if (mustCharge(m) || lustTargets(m).length || berserkTarget(m) || forcedCharges(m).length) return flash(`${nm(m)} can charge an enemy, so he must.`);
+  const p = lugPlan(c, ms, x, z); if (p.err) return flash('Cannot carry it there: ' + p.err);
+  const mate = ms[1], begun = !!mate && G.cur === ms[0].id; if (begun) G.cur = null;   // his Activation goes on after his mate has begun his
+  if (mate && !await beginActivation(mate)) { delete ms[0].st.lugMate; afterAction(); return false; }   // the mate of a Broken army fled
+  if (begun) G.cur = ms[0].id;
+  if (!await beginActivation(ms[0])) { if (mate && mate.alive) { mate.st.act = 1; G.cur = mate.id; } afterAction(); return false; }
+  if (mate) mate.st.act = 1;
+  const g = ++grpSeq, at = { id: c.id, x: c.x, z: c.z };
+  for (const m of ms) { delete m.st.lug; delete m.st.lugMate; undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: !m.st.walked && !m.st.jumped, grp: g, lug: at }); }
+  c.x = x; c.z = z; c.st.lugged = 1;
+  const face = Math.hypot(x - at.x, z - at.z) > .05 ? Math.atan2(x - at.x, z - at.z) : ms[0].rot;
+  for (const s of p.spots) {
+    const m = s.m; m.x = s.x; m.z = s.z; m.rot = face; m.st.moved = (m.st.walked || 0) + s.cost || .001; animPath(m, s.pts);
+    log(ms.length > 1 ? `${nm(m)} carries the Demolition Charge ${fmt(m.st.moved)} together with ${nm(m === mate ? ms[0] : mate)}.` : `${nm(m)} carries the Demolition Charge (${fmt(m.st.moved)}).`, m.side);
+  }
+  G.ver++; animPath(c, [[at.x, at.z], [x, z]]);
+  for (const s of p.spots) goldPickup(s.m, s.pts);
+  for (const m of ms) finishActivation(m);
+  afterAction(); return true;
+}
+/* everyone an explosion at c would hurt: every model within 2", friend or foe */
+const blastHits = (c, x = c.x, z = c.z) => G.models.filter(t => t.alive && t !== c && t.on == null && !hiddenM(t) && Math.hypot(t.x - x, t.z - z) - t.r - c.r <= 2 + 1e-6);
+/* it may only be set off when it hits a Siege Target or at least two enemies */
+const blastCounts = (c, x, z) => { const foes = blastHits(c, x, z).filter(t => t.side !== c.side && !isCharge(t)); return foes.some(siegeTarget) || foes.filter(t => !t.engine).length >= 2; };
+/* Detonating the Charge: once in every Fight Phase, when the Heroic Combats have been fought. True when something went off: the Combats are then paired anew */
+async function demolitions() {
+  if (G.detTurn === G.turn || G.fights.some(f => !f.done && f.hc && f.hc.length) || !alive().some(isCharge)) return false;
+  G.detTurn = G.turn; let boom = false; const was = busy;
+  for (const c of G.models.filter(m => m.alive && isCharge(m))) {
+    const m = c.alive && alive(c.side).find(o => flag(o, 'torch') && baseTouch(o, c) && !engaged(o) && !o.prone && !o.fx.transfix && !o.paralysed && !o.st.knocked);
+    if (!m || !blastCounts(c)) continue;
+    const hit = blastHits(c), foes = hit.filter(t => t.side !== c.side), own = hit.filter(t => t.side === c.side);
+    const go = isAI(c.side) ? !window.AI || !AI.detonate || AI.detonate(c)
+      : (await ask(`<h3>Detonate the Charge?</h3><p>${esc(nm(m))} may set off the Demolition Charge with a Courage Test. Every model within 2″ suffers the explosion: <b>${foes.length} ${foes.length === 1 ? 'enemy' : 'enemies'}</b> and <b>${own.length} of your own</b> (${esc(hit.map(nm).join(', '))}).</p><div class="btnrow"><button data-v="n">Not now</button><button class="seal" data-v="y">Light the fuse</button></div>`, c.side)).v === 'y';
+    if (!go) continue;
+    busy = true;
+    const groups = [];
+    if (await courage(m, 'detonate', groups)) { await goOff(c, groups); boom = true; }
+    else log(`${nm(m)} does not dare to light the Demolition Charge.`, m.side);
+    tray('Demolition Charge', groups, true); busy = was;
+  }
+  if (boom) { repairCombats(); G.ver++; refresh(); }
+  return boom;
+}
+/* the Detonation Table. Break the Walls (the army rule): two dice, and its player picks either */
+async function goOff(c, groups) {
+  const two = armyOf(c) === 'AUH';
+  await rollGate(null, c.side, 'Detonation Table', { text: '1 a dud · 2-5 D6 Wounds · 6 Titanic: 2D6 Wounds', n: two ? 2 : 1 });
+  const r = two ? [d6(), d6()] : [d6()], name = v => v === 1 ? 'Dud' : v === 6 ? 'Titanic Explosion' : 'Explosion';
+  let v = Math.max(...r);
+  if (two && name(r[0]) !== name(r[1]) && !isAI(c.side)) v = +(await ask(`<h3>Break the Walls</h3><p>Choose one of the two dice on the Detonation Table.</p><div class="btnrow col">${[...r].sort((a, b) => b - a).map((k, i) => `<button data-v="${k}"${i ? '' : ' class="seal"'}>${k}: ${name(k)}</button>`).join('')}</div>`, c.side)).v;
+  groups.push({ label: `Detonation Table${two ? ' (Break the Walls: either die)' : ''}`, side: c.side, dice: r, ok: v > 1, res: name(v) });
+  const hit = blastHits(c);
+  kill(c, v === 1 ? 'is a dud: it fizzles out' : v === 6 ? 'goes off in a titanic explosion' : 'explodes'); if (v === 1) return;
+  for (const t of hit) {
+    if (!t.alive) continue;
+    const n = v === 6 ? [d6(), d6()] : [d6()], sum = n.reduce((a, b) => a + b, 0), cav = isCav(t), pass = passOn(t);
+    groups.push({ label: `The explosion hits ${nm(t)}`, side: c.side, dice: n, ok: true, res: `${sum} Wound${sum > 1 ? 's' : ''}` });
+    for (let k = 0; k < sum && t.alive; k++) await wound(t, 'rider', null, groups, { blast: 1 });
+    if (pass) for (let k = 0; k < sum && t.alive && passOn(t); k++) await wound(t, 'pass', null, groups, { blast: 1 });
+    if (cav) for (let k = 0; k < sum && t.alive && isCav(t) && t.mount.alive; k++) await wound(t, 'mount', null, groups, { blast: 1 });
+  }
+  G.ver++;
+}
+/* a Wound on the Charge itself: it may go off (on a 6, or a 4+ when another Charge did it); without Wounds left it breaks apart */
+async function woundCharge(c, groups, opt) {
+  const list = groups || [], need = opt.blast ? 4 : 6; c.w = opt.slay ? 0 : c.w - 1;
+  await rollGate(null, other(c.side), 'The Charge is hit', { text: `${need}+: it goes off`, need });
+  const r = d6(), ok = r >= need;
+  list.push({ label: `The Demolition Charge is hit (${need}+ goes off)`, side: other(c.side), dice: [r], ok, res: ok ? 'it goes off!' : c.w > 0 ? 'nothing' : 'breaks apart' });
+  if (ok) await goOff(c, list); else if (c.w <= 0) kill(c, 'breaks apart'); else log(`The Demolition Charge is damaged (${c.w} Wound${c.w > 1 ? 's' : ''} left).`, c.side);
+  if (!groups) tray('Demolition Charge', list, true);
+}
+/* once the Combats are done, an enemy who touches it and is not in a fight may strike it. Leaving it alone is often better: whoever did nothing but Move disables it
+   in the End Phase. So the NPC only strikes it when it cannot do that */
+async function strikeCharges() {
+  const fought = foughtIds();
+  for (const c of G.models.filter(m => m.alive && isCharge(m))) for (const m of alive(other(c.side)).filter(o => !o.engine && o.on == null && baseTouch(o, c) && !engaged(o) && !o.prone && !o.fx.transfix && !o.paralysed && !o.st.knocked && !fought.has(o.id))) {
+    if (!c.alive || !m.alive) continue;
+    const need = woundNeed(S(m).s, S(c).d); if (!need) continue;
+    const idle = !m.st.shot && !m.st.shots && !m.st.cast && !m.st.powered;
+    if (isAI(m.side) ? idle : (await ask(`<h3>The Demolition Charge</h3><p>${esc(nm(m))} touches it and is not in a fight. ${idle ? 'If he leaves it alone he disables it in the End Phase, without risk. ' : ''}If he strikes it, every Wound may set it off (on a 6), and that hurts everyone within 2″.</p><div class="btnrow"><button class="seal" data-v="n">${idle ? 'Disable it' : 'Leave it alone'}</button><button data-v="y">Strike it</button></div>`, m.side)).v !== 'y') continue;
+    const groups = []; m.st.struck = 1;
+    for (let k = 0; k < S(m).a && c.alive && m.alive; k++) await woundRoll({ src: m, str: S(m).s, tgt: c, strike: 1, groups, label: `${nm(m)} strikes the Charge` });
+    tray('Fight · the Demolition Charge', groups);
   }
 }
 /* ================= War Beasts (Rules Manual 2024, p.92-97) =================

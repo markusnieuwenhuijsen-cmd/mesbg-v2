@@ -167,6 +167,18 @@ async function timeOfTheOrc() {
     sd.orcTimeUsed = 1; sd.orcTime = G.turn; log('“The time of the Orc has come!” Mordor Orcs ' + (orcTimeRange(g) === Infinity ? 'everywhere' : 'near Gothmog') + ' re-roll failed To Wound rolls this turn.', g.side); G.ver++;
   }
 }
+/* Dunlending War Cry (Army of Dunland): once per game, at the start of a Fight Phase */
+async function dunlendingWarCry() {
+  for (const t of alive().filter(o => flag(o, 'warCry') && armyOf(o) === 'DUN' && !hiddenM(o))) {
+    const sd = G.sides[t.side]; if (sd.warCryUsed) continue;
+    const men = alive(t.side).filter(o => kwHas(o, 'Dunland') && edge(o, t) <= flag(t, 'warCry') && G.fights.some(f => f[t.side].includes(o.id) || f.sup[t.side].includes(o.id)));
+    if (!men.length) continue;
+    const go = isAI(t.side) ? !!(window.AI && AI.warCry && AI.warCry(t, men))
+      : (await ask(`<h3>Dunlending War Cry</h3><p>Once per game: until the end of the turn, friendly Dunland models within 12″ of ${esc(nm(t).split(' ')[0])} have +1 To Wound in their Strikes. ${men.length} of them ${men.length > 1 ? 'are' : 'is'} fighting now.</p><div class="btnrow"><button class="seal" data-v="y">Sound the war cry</button><button data-v="n">Not yet</button></div>`, t.side)).v === 'y';
+    if (!go) continue;
+    sd.warCryUsed = 1; sd.warCry = G.turn; log('Dunlending War Cry: Dunland models near Thrydan have +1 To Wound in their Strikes this turn.', t.side); G.ver++;
+  }
+}
 /* She is always hungry (Shelob): at the start of her Activation, not Engaged, she may eat a friend within 1" to re-roll one Duel dice this turn */
 async function shelobHungry(m) {
   if (engaged(m) || m.fx.hungry) return;
@@ -1193,7 +1205,7 @@ function contactSpots(m, e, gap, pref, mode, ok) {
     const p = c.d < .02 ? { pts: [[m.x, m.z], [c.x, c.z]], cost: 0 } : findPath(m, c.x, c.z, mode, mode === 'charge' ? e : null);
     if (p.err || p.cost > budget + 1e-6) continue;
     if (endTether(m, c.x, c.z)) continue;
-    if (!best || (!pref && p.cost < best.cost)) best = { x: c.x, z: c.z, cost: p.cost, pts: p.pts, also: mode === 'charge' ? alive(e.side).filter(o => o !== e && !o.traitor && Math.hypot(c.x - o.x, c.z - o.z) - o.r - m.r < .03) : [] };
+    if (!best || (!pref && p.cost < best.cost)) best = { x: c.x, z: c.z, cost: p.cost, pts: p.pts, also: mode === 'charge' ? alive(e.side).filter(o => o !== e && !o.traitor && !o.engine && Math.hypot(c.x - o.x, c.z - o.z) - o.r - m.r < .03) : [] };
     if (pref) break;
   }
   if (spotCache.size > 300) spotCache.clear();

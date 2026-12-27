@@ -71,6 +71,11 @@ const P2D6 = t => { let n = 0; for (let a = 1; a <= 6; a++) for (let b = 1; b <=
 /* chance that 2D6 is below n (a failed test needing n+) */
 function P2D6Fail(n) { return 1 - P2D6(n); }
 function courageOdds(m) { const x = E(); if (x.courageAuto(m, 'terror')) return 1; const need = x.S(m).c - x.courageBonus(m, 'terror') - (x.isHero(m) ? Math.min(2, x.will(m)) : 0); return P2D6(need); }
+/* what an explosion of a Demolition Charge at (px, pz) is worth: the enemies it hurts less the friends. A model falls when the D6 (nearly always one of 2-6) reaches its Wounds and Fate */
+function blastValue(c, side, px = c.x, pz = c.z) {
+  const x = E();
+  return x.blastHits(c, px, pz).reduce((s, t) => s + (t.side === side ? -1 : 1) * value(t, side) * Math.max(.08, Math.min(1, (7 - t.w - t.F * .5) / 6)), 0) * .9;
+}
 function value(m, side) {
   const x = E(), u = x.U(m);
   // a War Beast, a Siege Engine and their crew are worth what their entry costs
@@ -80,7 +85,7 @@ function value(m, side) {
   else if (m.gun) pts = m.gun;   // a Windlance that a Hero brought as an option
   else if (m.engine && m.vet != null && x.G.models[m.vet]) pts = x.U(x.G.models[m.vet]).pts;
   else if (!pts && m.siegeOf != null) pts = 6;
-  else if (!pts && u.val) pts = u.val;   // the Heralds and the Vault Warden Team: their points are in the entry they come with
+  else if (!pts && u.val) pts = u.val;   // a Demolition Team and its Charge, the Heralds and the Vault Warden Team: their points are in the entry they come with
   let v = pts / 8 + (x.isCav(m) ? 1.4 : 0);
   const own = m.side === side;
   if (u.hero && !own) v *= W(side, 'heroTarget');
@@ -270,6 +275,7 @@ function posValue(m, x0, z0, side, cost) {
   let v = 0;
   const dN = en.length ? Math.min(...en.map(ed)) : 30;
   const Wm = m.gear.missile ? MISSILES[m.gear.missile] : null;
+  if (!x.isHero(m) && !m.gear.missile && en.some(o => x.isCharge(o) && ed(o) <= .06)) v += 1.4;   // it disables the Demolition Charge by standing there
   if (x.U(m).powers && !battleMage(m)) {
     // casters want enemies inside their spell ranges, but not inside charge reach
     const heroes = en.filter(e => x.isHero(e) || x.isMonster(e));
@@ -320,7 +326,7 @@ function posValue(m, x0, z0, side, cost) {
   v += W(side, 'cohesion') * Math.min(3, placed) * .25;
   if (x.canSpear(m) && fr.some(o => x.engaged(o) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1)) v += W(side, 'support') * 1.4;
   if (!x.isHero(m)) { const cap = fr.find(o => o.captain && o.wb === m.wb); if (cap && Math.hypot(cap.x - x0, cap.z - z0) - cap.r - m.r <= 6) v += W(side, 'leader') * .35; }
-  if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || 3))) v += .2;
+  if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || x.flag(o, 'standard') || 3))) v += .2;
   else if (x.kwHas(m, 'Dwarf') && fr.some(o => x.flag(o, 'duBekar') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 3)) v += .2;   // Du Bekar (Thorin)
   else if (x.G.sides[side].key === 'AT' && fr.some(o => o.uid === 'thror' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 6)) v += .2;   // Army of Thrór: he counts as a banner
   else if (x.G.sides[side].key === 'HT' && !x.isHero(m) && x.kwHas(m, 'Mirkwood') && fr.some(o => o.uid === 'thranduil' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 3)) v += .25;   // The Elves of Mirkwood, the King's Guard
@@ -371,6 +377,7 @@ function candidates(m, side) {
     const px = o.x + Math.sin(a * Math.PI / 4) * (o.r + m.r + .05), pz = o.z + Math.cos(a * Math.PI / 4) * (o.r + m.r + .05);
     if (Math.hypot(px - m.x, pz - m.z) <= budget) out.push([px, pz, 'supply']);
   }
+  for (const o of en) if (x.isCharge(o) && x.edge(m, o) <= budget) for (let a = 0; a < 8; a++) out.push([o.x + Math.sin(a * Math.PI / 4) * (o.r + m.r + .03), o.z + Math.cos(a * Math.PI / 4) * (o.r + m.r + .03)]);   // against it, to disable it
   const goal = spoilsTargets(side)[m.id];   // the nearest spots against the terrain he is to search
   if (goal != null) { const near = x.spoilsSpots(x.spoilsPieces()[goal], m.r).map(([a, b]) => [a, b, Math.hypot(a - m.x, b - m.z)]).sort((a, b) => a[2] - b[2]); if (near.length) targets.push([near[0][0], near[0][1]]); for (const [a, b, d] of near.slice(0, 10)) if (d <= budget) out.push([a, b, 'spoils']); }
   const lv = LEVELS[brain.level] || LEVELS.veteran, dense = training ? .6 : lv.cands;
@@ -626,6 +633,7 @@ async function movePhase(side) {
     await x.doCharge(pickM, pickC.e, true); await followUp(pickM, side); await pause();
     if (!pickM.st.act) pickM.st.act = 2;
   }
+  for (const c of x.alive(side).filter(x.isCharge)) { await haulCharge(c, side); await pause(); }
   // Flói names an enemy (Loremaster) once the charges are made and it shows who will be struck or shot
   for (const m of x.alive(side).filter(x.canLore)) { const t = loreChoice(m, side); if (t && await x.beginActivation(m)) { x.loremaster(m, t); await pause(); } }
   // then everyone else: heroes, fighters, spears last, archers last
@@ -730,7 +738,64 @@ async function driveChariot(c) {
 /* Skin-changer: the NPC fights as a Bear (F7-8, S8, D8, Terror, Monstrous Charge, Crushing Strength, Move 8") and stays one */
 /* the crew of a Siege Engine stay in base contact with it while it stands */
 function keepCrew(m) {
+  if (m.demo != null) return withCharge(m);
   const x = E(); if (m.gunOf != null) return keepGunner(m); if (m.siegeOf == null) return false; const e = x.G.models[m.siegeOf]; return !!(e && e.alive && x.edge(m, e) <= .1);
+}
+/* a Demolition Team stays with its Charge as long as there is one, and someone with a torch to light it */
+function withCharge(m) {
+  const x = E(), c = x.G.models[m.demo];
+  return !!(c && c.alive && x.edge(m, c) <= 8 && x.alive(m.side).some(o => x.flag(o, 'torch') && o.demo === c.id));
+}
+/* the Demolition Charge goes to where it hurts the enemy most, or at least closer to where they stand thickest: two carriers together, or one alone. Then the
+   Berserker with the torch goes to stand against it */
+async function haulCharge(c, side) {
+  const x = E(), G = x.G, foes = x.foesOf(side).filter(e => e.on == null && !e.engine);
+  const team = x.alive(side).filter(m => m.demo === c.id && !x.engaged(m)), torch = team.find(m => x.flag(m, 'torch')); if (!torch || !foes.length) return;
+  const hands = team.filter(m => m !== torch && x.lugCharges(m).includes(c)), pair = hands.filter(m => x.edge(m, c) <= .06).slice(0, 2);
+  const ms = pair.length === 2 ? pair : hands.length ? hands.slice(0, 1) : x.lugCharges(torch).includes(c) ? [torch] : [];
+  if (ms.length) {
+    // the enemy who has the most of his own around him, and is not too far off
+    const crowd = e => foes.reduce((s, o) => s + (x.edge(o, e) <= 2.5 ? value(o, side) : 0), 0), aim = foes.map(e => ({ e, v: crowd(e) - x.edge(c, e) * .35 })).reduce((a, b) => b.v > a.v ? b : a).e;
+    const far = ms.length > 1 ? x.moveBudget(ms[0]) + 1 : x.moveBudget(ms[0]) / 2 + 1, worth = (px, pz) => (x.blastCounts(c, px, pz) ? Math.max(0, blastValue(c, side, px, pz)) * 1.5 : 0) - Math.hypot(px - aim.x, pz - aim.z) * .5
+      - Math.max(0, Math.hypot(px - torch.x, pz - torch.z) - x.moveBudget(torch)) * .7;   // not further off than the torch can follow
+    const spots = [], here = worth(c.x, c.z);
+    for (const r of [1, .7, .4]) for (let k = 0; k < 24; k++) { const px = c.x + Math.sin(k * Math.PI / 12) * far * r, pz = c.z + Math.cos(k * Math.PI / 12) * far * r; spots.push({ px, pz, v: worth(px, pz) }); }
+    spots.sort((a, b) => b.v - a.v);
+    // the best place where the torch can stand against it this turn too; without one it only goes on while no enemy is near
+    const lit = p => {
+      if (ms[0] === torch) return true;
+      const all = [c, ...ms], was = all.map(o => [o.x, o.z]), d = c.r + torch.r + .02, bud = x.moveBudget(torch);
+      [c.x, c.z] = [p.px, p.pz]; for (const s of p.spots) { s.m.x = s.x; s.m.z = s.z; } G.ver++;
+      try {
+        for (let k = 0; k < 12; k++) { const px = c.x + Math.sin(k * Math.PI / 6) * d, pz = c.z + Math.cos(k * Math.PI / 6) * d; if (Math.hypot(px - torch.x, pz - torch.z) > bud) continue; const w = x.findPath(torch, px, pz, 'move'); if (!w.err && w.cost <= bud) return true; }
+        return false;
+      } finally { all.forEach((o, i) => { [o.x, o.z] = was[i]; }); G.ver++; }
+    };
+    let go = null, n = 0;
+    for (const s of spots) {
+      if (s.v <= here + .3 || n >= 20) break;
+      const p = x.lugPlan(c, ms, s.px, s.pz); if (p.err) continue; n++;
+      if (lit(Object.assign(s, p))) { go = s; break; }
+      if (!go && !foes.some(e => Math.hypot(e.x - s.px, e.z - s.pz) - e.r - c.r < 7)) go = s;
+    }
+    if (go) await x.doLug(c, ms, go.px, go.pz, true);
+  }
+  if (!c.alive || !torch.alive || x.edge(torch, c) <= .06 || (x.canActivate(torch, true) && G.cur !== torch.id) || torch.st.moved || torch.prone) return;
+  await walkTo(torch, c);
+}
+/* along the way to a place against c, as far as his Move goes */
+async function walkTo(m, c) {
+  const x = E(), bud = x.moveBudget(m), a0 = Math.atan2(m.x - c.x, m.z - c.z), d = c.r + m.r + .02; let way = null;
+  for (let k = 0; k < 12; k++) {
+    const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 6, p = x.findPath(m, c.x + Math.sin(a) * d, c.z + Math.cos(a) * d, 'move');
+    if (!p.err && (!way || p.cost < way.cost - .1)) way = p;
+  }
+  if (!way) return;
+  for (let go = Math.min(bud, way.cost); go > .5 || go === way.cost; go -= .5) {
+    let left = go / way.cost * x.polyLen(way.pts), i = 1, [px, pz] = way.pts[0];
+    for (; i < way.pts.length && left > 0; i++) { const [qx, qz] = way.pts[i], L = Math.hypot(qx - px, qz - pz), k = Math.min(1, left / (L || 1)); px += (qx - px) * k; pz += (qz - pz) * k; left -= L; }
+    const p = x.findPath(m, px, pz, 'move'); if (!p.err && p.cost <= bud + 1e-6) return x.doMove(m, px, pz, true);
+  }
 }
 /* a Hero with a Windlance of his own (Girion) stays with it while it has someone to shoot at and no enemy is near him; then he goes to lead his men */
 function keepGunner(m) {
@@ -899,7 +964,7 @@ function combatOptions(side, ours, theirs, f) {
     if (t === 'hah' && m.gear.grasper) { /* Dwalin: the extra Attack of Grasper & Keeper is worth more than +1 To Wound */ }
     else if (t === 'hah' && x.freeTwoHanded(m)) out['two' + m.id] = true; // Burly, Protect the Young: two-handed costs nothing on the Duel roll
     else if (t === 'hah' && !x.U(m).flags.bane && theirs.some(o => x.kwHas(o, x.baneOf(m)))) { }   // Aragorn's Elven dagger does D3 Wounds to an Uruk-hai: he keeps to one hand
-    else if (t === 'hah' && pWin > .62 && pW(strengthOf(m), foeD) < .5) out['two' + m.id] = true;
+    else if (t === 'hah' && pWin > .62 && (pW(strengthOf(m), foeD) < .5 || (x.flag(m, 'berserkerBlade') && theirs.length > x.S(m).a))) out['two' + m.id] = true;   // Berserker Blade: two-handed he strikes every enemy around him
     if (t === 'gimli' && pW(x.S(m).s, foeD) <= 1 / 3) out['gim' + m.id] = '2h';
     if (x.flag(m, 'unhinged') && m.st.charged && pWin >= .5) out['unh' + m.id] = true;
     // Reckless Fighter: -1 Defence, +1 Strength, when the extra Strength wounds more easily and the foes find him no easier to wound
@@ -1024,6 +1089,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     return best.a;
   },
   aimHowdah(m, b) { const x = E(), W = MISSILES[m.gear.missile] || { s: 10 }, s = m.engine ? x.U(m).engine.s : W.s; return pW(s, b.howdah.d) * 9 / b.howdah.w > pW(s, x.S(b).d) * 6 / b.w * 1.3 ? 'howdah' : 'rider'; },
+  detonate(c) { return blastValue(c, c.side) > .5; },
   siegeScatter(side, list, may) { if (may) { const t = list.filter(o => o.side !== side).sort((a, b) => value(b, side) - value(a, side))[0]; return t || null; } return list.slice().sort((a, b) => value(a, E().other(side)) - value(b, E().other(side)))[0]; },
   siegeHeads(e, t) { const x = E(); return x.alive(t.side).filter(o => x.edge(o, t) <= 3 && !x.courageAuto(o, 'heads')).length >= 3; },
   bpa(w, rendable, opts, hurlable, sups, mawable = [], webable = []) {
@@ -1157,6 +1223,8 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   /* Master of Battle after a failed roll: pay for the same Heroic Action only when it is a Heroic Move or Combat and Might is plentiful */
   masterOfBattle(g, h, phase) { const x = E(); return x.might(g) >= 2 && (h === 'Heroic Move' || (h === 'Heroic Combat' && phase === 'fight')); },
   orcTime(g, orcs) { return orcs.length >= 3; },
+  /* Dunlending War Cry: a big clash, or late in the battle with anyone fighting */
+  warCry(t, men) { return men.length >= 4 || E().G.turn >= 8; },
   /* She is always hungry: a cheap friend is eaten only when an enemy is within her reach this turn, and never when that Breaks her own army */
   shelobFeed(m, food) {
     const x = E(), sd = x.G.sides[m.side]; if (!x.foesOf(m.side).some(e => x.edge(e, m) <= x.S(m).mv)) return null;
@@ -1210,7 +1278,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
           const near = x.alive(side).filter(o => o === m || x.edge(o, m) <= 6), marching = near.some(o => dec[o.id] === 'Heroic March');
           const reach = near.filter(o => x.rallies(o) && !x.engaged(o) && (d => d > x.S(o).mv && d <= x.S(o).mv + 3)(Math.min(99, ...en.map(e => x.edge(o, e))))).length;
           if (!marching && x.might(m) >= 2 && (reach >= 2 || (near.length >= 4 && dN > x.S(m).mv * 2 + 2))) score('Heroic March', reach >= 2 ? 1.25 : 1.1);
-        } else if (dN > x.S(m).mv * 2 + 2 && (x.might(m) >= 2 || x.heroicCost(m, 'Heroic March') === 0)) score('Heroic March', 1.1);
+        } else if (!m.gear.drum && dN > x.S(m).mv * 2 + 2 && (x.might(m) >= 2 || x.heroicCost(m, 'Heroic March') === 0)) score('Heroic March', 1.1);   // a Drummer beats his drum instead: it reaches further
         if (G.priority !== side && dN <= x.moveBudget(m) + 1) { if (m.st.freeMove && opts.includes('Heroic Move')) { dec[m.id] = 'Heroic Move'; continue; } score('Heroic Move', 1.3); }
         if (x.U(m).powers && x.will(m) >= 1 && dN <= 14) score('Heroic Channelling', .9 * W(side, 'magic'));
       } else if (phase === 'shoot') {

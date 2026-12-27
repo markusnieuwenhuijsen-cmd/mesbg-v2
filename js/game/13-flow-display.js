@@ -180,6 +180,11 @@ function renderCard() {
     if (m.prone && !canActivate(m)) acts.push(`<button data-act="stand" class="seal">Stand up</button>`);
     if (m.ablaze && !m.st.moved && (!canActivate(m) || G.cur === m.id)) acts.push(`<button data-act="smother" class="seal" title="Lie down (Prone) and give up this move to put out the flames.">Put out the flames</button>`);
     if (isDrummer(m) && !m.st.moved && !canActivate(m) && liveProps().some(o => o.id === m.drumOf && !o.carried && touchProp(m, o))) acts.push(`<button data-act="carry" aria-pressed="${!!m.st.carry}" title="Carry the Drum at half Move; it is set down behind him.">${m.st.carry ? 'Carrying the Drum' : 'Carry the Drum'}</button>`);
+    for (const c of lugCharges(m)) {
+      const mates = lugMates(m, c), on = m.st.lug === c.id;
+      acts.push(`<button data-act="lug:${c.id}" aria-pressed="${on && m.st.lugMate == null}" title="He carries it alone, at half Move. Then click where the Charge must stand.">${on && m.st.lugMate == null ? 'Click where the Charge goes' : 'Carry the Charge alone'}</button>`);
+      for (const o of mates) acts.push(`<button data-act="lug:${c.id}:${o.id}" class="seal" aria-pressed="${on && m.st.lugMate === o.id}" title="Both touch it: they Activate together and carry it at their full Move. Neither can Charge this turn. Then click where the Charge must stand.">${on && m.st.lugMate === o.id ? 'Click where the Charge goes' : `Carry the Charge with the ${esc(nm(o))}`}</button>`);
+    }
     if (canWill(m)) acts.push(`<button data-act="will" title="Once per game, instead of moving: every Moria Goblin gains +2 Move this turn, and those within 6″ of him pass Courage Tests to charge a Terror model.">Durbûrz’s Will</button>`);
     if (gifted(m, 'frodo') && !m.st.light && (!canActivate(m) || G.cur === m.id)) acts.push(`<button data-act="light" title="Start his Activation: on a 3+ he counts as having cast Blinding Light. This also happens when he Moves.">Light of Eärendil</button>`);
     if (canRing(m) && !m.ringOn) acts.push(`<button data-act="ringOn" title="He becomes Invisible. At the start of each later Activation, Sauron’s Will: on a 1-2 the enemy moves him.">Put on the Ring</button>`);
@@ -249,6 +254,7 @@ async function cardAct(act, m) {
   if (act === 'will') await durburzWill(m);
   if (act === 'ringOff') await ringOff(m);
   if (act === 'carry') { m.st.carry = m.st.carry ? 0 : 1; G.ver++; refresh(); }
+  if (act.startsWith('lug:')) { aimLug(m, ...act.split(':').slice(1).map(Number)); return refresh(); }
   if (act === 'done') { if (berserkTarget(m)) return flash(`${nm(m)} ${bzWhy(m)}: he can charge an enemy, so he must.`); finishActivation(m); afterAction(); }
   if (act === 'passoff' && m.pass && canDismount(m)) { const n = passengerOff(m); setDown(n, m); undo.length = 0; log(`${nm(n)} gets down from the ${MOUNTS[m.mount.key].naam}.`, m.side); refresh(); return; }
   if (act.startsWith('gethorse:')) { const o = horseOffers(m).find(o => o.id === +act.slice(9)); if (o) { takeHorse(m, o); finishActivation(m); } refresh(); return; }

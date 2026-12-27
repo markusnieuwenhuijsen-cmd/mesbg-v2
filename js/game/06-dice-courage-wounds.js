@@ -163,11 +163,11 @@ async function askMight(m, roll, need, label) {
 function sarumanSees(m) { const s = alive('evil').find(o => o.uid === 'saruman'); return s && s !== m && canSee(m, s); }
 /* Crown of Morgul: an enemy within 6" of the Witch-king wearing it, or charging him, cannot pass Courage Tests automatically */
 const crownBlocks = (m, vs) => alive(other(m.side)).some(w => flag(w, 'crown') && (edge(w, m) <= 6 || vs === w));
-/* Bodyguard: the Hero this model guards is the General, or, if he is of another people (Eorl, for the Citadel Guard in Fields of Celebrant), the Hero of
+/* Bodyguard: the Hero this model guards is the General, or, if he is of another people (Eorl, for the Citadel Guard in Fields of Celebrant; Saruman, for the Huscarls), the Hero of
    the highest Heroic Tier who shares its Faction keyword */
 const guardedHero = m => {
-  const gen = G.models[G.sides[m.side].general], shares = o => ['Gondor', 'Rohan'].some(k => kwHas(m, k) && kwHas(o, k));
-  if (!gen || armyOf(m) !== 'FC' || shares(gen)) return gen;
+  const gen = G.models[G.sides[m.side].general], shares = o => ['Gondor', 'Rohan', 'Dunland'].some(k => kwHas(m, k) && kwHas(o, k));
+  if (!gen || (armyOf(m) !== 'FC' && !kwHas(m, 'Dunland')) || shares(gen)) return gen;
   return G.models.filter(o => o.side === m.side && isHero(o) && shares(o)).sort((a, b) => TIERS[b.tier].rank - TIERS[a.tier].rank)[0] || null;
 };
 function courageAuto(m, why, vs) {
@@ -401,6 +401,7 @@ async function woundRoll(o) {
 }
 async function wound(t, part, src, groups, opt = {}) {
   if (!t.alive) return;
+  if (isCharge(t)) return woundCharge(t, groups, opt);   // it may go off
   if (part === 'pass') { if (passOn(t)) await woundPassenger(t, src, groups, opt); return; }
   if (part === 'howdah') {
     if (!t.howdah || t.howdah.w <= 0) return;

@@ -18,7 +18,7 @@ An army is a set of units (profiles and points), a list entry, a builder preset 
    });
    ```
    - Copy a unit of the same kind and change its values. Take the numbers from Tabletop Admiral, not from memory.
-   - One entry that puts several models on the table: `group: ['uid', …]` on a Hero (the King's Champion Group; he brings them himself and they count as his followers) or `team: ['uid', 'uid']` on a warrior (the Vault Warden Team; one purchase, two models). See `js/data-khazad-dum.js`.
+   - One entry that puts several models on the table: `group: ['uid', …]` on a Hero (the King's Champion Group; he brings them himself and they count as his followers) or `team: ['uid', 'uid']` on a warrior (the Vault Warden Team; one purchase, two models). See `js/data-khazad-dum.js`. A team that also brings a Heavy Object it carries and may blow up: `charge: 'uid'` (the Demolition Team in `js/data-assault-upon-helms-deep.js`); its models know it by `m.demo`, and the one with the flag `torch` may light it.
    - A War Beast under its Commander: `warBeast: 'uid'` on the Hero (Troll Brute), or on one of his options when he may also fight on foot (Bofur's `brute`).
    - A Siege Engine: `siege: { engine, unit, crew }` on its Siege Veteran (`windlance` in `js/data-dale.js`), or `siegeUnit: 'uid'` on an option of a Hero who is its only crew (Girion), with the flag `windlanceTrained` when he has that rule.
    - Army rules that more lists share are switches in the `ARMY` entry: `familyTies`, `rallying` and `toTheKing` (js/game/04-army-specials.js).

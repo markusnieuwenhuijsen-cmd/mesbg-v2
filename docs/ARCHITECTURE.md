@@ -31,9 +31,13 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-assault-on-ravenhill.js` | Adds Assault on Ravenhill (`AR`), with Legolas, Prince of Mirkwood (`legolas_mw`), Tauriel (`tauriel`) and Bilbo, Master Burglar (`bilbo_mb`) for the other lists that have them. |
 | `js/data-survivors-of-lake-town.js` | Adds Survivors of Lake-town (`SL`), with the Lake-town Militia (`lake_militia`), their Captain, Percy and Hilda-Bianca, and the Horse options of Bard and Gandalf the Grey. |
 | `js/data-battle-of-five-armies.js` | Adds The Battle of Five Armies (`BFA`): only a list. Its Dwarves, Elves, people of Lake-town, Wizards, Eagles and Beorn are shared units. |
+| `js/data-army-of-dunland.js` | Adds the Army of Dunland (`DUN`) and the Dunlending Huscarl (`dun_huscarl`), who also joins the Army of the White Hand; the other units are in `js/data.js`. |
 | `js/data-lake-town.js` | Bard the Bowman (`bard`), Bard's Family (`bards_family`: `bain`, `sigrid`, `tilda`) and Alfrid (`alfrid`), shared by the Lake-town lists. |
 | `js/data-army-of-lake-town.js` | Adds the Army of Lake-town (`ALT`): the Master (`master_laketown`), Braga, the Guard Captain and the Lake-town Guard. |
 | `js/data-mirkwood.js` | The Elves of Mirkwood, shared by the lists that have them: Thranduil (`thranduil`) with the Great Elk, the Mirkwood Elf Captain, Warrior and Knight, the Mirkwood Ranger and the Palace Guard with their Captains; also the options of Legolas and Tauriel in those lists. |
+| `js/data-isengard.js` | The armoured Uruk-hai (Captain, Warrior, Berserker) that Muster of Isengard and Assault Upon Helm's Deep share: only units. |
+| `js/data-muster-of-isengard.js` | Adds Muster of Isengard (`MI`): only a list. |
+| `js/data-assault-upon-helms-deep.js` | Adds Assault Upon Helm's Deep (`AUH`), with the Isengard Assault Ballista (`isengard_ballista`, `uruk_ballista`, `uruk_siege_crew`) and the Demolition Team (`demo_team`: `demo_warrior`, `demo_berserker` and the Charge, `demo_charge`). |
 | `js/data-halls-of-thranduil.js` | Adds Halls of Thranduil (`HT`): only a list. |
 | `js/data-rangers-of-mirkwood.js` | Adds Rangers of Mirkwood (`RMW`): only a list. Legolas and Tauriel are in `js/data-assault-on-ravenhill.js`, the Rangers in `js/data-mirkwood.js`, the Dwarves and Bilbo in `js/data-thorins-company.js`. |
 | `js/data-cirith-ungol.js` | Adds Cirith Ungol (`CU`): only a list. Its units are in `js/data-mordor.js`. |
@@ -79,7 +83,7 @@ They were one file, `js/game.js`. Where a comment or the text below says game.js
 | `js/game/05-movement.js` | Back Away, Make Way, passengers, line of sight, path finding, defended positions. |
 | `js/game/06-dice-courage-wounds.js` | The log, dialogs, Courage, wounds and animation. |
 | `js/game/07-turn-sequence.js` | The turn, heroic actions and the start of each phase. |
-| `js/game/08-engines-beasts-eye.js` | The Great Eye, Siege Engines and War Beasts. |
+| `js/game/08-engines-beasts-eye.js` | The Great Eye, Siege Engines, the Demolition Charge and War Beasts. |
 | `js/game/09-hero-rules.js` | Special rules of Heroes, Activation, charging and dismounting. |
 | `js/game/10-group-move-magic.js` | Moving a group, and magic. |
 | `js/game/11-shooting.js` | The Shoot Phase and breath. |

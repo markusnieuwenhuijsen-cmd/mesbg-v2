@@ -41,7 +41,7 @@ test('the search box finds armies by name or by Hero, without accents', async ({
   expect(eomer.length).toBeLessThan(all);
   await expect(page.locator('#listsEvil .noarmy')).toBeVisible();
   await page.fill('#armyFind', 'saruman');
-  expect(await shown('Evil')).toEqual(['WH']);
+  expect(await shown('Evil')).toEqual(['WH', 'MI']);
   await page.fill('#armyFind', '');
   expect((await shown('Good')).length).toBe(all);
   expect(errors).toEqual([]);
