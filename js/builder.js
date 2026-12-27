@@ -237,6 +237,12 @@ const PRESETS = {
     { hero: 'saruman', opts: [], f: [['uruk_warrior', 'sh', 6], ['uruk_warrior', 'pike', 4], ['uruk_warrior', 'banner', 1]] },
     { hero: 'uruk_captain', opts: [], f: [['uruk_warrior', 'sh', 5], ['uruk_berserker', '', 3], ['uruk_warrior', 'xbow', 3]] }
   ],
+  // Army of Dunland: Huscarls behind a line of shields round their War Chief, Frída with more shields and the bowmen, and a Chieftain
+  DUN: [
+    { hero: 'thrydan', opts: [], f: [['dun_huscarl', '', 6], ['dun_war', 'sh', 8], ['dun_war', 'banner', 1]] },
+    { hero: 'frida', opts: [], f: [['dun_huscarl', '', 3], ['dun_war', 'sh', 6], ['dun_war', 'bow', 3]] },
+    { hero: 'dun_chief', opts: [], f: [['dun_war', 'sh', 2]] }
+  ],
   HAR: [
     { hero: 'war_mumak', opts: [], f: [['harad_warrior', 'sp', 6]] },
     { hero: 'harad_taskmaster', opts: [], f: [['harad_warrior', 'bow', 3], ['harad_warrior', 'sp', 3]] },
@@ -479,6 +485,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if ((key === 'DE' || key === 'ED') && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of ${UNITS[f.uid].kw.includes('Dale') ? 'a Dale' : 'an Erebor'} Hero.`);
       if (key === 'BFA' && f.uid !== 'bards_family' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of ${bfaFolk(f.uid)[1]}.`);
       if (key === 'LOM' && !unitLegal(key, w.hero, f.uid)) err.push(lomWhy(w.hero, f.uid));
+      if (f.uid === 'dun_huscarl' && !unitLegal(key, w.hero, f.uid)) err.push('Dunlending Huscarls may only join the warband of a Hero with Leader (Dunlending Huscarl).');
       if (f.uid === 'palace_guard' && !unitLegal(key, w.hero, f.uid)) err.push('Palace Guard may only join the warband of a Hero with Leader (Palace Guard).');
       if (key === 'MT' && !unitLegal(key, w.hero, f.uid)) err.push(mtWhy(w.hero, f.uid));
       if (key === 'RM' && !unitLegal(key, w.hero, f.uid)) err.push('Khazad Guard may only join Balin’s warband.');
@@ -540,6 +547,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   }
   if (key === 'RM' && !fixedGen) err.push('Reclamation of Moria must include Balin, who is always the General.');
   if (key === 'AR' && !fixedGen) err.push('Assault on Ravenhill must include Thorin, who is always the General.');
+  if (key === 'DUN' && !fixedGen) err.push('The Army of Dunland must include Thrydan Wolfsbane, who is always the General.');
   if (key === 'AOD' && !fixedGen) err.push('The Army of Dale must include Brand, King of Dale, who is always the General.');
   if (key === 'AOG' && !fixedGen) err.push('The Army of Gothmog must include Gothmog, who is always the General.');
   if (key === 'RMW' && !princeOrRanger(wbs)) err.push('Rangers of Mirkwood must include Legolas or Tauriel, who is always the General.');
@@ -661,7 +669,7 @@ const kdKing = wbs => wbs.some(w => w.hero === 'durin') ? null : wbs.find(w => w
 const BFA_FOLK = [['Elf', 'an Elf Hero'], ['Dwarf', 'a Dwarf Hero'], ['Lake-town', 'a Lake-town Hero, Gandalf or Bilbo', 'gandalf_grey', 'bilbo_mb'], ['Eagle', 'an Eagle Hero, Radagast or Beorn', 'radagast', 'beorn']];
 const bfaFolk = uid => BFA_FOLK.find(([k]) => UNITS[uid].kw.includes(k)) || [];
 const bfaLegal = (hero, uid) => { const [kw, , ...also] = bfaFolk(uid); return !!UNITS[uid].hero || UNITS[hero].kw.includes(kw) || also.includes(hero); };
-const unitLegal = (key, hero, uid) => uid === 'palace_guard' ? !!UNITS[hero].flags.leaderPalace : uid === 'bards_family' ? hero === 'bard' || (key === 'ALT' && hero === 'tauriel') : key === 'BFA' ? bfaLegal(hero, uid) : key === 'ALT' ? (UNITS[uid].hero ? hero === 'tauriel' : UNITS[hero].kw.includes('Lake-town')) : uid === 'khazad_guard' ? key === 'RM' ? hero === 'balin_moria' : hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : key === 'TC' ? (uid === 'great_eagle') === (hero === 'gwaihir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'DE' || key === 'ED' ? UNITS[uid].kw.includes('Dale') === UNITS[hero].kw.includes('Dale') : key === 'RMW' ? UNITS[hero].kw.includes('Mirkwood') : key === 'EE' ? UNITS[uid].kw.includes('Dwarf') === UNITS[hero].kw.includes('Dwarf') : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+const unitLegal = (key, hero, uid) => uid === 'palace_guard' ? !!UNITS[hero].flags.leaderPalace : uid === 'dun_huscarl' ? !!UNITS[hero].flags.leaderHuscarl : uid === 'bards_family' ? hero === 'bard' || (key === 'ALT' && hero === 'tauriel') : key === 'BFA' ? bfaLegal(hero, uid) : key === 'ALT' ? (UNITS[uid].hero ? hero === 'tauriel' : UNITS[hero].kw.includes('Lake-town')) : uid === 'khazad_guard' ? key === 'RM' ? hero === 'balin_moria' : hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : key === 'TC' ? (uid === 'great_eagle') === (hero === 'gwaihir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'DE' || key === 'ED' ? UNITS[uid].kw.includes('Dale') === UNITS[hero].kw.includes('Dale') : key === 'RMW' ? UNITS[hero].kw.includes('Mirkwood') : key === 'EE' ? UNITS[uid].kw.includes('Dwarf') === UNITS[hero].kw.includes('Dwarf') : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 const meter = (v, max) => `<span class="meter ${v > max ? 'over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i></span>`;
 /* which warband cards are open, by side and position */
 const openWb = { good: new Set(), evil: new Set() };

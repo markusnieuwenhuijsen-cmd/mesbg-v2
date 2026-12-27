@@ -70,6 +70,7 @@ const ARMY_LOOK = {
   MI: { c: '#b5b0a4', e: 'tower', g: 'Isengard' },
   LS: { c: '#a27a4a', e: 'hand', g: 'Isengard' },
   US: { c: '#8a6a3a', e: 'hand', g: 'Isengard' },
+  DUN: { c: '#a5532f', e: 'axe', g: 'Isengard' },
   DM: { c: '#c0583a', e: 'flame', g: 'Moria and the North' },
   MO: { c: '#a8644a', e: 'claw', g: 'Moria and the North' },
   GUN: { c: '#8b95a3', e: 'peak', g: 'Moria and the North' },
