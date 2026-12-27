@@ -148,15 +148,17 @@ function outnumbered(m) {
   const n = side => f[side].filter(i => G.models[i].alive).length;
   return n(other(m.side)) > n(m.side);
 }
-/* Hatred (X): +1 To Wound in Strikes against X. The Age of Men is Over: Mordor Orcs within 3" of Gothmog have Hatred (Man) */
+/* Hatred (X): +1 To Wound in Strikes against X. The Age of Men is Over: Mordor Orcs within 3" of Gothmog have Hatred (Man).
+   The Destruction of Men (Army of Gothmog) makes that 12", and The time of the Orc has come reaches the whole battlefield instead of 12" */
+const ageOfMenRange = g => armyOf(g) === 'AOG' ? 12 : 3, orcTimeRange = g => armyOf(g) === 'AOG' ? Infinity : 12;
 function hatredOf(w, t) {
   if (U(w).flags.hatred && [].concat(U(w).flags.hatred).some(k => kwHas(t, k))) return 1;   // one people or several (Kalazâl, Múrin's blade)
   if (armyOf(w) === 'EE' && kwHas(t, 'Easterling')) return 1;   // Campaign in Rhûn (Expedition to the East)
-  if (kwHas(t, 'Man') && kwHas(w, 'Mordor Orc') && alive(w.side).some(g => flag(g, 'ageOfMen') && edge(g, w) <= 3)) return 1;
+  if (kwHas(t, 'Man') && kwHas(w, 'Mordor Orc') && alive(w.side).some(g => flag(g, 'ageOfMen') && edge(g, w) <= ageOfMenRange(g))) return 1;
   return 0;
 }
 /* The time of the Orc has come: until the end of the turn, friendly Mordor Orcs within 12" of Gothmog re-roll failed To Wound rolls in Strikes */
-const orcTime = w => kwHas(w, 'Mordor Orc') && G.sides[w.side] && G.sides[w.side].orcTime === G.turn && alive(w.side).some(g => flag(g, 'timeOfOrc') && edge(g, w) <= 12);
+const orcTime = w => kwHas(w, 'Mordor Orc') && G.sides[w.side] && G.sides[w.side].orcTime === G.turn && alive(w.side).some(g => flag(g, 'timeOfOrc') && edge(g, w) <= orcTimeRange(g));
 function S(m) {
   const u = U(m); let [mv, f, sh, s, d, a, w, c, i] = u.stats;
   if (armyOf(m) === 'AR') { if (m.uid === 'legolas_mw') { f = 7; a = 3; } if (m.uid === 'kili_ch' || m.uid === 'fili_ch') a = 3; }   // Heroes of Mirkwood, The Line of Durin (Assault on Ravenhill)
