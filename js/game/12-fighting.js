@@ -140,6 +140,8 @@ function bannerFor(f, side) {
     const L = LORD_BANNERS[armyOf(b)] && LORD_BANNERS[armyOf(b)][b.uid]; if (!L) continue;
     for (const i of ids) { const o = G.models[i]; if (kwHas(o, L.kw) && o.uid !== L.not && edge(b, o) <= L.r && (o === b ? !L.others : canSee(o, b))) out.add(i); }
   }
+  // Stoic Command (Halls of Thranduil): friendly Warriors treat the General as a banner (3″, Line of Sight)
+  for (const b of alive(side).filter(b => b.general && armyOf(b) === 'HT' && !b.prone)) for (const i of ids) { const o = G.models[i]; if (!isHero(o) && edge(b, o) <= 3 && canSee(o, b)) out.add(i); }
   // Moneybags: the men he paid this turn treat the Master of Lake-town as a banner (3″, Line of Sight)
   for (const i of ids) { const o = G.models[i], b = o.st.moneybags != null ? G.models[o.st.moneybags] : null; if (b && b.alive && !b.prone && edge(b, o) <= 3 && canSee(o, b)) out.add(i); }
   // Du Bekar (Thorin, King Under the Mountain): friendly Dwarves treat him as a banner (3″, Line of Sight)
@@ -235,15 +237,17 @@ function openCombat(f) {
     if (!f.good.some(i => G.models[i].alive) || !f.evil.some(i => G.models[i].alive)) { f.done = 1; log('This fight falls away: one side is gone.'); afterAction(); return done(); }
     busy = true;
     if (['good', 'evil'].some(s => !isAI(s))) focusFight(f);
-    for (const i of f.good.concat(f.evil)) { const m = G.models[i]; if (flag(m, 'bladeMistress')) { m.st.blades = null; m.st.blades = bladeMistress(m); if (m.st.blades) log(`Blade Mistress: ${nm(m)} has ${m.st.blades} more Attack${m.st.blades > 1 ? 's' : ''} in this Combat.`, m.side); } }
+    for (const i of f.good.concat(f.evil)) { const m = G.models[i]; if (hasBlades(m)) { m.st.blades = null; m.st.blades = moreBlades(m); if (m.st.blades) log(`${flag(m, 'bladeMistress') ? 'Blade Mistress' : 'Knife Fighter'}: ${nm(m)} has ${m.st.blades} more Attack${m.st.blades > 1 ? 's' : ''} in this Combat.`, m.side); } }
+    for (const i of f.good.concat(f.evil)) { const m = G.models[i]; if (flag(m, 'bladelord') || flag(m, 'elvenkingFury')) m.st.outnum = outnumbered(m) ? 1 : 0; }   // Thranduil: as it stands when the Combat begins
     for (const i of f.good.concat(f.evil)) await dwarvenFury(G.models[i]);
     const horn = await hornOfGondor(f);
     const ms = side => f[side].map(i => G.models[i]).filter(m => m.alive);
     const optsFor = side => {
       let h = '';
       for (const m of ms(side)) {
-        const t = mType(m);
-        if (t === 'hah') h += flag(m, 'burly') ? `<label title="Burly: no -1 on the Duel roll; +1 To Wound"><input type="checkbox" name="two${m.id}"${m.gear.grasper ? '' : ' checked'}> ${esc(fnames[m.id])}: two-handed (Burly${m.gear.grasper ? '; without Grasper & Keeper: 1 Attack less' : ''})</label>`
+        const t = mType(m), glaive = glaiveFree(m, f);
+        if (glaive) h += `<label title="Elven glaive: he is not Supported, so he chooses before the Duel Roll"><select name="gla${m.id}"><option value="duel">Elven glaive: +1 Attack in the Duel Roll</option><option value="strikes">Elven glaive: +1 Attack for Strikes</option>${t === 'hah' ? '<option value="2h">Sword in two hands: -1 Duel, +1 To Wound</option>' : ''}</select> ${esc(fnames[m.id])}</label>`;
+        else if (t === 'hah') h += flag(m, 'burly') ? `<label title="Burly: no -1 on the Duel roll; +1 To Wound"><input type="checkbox" name="two${m.id}"${m.gear.grasper ? '' : ' checked'}> ${esc(fnames[m.id])}: two-handed (Burly${m.gear.grasper ? '; without Grasper & Keeper: 1 Attack less' : ''})</label>`
           : protectedYoung(m) ? `<label title="Protect the Young: no -1 on the Duel roll; +1 To Wound"><input type="checkbox" name="two${m.id}" checked> ${esc(fnames[m.id])}: two-handed (Protect the Young)</label>`
           : `<label title="-1 on the Duel roll, +1 To Wound"><input type="checkbox" name="two${m.id}"> ${esc(fnames[m.id])}: two-handed</label>`;
         if (t === 'gimli') h += `<label><select name="gim${m.id}"><option value="axes">Two axes: 3 Attacks</option><option value="2h">Two-handed axe: +1 To Wound</option></select></label>`;
@@ -276,11 +280,12 @@ function openCombat(f) {
       if (!showFor.length) await rollGate(null, 'any', 'Duel roll', { text });
       else for (const s of ['good', 'evil'].filter(s => !showFor.includes(s))) await rollGate(null, s, 'Duel roll', { text });
     }
-    const use2h = id => { const m = G.models[id], t = mType(m); return t === '2h' || m.gear.twoH || (t === 'hah' && vals['two' + id]) || (t === 'gimli' && vals['gim' + id] === '2h') || (t === 'twin' && vals['twin' + id] === 'hah'); };
+    const use2h = id => { const m = G.models[id], t = mType(m); return t === '2h' || m.gear.twoH || (t === 'hah' && (vals['two' + id] || (vals['gla' + id] === '2h' && glaiveFree(m, f)))) || (t === 'gimli' && vals['gim' + id] === '2h') || (t === 'twin' && vals['twin' + id] === 'hah'); };
+    const glaiveOf = m => !glaiveFree(m, f) || use2h(m.id) ? '' : vals['gla' + m.id] === 'strikes' ? 'strikes' : 'duel';   // Elven glaive: the extra Attack goes to the Duel Roll or to the Strikes
     const twinOf = id => vals['twin' + id] || 'three';
     const shielding = { good: !!vals.shield_good, evil: !!vals.shield_evil };
     for (const side of ['good', 'evil']) { const tw = ms(side).filter(m => mType(m) === 'twin'); if (tw.length && tw.length === ms(side).length && tw.every(m => twinOf(m.id) === 'parry')) shielding[side] = true; }
-    const D = { f, dice: { good: [], evil: [] }, use2h: {}, shielding, notes: [], done, twin: {}, cno: cannotGetOut(f), unh: {}, auto: horn, stoic: f.good.concat(f.evil).filter(i => flag(G.models[i], 'stoic') && !G.models[i].fx.transfix && wouldBeTrapped(G.models[i], f)) };
+    const D = { f, dice: { good: [], evil: [] }, use2h: {}, shielding, notes: [], done, twin: {}, glaive: {}, cno: cannotGetOut(f), unh: {}, auto: horn, stoic: f.good.concat(f.evil).filter(i => flag(G.models[i], 'stoic') && !G.models[i].fx.transfix && wouldBeTrapped(G.models[i], f)) };
     if (horn) D.notes.push('Horn of Gondor: no Duel Roll is made, Boromir wins the Combat.');
     const wall = barrierOf(f); if (wall && wall.safe) D.notes.push(`${nm(wall.d)} defends the ${wall.what}: ${nm(wall.a)} needs a 4+ for every Strike to get past it, and is the one who Backs Away.`);
     for (const side of ['good', 'evil']) for (const m of ms(side)) if (vals['reck' + m.id] && flag(m, 'reckless') && !m.fx.transfix) { m.st.reckless = 1; D.notes.push(`Reckless Fighter: ${nm(m)} drops his guard (-1 Defence, +1 Strength) for this Combat.`); log(`${nm(m)} fights recklessly (-1 Defence, +1 Strength).`, side); }
@@ -295,6 +300,7 @@ function openCombat(f) {
         if (mType(m) === 'gimli' && vals['gim' + m.id] !== '2h') a = 3;
         if (mType(m) === 'twin' && twinOf(m.id) === 'three') a = 3;
         if (!(wall && wall.safe) && cavCharging(m, ms(other(side)))) a++;   // no Extra Attack for a charge into a model defending a Barrier
+        { const gl = glaiveOf(m); if (gl) { D.glaive[m.id] = gl; if (gl === 'duel') a++; else D.notes.push(`Elven glaive: ${nm(m)} keeps his extra Attack for the Strikes.`); } }
         if (chargeBonus(m)) a++;   // a Fell Beast rider gets both this and the Cavalry charge bonus
         if (ms(other(side)).some(t => touching(m, t) && chalFoe(m, t))) a++;
         if (shielding[side]) a *= 2;
@@ -810,6 +816,7 @@ async function resolveDuel() {
     if (w.gear.sting) str++;
     if (w.st.axemen) str++;   // The King's Axemen (Dwalin)
     if (w.fx.hstrength) str = Math.min(10, str * 2);
+    str = elkStrength(w, str);   // Majestic Steed (Great Elk)
     if (w.fx.bladewrath) str = 6;
     if (flag(w, 'gauntlets')) str = 10;   // Metal Gauntlets (Catapult Troll)
     const mod = D.use2h[w.id] ? 1 : 0;
@@ -822,6 +829,7 @@ async function resolveDuel() {
     if (ud.type === 'twin' && D.twin && D.twin[w.id] === 'three') attacks = 3;
     if (!held && cavCharging(w, losers)) attacks++;
     if (chargeBonus(w)) attacks++;
+    if (D.glaive && D.glaive[w.id] === 'strikes') attacks++;   // Elven glaive
     if (losers.some(t => touching(w, t) && chalFoe(w, t))) attacks++;
     if (flag(w, 'whirl') && D.dice[win].some(d => d.mid === w.id && d.nat === 6)) { attacks *= 2; notes.push(`Whirl of Blades: ${nm(w)} rolled a natural 6 and strikes twice as often.`); log(`Whirl of Blades: ${nm(w)} strikes twice as often.`, w.side); }
     if (dwc[w.id] != null) attacks = 1;
@@ -891,6 +899,11 @@ async function resolveDuel() {
   for (const b of winners.filter(w => w.alive && armyOf(w) === 'RA' && ['beorn', 'beorn_bear'].includes(w.uid))) {
     const foes = contacts.get(b.id) || [];
     if (foes.length && foes.every(o => !o.alive && o.slayer === b.id)) { b.fury = G.turn; notes.push(`Beorn’s Fury: ${nm(b)} may declare a free Heroic Move next turn.`); log(`Beorn’s Fury: ${nm(b)} killed everyone he fought and may declare a free Heroic Move next turn.`, b.side); }
+  }
+  // Fury of the Elvenking (Thranduil): outnumbered, and he slew everyone he was Engaged with
+  for (const b of winners.filter(w => w.alive && flag(w, 'elvenkingFury') && w.st.outnum)) {
+    const foes = contacts.get(b.id) || [];
+    if (foes.length && foes.every(o => !o.alive && o.slayer === b.id)) { b.elvenking = G.turn; notes.push(`Fury of the Elvenking: ${nm(b)} may declare a free Heroic Combat next turn.`); log(`Fury of the Elvenking: ${nm(b)} slew everyone he fought and may declare a free Heroic Combat next turn.`, b.side); }
   }
   await flushThrown(groups);
   // Trapped (Rules Manual, Trapped section): once the Strikes are made, a Trapped model that is still alive is slightly separated
@@ -1115,7 +1128,7 @@ async function finalBlows(f, groups, notes) {
   }
 }
 async function finishDuel(win, why, notes, groups) {
-  if (G.duel) for (const i of G.duel.f.good.concat(G.duel.f.evil)) { const st = G.models[i].st; st.reckless = st.fury = st.furyLow = st.axemen = st.axeLow = 0; st.blades = null; }   // Reckless Fighter and Dwarven Fury last until the Combat is resolved
+  if (G.duel) for (const i of G.duel.f.good.concat(G.duel.f.evil)) { const st = G.models[i].st; st.reckless = st.fury = st.furyLow = st.axemen = st.axeLow = st.outnum = 0; st.blades = null; }   // Reckless Fighter and Dwarven Fury last until the Combat is resolved
   const D = G.duel, lose = other(win), hit = D ? D.f[lose].concat(D.f.sup[lose]).map(i => G.models[i]) : [], names = shortNames(hit);
   const fate = m => !m.alive ? '<b class="n">slain</b>' : m.lost && m.wMax > 1 ? `${m.w} Wound${m.w === 1 ? '' : 's'} left` : 'unhurt';
   const html = `<p class="verdict"><b class="${win}">${SIDE[win].naam} wins</b> <small>${esc(why)}</small></p>
@@ -1296,11 +1309,16 @@ async function hcMoveTo(m, x, z, e) {
     const foe = landedFoe(m, run); if (foe) { log(`${nm(m)} lands in the Control Zone of ${nm(foe)} and must charge.`, m.side); return hcMoveTo(m, 0, 0, foe); }
     m.st.hcWalked = 0; return hcMoveDone(m);
   }
-  m.st.hcWalked = 0; m.x = e ? p.x : x; m.z = e ? p.z : z; if (e) linkCharge(m, e, p); G.ver++; if (e) noteCharge(m, e);
+  const was = m.st.hcWalked || 0; m.st.hcWalked = 0; m.x = e ? p.x : x; m.z = e ? p.z : z; if (e) linkCharge(m, e, p); G.ver++; if (e) noteCharge(m, e);
   if (e && G.hcMove.what === 'Barge') m.st.charged = 1;
   animPath(m, p.pts); goldPickup(m, p.pts); log(`${nm(m)} ${e ? 'charges ' + nm(e) : 'moves'} after the ${G.hcMove.what === 'Barge' ? 'Barge' : 'Heroic Combat'}.`, m.side);
   if (p.tread && p.tread.length) await relentlessHits(m, p.pts, []);
   if (e) await greedTest(m);
+  if (e && await elkCharge(m, e, p.also) && G.hcMove) {   // Majestic Steed: the hit slew the enemy, so he goes on with his Move
+    m.st.hcWalked = was + p.cost; m.st.rode = 1; G.ver++;
+    if (moveBudget(m) > .05) { log(`${nm(m)} rides on: he may still move or charge another enemy (${fmt(moveBudget(m))} left).`, m.side); return afterAction(); }
+    m.st.hcWalked = 0;
+  }
   await hcMoveDone(m);
 }
 /* A free Heroic Combat to reach a friend (TTA): "Let him go or I'll have you, Longshanks!" (Sam, for Frodo) "For Théoden!" (Déorwine), Durin's Protector (Mardin) and In Defence of the King (Dwarf Shieldbearer). If the friend is

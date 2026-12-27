@@ -126,7 +126,7 @@ function statusText(m) {
   if (cried(m) && G.phase === 'move') bits.push('Piercing Cry: no charge this turn');
   if (m.arrived === G.turn && G.phase === 'move') bits.push('just risen: no charge this turn');
   if (m.st.knocked) bits.push('cannot act this turn');
-  if (m.st.stunned) bits.push('stunned: cannot Move this turn');
+  if (m.st.stunned) bits.push(m.st.stunned === 2 ? 'fled: cannot Move again this turn' : 'stunned: cannot Move this turn');
   if (m.shardsHeld) bits.push('wields the shards of Narsil: +1 To Wound');
   if (m.mad) bits.push(`Broken Mind: ${SIDE[m.mad].naam} controls him this turn; nobody can use his Might, Will or Fate`);
   if (m.traitor) bits.push('A Traitor Within: the enemy takes him for a friend, until he charges, burns supplies or Saruman is wounded');
@@ -183,6 +183,7 @@ function renderCard() {
     if (gifted(m, 'frodo') && !m.st.light && (!canActivate(m) || G.cur === m.id)) acts.push(`<button data-act="light" title="Start his Activation: on a 3+ he counts as having cast Blinding Light. This also happens when he Moves.">Light of Eärendil</button>`);
     if (canRing(m) && !m.ringOn) acts.push(`<button data-act="ringOn" title="He becomes Invisible. At the start of each later Activation, Sauron’s Will: on a 1-2 the enemy moves him.">Put on the Ring</button>`);
     if (canRing(m) && m.ringOn && !m.st.ringStuck) acts.push(`<button data-act="ringOff" title="Needs a Courage Test.">Take off the Ring</button>`);
+    if (canDragonFire(m)) acts.push(`<button data-act="dragonfire" title="Spend a Will Point, before he Moves: he causes Terror until the end of the turn.${isCav(m) ? '' : ' On foot, every enemy within 3″ that is not in combat also takes a Courage Test, or flees.'}">Do not talk to me of Dragon fire</button>`);
     if (canChangeForm(m)) acts.push(`<button data-act="form" class="seal" title="Skin-changer: the ${formName(U(m).form)} is placed in base contact; Wounds, Might, Will and Fate stay the same. He then carries on with his Activation.">Change into a ${formName(U(m).form)}</button>`);
     if (fireOK(m)) acts.push(`<button data-act="fire" class="seal" title="Once per game: while Uglúk lives, friendly models within 3″ of this objective count as two (Dominant (2)).">Get a fire going</button>`);
     if (m.pass && canDismount(m)) acts.push(`<button data-act="passoff" title="The Passenger is placed in base contact. ${m.pass.uid === 'gimli' ? 'He may Activate once Legolas has finished.' : 'He can Move no further this phase.'} ${esc(nm(m).split(',')[0])} may go on.">${esc(UNITS[m.pass.uid].name.split(' ')[0])} gets down</button>`);
@@ -252,6 +253,7 @@ async function cardAct(act, m) {
   if (act.startsWith('gethorse:')) { const o = horseOffers(m).find(o => o.id === +act.slice(9)); if (o) { takeHorse(m, o); finishActivation(m); } refresh(); return; }
   if (act === 'dismount' && canDismount(m)) { G.dismount = G.dismount === m.id ? null : m.id; G.ver++; refresh(); if (G.dismount != null) flash(`Click on which side of the ${MOUNTS[m.mount.key].naam} ${nm(m)} steps down. Press the button again to stay mounted.`); }
   if (act === 'form') await changeForm(m);
+  if (act === 'dragonfire') await dragonFire(m);
   if (act.startsWith('search:')) { if (berserkTarget(m)) return flash(`${nm(m)} ${bzWhy(m)}: he can charge an enemy, so he must.`); if (await searchTerrain(m, +act.slice(7))) afterAction(); return; }
   if (act === 'crew' && crewFor(m)) { joinCrew(m); afterAction(); }
   if (act === 'formation') selectFormation(m);
