@@ -158,6 +158,7 @@ const ageOfMenRange = g => armyOf(g) === 'AOG' ? 12 : 3, orcTimeRange = g => arm
 function hatredOf(w, t) {
   if (U(w).flags.hatred && [].concat(U(w).flags.hatred).some(k => kwHas(t, k))) return 1;   // one people or several (Kalazâl, Múrin's blade)
   if (armyOf(w) === 'RMW' && kwHas(t, 'Spider')) return 1;   // Clear the Nests (Rangers of Mirkwood)
+  if (armyOf(w) === 'MI' && kwHas(w, 'Uruk-hai') && kwHas(t, 'Man')) return 1;   // “There will be no dawn for Men” (Muster of Isengard)
   if (armyOf(w) === 'EE' && kwHas(t, 'Easterling')) return 1;   // Campaign in Rhûn (Expedition to the East)
   if (armyOf(w) === 'DUN' && kwHas(w, 'Dunland') && kwHas(t, 'Rohan')) return 1;   // "Death to the Forgoil!" (Army of Dunland)
   if (kwHas(t, 'Man') && kwHas(w, 'Mordor Orc') && alive(w.side).some(g => flag(g, 'ageOfMen') && edge(g, w) <= ageOfMenRange(g))) return 1;

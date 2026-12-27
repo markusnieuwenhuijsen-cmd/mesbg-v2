@@ -1085,7 +1085,7 @@ const ARMY = {
     ]
   },
   LS: {
-    naam: 'Lurtz’s Scouts', side: 'evil', newModels: 1,
+    naam: 'Lurtz’s Scouts', side: 'evil', newModels: 1, breakAt: .66,
     heroes: { lurtz: 'valour', ugluk: 'fortitude', mauhur: 'fortitude', scout_cap: 'fortitude', uruk_shaman: 'minor', uruk_drummer: 'independent' },
     warriors: ['uruk_scout'],
     regels: [

@@ -1024,6 +1024,10 @@ const archersThisWay = m => isLakeTown(m) && alive(m.side).some(p => flag(p, 'ar
 const standByMen = m => isLakeTown(m) && alive(m.side).some(h => flag(h, 'standByMen') && h.st.charged && !hiddenM(h) && (h === m || (!isHero(m) && edge(h, m) <= flag(h, 'standByMen') + 1e-6)));
 /* Onwards Men of Esgaroth (Lake-town Militia) */
 const onwards = m => !!flag(m, 'onwards') && alive(m.side).some(h => h !== m && isHero(h) && isLakeTown(h) && engaged(h) && edge(h, m) <= flag(m, 'onwards') + 1e-6);
+/* ================= Muster of Isengard ================= */
+/* Isengard Unleashed: in the first turn every Uruk-hai Hero may declare a Heroic March, for free, also one who has none on his profile; Uruk-hai Captains gain Heroic Strike */
+const unleashed = m => armyOf(m) === 'MI' && G.turn === 1 && isHero(m) && kwHas(m, 'Uruk-hai');
+const captainStrike = m => armyOf(m) === 'MI' && m.uid === 'uruk_captain';
 /* ================= Champions of Erebor and Erebor Reclaimed ================= */
 /* "The Dwarves, they're rallying" (`rallying` in the ARMY entry): every Infantry Hero may declare a Heroic March, and Infantry that takes part in one can still Charge */
 const rallies = m => !!(ARMY[armyOf(m)] || {}).rallying && kwHas(m, 'Infantry') && !isCav(m);

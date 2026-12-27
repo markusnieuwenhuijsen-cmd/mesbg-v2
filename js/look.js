@@ -67,6 +67,7 @@ const ARMY_LOOK = {
   RA: { c: '#9a7a55', e: 'staff', g: 'Eagles and Beornings' },
   BE: { c: '#a8703f', e: 'paw', g: 'Eagles and Beornings' },
   WH: { c: '#8d8a86', e: 'hand', g: 'Isengard' },
+  MI: { c: '#b5b0a4', e: 'tower', g: 'Isengard' },
   LS: { c: '#a27a4a', e: 'hand', g: 'Isengard' },
   US: { c: '#8a6a3a', e: 'hand', g: 'Isengard' },
   DUN: { c: '#a5532f', e: 'axe', g: 'Isengard' },
