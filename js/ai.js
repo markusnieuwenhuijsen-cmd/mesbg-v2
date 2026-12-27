@@ -77,6 +77,7 @@ function value(m, side) {
   let pts = u.pts;
   if (m.cmd != null && u.val) pts = u.val;   // Bofur's Troll Brute: Bofur has points of his own
   else if (m.cmd != null && x.G.models[m.cmd]) pts = x.U(x.G.models[m.cmd]).pts;
+  else if (m.gun) pts = m.gun;   // a Windlance that a Hero brought as an option
   else if (m.engine && m.vet != null && x.G.models[m.vet]) pts = x.U(x.G.models[m.vet]).pts;
   else if (!pts && m.siegeOf != null) pts = 6;
   else if (!pts && u.val) pts = u.val;   // the Heralds and the Vault Warden Team: their points are in the entry they come with
@@ -726,7 +727,15 @@ async function driveChariot(c) {
 }
 /* Skin-changer: the NPC fights as a Bear (F7-8, S8, D8, Terror, Monstrous Charge, Crushing Strength, Move 8") and stays one */
 /* the crew of a Siege Engine stay in base contact with it while it stands */
-function keepCrew(m) { const x = E(); if (m.siegeOf == null) return false; const e = x.G.models[m.siegeOf]; return !!(e && e.alive && x.edge(m, e) <= .1); }
+function keepCrew(m) {
+  const x = E(); if (m.gunOf != null) return keepGunner(m); if (m.siegeOf == null) return false; const e = x.G.models[m.siegeOf]; return !!(e && e.alive && x.edge(m, e) <= .1);
+}
+/* a Hero with a Windlance of his own (Girion) stays with it while it has someone to shoot at and no enemy is near him; then he goes to lead his men */
+function keepGunner(m) {
+  const x = E(), e = x.G.models[m.gunOf], foes = x.foesOf(m.side).filter(o => o.on == null && !o.engine);
+  if (!(e && e.alive && x.edge(m, e) <= .1) || foes.some(o => x.edge(o, m) <= 8)) return false;
+  return foes.some(o => { const err = x.siegeInfo(e, o).err; return !err || (x.G.turn <= 2 && err === 'a friend is in the way'); });
+}
 function wantForm(m) { const x = E(), u = x.U(m); return !!(x.flag(m, 'skinChanger') && u.form && UNITS[u.form].kw.includes('Bear')); }
 function rank(m) { const x = E(); if (x.flag(m, 'dubiousCounsel')) return -1; if (x.flag(m, 'lifeGuard')) return .5; if (x.isHero(m)) return 0; if (m.gear.missile && MISSILES[m.gear.missile].bow) return 3; if (m.gear.spear) return 2; return 1; }
 /* the throw before a charge has slain its target: charge someone else, or walk on, with the Move that is left */

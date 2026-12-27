@@ -166,6 +166,7 @@ async function doShoot(m, e, opt = {}) {
   if (gifted(m, 'legolas') && h < 6 && (only6 || h < need) && nearLorien(m)) { groups.push({ label: `Bow of the Galadhrim: ${nm(m)} re-rolls the miss`, side: m.side, dice: [h] }); h = d6(); }
   // “Tangado haid, leithio i philinn!” (Lindon): a Warrior within 3" of a friendly Hero that did not move re-rolls a failed To Hit roll
   if (h < 6 && (only6 || h < need) && G.sides[m.side].key === 'LIN' && !isHero(m) && !m.st.moved && alive(m.side).some(o => o !== m && isHero(o) && edge(o, m) <= 3)) { groups.push({ label: `${nm(m)}: “Tangado haid!” – re-roll the miss`, side: m.side, dice: [h] }); h = d6(); }
+  if (h < 6 && (only6 || h < need) && dragonBane(m, e)) { groups.push({ label: `Bring down the Dragon: ${nm(m)} re-rolls the miss`, side: m.side, dice: [h] }); h = d6(); }
   const nat = h;
   if (!only6 && h < need && h < 6) h = await askMight(by, h, Math.min(6, need), 'To Hit roll');
   const hit = nat === 6 || (!only6 && h >= need);

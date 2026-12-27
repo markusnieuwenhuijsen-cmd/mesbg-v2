@@ -92,6 +92,7 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'generalHunter' && m.uid === 'lurtz' && armyOf(m) === 'LS' ? 1
   : f === 'generalHunter' && m.general && (U(m).flags.tribalKing || (armyOf(m) === 'NUM' && U(m).unique)) ? 1   // The Line of Kings (Numenor): the Unique General gains General Hunter
   : f === 'mountain' && armyOf(m) === 'IH' ? 1   // Long March from the Iron Hills: friendly models are Mountain Dwellers
+  : f === 'fearless' && m.uid === 'girion' && armyOf(m) === 'GD' ? 1   // Girion's Last Stand (Garrison of Dale)
   : f === 'masterBattle' && armyOf(m) === 'IH' && m.uid === 'dain' ? 5   // "I've always found Thorin the more reasonable of the two..."
   : f === 'bannerRange' && armyOf(m) === 'DE' && ROYAL_BLOOD.includes(m.uid) ? 3   // Royal Bloodlines (Defenders of Erebor): friendly models treat each of the four as a banner
   : (f === 'mightyHero' || f === 'fearless') && m.uid === 'bard' && armyOf(m) === 'SL' ? 1   // Heir of Dale (Survivors of Lake-town)
@@ -159,6 +160,7 @@ function S(m) {
   if (m.fx && m.fx.smoked) f = Math.ceil(f / 2);   // Smoke Bombs: Fight halved until the End Phase (rounded up, as for the invisible halving in topF)
   if (armyOf(m) === 'COR' && m.general && m.uid === 'corsair_captain') { a = 3; w = 3; }   // The Fleetmaster (Corsair Fleets): Attacks and Wounds 3
   if (passOn(m) && m.pass.uid !== 'pippin') a = 3;   // Éowyn while Merry rides with her, Legolas while Gimli rides with him
+  if (armyOf(m) === 'GD' && u.kw.includes('Dale')) sh = Math.min(sh, 3);   // "Girion, lord of the city, rallied his bowmen" (Garrison of Dale)
   if (m.withered) s -= m.withered;   // Wither
   if (m.drained) c += m.drained;     // Drain Courage
   if (u.flags.endRace && G && G.models && G.models.some(o => o.alive && o.side !== m.side && touching(o, m) && kwHas(o, 'Man'))) f += 1;   // End the Race of Men
@@ -338,6 +340,8 @@ function buildArmies(roster) {
         const drum = opts.some(o => o && o.crewDrum);
         for (const [cu, n] of u.siege.crew) for (let k = 0; k < n; k++) makeModel(side, cu, i, cu === 'catapult_troll' && drum ? [{ id: 'drum', drum: 1 }] : [], { siegeOf: e.id });
       }
+      // a Siege Engine that a Hero brings as an option (Girion's Windlance): he is its only crew, and still leads his own warband
+      const gun = opts.find(o => o && o.siegeUnit); if (gun) cap.gunOf = makeModel(side, gun.siegeUnit, i, [], { engine: 1, vet: cap.id, gun: gun.pts }).id;
       if (u.companion) makeModel(side, u.companion, i, opts.filter(o => o && o.both), { tier: A.heroes[w.hero] });
       for (const id of u.group || []) makeModel(side, id, i, [], { tier: A.heroes[w.hero] });   // an entry that brings more models (the King's Champion Group)
       for (const f of w.f) for (let k = 0; k < f.n; k++) {
@@ -400,7 +404,7 @@ function deployWarband(side, wb) {
     {
       const ms = G.models.filter(m => m.side === side && m.wb === wb && m.on == null);
       const cx = Math.max(-19, Math.min(19, -24 + (i + .5) * 48 / wbs.length)), cz = sg * (HALF - zoneDepth() / 2 - 1);
-      const eng = ms.find(m => m.engine);
+      const eng = ms.find(m => m.engine), gunner = eng && ms.find(m => m.gunOf === eng.id);   // gunner: a Hero with a Siege Engine of his own (Windlance Trained)
       const cap = eng || ms.find(m => m.captain) || ms.find(m => m.cmd != null);   // a War Beast stands in for its Commander, a Siege Engine for its crew
       // A Captain on a big base (the Balrog) stands at the front of the zone with its warband behind it:
       // in the middle of a ring of its own warriors it would be boxed in and could not move at all.
@@ -435,7 +439,7 @@ function deployWarband(side, wb) {
       }
       place(cap, ccx, ccz);
       // the crew of a Siege Engine stand in base contact with it, beside it and behind it, ready to fire
-      if (eng) for (const m of ms.filter(m => m.siegeOf === eng.id)) for (const deg of [90, -90, 135, -135, 180, 60, -60, 110, -110, 155, -155]) {
+      if (eng) for (const m of ms.filter(m => m.siegeOf === eng.id || m === gunner)) for (const deg of [90, -90, 135, -135, 180, 60, -60, 110, -110, 155, -155]) {
         const a = eng.rot + deg * Math.PI / 180, x = ccx + Math.sin(a) * (eng.r + m.r + .02), z = ccz + Math.cos(a) * (eng.r + m.r + .02);
         if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); atGun.add(m); break; }
       }
@@ -445,9 +449,11 @@ function deployWarband(side, wb) {
         if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); atGun.add(m); break; }
       }
       let k = 0;
-      for (const m of ms) if (m !== cap && !atGun.has(m)) for (let t = 0; t < 200; t++, k++) {
-        const ring = Math.floor(Math.sqrt(k / 2)) + 1, ang = k * 2.39996, rr = big ? Math.min(cap.r + (cars.length ? 6.4 : 4.5), cap.r + .3 + ring * (cars.length ? .7 : 1.05)) : Math.min(cars.length ? 6.4 : 5.2, .9 + ring * (cars.length ? .7 : 1.05));
+      if (gunner) { ccx = gunner.x; ccz = gunner.z; }   // his warband stands round him, out of the line of fire
+      for (const m of ms) if (m !== cap && !atGun.has(m)) for (let t = 0; t < (gunner ? 600 : 200); t++, k++) {
+        const ring = Math.floor(Math.sqrt(k / 2)) + 1, ang = k * 2.39996, rr = gunner ? Math.min(5.8, .9 + ring * .8) : big ? Math.min(cap.r + (cars.length ? 6.4 : 4.5), cap.r + .3 + ring * (cars.length ? .7 : 1.05)) : Math.min(cars.length ? 6.4 : 5.2, .9 + ring * (cars.length ? .7 : 1.05));
         const x = ccx + Math.cos(ang) * rr, z = ccz + Math.sin(ang) * rr * (big ? 1 : .8);
+        if (gunner && inArc(eng, { x, z, r: m.r })) continue;
         if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); k++; break; }
       }
     }

@@ -15,3 +15,6 @@ From the project owner's MESBG pack (Tabletop Simulator collections, makers not 
 | dale_w_bow.glb | Warrior of Dale with Esgaroth bow | MESBG_Cleaned | 9b804d91 | 0 | 25 mm |
 | dale_w_banner.glb | Warrior of Dale with banner | MESBG_Cleaned | 2ab9cecf | 0 | 25 mm |
 | dale_w_horn.glb | Warrior of Dale with war horn | MESBG_Cleaned | ee1b86d0 | 0 | 25 mm |
+| windlance.glb | Windlance | MESBG_Cleaned | e97919bf | 0 | 50 mm |
+| dale_veteran.glb | Dale Siege Veteran | MESBG_Cleaned | 5f2d53c8 | 0 | 25 mm |
+| dale_crew.glb | Dale Crew | MESBG_Cleaned | b05152b4 | 145 | 25 mm |
