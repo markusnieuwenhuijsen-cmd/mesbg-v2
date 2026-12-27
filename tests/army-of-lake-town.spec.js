@@ -36,7 +36,7 @@ test('profiles, points, tiers and options', async ({ app }) => {
       untold: [...new Set(ks.flatMap(k => UNITS[k].rules.filter(x => !RULE_TEXT[x])))] };
   });
   expect(r.p).toEqual({
-    bard: '130 | 6,5,3,4,4,3,3,4,4 | 3,3,3 | Accuracy,Resolve,Strength,Strike | ',
+    bard: '130 | 6,5,3,4,4,3,3,4,4 | 3,3,3 | Accuracy,Resolve,Strength,Strike | windlance50',
     alfrid: '30 | 6,2,4,3,3,1,1,8,7 | 1,3,1 |  | ',
     bain: '0 | 6,3,4,3,3,1,2,6,7 | 1,3,2 | Strike | ', sigrid: '0 | 6,2,4,2,2,1,1,7,7 | 0,1,2 |  | ', tilda: '0 | 6,1,4,2,2,1,1,8,7 | 0,1,2 |  | ',
     bards_family: '60 | 6,3,4,3,3,1,2,6,7 | 1,3,2 |  | ',
@@ -131,6 +131,23 @@ test('Rapid Fire and Swift Shot: up to three shots while he hits, within 3″ of
   expect(await page.evaluate(async () => [await shoot(0), !ENGINE.canShoot(g('bard')), String(await shoot(2)).slice(0, 10), await shoot(1), await shoot(0), !ENGINE.canShoot(g('bard'))])).toEqual([1, true, 'Rapid Fire', 2, 3, false]);
   await setup(); await dice(page, ...[2]);   // a miss ends it
   expect(await page.evaluate(async () => [await shoot(0), !ENGINE.canShoot(g('bard'))])).toEqual([1, false]);
+});
+
+test('Bard’s own Windlance and The Black Arrow: both re-rolls and no Scatter roll, once per game', async ({ app }) => {
+  const { page, errors } = app;
+  /* Bard beside his Windlance, an Orc 23" ahead; screen puts another Orc in the way */
+  const prep = async screen => { await start(page, { good: [wb('master_laketown'), wb('bard', [], ['windlance'])] }); await page.evaluate(screen => {
+    const G = ENGINE.G, b = g('bard'), e = window.gun = G.models[b.gunOf]; b.M = 0; e.x = 30; e.z = 16; e.rot = 0; at(b, 30 + e.r + .52, 16); const t = at(g('orc_w'), 30, 40); t.w = t.wMax = 9; if (screen) at(g('orc_w', 1), 30, 34);
+    window.go = async v => { for (const m of G.models) m.st = {}; G.phase = 'shoot'; G.active = 'good'; G.sh = { sub: 'normal' }; const p = ENGINE.doShoot(gun, t); await new Promise(r => setTimeout(r, 30));
+      const q = !document.getElementById('modal').hidden && /Black Arrow/.test(document.querySelector('#modal').textContent); if (q) document.querySelector(`#modal [data-v="${v}"]`).click(); await p; return [q, t.prone ? 1 : 0, b.blackArrow || 0]; };
+  }, screen); };
+  // a miss, re-rolled into a hit, goes straight to the To Wound roll
+  await prep(); await dice(page, 1, 5, 2); expect(await page.evaluate(() => go('y'))).toEqual([true, 1, 1]); expect(await diceLeft(page)).toBe(0);
+  await dice(page, 1, 5, 2); expect((await page.evaluate(() => go('y')))[0]).toBe(false); expect(await diceLeft(page)).toBe(2);   // spent: the miss stands
+  await prep(); await dice(page, 1, 5, 2); expect(await page.evaluate(() => go('n'))).toEqual([true, 0, 0]); expect(await diceLeft(page)).toBe(2);
+  await prep(true); await dice(page, 5, 1, 5, 2); expect(await page.evaluate(() => go('y'))).toEqual([true, 1, 1]); expect(await diceLeft(page)).toBe(0);   // past the Orc in the way at the second try
+  expect(await page.evaluate(() => { const o = UNITS.bard.opts.find(o => o.id === 'windlance'); return [o.pts, o.onlyIn]; })).toEqual([50, ['ALT']]);
+  expect(errors).toEqual([]);
 });
 
 test('Dubious Counsel: each result, and Will to change the roll', async ({ app }) => {

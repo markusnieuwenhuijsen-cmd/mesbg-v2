@@ -20,6 +20,7 @@ Object.assign(UNITS, {
     look: { kind: 'man', style: 'gondor', height: 1.3 }
   }
 });
+UNITS.bard.opts.push({ id: 'windlance', naam: 'Windlance', pts: 50, siegeUnit: 'dale_windlance', onlyIn: ['ALT'] });
 UNITS.tauriel.opts.push({ id: 'elfbow', naam: 'Elf bow', pts: 5, missile: 'elfbow', onlyIn: ['ALT'] });
 Object.assign(OPEN_LISTS, { army_of_lake_town: 'ALT' });
 Object.assign(ARMY, {

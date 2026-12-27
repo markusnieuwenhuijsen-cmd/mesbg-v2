@@ -70,12 +70,17 @@ function siegeFiring(e) {
   if (carriesCatapult(e)) return [e];
   const k = engOf(e).large ? 2 : 1;
   const ok = alive(e.side).filter(o => o !== e && !o.engine && o.on == null && baseTouch(o, e) && !engaged(o) && !o.fx.transfix && !o.paralysed);
-  const rank = o => (o.siegeOf === e.id ? 0 : 10) + (engOf(e).trollLoader && o.uid === 'catapult_troll' ? -2 : 0) + (isHero(o) ? -1 : 0);
+  const rank = o => (o.siegeOf === e.id || o.gunOf === e.id ? 0 : 10) + (engOf(e).trollLoader && o.uid === 'catapult_troll' ? -2 : 0) + (isHero(o) ? -1 : 0);
   return ok.sort((a, b) => rank(a) - rank(b)).slice(0, k);
 }
+/* Windlance Trained (Girion, Bard the Bowman): m.gunOf is the Siege Engine he brought as an option. He is its only crew, but not bound to stay within 6" of it;
+   he turns it alone and without the -1 To Hit */
+const siegeTrained = o => o.siegeOf != null || o.gunOf != null;
+const ownGunner = (e, list) => list.find(o => o.gunOf === e.id && flag(o, 'windlanceTrained'));
+const turnPen = (e, crew) => e.st.rotated && !(e.st.turnedBy != null && ownGunner(e, crew) && ownGunner(e, crew).id === e.st.turnedBy) ? 1 : 0;
 /* its crew's Shoot value: the worst of those who fire it. Siege crew can work any engine of their army; anyone else counts as untrained, 6+ */
-const crewShoot = (e, crew) => Math.max(...crew.map(o => o.siegeOf != null ? S(o).sh : 6)) + (e.st.rotated ? 1 : 0);
-const vetOf = (e, crew) => crew.find(o => isHero(o) && o.siegeOf === e.id && flag(o, 'siegeVet'));
+const crewShoot = (e, crew) => Math.max(...crew.map(o => siegeTrained(o) ? S(o).sh : 6)) + turnPen(e, crew);
+const vetOf = (e, crew) => crew.find(o => isHero(o) && ((o.siegeOf === e.id && flag(o, 'siegeVet')) || o.gunOf === e.id));
 /* Rapid Fire (Gondor Avenger Bolt Thrower): D6 shots a turn, each a normal shooting attack (doShoot). Swift Reload rolls two dice and takes the highest */
 function rapidShots(e, groups) {
   const dice = e.ammo && e.ammo.swift ? [d6(), d6()] : [d6()], n = e.st.rapid = Math.max(...dice);
@@ -169,6 +174,13 @@ async function doSiegeShot(e, t) {
   // the War Catapult may hurl Severed Heads instead
   let heads = false;
   if (e.ammo && e.ammo.heads) heads = isAI(e.side) ? !!(window.AI && AI.siegeHeads && AI.siegeHeads(e, t)) : (await ask(`<h3>${esc(nm(e))}: ammunition</h3><div class="btnrow col"><button class="seal" data-v="rock">Rocks (Strength ${E.s})</button><button data-v="heads">Severed Heads: the target and every enemy within 3″ take a Courage Test or flee</button></div>`, e.side)).v === 'heads';
+  // The Black Arrow (Bard with his own Windlance): once per game, declared before the To Hit roll
+  const archer = ownGunner(e, crew); let black = false;
+  if (archer && flag(archer, 'blackArrow') && !archer.blackArrow) {
+    black = isAI(e.side) ? !window.AI || !AI.blackArrow || AI.blackArrow(archer, t)
+      : (await ask(`<h3>The Black Arrow</h3><p>Once per game ${esc(nm(archer))} may shoot the Black Arrow. Against ${esc(nm(t))} he then re-rolls a failed To Hit roll and failed In The Way Tests, and a hit does not scatter.</p><div class="btnrow"><button class="seal" data-v="n">An ordinary bolt</button><button data-v="y">Shoot the Black Arrow</button></div>`, e.side)).v === 'y';
+    if (black) { archer.blackArrow = 1; log(`${nm(archer)} shoots the Black Arrow at ${nm(t)}!`, e.side); }
+  }
   const aim = t.howdah && t.howdah.w > 0 && !heads ? await aimHowdah(e, t) : 'rider';
   busy = true;
   const groups = [];
@@ -176,13 +188,15 @@ async function doSiegeShot(e, t) {
   e.st.shots = 1; e.st.shot = 1; for (const c of crew) c.st.shot = 1;
   arrowFx(e, t);
   // the Catapult Troll shoots by itself: after any Move it only hits on a natural 6, and it turns to a target outside its arc
-  const own = carriesCatapult(e), trained = o => own || o.siegeOf != null, turned = e.st.rotated || (own && !inArc(e, t)), only6 = own && e.st.moved > 0;
+  const own = carriesCatapult(e), trained = o => own || siegeTrained(o), turned = turnPen(e, crew) || (own && !inArc(e, t)), only6 = own && e.st.moved > 0;
   if (own) { e.rot = Math.atan2(t.x - e.x, t.z - e.z); snapRot(e); }
   // To Hit with the crew's Shoot value (the worst of the firing crew; untrained crew count as 6+), 1 worse if it was turned
   let need = only6 ? 6 : Math.max(...crew.map(o => trained(o) ? S(o).sh : 6)) + (turned ? 1 : 0) + (warded(t, e.side) ? 1 : 0) + mirrorGlare(t, e.side);
   let h = d6();
   const troll = E.trollLoader && crew.some(o => o.uid === 'catapult_troll');
   if (troll && h < need && h < 6) { groups.push({ label: 'Troll Loader: re-roll the To Hit roll', side: e.side, dice: [h] }); h = d6(); }
+  if (h < need && h < 6 && crew.every(o => dragonBane(o, t))) { groups.push({ label: 'Bring down the Dragon: re-roll the To Hit roll', side: e.side, dice: [h] }); h = d6(); }
+  if (black && h < need && h < 6) { groups.push({ label: 'The Black Arrow: re-roll the To Hit roll', side: e.side, dice: [h] }); h = d6(); }
   const nat = h;
   if (vet && h < need && h < 6) h = await askMight(vet, h, Math.min(6, need), 'To Hit roll');
   const hit = nat === 6 || h >= need;
@@ -193,8 +207,11 @@ async function doSiegeShot(e, t) {
   if (await twirlRoll(e, t, groups)) { tray('Siege Engine', groups); busy = false; afterAction(); return true; }
   // a Battlefield Target: roll on the Scatter Table
   let act = t;
-  if (!siegeTarget(t)) {
-    let sc = d6(); if (vet && sc < 6) sc = await askMight(vet, sc, 6, 'Scatter roll (6 = Dead On)');
+  if (black && !siegeTarget(t)) groups.push({ label: 'The Black Arrow: Dead On, without a Scatter roll', side: e.side, dice: [], ok: true, res: nm(t) });
+  else if (!siegeTarget(t)) {
+    let sc = d6();
+    if (sc < 6 && isMonster(t) && ownGunner(e, crew)) { sc++; groups.push({ label: `Windlance Trained: +1 on the Scatter Table against a Monster`, side: e.side, dice: [] }); }
+    if (vet && sc < 6) sc = await askMight(vet, sc, 6, 'Scatter roll (6 = Dead On)');
     const rad = E.accurate ? 3 : 6;
     const near = side => G.models.filter(o => o.alive && o !== t && !hiddenM(o) && o.on == null && !siegeTarget(o) && (!side || o.side === side) && edge(o, t) <= rad && (E.arcing || canSee(e, o)));
     if (sc === 1) {
@@ -210,16 +227,17 @@ async function doSiegeShot(e, t) {
   }
   // In The Way: a Direct Shot makes the usual tests; an Arcing Shot only the Howdah above a War Beast
   let part = act === t && aim === 'howdah' ? 'howdah' : 'rider';
+  const way = () => { let r = d6(); if (r < 4 && black) { groups.push({ label: 'The Black Arrow: re-roll the In The Way Test', side: e.side, dice: [r] }); r = d6(); } else if (r < 4 && vet && vet.fx.haccuracy) { groups.push({ label: `Heroic Accuracy: ${nm(vet)} re-rolls the In The Way Test`, side: e.side, dice: [r] }); r = d6(); } return r; };
   if (!E.arcing) {
     const iw = shotInfoPlain(e, act);
-    for (const p of iw.l.pieces) { const r = d6(); const ok = r >= 4; groups.push({ label: `In The Way: ${p.label}`, side: e.side, dice: [r], ok, res: ok ? 'past it' : 'blocked' }); if (!ok) { act = null; break; } }
-    if (act) for (const o of iw.inway) { const r = d6(); const ok = r >= 4; groups.push({ label: `In The Way: ${nm(o)}`, side: e.side, dice: [r], ok, res: ok ? 'past it' : 'hit' }); if (!ok) { act = o; part = 'rider'; break; } }
+    for (const p of iw.l.pieces) { const r = way(); const ok = r >= 4; groups.push({ label: `In The Way: ${p.label}`, side: e.side, dice: [r], ok, res: ok ? 'past it' : 'blocked' }); if (!ok) { act = null; break; } }
+    if (act) for (const o of iw.inway) { const r = way(); const ok = r >= 4; groups.push({ label: `In The Way: ${nm(o)}`, side: e.side, dice: [r], ok, res: ok ? 'past it' : 'hit' }); if (!ok) { act = o; part = 'rider'; break; } }
   }
   if (act && E.arcing && part === 'rider' && act.howdah && act.howdah.w > 0) { const r = d6(), ok = r >= 4; groups.push({ label: 'In The Way: the Howdah', side: e.side, dice: [r], ok, res: ok ? 'past it' : 'the Howdah' }); if (!ok) part = 'howdah'; }
   if (!act) { log(`${nm(e)}'s shot is stopped on the way.`, e.side); tray('Siege Engine', groups); busy = false; afterAction(); return true; }
   log(`${nm(e)} hits ${part === 'howdah' ? 'the Howdah of ' : ''}${nm(act)}${act !== t ? ' (the shot scattered)' : ''}.`, e.side);
   if (flag(e, 'twirly')) { (G.twirl = twirls()).push({ turn: G.turn, x1: e.x, z1: e.z, x2: act.x, z2: act.z }); log(`The Old Twirly Whirlies: no shot of Strength 6 or lower may cross the line from the Ballista to ${nm(act)}, or aim within 3″ of it, this turn.`, e.side); }
-  const src = vet || e;
+  const src = vet || e, shooter = vet || crew[0] || e;
   if (heads) {
     // Severed Heads: no To Wound roll; the target and every enemy within 3" take a Courage Test or flee
     const hit3 = [act].concat(alive(foe).filter(o => o !== act && !o.engine && o.on == null && edge(o, act) <= 3));
@@ -228,20 +246,24 @@ async function doSiegeShot(e, t) {
   } else if (siegeTarget(act) || part === 'howdah') {
     // a Siege Target: one Wound (Wall-breaker: the best of two rolls and D3 Wounds); Flaming Ammunition re-rolls a failed roll
     const D = partD(act, part), nd = woundNeed(E.s, D);
+    const hate = armyOf(e) === 'GD' && kwHas(shooter, 'Dale') ? hatredOf(shooter, act) : 0;   // Bring down the Dragon
     let ok = false;
     if (nd) {
-      const one = () => { let v = Math.max(d6(), E.wallBreaker ? d6() : 0); if (E.bladed && v === 1) { groups.push({ label: 'Bladed Bolts: re-roll the 1 To Wound', side: e.side, dice: [1] }); v = d6(); } return v; };
+      const one = () => { let v = Math.max(d6(), E.wallBreaker ? d6() : 0); if (E.bladed && v === 1) { groups.push({ label: 'Bladed Bolts: re-roll the 1 To Wound', side: e.side, dice: [1] }); v = d6(); } return Math.min(6, v + hate); };
       const roll = async () => { let v = one(); if (vet && v < nd[0]) v = await askMight(vet, v, nd[0], 'To Wound roll'); let good = v >= nd[0]; if (good && nd[1]) { let v2 = one(); good = v2 >= nd[1]; } return { v, good }; };
       let r = await roll(); if (!r.good && e.ammo && e.ammo.flame) { groups.push({ label: 'Flaming Ammunition: re-roll the failed To Wound roll', side: e.side, dice: [r.v] }); r = await roll(); }
-      ok = r.good; groups.push({ label: `Wound S${E.s} → ${part === 'howdah' ? 'the Howdah' : nm(act)} (D${D}${E.wallBreaker ? ', Wall-breaker: best of two' : ''})`, side: e.side, dice: [r.v], ok, res: ok ? 'wound' : 'no wound' });
+      ok = r.good; groups.push({ label: `Wound S${E.s} → ${part === 'howdah' ? 'the Howdah' : nm(act)} (D${D}${E.wallBreaker ? ', Wall-breaker: best of two' : ''}${hate ? ', Hatred: +1 already added' : ''})`, side: e.side, dice: [r.v], ok, res: ok ? 'wound' : 'no wound' });
     } else groups.push({ label: `Wound S${E.s} vs D${D}`, side: 'n', dice: [], ok: false, res: 'cannot wound' });
-    if (ok) { const n = E.wallBreaker ? d3() : 1; if (n > 1) groups.push({ label: `Wall-breaker: ${n} Wounds`, side: e.side, dice: [n] }); for (let k = 0; k < n && act.alive; k++) await wound(act, part, src, groups); }
+    const scale = part === 'rider' && act === t && nat === 6 && !!flag(act, 'missingScale');   // Missing Scale (Smaug): as many Wounds as the Strength of the shot
+    if (scale && ok) groups.push({ label: `Missing Scale: ${E.s} Wounds`, side: e.side, dice: [] });
+    if (ok) { const n = scale ? E.s : E.wallBreaker ? d3() : 1; if (n > 1 && !scale) groups.push({ label: `Wall-breaker: ${n} Wounds`, side: e.side, dice: [n] }); for (let k = 0; k < n && act.alive; k++) await wound(act, part, src, groups); }
   } else {
     // a Battlefield Target is knocked Prone, and a Wound slays it outright (half its Wounds when its Defence or Wounds is 10 or more)
     const big = U(act).stats[4] >= 10 || act.wMax >= 10, cav = isCav(act);
     const piercing = E.piercing && S(act).s <= 5;
     if (!flag(act, 'immovable') && !act.engine) { knockDown(act); groups.push({ label: `${nm(act)} is knocked Prone by the shot`, side: e.side, dice: [] }); }
-    await woundRoll({ src, str: E.s, tgt: act, part: 'rider', slay: big ? 0 : 1, mult: big ? Math.floor(act.wMax / 2) : 0, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${nm(act)}` });
+    const hate = armyOf(e) === 'GD' && kwHas(shooter, 'Dale') ? hatredOf(shooter, act) : 0;   // Bring down the Dragon
+    await woundRoll({ src, str: E.s, tgt: act, mod: hate, part: 'rider', slay: big ? 0 : 1, mult: big ? Math.floor(act.wMax / 2) : 0, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${nm(act)}` });
     if (act.alive && passOn(act)) await woundRoll({ src, str: E.s, tgt: act, part: 'pass', slay: 1, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${UNITS[act.pass.uid].name}` });
     if (cav && act.alive && isCav(act)) await woundRoll({ src, str: E.s, tgt: act, part: 'mount', slay: 1, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${MOUNTS[act.mount.key].naam}` });
     if (piercing && act.alive) await flingBack(e, act, groups);
@@ -255,10 +277,10 @@ async function doSiegeShot(e, t) {
   G.ver++; busy = false; afterAction();
   return true;
 }
-/* Piercing Shot: a model of Strength 5 or less is flung D6" straight away from the engine; models it passes over suffer a
+/* Piercing Shot: a model of Strength 5 or less is flung D6" (the Windlance: D3") straight away from the engine; models it passes over suffer a
    Strength 5 hit and are knocked Prone; hitting impassable terrain or a model of Strength 6+ stops it, and both suffer a Strength 6 hit */
 async function flingBack(e, t, groups) {
-  const n = d6(), dx = (t.x - e.x) / (Math.hypot(t.x - e.x, t.z - e.z) || 1), dz = (t.z - e.z) / (Math.hypot(t.x - e.x, t.z - e.z) || 1);
+  const n = engOf(e).piercing === 'd3' ? d3() : d6(), dx = (t.x - e.x) / (Math.hypot(t.x - e.x, t.z - e.z) || 1), dz = (t.z - e.z) / (Math.hypot(t.x - e.x, t.z - e.z) || 1);
   groups.push({ label: `Piercing Shot: ${nm(t)} is flung back`, side: e.side, dice: [n], ok: true, res: n + '″' });
   const passed = new Set(); let x = t.x, z = t.z, stopBy = null, wall = '';
   for (let d = .1; d <= n + 1e-6; d += .1) {
@@ -284,24 +306,26 @@ async function flingBack(e, t, groups) {
 }
 /* moving or turning an engine: the models that started the Move Phase touching it push it, all at once, up to the Move of the slowest */
 function enginePushers(e) { return (e.st.pushers || []).map(i => G.models[i]).filter(o => o && o.alive && baseTouch(o, e) && o.st.act !== 2 && !o.st.moved && !engaged(o) && !o.prone && !o.fx.transfix && !o.paralysed && o.side === e.side); }
-function engineMoveWhy(e) {
+function engineMoveWhy(e, turnOnly) {
   if (G.phase !== 'move' || e.side !== G.active) return 'not now';
   if (U(e).flags.static) return 'it is Static';
   if (e.st.moved || e.st.rotated) return 'it has already been moved this turn';
   if (alive(other(e.side)).some(o => baseTouch(o, e))) return 'an enemy is in base contact with it';
   const ps = enginePushers(e), n = ps.reduce((t, o) => t + (isMonster(o) ? 3 : 1), 0), k = engOf(e).large ? 3 : 2;
-  if (n < k) return `it needs ${k} models that touched it at the start of the Move Phase and have not acted (Monsters count as three); it has ${n}`;
+  if (n < k && !(turnOnly && ownGunner(e, ps))) return `it needs ${k} models that touched it at the start of the Move Phase and have not acted (Monsters count as three); it has ${n}`;
   return '';
 }
 async function engineOrder(e, x, z) {
-  const why = engineMoveWhy(e); if (why) return flash(`${nm(e)}: ${why}.`);
-  const r = await ask(`<h3>${esc(nm(e))}</h3><p>Its crew push it as one: it can move up to ${fmt(Math.min(...enginePushers(e).map(o => S(o).mv)))} or just turn. A moved engine cannot shoot this turn; a turned one shoots at −1 To Hit.</p><div class="btnrow col"><button class="seal" data-v="turn">Turn it to face there</button><button data-v="move">Push it there</button><button data-v="x">Cancel</button></div>`, e.side);
+  const why = engineMoveWhy(e, true); if (why) return flash(`${nm(e)}: ${why}.`);
+  const push = !engineMoveWhy(e), own = ownGunner(e, enginePushers(e));
+  const r = await ask(`<h3>${esc(nm(e))}</h3><p>${push ? `Its crew push it as one: it can move up to ${fmt(Math.min(...enginePushers(e).map(o => S(o).mv)))} or just turn. A moved engine cannot shoot this turn; ` : ''}${own ? `${push ? 'if ' : ''}${esc(nm(own))} turns it by himself${push ? ', it shoots' : '. It then shoots'} without −1 To Hit.` : 'a turned one shoots at −1 To Hit.'}</p><div class="btnrow col"><button class="seal" data-v="turn">Turn it to face there</button>${push ? '<button data-v="move">Push it there</button>' : ''}<button data-v="x">Cancel</button></div>`, e.side);
   if (r.v === 'x') return;
   return moveEngine(e, x, z, r.v === 'turn');
 }
 async function moveEngine(e, x, z, turnOnly) {
-  const why = engineMoveWhy(e); if (why) return flash(`${nm(e)}: ${why}.`);
-  const ps = enginePushers(e), mv = Math.min(...ps.map(o => S(o).mv)), ang = Math.atan2(x - e.x, z - e.z);
+  const why = engineMoveWhy(e, turnOnly); if (why) return flash(`${nm(e)}: ${why}.`);
+  const own = turnOnly && ownGunner(e, enginePushers(e));   // he turns it by himself: nobody else spends his Activation on it
+  const ps = own ? [own] : enginePushers(e), mv = Math.min(...ps.map(o => S(o).mv)), ang = Math.atan2(x - e.x, z - e.z);
   let d = turnOnly ? 0 : Math.min(mv, Math.hypot(x - e.x, z - e.z));
   // the engine and its pushers move as one group: try the whole group k inches on, then put it back
   const dx = Math.sin(ang), dz = Math.cos(ang), grp = [e, ...ps], ok = k => {
@@ -316,9 +340,9 @@ async function moveEngine(e, x, z, turnOnly) {
   const pts = [[e.x, e.z], [e.x + dx * d, e.z + dz * d]];
   e.rot = ang;
   if (d > .05) { e.x += dx * d; e.z += dz * d; e.st.moved = d; for (const o of ps) { const p0 = [[o.x, o.z]]; o.x += dx * d; o.z += dz * d; o.rot = ang; animPath(o, p0.concat([[o.x, o.z]])); } animPath(e, pts); }
-  else { e.st.rotated = 1; snap(e); }
+  else { e.st.rotated = 1; if (own) e.st.turnedBy = own.id; snap(e); }
   for (const o of ps) { o.st.act = 2; o.st.moved = Math.max(o.st.moved || 0, d || .001); }
-  log(d > .05 ? `${ps.map(nm).join(', ')} push the ${nm(e)} ${fmt(d)}.` : `${ps.map(nm).join(', ')} turn the ${nm(e)}.`, e.side);
+  log(d > .05 ? `${ps.map(nm).join(', ')} push the ${nm(e)} ${fmt(d)}.` : `${ps.map(nm).join(', ')} ${ps.length > 1 ? 'turn' : 'turns'} the ${nm(e)}.`, e.side);
   G.ver++; afterAction();
   return true;
 }
@@ -326,7 +350,7 @@ async function moveEngine(e, x, z, turnOnly) {
 async function aiEngines(side) {
   if (!isAI(side)) return;
   for (const e of alive(side).filter(m => m.engine)) {
-    if (engineMoveWhy(e)) continue;
+    if (engineMoveWhy(e, true)) continue;
     const E = engOf(e), foes = alive(other(side)).filter(o => !o.engine && o.on == null && edge(e, o) >= E.min && edge(e, o) <= E.max);
     if (!foes.length || foes.some(o => inArc(e, o) && !siegeInfo(e, o).err)) continue;
     // towards the target that brings the most enemies it could then shoot into its arc; the nearest enemy when it can shoot nobody
