@@ -141,6 +141,12 @@ FIGS.catapult = m => {
   g.scale.setScalar(.95);
   return g;
 };
+FIGS.bombBarrel = () => {   // the Demolition Charge, while its sculpted model loads: a spiked iron ball
+  const g = new THREE.Group(), ir = BLACKIRON();
+  g.add(part(G3.sph(.36, 14, 10), ir, 0, .42, 0));
+  for (let i = 0; i < 6; i++) g.add(part(G3.cone(.05, .16, 5), ir, Math.sin(i * Math.PI / 3) * .4, .42, Math.cos(i * Math.PI / 3) * .4, 0, 0, 0));
+  return g;
+};
 FIGS.siegeBow = m => {
   // the Mordor Siege Bow: a huge iron-limbed bow on a squat wooden stock and trestle, loaded with a barbed bolt
   const g = new THREE.Group();

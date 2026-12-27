@@ -29,6 +29,7 @@ async function startFightPhase() {
   for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Challenge') await issueChallenge(G.models[id]);
   for (const m of alive()) { const bk = bondKiller(m); if (bk) await issueChallenge(m, bk); }   // Unbreakable Bond: a free Challenge against the slayer of the brother
   for (const m of alive()) if (flag(m, 'ironskin') && !m.fx.hdefence && G.fights.some(f => f[m.side].includes(m.id) && f[other(m.side)].some(i => isHero(G.models[i])))) { m.fx.hdefence = 1; log(`${nm(m)}: Ironskin – a free Heroic Defence.`, m.side); }
+  await demolitions();
   if (!G.fights.length) log('No fights this turn.');
   refresh();
 }
@@ -235,6 +236,7 @@ function openCombat(f) {
     if (questionOpen()) { flash(ANSWER_FIRST); return done(); }
     const hcLeft = G.fights.filter(x => !x.done && x.hc && x.hc.length);
     if (hcLeft.length && !(f.hc && f.hc.length)) { flash(`Resolve the Heroic Combat fight${hcLeft.length > 1 ? 's' : ''} first (the red marker${hcLeft.length > 1 ? 's' : ''} with !).`); return done(); }
+    if (!(f.hc && f.hc.length) && await demolitions()) { afterAction(); return done(); }   // the Combats have been paired anew: choose one of them
     // Heroic Strike (Rules Manual, Heroic Strike section): the D3 is rolled at the start of the first Combat the Hero is involved in this Fight Phase
     { const F = fightMembers(f); for (const m of F.good.concat(F.evil)) if (m.fx.hstrikeDue) { await rollGate(null, m.side, 'Heroic Strike', { text: `${nm(m)} adds a D3 to his Fight` }); const r = d3(); m.fx.hstrikeDue = 0; m.fx.hstrike = r; log(`${nm(m)}: Heroic Strike +${r} Fight.`, m.side); } }
     if (!f.good.some(i => G.models[i].alive) || !f.evil.some(i => G.models[i].alive)) { f.done = 1; log('This fight falls away: one side is gone.'); afterAction(); return done(); }
@@ -1435,6 +1437,11 @@ async function endHcMove() {
   if (J) { G.hcMove = null; if (G.models[J.id].alive && G.models[J.to].alive && await letHimGo(G.models[J.id], J.to, 1)) return; }
   const again = G.hcMove && G.hcMove.what === 'Barge' ? G.hcMove.all : [];
   G.hcMove = null;
+  repairCombats(again);
+  refresh();
+}
+/* the Combats as the models stand now. Who has fought stays done, except again: after a Barge they fight once more */
+function repairCombats(again = []) {
   const doneIds = new Set(G.fights.filter(f => f.done).flatMap(f => f.good.concat(f.evil)).filter(i => !again.includes(i))), prevDone = G.fights.filter(f => f.done);
   const due = G.fights.filter(f => !f.done && f.hc && f.hc.length);
   pairCombats();
@@ -1445,12 +1452,13 @@ async function endHcMove() {
   }
   for (const f of G.fights) if (f.good.concat(f.evil).every(i => doneIds.has(i))) f.done = 1;
   G.fights = prevDone.concat(G.fights.filter(f => !f.done)).map((f, i) => Object.assign(f, { k: i }));
-  refresh();
 }
 async function nextFight() {
   if (G.hcMove) return endHcMove();
   if (G.fights.some(f => !f.done)) return flash('Resolve all fights first.');
+  if (await demolitions() && G.fights.some(f => !f.done)) return refresh();
   await attackProps();
+  await strikeCharges();
   await endPhase();
 }
 async function endPhase() {
