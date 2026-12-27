@@ -87,6 +87,10 @@ const PRESETS = {
   AR: [
     { hero: 'thorin_king', opts: [], f: [['dwalin_ch', '', 1], ['fili_ch', '', 1], ['kili_ch', '', 1], ['legolas_mw', 'orcrist', 1]] }
   ],
+  RMW: [
+    { hero: 'legolas_mw', opts: ['cloak'], f: [['mirkwood_ranger', '', 11]] },
+    { hero: 'tauriel', opts: ['elfbow'], f: [['mirkwood_ranger', '', 10]] }
+  ],
   SL: [
     { hero: 'bard', opts: ['armhorse'], f: [['bards_family', '', 1], ['lake_militia', 'lsh', 8], ['lake_militia', 'sp', 4]] },
     { hero: 'militia_captain', opts: [], f: [['lake_militia', 'lsh', 6], ['lake_militia', 'sp', 6]] },
@@ -406,6 +410,8 @@ const optOf = (uid, id) => UNITS[uid].opts.find(o => o.id === id);
 /* some options are only available in certain army lists (Tabletop Admiral: availableIn) */
 const heroPts = w => UNITS[w.hero].pts + w.opts.reduce((s, id) => s + (optOf(w.hero, id) || { pts: 0 }).pts, 0);
 const folPts = f => (UNITS[f.uid].pts + (f.opt ? optOf(f.uid, f.opt).pts : 0)) * f.n;
+/* the General of Rangers of Mirkwood: Legolas, or Tauriel when he is not there */
+const princeOrRanger = wbs => wbs.find(w => w.hero === 'legolas_mw') || wbs.find(w => w.hero === 'tauriel') || null;
 function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   const key = lists[side], A = ARMY[key], wbs = sides[side];
   const err = [], warn = [];
@@ -439,8 +445,9 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (o && !gearChoices(f.uid, key, w.hero).includes(o)) err.push(`${fu.name} cannot take ${o.naam} ${o.withHero ? 'outside the warband of ' + hName(o.withHero) : 'in ' + A.naam}.`);
       const mis = (o && o.missile) || fu.missile;
       // Rivendell: with Elrond in the army, Rivendell Knights do not count towards the Bow Limit
+      // Rangers of Mirkwood (TTA Composition): Mirkwood Rangers do not count towards the Bow Limit
       // Kingdom of Rohan, Riders of Éomer and Riders of Théoden (TTA Composition): Riders of Rohan do not count towards the Bow Limit
-      if (mis && MISSILES[mis].bow && !fu.hero && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond')) && !(['KR', 'RE', 'RT', 'RH', 'RO'].includes(key) && f.uid === 'rider_rohan')) bows += f.n;
+      if (mis && MISSILES[mis].bow && !fu.hero && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond')) && !(['KR', 'RE', 'RT', 'RH', 'RO'].includes(key) && f.uid === 'rider_rohan') && !(key === 'RMW' && f.uid === 'mirkwood_ranger')) bows += f.n;
       if (!fu.hero && [o && o.missile, o && o.missile2, ['AT', 'ED'].includes(key) && fu.missile].some(k => k && MISSILES[k].thrown)) throws += f.n;   // a Grim Hammer always carries throwing weapons
       if (fu.cavalry) cav += f.n;
       if (fu.flags.eagle) eagles += f.n;
@@ -457,6 +464,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (f.uid === 'bards_family' && !unitLegal(key, w.hero, f.uid)) err.push(`Bard’s Family may only join the warband of Bard${key === 'ALT' ? ' or Tauriel' : ''}.`);
       if (f.uid === 'bards_family' && !wbs.some(x => x.hero === 'bard')) err.push('Bard’s Family may only be taken together with Bard.');
       if (key === 'ALT' && f.uid !== 'bards_family' && !unitLegal(key, w.hero, f.uid)) err.push(fu.hero ? `${fu.name} may only join Tauriel’s warband, or lead his own.` : `${fu.name} may only join the warband of a Lake-town Hero.`);
+      if (key === 'RMW' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of a Mirkwood Hero.`);
       if (key === 'EE' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of a ${UNITS[f.uid].kw.includes('Dwarf') ? 'Dwarf' : 'Gondor'} Hero.`);
       if ((key === 'DE' || key === 'ED') && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of ${UNITS[f.uid].kw.includes('Dale') ? 'a Dale' : 'an Erebor'} Hero.`);
       if (key === 'BFA' && f.uid !== 'bards_family' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of ${bfaFolk(f.uid)[1]}.`);
@@ -523,6 +531,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   if (key === 'RM' && !fixedGen) err.push('Reclamation of Moria must include Balin, who is always the General.');
   if (key === 'AR' && !fixedGen) err.push('Assault on Ravenhill must include Thorin, who is always the General.');
   if (key === 'AOD' && !fixedGen) err.push('The Army of Dale must include Brand, King of Dale, who is always the General.');
+  if (key === 'RMW' && !princeOrRanger(wbs)) err.push('Rangers of Mirkwood must include Legolas or Tauriel, who is always the General.');
   if (key === 'SL' && !fixedGen) err.push('Survivors of Lake-town must include Bard the Bowman, who is always the General.');
   if (key === 'IH' && !fixedGen) err.push('The Iron Hills must include Dáin Ironfoot, who is always the General.');
   if (key === 'EE' && wbs.length && !wbs.some(w => UNITS[w.hero].unique)) err.push('Expedition to the East must include a unique Hero (Múrin, Drár or Cirion) as its General.');
@@ -548,6 +557,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   if (key === 'FI') gen = wbs.find(w => w.hero === 'theodred');
   if (key === 'LS') gen = wbs.find(w => w.hero === 'lurtz');
   if (key === 'US') gen = wbs.find(w => w.hero === 'ugluk');
+  if (key === 'RMW') gen = princeOrRanger(wbs);
   if (key === 'EE') gen = wbs.find(w => UNITS[w.hero].unique) || null;
   if (fixedGen) gen = fixedGen;
   if (key === 'KD') gen = kdKing(wbs);   // a Dwarf King who leads Khazad Guard has to be the General
@@ -639,7 +649,7 @@ const kdKing = wbs => wbs.some(w => w.hero === 'durin') ? null : wbs.find(w => w
 const BFA_FOLK = [['Elf', 'an Elf Hero'], ['Dwarf', 'a Dwarf Hero'], ['Lake-town', 'a Lake-town Hero, Gandalf or Bilbo', 'gandalf_grey', 'bilbo_mb'], ['Eagle', 'an Eagle Hero, Radagast or Beorn', 'radagast', 'beorn']];
 const bfaFolk = uid => BFA_FOLK.find(([k]) => UNITS[uid].kw.includes(k)) || [];
 const bfaLegal = (hero, uid) => { const [kw, , ...also] = bfaFolk(uid); return !!UNITS[uid].hero || UNITS[hero].kw.includes(kw) || also.includes(hero); };
-const unitLegal = (key, hero, uid) => uid === 'palace_guard' ? !!UNITS[hero].flags.leaderPalace : uid === 'bards_family' ? hero === 'bard' || (key === 'ALT' && hero === 'tauriel') : key === 'BFA' ? bfaLegal(hero, uid) : key === 'ALT' ? (UNITS[uid].hero ? hero === 'tauriel' : UNITS[hero].kw.includes('Lake-town')) : uid === 'khazad_guard' ? key === 'RM' ? hero === 'balin_moria' : hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : key === 'TC' ? (uid === 'great_eagle') === (hero === 'gwaihir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'DE' || key === 'ED' ? UNITS[uid].kw.includes('Dale') === UNITS[hero].kw.includes('Dale') : key === 'EE' ? UNITS[uid].kw.includes('Dwarf') === UNITS[hero].kw.includes('Dwarf') : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+const unitLegal = (key, hero, uid) => uid === 'palace_guard' ? !!UNITS[hero].flags.leaderPalace : uid === 'bards_family' ? hero === 'bard' || (key === 'ALT' && hero === 'tauriel') : key === 'BFA' ? bfaLegal(hero, uid) : key === 'ALT' ? (UNITS[uid].hero ? hero === 'tauriel' : UNITS[hero].kw.includes('Lake-town')) : uid === 'khazad_guard' ? key === 'RM' ? hero === 'balin_moria' : hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : key === 'TC' ? (uid === 'great_eagle') === (hero === 'gwaihir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'DE' || key === 'ED' ? UNITS[uid].kw.includes('Dale') === UNITS[hero].kw.includes('Dale') : key === 'RMW' ? UNITS[hero].kw.includes('Mirkwood') : key === 'EE' ? UNITS[uid].kw.includes('Dwarf') === UNITS[hero].kw.includes('Dwarf') : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 const meter = (v, max) => `<span class="meter ${v > max ? 'over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i></span>`;
 /* which warband cards are open, by side and position */
 const openWb = { good: new Set(), evil: new Set() };

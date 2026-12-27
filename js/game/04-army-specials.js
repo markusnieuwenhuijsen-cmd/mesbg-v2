@@ -840,10 +840,11 @@ function kingsProtector(m) {
   return alive(m.side).find(o => o.uid === 'thorin_king' && engaged(o) && edge(o, m) <= 6 + 1e-6) || null;
 }
 /* Blade Mistress (Tauriel) and Knife Fighter (Mirkwood Rangers; at most 3): while the model is outnumbered, one more Attack for each enemy it is Engaged with after
-   the first. m.st.blades holds the bonus from the start of the Combat until its end, also when one of those enemies falls */
+   the first. m.st.blades holds the bonus from the start of the Combat until its end, also when one of those enemies falls.
+   st.noKnives: an Elf of Rangers of Mirkwood who chose Shielding this turn (Knife Mastery) */
 const hasBlades = m => !!(flag(m, 'bladeMistress') || flag(m, 'knifeFighter'));
 const moreBlades = m => {
-  if (!G || G.phase !== 'fight' || !hasBlades(m)) return 0; if (m.st.blades != null) return m.st.blades; if (!outnumbered(m)) return 0;
+  if (!G || G.phase !== 'fight' || !hasBlades(m) || m.st.noKnives) return 0; if (m.st.blades != null) return m.st.blades; if (!outnumbered(m)) return 0;
   const n = Math.max(0, alive(other(m.side)).filter(o => touching(o, m)).length - 1); return flag(m, 'bladeMistress') ? n : Math.min(3, n);
 };
 /* ---------- The Elves of Mirkwood ---------- */
@@ -913,8 +914,8 @@ async function fleeFrom(t, m) {
   t.st.moved = (t.st.moved || 0) + to.d; t.st.stunned = 2; G.ver++; animPath(t, [from, [t.x, t.z]]);
   log(`${nm(t)} flees ${fmt(to.d)} from ${nm(m)} and cannot Move again this turn.`, t.side);
 }
-/* Vengeful Fury (Tauriel): the Kili of her army has been removed as a casualty */
-const kiliLost = m => U(m).flags.vengefulFury && G && G.models ? G.models.find(o => o.side === m.side && (o.uid === 'kili_ch' || o.uid === 'kili') && !o.alive && !o.reserve && !hiddenM(o)) || null : null;
+/* Vengeful Fury (Tauriel): the Kili of her army has been removed as a casualty. It does not apply in Rangers of Mirkwood */
+const kiliLost = m => U(m).flags.vengefulFury && G && G.models && armyOf(m) !== 'RMW' ? G.models.find(o => o.side === m.side && (o.uid === 'kili_ch' || o.uid === 'kili') && !o.alive && !o.reserve && !hiddenM(o)) || null : null;
 /* The Line of Durin: a living Thorin counts as a banner for Victory Points */
 const thorinBanner = side => G.sides[side].key === 'AR' && alive(side).some(m => m.uid === 'thorin_king') ? 1 : 0;
 /* ================= The people of Lake-town ================= */
@@ -963,8 +964,10 @@ async function dubiousCounsel(m) {
 const masterNear = m => alive(m.side).find(o => flag(o, 'moneybags') && !hiddenM(o) && will(o) > 0 && edge(o, m) <= 6 + 1e-6 && canSee(m, o)) || null;
 const GUARDS = ['braga', 'guard_captain', 'laketown_guard'];
 const guardOfBraga = m => flag(m, 'hasPrice') && alive(m.side).some(o => flag(o, 'guardCaptain') && will(o) > 0 && edge(o, m) <= 3 + 1e-6);
+/* "If you think I'm giving you a weapon Dwarf, you are sorely mistaken" (Rangers of Mirkwood): Elves and Dwarves gain nothing from each other's Heroic Actions, nor (heroicFor) Stand Fast! */
+const mistrust = (h, o) => armyOf(o) === 'RMW' && h.side === o.side && ((kwHas(h, 'Elf') && kwHas(o, 'Dwarf')) || (kwHas(h, 'Dwarf') && kwHas(o, 'Elf')));
 /* Air of Self-importance (Army of Lake-town): these three take no part in a Heroic Action of Bard or his Family */
-const snubs = (h, o) => armyOf(o) === 'ALT' && ['master_laketown', 'alfrid', 'braga'].includes(o.uid) && ['bard', 'bain', 'sigrid', 'tilda'].includes(h.uid);
+const snubs = (h, o) => mistrust(h, o) || armyOf(o) === 'ALT' && ['master_laketown', 'alfrid', 'braga'].includes(o.uid) && ['bard', 'bain', 'sigrid', 'tilda'].includes(h.uid);
 /* Stubborn to a Fault and "I Shall Protect You" (Army of Lake-town) */
 const stubborn = m => armyOf(m) === 'ALT' && kwHas(m, 'Dwarf');
 const protects = m => armyOf(m) === 'ALT' && m.uid === 'tauriel' && alive(m.side).some(o => kwHas(o, 'Dwarf') && engaged(o) && edge(o, m) <= 3 + 1e-6);

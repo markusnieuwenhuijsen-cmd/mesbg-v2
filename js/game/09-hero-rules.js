@@ -496,6 +496,7 @@ async function uglukStart(m) {
 /* Leader of the Beornings (Grimbeorn) and Berserk (Beorn the Bear): who may gain from Hero h's Heroic Actions and Stand Fast! */
 function heroicFor(h, o, standFast) {
   if (h === o) return true;
+  if (mistrust(h, o)) return false;   // Elves and Dwarves in Rangers of Mirkwood, Stand Fast! included
   if (!standFast && snubs(h, o)) return false;   // Air of Self-importance; Stand Fast! is not a Heroic Action
   // War Beasts: only their own Commander's Heroic Move or March affects them, and his With Me! or At the Double! affects only them
   if (flag(o, 'warBeast')) return o.cmd === h.id;
