@@ -100,6 +100,8 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'masterBattle' && armyOf(m) === 'IH' && m.uid === 'dain' ? 5   // "I've always found Thorin the more reasonable of the two..."
   : f === 'bannerRange' && armyOf(m) === 'DE' && ROYAL_BLOOD.includes(m.uid) ? 3   // Royal Bloodlines (Defenders of Erebor): friendly models treat each of the four as a banner
   : (f === 'mightyHero' || f === 'fearless') && m.uid === 'bard' && armyOf(m) === 'SL' ? 1   // Heir of Dale (Survivors of Lake-town)
+  : f === 'knifeFighter' && m.uid === 'legolas_mw' && armyOf(m) === 'RMW' ? 1   // The Prince of Mirkwood (Rangers of Mirkwood)
+  : f === 'knifeShield' && armyOf(m) === 'RMW' && kwHas(m, 'Elf') ? 1   // Knife Mastery (Rangers of Mirkwood): Elves may use Shielding
   : f === 'bannerRange' && armyOf(m) === 'AR' && m.uid === 'thorin_king' ? 6   // The Line of Durin (Assault on Ravenhill)
   : f === 'terror' && U(m).flags.dragonFire && m.st && m.st.dragonFire ? 1   // Do not talk to me of Dragon fire (Thranduil)
   : f === 'terror' && U(m).flags.fearsomeCharge && m.st && m.st.charged ? 1   // Fearsome Charge (Dáin)
@@ -154,6 +156,7 @@ function outnumbered(m) {
 const ageOfMenRange = g => armyOf(g) === 'AOG' ? 12 : 3, orcTimeRange = g => armyOf(g) === 'AOG' ? Infinity : 12;
 function hatredOf(w, t) {
   if (U(w).flags.hatred && [].concat(U(w).flags.hatred).some(k => kwHas(t, k))) return 1;   // one people or several (Kalazâl, Múrin's blade)
+  if (armyOf(w) === 'RMW' && kwHas(t, 'Spider')) return 1;   // Clear the Nests (Rangers of Mirkwood)
   if (armyOf(w) === 'EE' && kwHas(t, 'Easterling')) return 1;   // Campaign in Rhûn (Expedition to the East)
   if (kwHas(t, 'Man') && kwHas(w, 'Mordor Orc') && alive(w.side).some(g => flag(g, 'ageOfMen') && edge(g, w) <= ageOfMenRange(g))) return 1;
   return 0;

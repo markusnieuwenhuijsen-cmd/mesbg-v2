@@ -110,7 +110,7 @@ function aimShield(m, on) {
   if (!on && m.gear.missile === 'shieldthrow') { m.gear.missile = m.gear.missileKeep; delete m.gear.missileKeep; }
   G.ver++;
 }
-const canShieldWith = m => hasShield(m) || m.gear.woodSpear || (flag(m, 'pikeShield') && m.gear.pike) || flag(m, 'shieldBlades') || flag(m, 'defendWhiteCity');   // Shield of Blades (Dragon Knight); Defend the White City! (Irolas, shields without a shield)   // Shield of Blades (Dragon Knight)
+const canShieldWith = m => hasShield(m) || m.gear.woodSpear || (flag(m, 'pikeShield') && m.gear.pike) || flag(m, 'shieldBlades') || (flag(m, 'knifeShield') && !m.st.knivesOut) || flag(m, 'defendWhiteCity');   // Shield of Blades (Dragon Knight); Defend the White City! (Irolas, shields without a shield)   // Shield of Blades (Dragon Knight)
 /* Heroes whom the models of their people treat as a banner, per army: the keyword and the range */
 const LORD_BANNERS = { AT: { thror: { kw: 'Erebor', r: 6 } }, ED: { thror: { kw: 'Erebor', r: 3 }, girion: { kw: 'Dale', r: 3 } }, SL: { bard: { kw: 'Lake-town', r: 6, others: 1, not: 'alfrid' } } };
 /* Banners (Rules Manual p.80): a friendly model within range of a standing banner, with Line of Sight to it, that is in
@@ -287,6 +287,8 @@ function openCombat(f) {
     const twinOf = id => vals['twin' + id] || 'three';
     const shielding = { good: !!vals.shield_good, evil: !!vals.shield_evil };
     for (const side of ['good', 'evil']) { const tw = ms(side).filter(m => mType(m) === 'twin'); if (tw.length && tw.length === ms(side).length && tw.every(m => twinOf(m.id) === 'parry')) shielding[side] = true; }
+    // Knife Mastery (Rangers of Mirkwood): an Elf who Shields has no Knife Fighter or Blade Mistress this turn; one who has used that bonus no longer Shields this turn
+    for (const side of ['good', 'evil']) for (const m of ms(side)) if (flag(m, 'knifeShield')) { if (shielding[side]) { m.st.noKnives = 1; m.st.blades = 0; } else if (m.st.blades) m.st.knivesOut = 1; }
     const D = { f, dice: { good: [], evil: [] }, use2h: {}, shielding, notes: [], done, twin: {}, glaive: {}, cno: cannotGetOut(f), unh: {}, auto: horn, stoic: f.good.concat(f.evil).filter(i => flag(G.models[i], 'stoic') && !G.models[i].fx.transfix && wouldBeTrapped(G.models[i], f)) };
     if (horn) D.notes.push('Horn of Gondor: no Duel Roll is made, Boromir wins the Combat.');
     const wall = barrierOf(f); if (wall && wall.safe) D.notes.push(`${nm(wall.d)} defends the ${wall.what}: ${nm(wall.a)} needs a 4+ for every Strike to get past it, and is the one who Backs Away.`);

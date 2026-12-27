@@ -910,8 +910,10 @@ function combatOptions(side, ours, theirs, f) {
     if (x.glaiveFree(m, f)) { out['gla' + m.id] = out['two' + m.id] ? '2h' : pWin > .62 ? 'strikes' : 'duel'; delete out['two' + m.id]; }
     if (t === 'twin') out['twin' + m.id] = pWin < .3 && bD >= aD + 2 ? 'parry' : pW(x.S(m).s, foeD) <= 1 / 3 && pWin > .55 ? 'hah' : 'three';
   }
-  const canShield = ours.every(m => (m.gear.shield || x.U(m).shieldBase || m.gear.lightShield || m.gear.woodSpear || (x.flag(m, 'pikeShield') && m.gear.pike)) && !x.isCav(m));
-  if (canShield && pWin < W(side, 'shield') && bD >= aD + 2) out['shield_' + side] = true;
+  const canShield = ours.every(m => (m.gear.shield || x.U(m).shieldBase || m.gear.lightShield || m.gear.woodSpear || (x.flag(m, 'pikeShield') && m.gear.pike) || (x.flag(m, 'knifeShield') && !m.st.knivesOut)) && !x.isCav(m));
+  // Knife Mastery: Shielding costs an Elf his extra Attacks for being outnumbered, so it has to give more dice than those
+  const knives = ours.reduce((s, m) => s + (x.flag(m, 'knifeShield') && m.st.blades || 0), 0);
+  if (canShield && 2 * (aD - knives) > aD && pWin < W(side, 'shield') && bD >= aD + 2) out['shield_' + side] = true;
   return out;
 }
 function duelMight(side, D) {
