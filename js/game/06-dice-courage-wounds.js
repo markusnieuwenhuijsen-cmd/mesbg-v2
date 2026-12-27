@@ -301,11 +301,11 @@ async function woundRoll(o) {
     if (o.strike && armyOf(o.src) === 'RM' && (G.sides[o.src.side].broken || brokenNow(o.src.side))) o.mod = (o.mod || 0) + 1;   // A Desperate Defence
     if (o.strike || o.shot) o.mod = (o.mod || 0) + loreMod(o.src, o.tgt);   // Loremaster (Flói)
   }
+  if (o.strike && o.src && protects(o.src)) o.mod = (o.mod || 0) + 1;   // “I Shall Protect You” (Tauriel, Army of Lake-town)
   if (o.src && o.src.side !== o.tgt.side && !o.extra && armyOf(o.src) === 'GD' && kwHas(o.src, 'Dale')) {   // Garrison of Dale
     if (o.strike && defendsDale(o.src)) o.mod = (o.mod || 0) + 1;
     if (o.shot) o.mod = (o.mod || 0) + hatredOf(o.src, o.tgt);   // Bring down the Dragon: Hatred (Dragon) counts for shooting too (a Siege Engine: doSiegeShot)
   }
-  if (o.strike && o.src && protects(o.src)) o.mod = (o.mod || 0) + 1;   // “I Shall Protect You” (Tauriel, Army of Lake-town)
   if (o.strike && o.src && o.src.side !== o.tgt.side && !o.extra && standByMen(o.src)) o.mod = (o.mod || 0) + 1;   // Stand by our Men! (Hilda-Bianca)
   // Piercing Talons (War Bat): +1 To Wound when making Strikes in a turn in which it Charges
   if (o.strike && o.src && flag(o.src, 'piercingTalons') && o.src.st.charged) o.mod = (o.mod || 0) + 1;

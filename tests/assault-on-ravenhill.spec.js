@@ -30,7 +30,8 @@ test('profiles, tiers and options', async ({ app }) => {
   const r = await app.page.evaluate(() => Object.assign(Object.fromEntries(['legolas_mw', 'tauriel', 'bilbo_mb'].map(k => { const u = UNITS[k]; return [k, [u.pts, u.stats.join(), u.mwf.join(), u.heroics.map(h => h.slice(7)).join(), u.kw.join(), u.opts.map(o => o.id + o.pts).join()].join(' | ')]; })), { tiers: ARMY.AR.tiers, heroes: ARMY.AR.heroes }));
   expect(r).toEqual({
     legolas_mw: '105 | 6,6,2,4,5,2,2,4,4 | 3,2,3 | Accuracy,Strike | Elf,Mirkwood,Infantry,Unique | orcrist0',
-    tauriel: '90 | 6,6,3,4,5,3,2,4,4 | 3,2,3 | Accuracy,Strike | Elf,Mirkwood,Infantry,Unique | ',
+    tauriel: '90 | 6,6,3,4,5,3,2,4,4 | 3,2,3 | Accuracy,Strike | Elf,Mirkwood,Infantry,Unique | elfbow5',
+    // the Elf bow is an option of Army of Lake-town only
     bilbo_mb: '75 | 4,3,3,2,6,2,2,4,4 | 3,3,3 | Defence,Resolve,Strike | Hobbit,Thorin’s Company,Infantry,Unique | ',
     tiers: { dwalin_ch: 'valour', fili_ch: 'valour', kili_ch: 'valour', legolas_mw: 'valour', tauriel: 'fortitude', bilbo_mb: 'fortitude' }, heroes: { thorin_king: 'legend' }
   });
