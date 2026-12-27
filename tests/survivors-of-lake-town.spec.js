@@ -29,7 +29,7 @@ test('profiles and options of the four units, and of the two shared Heroes in th
     percy: '50 | 6,3,3,4,4,2,2,6,7 | 2,2,2 | Heroic Accuracy | Archers, this way! | Hand weapon, bow | ',
     hilda: '35 | 6,3,4,3,3,1,2,5,6 | 1,1,1 | Heroic Strength | Stand by our Men! | Spear | ',
     mil: '5 | 6,2,4,3,3,1,1,7,8 |  |  | Onwards Men of Esgaroth | Light armour, hand weapon | lsh1,sp1,bow1',
-    horse: '20,horse,SL', bard: '20,horse,SL', must: ['armhorse']
+    horse: '20,horse,SL,BFA', bard: '20,horse,SL,BFA', must: ['armhorse']
   });
 });
 

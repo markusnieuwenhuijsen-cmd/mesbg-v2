@@ -1357,6 +1357,15 @@ const menAndDwarves = m => {
   const f = G.fights.find(f => !f.done && (f[m.side].includes(m.id) || f.sup[m.side].includes(m.id))); if (!f) return false;
   return [['Dale', 'Erebor'], ['Erebor', 'Dale']].some(([a, b]) => kwHas(m, a) && f[m.side].some(i => G.models[i].alive && kwHas(G.models[i], b)));
 };
+/* We stand together (The Battle of Five Armies): a model in a Combat with a friend of another race. Neither of them may be Supporting: a model that Supports is
+   not involved in the Combat (Rules Manual p.105) */
+const RACES = ['Dwarf', 'Elf', 'Man', 'Hobbit', 'Wizard', 'Eagle', 'Bear', 'Troll'];
+const otherRace = (a, b) => { const race = m => RACES.find(r => kwHas(m, r)); return race(a) !== race(b); };
+const standTogether = m => {
+  if (armyOf(m) !== 'BFA' || !G.fights) return false;
+  const f = G.fights.find(f => !f.done && f[m.side].includes(m.id));
+  return !!f && f[m.side].some(i => G.models[i].alive && otherRace(G.models[i], m));
+};
 /* Lord of Dale (Girion): friendly Dale models within 3" of him, himself included */
 const girionNear = m => kwHas(m, 'Dale') && alive(m.side).some(o => flag(o, 'girionLord') && (o === m || edge(o, m) <= 3 + 1e-6));
 /* whom a model Charged this turn: the enemy it chose and every other it ended in base contact with (Wall of Blades asks) */

@@ -321,6 +321,7 @@ async function woundRoll(o) {
   if (o.strike && o.src && o.src.side !== tgt.side && longstanding(o.src)) o.natReroll = true;   // Long-standing Alliance (Defenders of Erebor)
   if (o.strike && o.src && o.src.side !== tgt.side && (girionNear(o.src) || menAndDwarves(o.src))) o.natReroll = true;   // Lord of Dale (Girion); Alliance of Men and Dwarves (Erebor & Dale)
   if (o.strike && o.src && o.src.side !== tgt.side && armyOf(o.src) === 'SL' && !isHero(o.src) && byObjective(o.src)) o.natReroll = true;   // Hold the Streets (Survivors of Lake-town)
+  if (o.strike && o.src && o.src.side !== tgt.side && standTogether(o.src)) o.natReroll = true;   // We stand together (The Battle of Five Armies)
   if (o.strike && o.src && flag(o.src, 'wallBlades') && o.src.gear.spear && (tgt.st.chargedAt || []).includes(o.src.id)) o.mod = (o.mod || 0) + 1;   // Wall of Blades (Bard II, Knight of Dale)
   if (o.strike && o.src && o.src.st.counsel === 3) o.natReroll = true;   // Dubious Counsel (Alfrid)
   if (o.strike && o.src && flag(o.src, 'hasPrice') && masterNear(o.src)) o.natReroll = true;   // Everyone has a Price (the Lake-town Guard)
