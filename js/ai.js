@@ -320,7 +320,7 @@ function posValue(m, x0, z0, side, cost) {
   v += W(side, 'cohesion') * Math.min(3, placed) * .25;
   if (x.canSpear(m) && fr.some(o => x.engaged(o) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1)) v += W(side, 'support') * 1.4;
   if (!x.isHero(m)) { const cap = fr.find(o => o.captain && o.wb === m.wb); if (cap && Math.hypot(cap.x - x0, cap.z - z0) - cap.r - m.r <= 6) v += W(side, 'leader') * .35; }
-  if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || 3))) v += .2;
+  if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || x.flag(o, 'standard') || 3))) v += .2;
   else if (x.kwHas(m, 'Dwarf') && fr.some(o => x.flag(o, 'duBekar') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 3)) v += .2;   // Du Bekar (Thorin)
   else if (x.G.sides[side].key === 'AT' && fr.some(o => o.uid === 'thror' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 6)) v += .2;   // Army of Thrór: he counts as a banner
   else if (x.G.sides[side].key === 'HT' && !x.isHero(m) && x.kwHas(m, 'Mirkwood') && fr.some(o => o.uid === 'thranduil' && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 3)) v += .25;   // The Elves of Mirkwood, the King's Guard
@@ -1157,6 +1157,8 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   /* Master of Battle after a failed roll: pay for the same Heroic Action only when it is a Heroic Move or Combat and Might is plentiful */
   masterOfBattle(g, h, phase) { const x = E(); return x.might(g) >= 2 && (h === 'Heroic Move' || (h === 'Heroic Combat' && phase === 'fight')); },
   orcTime(g, orcs) { return orcs.length >= 3; },
+  /* Dunlending War Cry: a big clash, or late in the battle with anyone fighting */
+  warCry(t, men) { return men.length >= 4 || E().G.turn >= 8; },
   /* She is always hungry: a cheap friend is eaten only when an enemy is within her reach this turn */
   shelobFeed(m, food) {
     const x = E(); if (!x.foesOf(m.side).some(e => x.edge(e, m) <= x.S(m).mv)) return null;

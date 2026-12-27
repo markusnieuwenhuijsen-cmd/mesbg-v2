@@ -157,7 +157,7 @@ window.WTGAME = {
 
 /* Engine interface for the NPC */
 window.ENGINE = {
-  kingNear, elvesOfMirkwood, glaiveFree, onElk, elkCharge, canDragonFire, dragonFire, dragonFireFoes,
+  dunlendingWarCry, warCry, warChiefFavour, guardedHero, kingNear, elvesOfMirkwood, glaiveFree, onElk, elkCharge, canDragonFire, dragonFire, dragonFireFoes,
   downHere, saveAtMarkers, slainKin, dubiousCounsel, moneybags, masterNear, coinTarget, masterCoin, priceOfGreed, snubs, heroicFor, letHimGoDeclare, letHimGo,
   unlikelyAllies, spoilsPieces, spoilsSpots, pieceGap, pieceAt, pieceName, treasureDue, hideTreasure, autoTreasure, depHide, searchable, searchTerrain, spoilsVP, fielded,
   canLore, loreTarget, loremaster, aimLore, loreMod, lastStandDefence,
