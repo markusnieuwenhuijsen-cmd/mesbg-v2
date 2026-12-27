@@ -214,7 +214,7 @@ function S(m) {
   if (m.fx.essence) { if (m.fx.essence === 'f') f += 1; if (m.fx.essence === 's') s += 1; if (m.fx.essence === 'a') a += 1; }   // Essence Leech
   if (u.flags.brawler && outnumbered(m)) a = Math.max(a, 3);   // Orcish Brawler
   if (u.flags.axeMastery && outnumbered(m)) a = Math.max(a, 4);   // Axe Mastery (Gloin)
-  if (!m.st.noKnives) a += bladeMistress(m);   // Blade Mistress (Tauriel)
+  a += moreBlades(m);   // Blade Mistress (Tauriel), Knife Fighter (Mirkwood Rangers)
   if (goodSort(m)) a = Math.max(a, 3);   // A Good Sort (Dori)
   if (u.flags.sweeterMeats && G && G.models && G.models.some(o => o.alive && o.side !== m.side && touching(o, m) && ['Man', 'Elf', 'Dwarf', 'Hobbit'].some(k => kwHas(o, k)))) a += 1;
   // Legions of Mordor
@@ -267,7 +267,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   let mount = null;
   for (const o of gearOpts) {
     if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
-    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'merry', 'redshield', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd', 'flail', 'club', 'scythe', 'mattock', 'oakenshield', 'grasper', 'ringDurin', 'orcrist', 'burly']) if (o[k]) gear[k] = 1;
+    for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'merry', 'redshield', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd', 'flail', 'club', 'scythe', 'mattock', 'oakenshield', 'grasper', 'ringDurin', 'orcrist', 'burly', 'glaive']) if (o[k]) gear[k] = 1;
     if (o.pike) gear.spear = 1;   // an Easterling halberd is a pike (it Supports as a spear) or a two-handed weapon
     if (o.armour) gear.armour = o.armour;
     if (o.noPike) gear.noPike = 1;
@@ -288,7 +288,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   if (u.banner) gear.banner = 1;   // the Golden Throne, the Serpent Banner
   if (u.pike && !gear.noPike) { gear.spear = 1; gear.pike = 1; }
   if (u.cloak) gear.cloak = 1;
-  for (const k of ['oakenshield', 'grasper', 'ringDurin', 'sting', 'mithril']) if (u[k]) gear[k] = 1;   // wargear a Hero always carries
+  for (const k of ['oakenshield', 'grasper', 'ringDurin', 'sting', 'mithril', 'glaive']) if (u[k]) gear[k] = 1;   // wargear a Hero always carries
   if (u.cavalry) mount = { key: u.cavalry, w: 1, alive: 1, F: 0 };
   return { gear, mount };
 }

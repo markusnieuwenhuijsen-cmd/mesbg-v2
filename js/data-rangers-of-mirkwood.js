@@ -1,7 +1,7 @@
 /* War Table – Rangers of Mirkwood (army list RMW). List, Heroic tiers, compulsory wargear and army rules from Tabletop Admiral (game data 2026.12.18), compared unit by
    unit. It has no unit of its own: Legolas and Tauriel are in data-assault-on-ravenhill.js, the Mirkwood Rangers in data-mirkwood.js and the Dwarves and Bilbo in
    data-thorins-company.js. Here the Dwarves and Bilbo are not followers of Thorin: each leads a Warband of his own, without the army rules of Thorin's Company.
-   The army rules are in js/game: 02 (Legolas' knives, Shielding, Hatred), 04 (mistrust, kiliLost, knivesAway), 06 (natural 1s To Wound, Fate) and 12 (Shielding). */
+   The army rules are in js/game: 02 (who has Knife Fighter and Shielding, Hatred), 04 (mistrust, moreBlades, kiliLost), 06 (natural 1s To Wound, Fate), 09 (heroicFor) and 12 (Shielding). */
 Object.assign(OPEN_LISTS, { rangers_of_mirkwood: 'RMW' });
 Object.assign(ARMY, {
   RMW: {

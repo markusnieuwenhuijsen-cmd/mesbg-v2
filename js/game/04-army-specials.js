@@ -839,9 +839,14 @@ function kingsProtector(m) {
   if (m.uid !== 'dwalin_ch' || armyOf(m) !== 'AR') return null;
   return alive(m.side).find(o => o.uid === 'thorin_king' && engaged(o) && edge(o, m) <= 6 + 1e-6) || null;
 }
-/* Blade Mistress (Tauriel): while she is outnumbered, one more Attack for each enemy she is Engaged with after the first. m.st.blades holds the bonus from the
-   start of the Combat until its end, also when one of those enemies falls */
-const bladeMistress = m => !U(m).flags.bladeMistress ? 0 : m.st.blades != null ? m.st.blades : outnumbered(m) ? Math.max(0, alive(other(m.side)).filter(o => touching(o, m)).length - 1) : 0;
+/* Blade Mistress (Tauriel) and Knife Fighter (Mirkwood Rangers; at most 3): while the model is outnumbered, one more Attack for each enemy it is Engaged with after
+   the first. m.st.blades holds the bonus from the start of the Combat until its end, also when one of those enemies falls.
+   st.noKnives: an Elf of Rangers of Mirkwood who chose Shielding this turn (Knife Mastery) */
+const hasBlades = m => !!(flag(m, 'bladeMistress') || flag(m, 'knifeFighter'));
+const moreBlades = m => {
+  if (!G || G.phase !== 'fight' || !hasBlades(m) || m.st.noKnives) return 0; if (m.st.blades != null) return m.st.blades; if (!outnumbered(m)) return 0;
+  const n = Math.max(0, alive(other(m.side)).filter(o => touching(o, m)).length - 1); return flag(m, 'bladeMistress') ? n : Math.min(3, n);
+};
 /* Vengeful Fury (Tauriel): the Kili of her army has been removed as a casualty. It does not apply in Rangers of Mirkwood */
 const kiliLost = m => U(m).flags.vengefulFury && G && G.models && armyOf(m) !== 'RMW' ? G.models.find(o => o.side === m.side && (o.uid === 'kili_ch' || o.uid === 'kili') && !o.alive && !o.reserve && !hiddenM(o)) || null : null;
 /* The Line of Durin: a living Thorin counts as a banner for Victory Points */
