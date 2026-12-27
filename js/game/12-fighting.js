@@ -10,6 +10,7 @@ async function startFightPhase() {
   await crownFire();
   await wraithWills('fight');
   await timeOfTheOrc();
+  await dunlendingWarCry();
   await deathCry();
   await combatSynergy('fight');
   await throwOrcrist();
@@ -458,11 +459,13 @@ function aiDuelMight() {
   }
 }
 function best(D, side) { return D.dice[side].length ? Math.max(...D.dice[side].map(d => d.v)) : 0; }
+/* Favour of the War Chief (Dunlending Huscarl): +1 Fight while he Supports a Combat within 3" of a friendly Dunland Hero */
+const warChiefFavour = m => flag(m, 'warChiefFavour') && alive(m.side).some(h => isHero(h) && kwHas(h, 'Dunland') && edge(h, m) <= 3) ? 1 : 0;
 function topF(D, side) {
   const ids = D.f[side].concat(D.f.sup[side]), foes = D.f[other(side)].map(i => G.models[i]).filter(m => m.alive);
   // Invisible: alone in the fight he halves the Fight of the enemies fighting him; with Slip Away (Bilbo) even when friends are there
   const ghost = foes.find(g => g.ringOn && (flag(g, 'slipAway') || (foes.length === 1 && !D.f.sup[other(side)].length)));
-  const fv = m => S(m).f + (D.cno && D.cno.has(m.id) ? 1 : 0);
+  const fv = m => S(m).f + (D.cno && D.cno.has(m.id) ? 1 : 0) + (D.f.sup[side].includes(m.id) ? warChiefFavour(m) : 0);
   return Math.max(0, ...ids.map(i => G.models[i]).filter(m => m.alive && !m.paralysed).map(m => ghost && touching(m, ghost) && !flag(m, 'willOfEvil') ? Math.ceil(fv(m) / 2) : fv(m)));
 }
 function leader(D) { if (D.auto) return D.auto; const g = best(D, 'good'), e = best(D, 'evil'); if (g !== e) return g > e ? 'good' : 'evil'; const fg = topF(D, 'good'), fe = topF(D, 'evil'); if (fg !== fe) return fg > fe ? 'good' : 'evil'; return null; }
@@ -845,7 +848,7 @@ async function resolveDuel() {
         if (seb) return woundRoll({ src: w, str: 1, tgt: t, part: isCav(t) ? easier(1, t) : 'rider', noMight: 1, strike: 1, groups, label: `Sebastian → ${nm(t)}` });
         const part = isCav(t) ? easier(str, t) : 'rider';
         let m2 = mod;
-        m2 += hatredOf(w, t);
+        m2 += hatredOf(w, t) + warCry(w);
         if (flag(w, 'countGimli') && alive('good').some(o => o.uid === 'legolas') && w.kills < (G.models.find(o => o.uid === 'legolas') || { kills: 0 }).kills) m2++;
         m2 += lorienMod(w) + allianceMod(w, t) + (chalFoe(w, t) ? 1 : 0) + (w.fx.callous ? 1 : 0) + scoutsMod(w, f);
         if (flag(w, 'backstab') && trapped.has(t.id)) m2++;
@@ -886,7 +889,7 @@ async function resolveDuel() {
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || strikable(sl).sort((a, b) => a.w - b.w)[0]; if (!t) break;
     if (!await pastBarrier(s, t)) continue;
     const nT = trapped.has(t.id) ? 2 : 1;   // Rules Manual p.51: a Trapped model takes two To Wound rolls per Strike, the Supporting spear's single Strike included
-    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + foeSpearMod(s, t, f) + wallOfSteel(s), natReroll: !!s.gear.lorienGuard || ruthlessAssault(s, t, trapped) || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneVs(s, t), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
+    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + warCry(s) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + foeSpearMod(s, t, f) + wallOfSteel(s), natReroll: !!s.gear.lorienGuard || ruthlessAssault(s, t, trapped) || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneVs(s, t), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
   }
   // pushed over the edge of a drop (Rules Manual p.33-34): the Strikes came first, now the model falls (p.17)
   for (const { l, sp } of falls) {

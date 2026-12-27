@@ -243,6 +243,9 @@ The cavalry that was on a 25 mm base (and so drawn 1.6 times too large) was fixe
 | wh/uruk_shaman_armour.glb | MESBG_Cleaned | Uruk-hai Shaman: Armour | 7457a4ce | 180 | 25 mm |
 | wh/wildman_archer.glb | Bazuso | Wildman of Dunland w/ Bow | 4c481d2a | -90 | 25 mm |
 | wh/dun_war_banner.glb | MESBG_Cleaned | Dunlending Warrior: Banner | f4bf335d | 90 | 25 mm |
+| wh/dun_huscarl.glb | MESBG_Cleaned | Dunlending Huscarl | 7d6e8399 | 0 | 25 mm |
+| wh/dun_war_twohand.glb | MESBG_Cleaned | Dunlending Warrior: Two-handed weapon | 2b112eb3 | 180 | 25 mm |
+| wh/thrydan_horse.glb | MESBG_Cleaned | Thrydan Wolfsbane: Horse | e4bac889 | 180 | 40 mm |
 | wh/troll_drum.glb | MESBG_Cleaned | Isengard Troll: Swap shield for war drum | 1d2896ce | 180 | 60 mm |
 | scouts/mauhur_hero.glb | MESBG_Cleaned | Mauhúr | 9d24cfdb | -90 | 25 mm |
 | scouts/uruk_drummer.glb | MESBG_Cleaned | Uruk-Hai Drummer | 36625bd3 | 180 | 25 mm |
