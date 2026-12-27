@@ -288,6 +288,7 @@ async function woundRoll(o) {
     if (flag(o.src, 'monsterBane') && isMonster(o.tgt)) o.mod = (o.mod || 0) + 1;   // Torozul (Mardin)
     if (flag(o.src, 'mountainFighter') && baseInDifficult(o.tgt)) o.mod = (o.mod || 0) + 1;   // Mountain Fighters (Dwarf Ranger)
   }
+  if (o.src && o.src.side !== o.tgt.side && unlikelyAllies(o.src)) o.natReroll = true;   // Unlikely Allies (Expedition to the East): any To Wound roll, also with a bow
   if (o.src && o.src.side !== o.tgt.side && !o.extra) {   // Reclamation of Moria
     if (o.strike && armyOf(o.src) === 'RM' && (G.sides[o.src.side].broken || brokenNow(o.src.side))) o.mod = (o.mod || 0) + 1;   // A Desperate Defence
     if (o.strike || o.shot) o.mod = (o.mod || 0) + loreMod(o.src, o.tgt);   // Loremaster (Flói)

@@ -25,6 +25,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-erebor-reclaimed.js` | Adds Erebor Reclaimed (`ER`), which uses those Champions and the Iron Hills Dwarves of `js/data-dwarves.js`. |
 | `js/data-army-of-erebor.js` | Adds the Army of Erebor (`AE`): only a list. Dáin (`dain_king`) and Thorin III (`thorin3`) are in `js/data-dwarves.js`, the Champions in `js/data-champions.js`. |
 | `js/data-reclamation-of-moria.js` | Adds Reclamation of Moria (`RM`): Balin, King of Moria and Flói Stonehand; the other Dwarves are shared. |
+| `js/data-expedition-to-the-east.js` | Adds Expedition to the East (`EE`): the Ranger of Gondor (`ranger_gondor`); the other units are shared. |
 | `js/data-assault-on-ravenhill.js` | Adds Assault on Ravenhill (`AR`), with Legolas, Prince of Mirkwood (`legolas_mw`), Tauriel (`tauriel`) and Bilbo, Master Burglar (`bilbo_mb`) for the other lists that have them. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/maps.js` | The five battlefields: `MAPS`, `MAP_ORDER` (`classic`, `forest`, `ruins`, `pass`, `marsh`). Plain data: `name`, `theme`, `hills`, `walls`, `lowWalls`, `areas` (woods, water, marsh, rubble), `trees`, `rocks`, `doors`. |

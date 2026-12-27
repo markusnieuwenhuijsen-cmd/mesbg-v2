@@ -3,7 +3,7 @@
 async function advance() {
   if (!G) return;
   if (G.compel && G.compel.done) return escape();   // leave the model where it stands
-  if (G.phase === 'deploy') { const bad = deployProblems(); if (bad) return flash(bad); undo = []; placeMirror(); autoDwarfMirrors(); await goldSetup(); await ballistaeAssault(); G.phase = 'priority'; return newTurn(); }
+  if (G.phase === 'deploy') { const bad = deployProblems(); if (bad) return flash(bad); undo = []; placeMirror(); autoTreasure(); autoDwarfMirrors(); await goldSetup(); await ballistaeAssault(); G.phase = 'priority'; return newTurn(); }
   if (G.phase === 'move') { G.compel = null; G.pick = null; G.lightning = null; return nextMove(); }
   if (G.phase === 'shoot') return nextShoot();
   if (G.phase === 'fight') return nextFight();
@@ -22,6 +22,7 @@ async function aiStep() {
     if (G.phase === 'deploy' && G.dep) {
       const D = G.dep;
       if (D.stage === 'objectives' && isAI(D.who)) { const sp = aiObjSpot(D.who); if (sp) depPlaceObj(D.who, sp[0], sp[1]); }
+      else if (D.stage === 'treasure' && isAI(D.who)) { autoTreasure(); await depContinue(); }
       else if (D.stage === 'mirrors' && isAI(D.who)) { autoDwarfMirrors(); await depFinish(); }
       else if (D.stage === 'warbands' && D.cur && isAI(D.cur.side)) depDone(D.cur.side, true);   // its warband stands where the engine put it: a spot the terrain leaves no room for must not stop the battle
     }
@@ -88,7 +89,7 @@ function renderTop() {
   else if (aiTurn()) lab = 'NPC is playing…';
   else if (NET && G.phase === 'deploy' && G.depReady && G.depReady[NET.side]) lab = 'Waiting for opponent…';
   else if (blocked()) lab = 'Opponent is playing…';
-  else if (G.phase === 'deploy' && G.dep) lab = G.dep.stage === 'warbands' && G.dep.cur ? 'Warband placed' : G.dep.stage === 'objectives' ? 'Place an objective' : G.dep.stage === 'mirrors' ? 'Place a mirror' : 'Deployment';
+  else if (G.phase === 'deploy' && G.dep) lab = G.dep.stage === 'warbands' && G.dep.cur ? 'Warband placed' : G.dep.stage === 'objectives' ? 'Place an objective' : G.dep.stage === 'mirrors' ? 'Place a mirror' : G.dep.stage === 'treasure' ? 'Hide the treasure' : 'Deployment';
   else if (G.phase === 'deploy') lab = 'Deployment done';
   else if (G.compel && G.compel.done) lab = 'Leave it there';
   else if (G.hcMove) lab = G.hcMove.what === 'Barge' ? 'Done with the Barge' : 'Done with Heroic Combat';
@@ -105,7 +106,7 @@ function renderTop() {
 const undoSide = () => ((G.phase === 'move' && undo.length && undo[undo.length - 1].clean) || (G.phase === 'deploy' && undo.length)) ? G.models[undo[undo.length - 1].id].side : null;
 const canUndo = () => isGuest() ? NETX.undo === NET.side : !!undoSide() && (!NET || undoSide() === (actor || NET.side));
 function statusText(m) {
-  if (!m.alive) return 'Slain';
+  if (!m.alive) return m.leftWith ? 'Left with the treasure' : 'Slain';
   const bits = [];
   if (m.prone) bits.push('Prone – choose Stand up when it activates');
   if (engaged(m)) bits.push(m.st.charged ? 'charged into combat' : 'in combat');
@@ -120,6 +121,7 @@ function statusText(m) {
   if (m.gob && isCav(m)) bits.push(`${m.gob.bows} Goblin${m.gob.bows === 1 ? '' : 's'} with a bow${m.gob.sh ? ' and the shield Goblin' : ''} on the Warg`);
   if (m.ablaze) bits.push('Set Ablaze – a Strength 5 hit each End Phase until it lies down');
   if (isDrummer(m)) { const o = G.props.find(p => p.id === m.drumOf); if (o && !o.gone) bits.push(drumPlaying(o) ? 'the Drum is playing' : 'the Drum is silent'); }
+  if (G.sides[m.side].key === 'EE' && !G.sides[m.side].spoils && G.phase === 'move' && (G.sides[m.side].searched || []).some(i => { const p = spoilsPieces()[i]; return p && pieceGap(p, m.x, m.z, m.r) <= TOUCH_T; })) bits.push('stands by terrain that holds no treasure');
   if (cried(m) && G.phase === 'move') bits.push('Piercing Cry: no charge this turn');
   if (m.arrived === G.turn && G.phase === 'move') bits.push('just risen: no charge this turn');
   if (m.st.knocked) bits.push('cannot act this turn');
@@ -186,6 +188,7 @@ function renderCard() {
     if (G.phase === 'move' && G.cur === m.id) for (const o of horseOffers(m)) acts.push(`<button data-act="gethorse:${o.id}" title="Back on your horses: they change places and he rides on. This ends his Move.">Take the horse of the ${esc(nm(o))}</button>`);
     if (canDismount(m)) acts.push(`<button data-act="dismount" aria-pressed="${G.dismount === m.id}" title="The rider is placed next to his mount and carries on on foot, with his own Move less what he rode. The mount leaves the battle for good.">${G.dismount === m.id ? 'Click where he steps down' : 'Dismount'}</button>`);
     if (crewFor(m)) acts.push(`<button data-act="crew" class="seal" title="Dwarven Crew: he ends his Activation here and leaves the table as a casualty; the Chariot regains one Wound.">Join the crew of the Chariot</button>`);
+    for (const p of searchable(m)) acts.push(`<button data-act="search:${p.id}" class="seal" title="Spoils of War: he ends his Activation here and looks for the treasure. If he finds it he leaves the battle with it (no casualty) and you score 2 more Victory Points.">Search ${pieceName(p)}</button>`);
     if (herbTargets(m).length) acts.push(`<button data-act="herbs" title="Once per turn: a friendly Hero of his people in base contact regains a Wound on a 4+.">Healing Herbs</button>`);
     if (spiritTargets(m).length) acts.push(`<button data-act="spirits" title="Once per turn: a friendly Hero of his people within 3″ regains a Will Point on a 4+.">Raising Spirits</button>`);
     if (G.cur === m.id) acts.push(`<button data-act="done">Done with this model</button>`);
@@ -246,6 +249,7 @@ async function cardAct(act, m) {
   if (act.startsWith('gethorse:')) { const o = horseOffers(m).find(o => o.id === +act.slice(9)); if (o) { takeHorse(m, o); finishActivation(m); } refresh(); return; }
   if (act === 'dismount' && canDismount(m)) { G.dismount = G.dismount === m.id ? null : m.id; G.ver++; refresh(); if (G.dismount != null) flash(`Click on which side of the ${MOUNTS[m.mount.key].naam} ${nm(m)} steps down. Press the button again to stay mounted.`); }
   if (act === 'form') await changeForm(m);
+  if (act.startsWith('search:')) { if (berserkTarget(m)) return flash(`${nm(m)} ${bzWhy(m)}: he can charge an enemy, so he must.`); if (await searchTerrain(m, +act.slice(7))) afterAction(); return; }
   if (act === 'crew' && crewFor(m)) { joinCrew(m); afterAction(); }
   if (act === 'formation') selectFormation(m);
   if (act === 'ungroup') { clearGroup(); refresh(); }
