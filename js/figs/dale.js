@@ -4,6 +4,9 @@
   FigFiles.add({
     girion: { hero: one('girion') },
     bard2: { hero: one('bard2') },
+    windlance: { hero: one('dale_veteran') },
+    dale_windlance: { sword: one('windlance') },
+    dale_siege_crew: { sword: one('dale_crew') },
     brand: { hero: one('brand') },
     dale_captain: { hero: one('dale_captain') },
     dale_knight: { spear: one('dale_knight') },
