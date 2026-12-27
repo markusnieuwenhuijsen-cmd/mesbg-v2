@@ -35,7 +35,7 @@ Object.assign(UNITS, {
   }
 });
 /* Options that only this list gives to a shared Hero (The Battle of Five Armies has them too) */
-UNITS.gandalf_grey.opts.push({ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse', onlyIn: ['SL'] });
+UNITS.gandalf_grey.opts = UNITS.gandalf_grey.opts.concat({ id: 'horse', naam: 'Horse', pts: 20, mount: 'horse', onlyIn: ['SL'] });   // a new list: Gandalf of Thorin's Company shares the old one
 UNITS.bard.opts.push({ id: 'armhorse', naam: 'Exchange great bow for armour and horse', pts: 20, mount: 'horse', armour: 1, noMissile: 1, onlyIn: ['SL'] });
 UNITS.bard.mustMount = Object.assign({}, UNITS.bard.mustMount, { SL: ['armhorse'] });   // compulsory in this list
 Object.assign(OPEN_LISTS, { survivors_of_lake_town: 'SL' });
