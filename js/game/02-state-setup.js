@@ -103,6 +103,7 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'knifeFighter' && m.uid === 'legolas_mw' && armyOf(m) === 'RMW' ? 1   // The Prince of Mirkwood (Rangers of Mirkwood)
   : f === 'knifeShield' && armyOf(m) === 'RMW' && kwHas(m, 'Elf') ? 1   // Knife Mastery (Rangers of Mirkwood): Elves may use Shielding
   : f === 'bannerRange' && armyOf(m) === 'AR' && m.uid === 'thorin_king' ? 6   // The Line of Durin (Assault on Ravenhill)
+  : f === 'terror' && U(m).flags.dragonFire && m.st && m.st.dragonFire ? 1   // Do not talk to me of Dragon fire (Thranduil)
   : f === 'terror' && U(m).flags.fearsomeCharge && m.st && m.st.charged ? 1   // Fearsome Charge (Dáin)
   : f === 'fearless' && m.st && m.st.counsel === 4 ? 1   // Dubious Counsel (Alfrid)
   : f === 'burly' && m.gear.burly ? 1   // Hearthguard (Khazad-dûm)
@@ -184,6 +185,8 @@ function S(m) {
   if (u.flags.heraldsDuty && G && G.models) d += G.models.filter(o => o !== m && o.alive && o.side === m.side && o.wb === m.wb && flag(o, 'heraldsDuty') && baseTouch(o, m)).length;   // The Herald's Duty (King's Champion Group)
   if (u.flags.pride && G.models.some(o => o.alive && o.uid === 'imrahil' && o.side === m.side && edge(o, m) <= 3)) f += 1;
   if (u.flags.ridersOfEorl && G.models.some(o => o.alive && o.uid === 'eorl' && o.side === m.side && edge(o, m) <= 6)) f += 1;   // Riders of Eorl
+  if (u.flags.theKingsGuard && kingNear(m, 3)) f += 1;   // The King's Guard (Palace Guard)
+  if (u.flags.kingsKnights && isCav(m) && kingNear(m, 6)) { f += 1; d += 1; }   // King's Knights (Mirkwood Elf Knight)
   if (saviourOf(m)) f += 1;   // Saviour of Lake-town
   if (m.uid === 'eomer' && m.st && m.st.charged && armyOf(m) === 'GE') f += 1;   // Éomer's Wrath (The Grief of Éomer)
   if (u.flags.twin && G.models.some(o => o.uid === u.flags.twin && o.side === m.side && !o.alive)) s += 1;
