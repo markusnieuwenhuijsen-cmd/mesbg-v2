@@ -27,6 +27,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-reclamation-of-moria.js` | Adds Reclamation of Moria (`RM`): Balin, King of Moria and Flói Stonehand; the other Dwarves are shared. |
 | `js/data-expedition-to-the-east.js` | Adds Expedition to the East (`EE`): the Ranger of Gondor (`ranger_gondor`); the other units are shared. |
 | `js/data-assault-on-ravenhill.js` | Adds Assault on Ravenhill (`AR`), with Legolas, Prince of Mirkwood (`legolas_mw`), Tauriel (`tauriel`) and Bilbo, Master Burglar (`bilbo_mb`) for the other lists that have them. |
+| `js/data-survivors-of-lake-town.js` | Adds Survivors of Lake-town (`SL`), with the Lake-town Militia (`lake_militia`), their Captain, Percy and Hilda-Bianca, and the Horse options of Bard and Gandalf the Grey. |
 | `js/data-lake-town.js` | Bard the Bowman (`bard`), Bard's Family (`bards_family`: `bain`, `sigrid`, `tilda`) and Alfrid (`alfrid`), shared by the Lake-town lists. |
 | `js/data-army-of-lake-town.js` | Adds the Army of Lake-town (`ALT`): the Master (`master_laketown`), Braga, the Guard Captain and the Lake-town Guard. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
@@ -39,6 +40,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/figs/khazad-dum.js` | The sculpted files of the Kingdom of Khazad-dûm (`models/kd/`). |
 | `js/figs/champions.js` | The sculpted files of the Champions of Erebor (`models/champions/`). |
 | `js/figs/mirkwood.js` | The sculpted files of Legolas, Prince of Mirkwood, and Tauriel (`models/mirkwood/`). |
+| `js/figs/survivors-of-lake-town.js` | The sculpted files of the Militia, their Captain, Percy, Hilda-Bianca, and Bard and Gandalf the Grey on horseback (`models/lake-town/`). |
 | `js/figs/lothlorien.js`, `js/figs/rivendell.js` | Declare which sculpted files belong to the Lothlórien/Galadhrim and Rivendell/Lindon units (`SETS`, `BLUE_SETS`). |
 | `js/models-mordor.js`, `js/models-eye.js`, `js/models-harad.js` | Figure builders for the Mordor, Great Eye and Harad units. They share helpers through `window.MORDOR3D`. |
 | `js/game/01-…` to `16-…` | The rules engine and the table, in sixteen parts that share their names (see below). |
