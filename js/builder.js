@@ -97,8 +97,9 @@ const PRESETS = {
     { hero: 'thorin3', opts: [], f: [['iron_hills_warrior', 'shsp', 9]] }
   ],
   AOD: [
-    { hero: 'brand', opts: [], f: [['dale_warrior', 'shsp', 8], ['dale_warrior', 'bow', 5], ['dale_knight', '', 3]] },
-    { hero: 'bard2', opts: [], f: [['dale_warrior', 'shsp', 6], ['dale_warrior', 'bow', 4], ['dale_knight', '', 4]] }
+    { hero: 'brand', opts: [], f: [['dale_warrior', 'shsp', 9], ['dale_warrior', 'bow', 4], ['dale_knight', '', 4]] },
+    { hero: 'bard2', opts: [], f: [['dale_warrior', 'bow', 3], ['dale_knight', '', 2]] },
+    { hero: 'windlance', opts: [], f: [] }
   ],
   ED: [
     { hero: 'thror', opts: [], f: [['erebor_w', 'shsp', 8], ['grim_w', '', 6]] },
