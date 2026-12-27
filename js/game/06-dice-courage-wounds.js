@@ -363,9 +363,10 @@ async function woundRoll(o) {
   const hd = part === 'rider' && tgt.fx.hdefence && G.phase === 'fight';
   await rollGate(o.groups, o.src ? o.src.side : tgt.side, o.strike ? 'Strikes' : 'To Wound', { text: o.groups.strikes || o.label, need: o.groups.strikes ? 0 : hd ? 6 : need[0], n: o.groups.strikers || need.length });
   const rollOne = async n => {
-    let v = d6(); if (o.natReroll && v === 1) v = d6();
-    if (o.failReroll && Math.min(6, v + (o.mod || 0)) < n) v = d6();
-    if (o.once && !o.once.used && Math.min(6, v + (o.mod || 0)) < n) { o.once.used = 1; o.groups.push({ label: `${o.once.why}: ${nm(o.src)} re-rolls a ${Math.min(6, v + (o.mod || 0))} To Wound`, side: o.src.side, dice: [] }); v = d6(); }
+    let v = d6(), again = false;   // a dice is never re-rolled twice
+    if (o.natReroll && v === 1) { v = d6(); again = true; }
+    if (o.failReroll && !again && Math.min(6, v + (o.mod || 0)) < n) { v = d6(); again = true; }
+    if (o.once && !again && !o.once.used && Math.min(6, v + (o.mod || 0)) < n) { o.once.used = 1; o.groups.push({ label: `${o.once.why}: ${nm(o.src)} re-rolls a ${Math.min(6, v + (o.mod || 0))} To Wound`, side: o.src.side, dice: [] }); v = d6(); }
     const nat = v; v = Math.min(6, v + (o.mod || 0));
     if (o.src && isHero(o.src) && !o.noMight && !hd && v < n) v = await askMight(o.src, v, n, 'To Wound roll');
     return { v, nat };

@@ -219,6 +219,11 @@ const PRESETS = {
     { hero: 'gothmog', opts: [], f: [['morannon_orc', 'shsp', 4], ['morannon_orc', 'sh', 1], ['mordor_orc', 'sh', 5]] },
     { hero: 'mordor_cap', opts: [], f: [['mordor_orc', 'sp', 6]] }
   ],
+  // Army of Gothmog: Gothmog in the middle of his Morannon Orcs, his Enforcer beside him, and a Troll to break the line
+  AOG: [
+    { hero: 'gothmog', opts: ['sh'], f: [['morannon_orc', 'shsp', 8], ['morannon_orc', 'sh', 6], ['mordor_orc', 'sh', 3], ['mordor_troll', null, 1]] },
+    { hero: 'enforcer', opts: [], f: [['mordor_orc', 'sh', 6], ['mordor_orc', 'sp', 4], ['mordor_orc', 'bow', 2]] }
+  ],
   // Legions of Mordor: a War Mûmak with eight Haradrim in its Howdah, Suladân and his spearmen, a Taskmaster to whip the Heroes on
   LOM: [
     { hero: 'war_mumak', opts: [], f: [['harad_warrior', 'bow', 4], ['harad_warrior', 'sp', 4]] },
@@ -423,7 +428,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let pts = 0, models = 0, warriors = 0, bows = 0, throws = 0, cav = 0, eagles = 0;
   const seen = {};
   // lists whose General is fixed: Minas Morgul (the Witch-king), The Black Gate (a Mordor Troll Chieftain, a Hero of Valour)
-  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king', GD: 'girion', AOD: 'brand', SL: 'bard', AUH: 'uruk_captain' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
+  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king', GD: 'girion', AOD: 'brand', SL: 'bard', AOG: 'gothmog', AUH: 'uruk_captain' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
   wbs.forEach(w => {
     const u = UNITS[w.hero], tier = (A.genTier && w === fixedGen && A.genTier[w.hero]) || A.heroes[w.hero];
     pts += heroPts(w); models += 1 + entryModels(w);
@@ -537,6 +542,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   if (key === 'RM' && !fixedGen) err.push('Reclamation of Moria must include Balin, who is always the General.');
   if (key === 'AR' && !fixedGen) err.push('Assault on Ravenhill must include Thorin, who is always the General.');
   if (key === 'AOD' && !fixedGen) err.push('The Army of Dale must include Brand, King of Dale, who is always the General.');
+  if (key === 'AOG' && !fixedGen) err.push('The Army of Gothmog must include Gothmog, who is always the General.');
   if (key === 'RMW' && !princeOrRanger(wbs)) err.push('Rangers of Mirkwood must include Legolas or Tauriel, who is always the General.');
   if (key === 'SL' && !fixedGen) err.push('Survivors of Lake-town must include Bard the Bowman, who is always the General.');
   if (key === 'IH' && !fixedGen) err.push('The Iron Hills must include Dáin Ironfoot, who is always the General.');
