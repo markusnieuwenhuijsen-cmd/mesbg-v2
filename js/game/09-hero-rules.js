@@ -158,13 +158,13 @@ async function seepingDecay() {
 async function timeOfTheOrc() {
   for (const g of alive().filter(o => flag(o, 'timeOfOrc'))) {
     const sd = G.sides[g.side]; if (sd.orcTimeUsed || g.fx.transfix || g.paralysed) continue;
-    const orcs = alive(g.side).filter(o => kwHas(o, 'Mordor Orc') && edge(o, g) <= 12 && G.fights.some(f => f[g.side].includes(o.id) || f.sup[g.side].includes(o.id)));
+    const orcs = alive(g.side).filter(o => kwHas(o, 'Mordor Orc') && edge(o, g) <= orcTimeRange(g) && G.fights.some(f => f[g.side].includes(o.id) || f.sup[g.side].includes(o.id)));
     if (!orcs.length) continue;
     let go;
     if (isAI(g.side)) go = window.AI && AI.orcTime ? AI.orcTime(g, orcs) : orcs.length >= 4;
-    else go = (await ask(`<h3>The time of the Orc has come</h3><p>Once per game: until the end of the turn, friendly Mordor Orcs within 12″ of ${esc(nm(g).split(',')[0])} re-roll failed To Wound rolls in their Strikes. ${orcs.length} of them ${orcs.length > 1 ? 'are' : 'is'} fighting now.</p><div class="btnrow"><button class="seal" data-v="y">Declare it</button><button data-v="n">Not yet</button></div>`, g.side)).v === 'y';
+    else go = (await ask(`<h3>The time of the Orc has come</h3><p>Once per game: until the end of the turn, friendly Mordor Orcs ${orcTimeRange(g) === Infinity ? 'anywhere on the battlefield' : `within 12″ of ${esc(nm(g).split(',')[0])}`} re-roll failed To Wound rolls in their Strikes. ${orcs.length} of them ${orcs.length > 1 ? 'are' : 'is'} fighting now.</p><div class="btnrow"><button class="seal" data-v="y">Declare it</button><button data-v="n">Not yet</button></div>`, g.side)).v === 'y';
     if (!go) continue;
-    sd.orcTimeUsed = 1; sd.orcTime = G.turn; log('“The time of the Orc has come!” Mordor Orcs near Gothmog re-roll failed To Wound rolls this turn.', g.side); G.ver++;
+    sd.orcTimeUsed = 1; sd.orcTime = G.turn; log('“The time of the Orc has come!” Mordor Orcs ' + (orcTimeRange(g) === Infinity ? 'everywhere' : 'near Gothmog') + ' re-roll failed To Wound rolls this turn.', g.side); G.ver++;
   }
 }
 /* Dunlending War Cry (Army of Dunland): once per game, at the start of a Fight Phase */
@@ -417,6 +417,8 @@ async function mindlessKillers(m, charging) {
   tray('Mindless Killers', groups); G.ver++;
   return charging || !mindlessHeld(m);
 }
+/* which friendly Heroes benefit from his Stand Fast too: those with this keyword. Tyrannical Rule (Army of Gothmog): the Orc Heroes, from Gothmog's */
+const standFastFor = m => m.uid === 'gothmog' && armyOf(m) === 'AOG' ? 'Orc' : flag(m, 'standFastKw') || false;
 async function beginActivation(m, charging) {
   await flushThrown();
   if (G.cur === m.id) return charging || !mindlessHeld(m);
@@ -439,7 +441,7 @@ async function beginActivation(m, charging) {
     }
     tray('Broken army', groups, true);
     if (!pass) { m.st.act = 2; kill(m, 'flees the battle'); refresh(); return false; }
-    if (isHero(m) && !m.ringOn && !flag(m, 'onlyAPony')) { G.standFast.push({ id: m.id, pend: m.id, r: flag(m, 'curunir') || m.st.headTaker ? 12 : flag(m, 'standFast') || 6, heroes: flag(m, 'curunir') || m.st.headTaker ? true : flag(m, 'standFastKw') || false, windlord: !!flag(m, 'windlord') }); log(`${nm(m)} calls: Stand Fast!${m.st.headTaker ? ' (12″, Heroes and Warriors alike)' : ''}`, m.side); }
+    if (isHero(m) && !m.ringOn && !flag(m, 'onlyAPony')) { G.standFast.push({ id: m.id, pend: m.id, r: flag(m, 'curunir') || m.st.headTaker ? 12 : flag(m, 'standFast') || 6, heroes: flag(m, 'curunir') || m.st.headTaker ? true : standFastFor(m), windlord: !!flag(m, 'windlord') }); log(`${nm(m)} calls: Stand Fast!${m.st.headTaker ? ' (12″, Heroes and Warriors alike)' : ''}`, m.side); }
   }
   // Heroic Resolve (Rules Manual, Heroic Resolve section): an Engaged Hero of a Broken army may Activate only to call Stand Fast; nothing else
   if (G.sides[m.side].broken && isHero(m) && engaged(m)) { m.st.act = 2; if (G.cur === m.id) G.cur = null; log(`${nm(m)} calls Stand Fast from combat (Heroic Resolve).`, m.side); refresh(); return false; }
