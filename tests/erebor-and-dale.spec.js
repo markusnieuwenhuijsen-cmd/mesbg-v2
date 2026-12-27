@@ -24,7 +24,7 @@ const start = async page => {
 test('Girion, the list of units and the Heroic tiers', async ({ app }) => {
   const r = await app.page.evaluate(() => {
     const u = UNITS.girion, A = ARMY.ED;
-    return { girion: [u.pts, u.stats.join(), u.mwf.join(), u.opts.length, u.unique, u.heroics.join(), u.rules.join(), u.gear].join('|'), heroes: A.heroes, warriors: A.warriors, open: LISTS.filter(l => OPEN_LISTS[l.id] === 'ED').map(l => l.name),
+    return { girion: [u.pts, u.stats.join(), u.mwf.join(), u.opts.filter(o => !o.onlyIn || o.onlyIn.includes('ED')).length, u.unique, u.heroics.join(), u.rules.join(), u.gear].join('|'), heroes: A.heroes, warriors: A.warriors, open: LISTS.filter(l => OPEN_LISTS[l.id] === 'ED').map(l => l.name),
       told: Object.keys(A.heroes).concat(A.warriors).flatMap(k => (UNITS[k].rules || []).filter(x => !RULE_TEXT[x])) };
   });
   expect(r.girion).toBe('80|6,5,3,4,6,3,2,4,5|3,2,1|0|1|Heroic Accuracy,Heroic Strike|Hatred (Dragon),Lord of Dale (Girion),Windlance Trained|Armour, hand weapon');

@@ -214,6 +214,7 @@ function courageBonus(m, why) {
   if (alive(side).some(o => o.gear.horn && edge(o, m) <= 24)) bonus++;
   if (alive(other(side)).some(o => o.hornBlown === G.turn && edge(o, m) <= 24)) bonus--;   // Horn of the Hammerhand (Erkenbrand)
   if (side === 'evil' && G.sides.evil.key === 'WH' && sarumanSees(m)) bonus++;
+  if (armyOf(m) === 'GD' && kwHas(m, 'Dale') && alive(side).some(o => o.uid === 'girion' && o !== m && !hiddenM(o) && canSee(m, o))) bonus++;   // Girion's Last Stand (Garrison of Dale)
   if (G.sides[side].key === 'RIV') bonus++; // Protection of Imladris
   if (why === 'terror' && flag(m, 'steely')) bonus += 2;   // Steely Nerve (Watchers of Kârna)
   if (why === 'terror' && flag(m, 'boldest')) bonus += 2;   // Boldest of the Bold (Cirion): +2 to a Courage Test to Charge a Terror model
@@ -282,6 +283,10 @@ function poisonNow(o) {
 /* any part of the model's base in Difficult Terrain */
 const baseInDifficult = m => [[0, 0], [m.r, 0], [-m.r, 0], [0, m.r], [0, -m.r]].some(([x, z]) => inDifficult(m.x + x, m.z + z));
 const poisonMastered = m => alive(m.side).some(b => b.fx.poisons && edge(b, m) <= 6);
+/* Defenders of Dale (Garrison of Dale): in the own deployment zone (any part of the base) or within 6" of a friendly Windlance */
+const defendsDale = m => inZone(m.side, m.x, m.z, -m.r) || alive(m.side).some(o => o.uid === 'dale_windlance' && !hiddenM(o) && edge(o, m) <= 6 + 1e-6);
+/* Bring down the Dragon (Garrison of Dale): a Dale model re-rolls a failed To Hit roll when it shoots at a Monster */
+const dragonBane = (m, t) => armyOf(m) === 'GD' && kwHas(m, 'Dale') && m.side !== t.side && isMonster(t);
 async function woundRoll(o) {
   if (o.strike && o.src && o.src.side !== o.tgt.side && !o.extra) {
     if (armyOf(o.src) === 'KD') o.natReroll = true;   // "The wealth of Moria lay not in gold or jewels, but in Mithril" (Khazad-dûm)
@@ -292,6 +297,10 @@ async function woundRoll(o) {
   if (o.src && o.src.side !== o.tgt.side && !o.extra) {   // Reclamation of Moria
     if (o.strike && armyOf(o.src) === 'RM' && (G.sides[o.src.side].broken || brokenNow(o.src.side))) o.mod = (o.mod || 0) + 1;   // A Desperate Defence
     if (o.strike || o.shot) o.mod = (o.mod || 0) + loreMod(o.src, o.tgt);   // Loremaster (Flói)
+  }
+  if (o.src && o.src.side !== o.tgt.side && !o.extra && armyOf(o.src) === 'GD' && kwHas(o.src, 'Dale')) {   // Garrison of Dale
+    if (o.strike && defendsDale(o.src)) o.mod = (o.mod || 0) + 1;
+    if (o.shot) o.mod = (o.mod || 0) + hatredOf(o.src, o.tgt);   // Bring down the Dragon: Hatred (Dragon) counts for shooting too (a Siege Engine: doSiegeShot)
   }
   // Piercing Talons (War Bat): +1 To Wound when making Strikes in a turn in which it Charges
   if (o.strike && o.src && flag(o.src, 'piercingTalons') && o.src.st.charged) o.mod = (o.mod || 0) + 1;
