@@ -32,6 +32,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-survivors-of-lake-town.js` | Adds Survivors of Lake-town (`SL`), with the Lake-town Militia (`lake_militia`), their Captain, Percy and Hilda-Bianca, and the Horse options of Bard and Gandalf the Grey. |
 | `js/data-lake-town.js` | Bard the Bowman (`bard`), Bard's Family (`bards_family`: `bain`, `sigrid`, `tilda`) and Alfrid (`alfrid`), shared by the Lake-town lists. |
 | `js/data-army-of-lake-town.js` | Adds the Army of Lake-town (`ALT`): the Master (`master_laketown`), Braga, the Guard Captain and the Lake-town Guard. |
+| `js/data-rangers-of-mirkwood.js` | Adds Rangers of Mirkwood (`RMW`): only a list. Legolas and Tauriel are in `js/data-assault-on-ravenhill.js`, the Rangers in `js/data-mirkwood.js`, the Dwarves and Bilbo in `js/data-thorins-company.js`. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/maps.js` | The five battlefields: `MAPS`, `MAP_ORDER` (`classic`, `forest`, `ruins`, `pass`, `marsh`). Plain data: `name`, `theme`, `hills`, `walls`, `lowWalls`, `areas` (woods, water, marsh, rubble), `trees`, `rocks`, `doors`. |
 | `js/scenery.js` | How the scenery looks: leaves, stones, logs, rocks, grass, water, and the sky and hills round the table (`LANDS`, picked by `theme.cover`). Only dressing: sight and movement use the plain shapes in `js/game/01-terrain-scene.js`, which are in the scene but not drawn. `window.SCENERY`. |

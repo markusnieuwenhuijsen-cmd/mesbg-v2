@@ -100,6 +100,8 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'masterBattle' && armyOf(m) === 'IH' && m.uid === 'dain' ? 5   // "I've always found Thorin the more reasonable of the two..."
   : f === 'bannerRange' && armyOf(m) === 'DE' && ROYAL_BLOOD.includes(m.uid) ? 3   // Royal Bloodlines (Defenders of Erebor): friendly models treat each of the four as a banner
   : (f === 'mightyHero' || f === 'fearless') && m.uid === 'bard' && armyOf(m) === 'SL' ? 1   // Heir of Dale (Survivors of Lake-town)
+  : f === 'knifeFighter' && m.uid === 'legolas_mw' && armyOf(m) === 'RMW' ? 1   // The Prince of Mirkwood (Rangers of Mirkwood)
+  : f === 'knifeShield' && armyOf(m) === 'RMW' && kwHas(m, 'Elf') ? 1   // Knife Mastery (Rangers of Mirkwood): Elves may use Shielding
   : f === 'bannerRange' && armyOf(m) === 'AR' && m.uid === 'thorin_king' ? 6   // The Line of Durin (Assault on Ravenhill)
   : f === 'terror' && U(m).flags.fearsomeCharge && m.st && m.st.charged ? 1   // Fearsome Charge (Dáin)
   : f === 'fearless' && m.st && m.st.counsel === 4 ? 1   // Dubious Counsel (Alfrid)
@@ -151,6 +153,7 @@ function outnumbered(m) {
 /* Hatred (X): +1 To Wound in Strikes against X. The Age of Men is Over: Mordor Orcs within 3" of Gothmog have Hatred (Man) */
 function hatredOf(w, t) {
   if (U(w).flags.hatred && [].concat(U(w).flags.hatred).some(k => kwHas(t, k))) return 1;   // one people or several (Kalazâl, Múrin's blade)
+  if (armyOf(w) === 'RMW' && kwHas(t, 'Spider')) return 1;   // Clear the Nests (Rangers of Mirkwood)
   if (armyOf(w) === 'EE' && kwHas(t, 'Easterling')) return 1;   // Campaign in Rhûn (Expedition to the East)
   if (kwHas(t, 'Man') && kwHas(w, 'Mordor Orc') && alive(w.side).some(g => flag(g, 'ageOfMen') && edge(g, w) <= 3)) return 1;
   return 0;
@@ -211,7 +214,7 @@ function S(m) {
   if (m.fx.essence) { if (m.fx.essence === 'f') f += 1; if (m.fx.essence === 's') s += 1; if (m.fx.essence === 'a') a += 1; }   // Essence Leech
   if (u.flags.brawler && outnumbered(m)) a = Math.max(a, 3);   // Orcish Brawler
   if (u.flags.axeMastery && outnumbered(m)) a = Math.max(a, 4);   // Axe Mastery (Gloin)
-  a += bladeMistress(m);   // Blade Mistress (Tauriel)
+  if (!m.st.noKnives) a += bladeMistress(m);   // Blade Mistress (Tauriel)
   if (goodSort(m)) a = Math.max(a, 3);   // A Good Sort (Dori)
   if (u.flags.sweeterMeats && G && G.models && G.models.some(o => o.alive && o.side !== m.side && touching(o, m) && ['Man', 'Elf', 'Dwarf', 'Hobbit'].some(k => kwHas(o, k)))) a += 1;
   // Legions of Mordor

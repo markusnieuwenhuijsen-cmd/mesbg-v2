@@ -320,6 +320,7 @@ async function woundRoll(o) {
   if (o.strike && o.src && o.src.side !== tgt.side && longstanding(o.src)) o.natReroll = true;   // Long-standing Alliance (Defenders of Erebor)
   if (o.strike && o.src && o.src.side !== tgt.side && (girionNear(o.src) || menAndDwarves(o.src))) o.natReroll = true;   // Lord of Dale (Girion); Alliance of Men and Dwarves (Erebor & Dale)
   if (o.strike && o.src && o.src.side !== tgt.side && armyOf(o.src) === 'SL' && !isHero(o.src) && byObjective(o.src)) o.natReroll = true;   // Hold the Streets (Survivors of Lake-town)
+  if (o.strike && o.src && o.src.side !== tgt.side && armyOf(o.src) === 'RMW' && kwHas(o.src, 'Elf')) o.natReroll = true;   // Knife Mastery (Rangers of Mirkwood)
   if (o.strike && o.src && flag(o.src, 'wallBlades') && o.src.gear.spear && (tgt.st.chargedAt || []).includes(o.src.id)) o.mod = (o.mod || 0) + 1;   // Wall of Blades (Bard II, Knight of Dale)
   if (o.strike && o.src && o.src.st.counsel === 3) o.natReroll = true;   // Dubious Counsel (Alfrid)
   if (o.strike && o.src && flag(o.src, 'hasPrice') && masterNear(o.src)) o.natReroll = true;   // Everyone has a Price (the Lake-town Guard)
@@ -463,6 +464,7 @@ async function wound(t, part, src, groups, opt = {}) {
     spendFate(t); let f = d6(); if (flag(t, 'narya') && f < 4) f = d6();
     if (f < 4 && (flag(t, 'nenya') || flag(t, 'vilya'))) { groups.push({ label: `${flag(t, 'vilya') ? 'Vilya' : 'Nenya'}: ${nm(t)} re-rolls Fate`, side: t.side, dice: [f] }); f = d6(); }
     if (f === 1 && t.gear.mithril) { groups.push({ label: `Mithril Coat: ${nm(t)} re-rolls a Fate roll of 1`, side: t.side, dice: [f] }); f = d6(); }
+    if (f < need && armyOf(t) === 'RMW' && kwHas(t, 'Dwarf')) { groups.push({ label: `Dwarven Resilience: ${nm(t)} re-rolls Fate`, side: t.side, dice: [f] }); f = d6(); }   // Rangers of Mirkwood
     if (f < need) f = await askMight(t, f, need, 'Fate roll');
     const ok = f >= need, free = need === 3 && f >= 4; if (free) t.F++;   // and on a 4 or better the Fate point is not spent
     groups.push({ label: `Fate ${nm(t)}${need === 3 ? ' (the Arkenstone, 3+)' : ''}`, side: t.side, dice: [f], ok, res: ok ? free ? 'saved, the Fate point is free' : 'saved' : 'failed' });
