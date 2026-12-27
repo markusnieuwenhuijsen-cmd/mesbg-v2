@@ -120,6 +120,7 @@ async function standUp(m, forAI) {
   if (m.paralysed) return flash(`${nm(m)} is Paralysed and cannot stand up.`);
   if (canActivate(m, forAI) && G.cur !== m.id) return flash(canActivate(m, forAI));
   if (!m.prone) return;
+  if (stoicStand(m)) return flash(STOIC_WHY);
   if (m.st.stunned) return flash(`${nm(m)} cannot Move this turn.`);
   if (!await beginActivation(m)) return;
   m.prone = 0; m.st.stood = 1; setProne(m); G.ver++; log(`${nm(m)} stands up.`, m.side);

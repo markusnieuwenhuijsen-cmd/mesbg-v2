@@ -122,6 +122,7 @@ function statusText(m) {
   if (m.ablaze) bits.push('Set Ablaze – a Strength 5 hit each End Phase until it lies down');
   if (isDrummer(m)) { const o = G.props.find(p => p.id === m.drumOf); if (o && !o.gone) bits.push(drumPlaying(o) ? 'the Drum is playing' : 'the Drum is silent'); }
   if (G.sides[m.side].key === 'EE' && !G.sides[m.side].spoils && G.phase === 'move' && (G.sides[m.side].searched || []).some(i => { const p = spoilsPieces()[i]; return p && pieceGap(p, m.x, m.z, m.r) <= TOUCH_T; })) bits.push('stands by terrain that holds no treasure');
+  if (stoicStand(m)) bits.push('Stoic Defence: no Move this phase');
   if (cried(m) && G.phase === 'move') bits.push('Piercing Cry: no charge this turn');
   if (m.arrived === G.turn && G.phase === 'move') bits.push('just risen: no charge this turn');
   if (m.st.knocked) bits.push('cannot act this turn');

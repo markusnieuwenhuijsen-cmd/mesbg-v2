@@ -300,6 +300,7 @@ function enginePushers(e) { return (e.st.pushers || []).map(i => G.models[i]).fi
 function engineMoveWhy(e, turnOnly) {
   if (G.phase !== 'move' || e.side !== G.active) return 'not now';
   if (U(e).flags.static) return 'it is Static';
+  if (stoicStand(e)) return 'its crew cannot Move this Move Phase (Stoic Defence)';
   if (e.st.moved || e.st.rotated) return 'it has already been moved this turn';
   if (alive(other(e.side)).some(o => baseTouch(o, e))) return 'an enemy is in base contact with it';
   const ps = enginePushers(e), n = ps.reduce((t, o) => t + (isMonster(o) ? 3 : 1), 0), k = engOf(e).large ? 3 : 2;
