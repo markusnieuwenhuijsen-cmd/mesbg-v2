@@ -328,6 +328,7 @@ function dominance(m) {
   if ((flag(m, 'doorward') || (m.uid === 'rohan_guard' && alive(m.side).some(o => flag(o, 'doorward') && edge(o, m) <= 6))) && alive(m.side).some(o => o.uid === 'theoden')) d = Math.max(d, 2);
   if (G.sides[m.side].key === 'FI' && G.sides[m.side].broken) d = Math.max(d, 2);   // Resolute Rohirrim (Fords of Isen)
   if (guardOfBraga(m)) d = Math.max(d, 2);   // Captain of the Guard (Braga)
+  if (stoic(m.side)) d = Math.max(d, 2);   // Stoic Defence (Army of Dale)
   if (atDeposit(m)) d = Math.max(d, 2);   // “We’re making a long-term deposit” (Thorin's Company)
   const fire = fireObj(m.side); if (fire && Math.hypot(m.x - fire.x, m.z - fire.z) - m.r - fire.r <= 3 + 1e-6) d = Math.max(d, 2);
   // "Forth Eorlingas!" (Riders of Théoden): Cavalry Warriors within 3" of Théoden or Éomer
