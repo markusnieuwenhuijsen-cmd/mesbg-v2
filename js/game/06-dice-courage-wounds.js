@@ -400,6 +400,7 @@ async function woundRoll(o) {
 }
 async function wound(t, part, src, groups, opt = {}) {
   if (!t.alive) return;
+  if (isCharge(t)) return woundCharge(t, groups, opt);   // it may go off
   if (part === 'pass') { if (passOn(t)) await woundPassenger(t, src, groups, opt); return; }
   if (part === 'howdah') {
     if (!t.howdah || t.howdah.w <= 0) return;

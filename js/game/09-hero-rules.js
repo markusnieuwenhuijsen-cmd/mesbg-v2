@@ -1179,7 +1179,7 @@ function contactSpots(m, e, gap, pref, mode, ok) {
     const p = c.d < .02 ? { pts: [[m.x, m.z], [c.x, c.z]], cost: 0 } : findPath(m, c.x, c.z, mode, mode === 'charge' ? e : null);
     if (p.err || p.cost > budget + 1e-6) continue;
     if (endTether(m, c.x, c.z)) continue;
-    if (!best || (!pref && p.cost < best.cost)) best = { x: c.x, z: c.z, cost: p.cost, pts: p.pts, also: mode === 'charge' ? alive(e.side).filter(o => o !== e && !o.traitor && Math.hypot(c.x - o.x, c.z - o.z) - o.r - m.r < .03) : [] };
+    if (!best || (!pref && p.cost < best.cost)) best = { x: c.x, z: c.z, cost: p.cost, pts: p.pts, also: mode === 'charge' ? alive(e.side).filter(o => o !== e && !o.traitor && !o.engine && Math.hypot(c.x - o.x, c.z - o.z) - o.r - m.r < .03) : [] };
     if (pref) break;
   }
   if (spotCache.size > 300) spotCache.clear();

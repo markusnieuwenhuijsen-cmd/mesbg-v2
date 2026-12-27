@@ -167,6 +167,7 @@ function S(m) {
   if (kiliLost(m)) { s = 5; d = 4; }   // Vengeful Fury (Tauriel)
   if (m.fx && m.fx.smoked) f = Math.ceil(f / 2);   // Smoke Bombs: Fight halved until the End Phase (rounded up, as for the invisible halving in topF)
   if (armyOf(m) === 'COR' && m.general && m.uid === 'corsair_captain') { a = 3; w = 3; }   // The Fleetmaster (Corsair Fleets): Attacks and Wounds 3
+  if (armyOf(m) === 'AUH' && m.general && m.uid === 'uruk_captain') { a = 3; w = 3; }   // Commander of the Uruk-hai (Assault Upon Helm's Deep)
   if (passOn(m) && m.pass.uid !== 'pippin') a = 3;   // Éowyn while Merry rides with her, Legolas while Gimli rides with him
   if (['GD', 'AOD'].includes(armyOf(m)) && u.kw.includes('Dale')) sh = Math.min(sh, 3);   // "Girion, lord of the city, rallied his bowmen" (Garrison of Dale); Skilled Bowmen (Army of Dale)
   if (m.withered) s -= m.withered;   // Wither
@@ -359,7 +360,10 @@ function buildArmies(roster) {
         if (fu.crew) {
           const drum = { id: 200 + G.models.length, kind: 'drum', drumKind: fu.drumKind, owner: side, x: 0, z: 0, r: fu.drumKind === 'blackshield' ? .3 : .55, w: 3, d: 10, carried: fu.drumKind === 'blackshield' ? 1 : 0 };
           for (let c = 0; c < fu.crew[1]; c++) { const cm = makeModel(side, fu.crew[0], i, [], { drumOf: drum.id, crewRole: c ? 'bearer' : 'drummer' }); if (!c) cm.drumHolder = drum; }
-        } else if (fu.team) for (const id of fu.team) makeModel(side, id, i, [], UNITS[id].hero ? { tier: (A.tiers || {})[id] || 'independent' } : {});   // one choice, more models (the Vault Warden Team, Bard's Family)
+        } else if (fu.team) {   // one choice, more models (the Vault Warden Team, Bard's Family); a Demolition Team also brings its Charge (demo: its id)
+          const own = fu.charge ? { demo: makeModel(side, fu.charge, i, [], { engine: 1 }).id } : {};
+          for (const id of fu.team) makeModel(side, id, i, [], UNITS[id].hero ? { tier: (A.tiers || {})[id] || 'independent' } : Object.assign({}, own));
+        }
         else makeModel(side, f.uid, i, f.opt ? [UNITS[f.uid].opts.find(o => o.id === f.opt)] : [], A.tiers && A.tiers[f.uid] ? { tier: A.tiers[f.uid] } : {});
       }
       // the crew of a War Mûmak's Howdah: up to 12 Haradrim Warriors ride in it (the Mûmak War Leader's other followers deploy outside)
@@ -369,6 +373,7 @@ function buildArmies(roster) {
         if (r.key === 'GE' && w.hero === 'eomer') cap.priceGrief = 1;   // Éomer's Wrath: always under The Price of Grief
         // The Fleetmaster (Corsair Fleets): the General Captain has 3 Wounds (his 3 Attacks are in S())
         if (r.key === 'COR' && w.hero === 'corsair_captain') cap.w = cap.wMax = 3;
+        if (r.key === 'AUH' && w.hero === 'uruk_captain') cap.w = cap.wMax = 3;   // Commander of the Uruk-hai: the same
         // Greatest of the Trolls (The Black Gate): a Mordor Troll Chieftain General is a Hero of Valour, Fearless, +1 Might, Will and Fate
         if (r.key === 'BG' && w.hero === 'troll_chief') { cap.greatTroll = 1; cap.tier = 'valour'; cap.M++; cap.W++; cap.F++; cap.F0 = cap.F; }
       }
@@ -414,7 +419,7 @@ function deployWarband(side, wb) {
     {
       const ms = G.models.filter(m => m.side === side && m.wb === wb && m.on == null);
       const cx = Math.max(-19, Math.min(19, -24 + (i + .5) * 48 / wbs.length)), cz = sg * (HALF - zoneDepth() / 2 - 1);
-      const eng = ms.find(m => m.engine), gunner = eng && ms.find(m => m.gunOf === eng.id);   // gunner: a Hero with a Siege Engine of his own (Windlance Trained)
+      const eng = ms.find(m => m.engine && !isCharge(m)), gunner = eng && ms.find(m => m.gunOf === eng.id);   // gunner: a Hero with a Siege Engine of his own (Windlance Trained)
       const cap = eng || ms.find(m => m.captain) || ms.find(m => m.cmd != null);   // a War Beast stands in for its Commander, a Siege Engine for its crew
       // A Captain on a big base (the Balrog) stands at the front of the zone with its warband behind it:
       // in the middle of a ring of its own warriors it would be boxed in and could not move at all.
@@ -458,13 +463,18 @@ function deployWarband(side, wb) {
         const a = deg * Math.PI / 180, x = cap.x + Math.sin(a) * (cap.r + m.r + .02), z = cap.z + Math.cos(a) * (cap.r + m.r + .02);
         if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); atGun.add(m); break; }
       }
+      // the Demolition Team stands round its Charge, ready to carry it
+      const teamRound = c => { for (const m of ms.filter(m => m.demo === c.id)) for (let n = 0; n < 12; n++) {
+        const a = [3, 9, 0, 6, 2, 10, 4, 8, 1, 11, 5, 7][n] * Math.PI / 6 + (sg > 0 ? 0 : Math.PI), x = c.x + Math.sin(a) * (c.r + m.r + .02), z = c.z + Math.cos(a) * (c.r + m.r + .02);
+        if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); atGun.add(m); break; }
+      } };
       let k = 0;
       if (gunner) { ccx = gunner.x; ccz = gunner.z; }   // his warband stands round him, out of the line of fire
       for (const m of ms) if (m !== cap && !atGun.has(m)) for (let t = 0; t < (gunner ? 600 : 200); t++, k++) {
         const ring = Math.floor(Math.sqrt(k / 2)) + 1, ang = k * 2.39996, rr = gunner ? Math.min(5.8, .9 + ring * .8) : big ? Math.min(cap.r + (cars.length ? 6.4 : 4.5), cap.r + .3 + ring * (cars.length ? .7 : 1.05)) : Math.min(cars.length ? 6.4 : 5.2, .9 + ring * (cars.length ? .7 : 1.05));
         const x = ccx + Math.cos(ang) * rr, z = ccz + Math.sin(ang) * rr * (big ? 1 : .8);
         if (gunner && inArc(eng, { x, z, r: m.r })) continue;
-        if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); k++; break; }
+        if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); k++; if (isCharge(m)) teamRound(m); break; }
       }
     }
 }
