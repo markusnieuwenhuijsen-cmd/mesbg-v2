@@ -2,6 +2,7 @@
 (function () {
   const one = f => ({ far: 'models/dale/' + f + '.glb', close: 'models/dale/' + f + '.glb' });
   FigFiles.add({
+    girion: { hero: one('girion') },
     bard2: { hero: one('bard2') },
     brand: { hero: one('brand') },
     dale_captain: { hero: one('dale_captain') },

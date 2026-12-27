@@ -5,6 +5,7 @@ From the project owner's MESBG pack (Tabletop Simulator collections, makers not 
 
 | File | Model in the pack | Collection | Model id | Turned | Base |
 |---|---|---|---|---|---|
+| girion.glb | Girion, Lord of Dale | MESBG_Cleaned | dbe93ed7 | 0 | 25 mm |
 | bard2.glb | Bard II, Prince of Dale | MESBG_Cleaned | 445f7c05 | 180 | 25 mm |
 | brand.glb | Brand, King of Dale | MESBG_Cleaned | 9b08bb1a | 180 | 25 mm |
 | dale_captain.glb | Captain of Dale | MESBG_Cleaned | 2ca8cecc | 0 | 25 mm |
