@@ -326,12 +326,12 @@ function posValue(m, x0, z0, side, cost) {
   if (x.G.sides[side].key === 'EE' && fr.some(o => x.kwHas(o, x.kwHas(m, 'Dwarf') ? 'Gondor' : 'Dwarf') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 1)) v += .2;   // Unlikely Allies
   if (['DE', 'ED'].includes(x.G.sides[side].key) && fr.some(o => x.kwHas(o, x.kwHas(m, 'Dale') ? 'Erebor' : 'Dale') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 1)) v += .2;   // Long-standing Alliance; in Erebor & Dale it brings both peoples into the same Combats
   if (x.flag(m, 'shieldwall') && m.gear.shield && fr.filter(o => x.flag(o, 'shieldwall') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1).length >= 2) v += .35;
-  if (x.flag(m, 'holdBack')) v += dN * .09 * W(side, 'advance') * stance(side) - Math.max(0, 9 - dN) * .3;   // he follows the others and stays out of reach
+  if (x.flag(m, 'holdBack')) v += dN * .09 * W(side, 'advance') * stance(side) - Math.max(0, 5.5 - dN) * .4;   // he stays behind the fighting, but near enough for the rules that reach 6″
   const by = (o, r) => Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= r;
   if (['sigrid', 'tilda'].includes(m.uid)) { if (fr.some(o => o.uid === 'bard' && by(o, 6))) v += .5; }
   else if (m.uid === 'bard') v += .15 * fr.filter(o => ['sigrid', 'tilda'].includes(o.uid) && by(o, 6)).length;   // Da! Down Here!
   else if (['braga', 'guard_captain', 'laketown_guard'].includes(m.uid)) { if (fr.some(o => o.uid === 'master_laketown' && x.will(o) > 0 && by(o, 6))) v += .15; }
-  else if (m.uid === 'master_laketown') v += .1 * Math.min(6, fr.filter(o => ['braga', 'guard_captain', 'laketown_guard'].includes(o.uid) && by(o, 6)).length);
+  else if (m.uid === 'master_laketown') v += Math.min(1.2, fr.filter(o => ['braga', 'guard_captain', 'laketown_guard'].includes(o.uid) && by(o, 6)).reduce((s2, o) => s2 + (x.engaged(o) ? .25 : .1), 0));   // Moneybags
   else if (m.uid === 'alfrid' && fr.some(o => x.isHero(o) && x.kwHas(o, 'Lake-town') && by(o, 6))) v += .3;
   if (x.isCav(m) && x.inDifficult(x0, z0)) v -= .8;   // cavalry keep out of woods, marsh, water and rubble
   v -= lightningRisk(m, x0, z0, side, dN);

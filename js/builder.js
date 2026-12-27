@@ -67,10 +67,11 @@ const PRESETS = {
   TC: [
     { hero: 'thorin', opts: ['orcrist', 'oak'], f: [['balin', '', 1], ['dwalin', '', 1], ['gloin', '', 1], ['fili', '', 1], ['kili', '', 1], ['bofur', '', 1]] }
   ],
+  // Army of Lake-town: the Master and Braga with the Guard, and Tauriel with two Dwarves; lists with Bard did worse in games of the NPC against itself
   ALT: [
-    { hero: 'bard', opts: [], f: [['bards_family', '', 1], ['laketown_guard', 'bow', 3], ['laketown_guard', '', 3]] },
-    { hero: 'master_laketown', opts: [], f: [['laketown_guard', 'sp', 4], ['laketown_guard', '', 5], ['laketown_guard', 'bow', 2]] },
-    { hero: 'braga', opts: [], f: [['laketown_guard', 'sp', 4], ['laketown_guard', '', 2]] }
+    { hero: 'master_laketown', opts: [], f: [['laketown_guard', '', 6], ['laketown_guard', 'sp', 6]] },
+    { hero: 'braga', opts: [], f: [['laketown_guard', '', 5], ['laketown_guard', 'sp', 4], ['laketown_guard', 'bow', 3]] },
+    { hero: 'tauriel', opts: [], f: [['kili', '', 1], ['oin', '', 1]] }
   ],
   // Assault on Ravenhill: one Warband, all of it Heroes
   AR: [
