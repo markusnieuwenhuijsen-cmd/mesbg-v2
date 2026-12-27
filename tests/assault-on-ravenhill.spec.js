@@ -27,7 +27,7 @@ const start = async (page, { ids = ALL, evil = ORCS, scenario } = {}) => {
 };
 
 test('profiles, tiers and options', async ({ app }) => {
-  const r = await app.page.evaluate(() => Object.assign(Object.fromEntries(['legolas_mw', 'tauriel', 'bilbo_mb'].map(k => { const u = UNITS[k]; return [k, [u.pts, u.stats.join(), u.mwf.join(), u.heroics.map(h => h.slice(7)).join(), u.kw.join(), u.opts.map(o => o.id + o.pts).join()].join(' | ')]; })), { tiers: ARMY.AR.tiers, heroes: ARMY.AR.heroes }));
+  const r = await app.page.evaluate(() => Object.assign(Object.fromEntries(['legolas_mw', 'tauriel', 'bilbo_mb'].map(k => { const u = UNITS[k]; return [k, [u.pts, u.stats.join(), u.mwf.join(), u.heroics.map(h => h.slice(7)).join(), u.kw.join(), u.opts.filter(o => !o.onlyIn || o.onlyIn.some(k => ['AR', 'ALT'].includes(k))).map(o => o.id + o.pts).join()].join(' | ')]; })), { tiers: ARMY.AR.tiers, heroes: ARMY.AR.heroes }));
   expect(r).toEqual({
     legolas_mw: '105 | 6,6,2,4,5,2,2,4,4 | 3,2,3 | Accuracy,Strike | Elf,Mirkwood,Infantry,Unique | orcrist0',
     tauriel: '90 | 6,6,3,4,5,3,2,4,4 | 3,2,3 | Accuracy,Strike | Elf,Mirkwood,Infantry,Unique | elfbow5',

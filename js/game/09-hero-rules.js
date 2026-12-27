@@ -709,7 +709,7 @@ async function landCharge(m, foe) {
   log(`${nm(m)} lands in the Control Zone of ${nm(foe)} and must charge.`, m.side);
   m.st.walked = m.st.moved; m.st.moved = 0;
   await doCharge(m, foe, true);
-  if (!m.st.moved) { m.st.moved = m.st.walked; finishActivation(m); }
+  if (!m.st.moved && !m.st.rode) { m.st.moved = m.st.walked; finishActivation(m); }
   return true;
 }
 /* where a thrower halts on his way into a charge: the first spot along the path 1" from the target; on the spot if he is that close already */
@@ -921,6 +921,13 @@ async function doCharge(m, e, forAI, pref) {
   if (takeShards(m)) undo[undo.length - 1].clean = false;
   if (flag(m, 'devastating')) await devastatingCharge(m, groups);
   if (flag(m, 'pluck')) await pluck(m, e, spot.pts, groups);
+  if (onElk(m)) {
+    undo[undo.length - 1].clean = false;
+    if (await elkCharge(m, e, spot.also)) {   // Majestic Steed: nobody is left in base contact, so he goes on with the rest of his Move
+      m.st.walked = m.st.moved; m.st.moved = 0; m.st.charged = 0; m.st.rode = 1; m.st.overCharge = 0; G.ver++;
+      log(`${nm(m)} rides on: he may still move or charge another enemy (${fmt(moveBudget(m))} left).`, m.side); refresh(); afterAction(); return true;
+    }
+  }
   if (whirl.length) await whirlOfSteel(m, whirl);
   await greedTest(m);
   if (flag(m, 'fellLight')) { undo[undo.length - 1].clean = false; await fellLight(m); }
