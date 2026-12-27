@@ -33,6 +33,8 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-battle-of-five-armies.js` | Adds The Battle of Five Armies (`BFA`): only a list. Its Dwarves, Elves, people of Lake-town, Wizards, Eagles and Beorn are shared units. |
 | `js/data-lake-town.js` | Bard the Bowman (`bard`), Bard's Family (`bards_family`: `bain`, `sigrid`, `tilda`) and Alfrid (`alfrid`), shared by the Lake-town lists. |
 | `js/data-army-of-lake-town.js` | Adds the Army of Lake-town (`ALT`): the Master (`master_laketown`), Braga, the Guard Captain and the Lake-town Guard. |
+| `js/data-mirkwood.js` | The Elves of Mirkwood, shared by the lists that have them: Thranduil (`thranduil`) with the Great Elk, the Mirkwood Elf Captain, Warrior and Knight, the Mirkwood Ranger and the Palace Guard with their Captains; also the options of Legolas and Tauriel in those lists. |
+| `js/data-halls-of-thranduil.js` | Adds Halls of Thranduil (`HT`): only a list. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/maps.js` | The five battlefields: `MAPS`, `MAP_ORDER` (`classic`, `forest`, `ruins`, `pass`, `marsh`). Plain data: `name`, `theme`, `hills`, `walls`, `lowWalls`, `areas` (woods, water, marsh, rubble), `trees`, `rocks`, `doors`. |
 | `js/scenery.js` | How the scenery looks: leaves, stones, logs, rocks, grass, water, and the sky and hills round the table (`LANDS`, picked by `theme.cover`). Only dressing: sight and movement use the plain shapes in `js/game/01-terrain-scene.js`, which are in the scene but not drawn. `window.SCENERY`. |
@@ -42,7 +44,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/figs/lake-town.js` | The sculpted files of the people of Lake-town (`models/lake-town/`). |
 | `js/figs/khazad-dum.js` | The sculpted files of the Kingdom of Khazad-dûm (`models/kd/`). |
 | `js/figs/champions.js` | The sculpted files of the Champions of Erebor (`models/champions/`). |
-| `js/figs/mirkwood.js` | The sculpted files of Legolas, Prince of Mirkwood, and Tauriel (`models/mirkwood/`). |
+| `js/figs/mirkwood.js` | The sculpted files of the Elves of Mirkwood, with Legolas, Prince of Mirkwood, and Tauriel (`models/mirkwood/`). |
 | `js/figs/survivors-of-lake-town.js` | The sculpted files of the Militia, their Captain, Percy, Hilda-Bianca, and Bard and Gandalf the Grey on horseback (`models/lake-town/`). |
 | `js/figs/lothlorien.js`, `js/figs/rivendell.js` | Declare which sculpted files belong to the Lothlórien/Galadhrim and Rivendell/Lindon units (`SETS`, `BLUE_SETS`). |
 | `js/models-mordor.js`, `js/models-eye.js`, `js/models-harad.js` | Figure builders for the Mordor, Great Eye and Harad units. They share helpers through `window.MORDOR3D`. |

@@ -101,7 +101,9 @@ test('every sculpt stands on a base of the size its unit has', async ({ page }) 
       if (['own', 'pick', 'seats', 'mirror'].includes(kind)) continue;
       const u = UNITS[uid], w = FigModel.baseWidth(uid, kind);
       const rider = /^mounted/.test(kind) || (u.cavalry && kind !== 'foot' && !T[uid].mounted);
-      const mm = kind === 'beast' ? MOUNTS.fellBeast.base : rider ? 40 : u.base;
+      // a Mount has the base of its own profile (the Great Elk 50 mm); all other Cavalry 40 mm
+      const own = kind === 'mounted' ? (u.opts || []).filter(o => o.mount).map(o => MOUNTS[o.mount].base) : [], steed = own.length && own.every(b => b === own[0]) ? own[0] : 40;
+      const mm = kind === 'beast' ? MOUNTS.fellBeast.base : rider ? steed : u.base;
       const scale = w ? mm / 25.4 / w : 0;
       if (scale < .85 || scale > 1.15) out.push(`${uid} ${kind}: ${T[uid][kind].far} drawn ${scale.toFixed(2)} times its own size`);
     }
