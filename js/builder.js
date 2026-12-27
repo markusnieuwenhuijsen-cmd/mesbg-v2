@@ -6,6 +6,11 @@ const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 
 /* Sample armies of about 500 points */
 const PRESETS = {
+  GD: [
+    { hero: 'girion', opts: ['windlance'], f: [['dale_warrior', 'shsp', 9], ['dale_warrior', 'bow', 5], ['dale_knight', '', 4]] },
+    { hero: 'dale_captain', opts: [], f: [['dale_warrior', 'shsp', 5], ['dale_warrior', 'bow', 3]] },
+    { hero: 'windlance', opts: [], f: [] }
+  ],
   DE: [
     { hero: 'dain_king', opts: [], f: [['iron_hills_warrior', 'shsp', 7], ['iron_hills_warrior', 'mattock', 1]] },
     { hero: 'brand', opts: [], f: [['dale_warrior', 'shsp', 7], ['dale_warrior', 'bow', 5], ['dale_knight', '', 4]] }
@@ -384,7 +389,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let pts = 0, models = 0, warriors = 0, bows = 0, throws = 0, cav = 0, eagles = 0;
   const seen = {};
   // lists whose General is fixed: Minas Morgul (the Witch-king), The Black Gate (a Mordor Troll Chieftain, a Hero of Valour)
-  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king', AOD: 'brand' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
+  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king', GD: 'girion', AOD: 'brand' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
   wbs.forEach(w => {
     const u = UNITS[w.hero], tier = (A.genTier && w === fixedGen && A.genTier[w.hero]) || A.heroes[w.hero];
     pts += heroPts(w); models += 1 + entryModels(w);
@@ -449,6 +454,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (!uq('Númenor')) err.push('The Last Alliance must include Elendil or Isildur.');
     if (!uq('Rivendell')) err.push('The Last Alliance must include a unique Rivendell Hero (Gil-galad, Elrond or Erestor).');
   }
+  if (key === 'GD' && !wbs.some(w => w.hero === 'girion')) err.push('Garrison of Dale must include Girion, Lord of Dale, who is always the General.');
   if (key === 'ED') {
     if (!wbs.some(w => w.hero === 'girion')) err.push('Erebor & Dale must include Girion, Lord of Dale.');
     if (!wbs.some(w => UNITS[w.hero].unique && UNITS[w.hero].kw.includes('Erebor'))) err.push('Erebor & Dale must include a unique Erebor Hero (Thrór, Thráin, or the young Thorin, Balin or Dwalin).');

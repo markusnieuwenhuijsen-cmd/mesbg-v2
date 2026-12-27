@@ -52,6 +52,7 @@ const ARMY_LOOK = {
   DE: { c: '#b5483a', e: 'swords', g: 'Dwarves' },
   ED: { c: '#c98f5a', e: 'peak', g: 'Dwarves' },
   AOD: { c: '#5f8fb5', e: 'bow', g: 'Dale and Lake-town' },
+  GD: { c: '#b06a3c', e: 'star', g: 'Dale and Lake-town' },
   AE: { c: '#4f8f78', e: 'peak', g: 'Dwarves' },
   RM: { c: '#8b7bb0', e: 'axe', g: 'Dwarves' },
   EE: { c: '#b8763a', e: 'swords', g: 'Dwarves' },

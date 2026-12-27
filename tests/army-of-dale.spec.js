@@ -6,7 +6,7 @@ const wb = (hero, opts = [], f = []) => ({ hero, opts, f });
 const one = (uid, opt = '', n = 1) => ({ uid, opt, n });
 const SIDES = {
   good: { key: 'AOD', gen: 'Brand, King of Dale', warbands: [
-    wb('brand', [], [one('dale_warrior', 'shsp', 2), one('dale_warrior', 'bow'), one('dale_knight')]), wb('bard2')] },
+    wb('brand', [], [one('dale_warrior', 'shsp', 2), one('dale_warrior', 'bow'), one('dale_knight')]), wb('bard2'), wb('windlance')] },
   evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [wb('orc_cap', [], [one('orc_w', '', 3)])] }
 };
 /* everyone far apart; at() puts one model on its spot */
@@ -23,10 +23,10 @@ const start = async page => {
 test('the list of units, the Heroic tiers and the rule texts', async ({ app }) => {
   const r = await app.page.evaluate(() => {
     const A = ARMY.AOD, own = ['brand', 'bard2', 'dale_captain', 'dale_warrior', 'dale_knight'];
-    return { tiers: own.slice(0, 3).map(k => A.heroes[k]), warriors: own.slice(3).filter(k => A.warriors.includes(k)), girion: 'girion' in A.heroes, rules: A.regels.map(r => r[0]), open: LISTS.filter(l => OPEN_LISTS[l.id] === 'AOD').map(l => l.name + ' ' + l.side),
+    return { tiers: own.slice(0, 3).map(k => A.heroes[k]).concat(A.heroes.windlance), warriors: own.slice(3).filter(k => A.warriors.includes(k)), girion: 'girion' in A.heroes, rules: A.regels.map(r => r[0]), open: LISTS.filter(l => OPEN_LISTS[l.id] === 'AOD').map(l => l.name + ' ' + l.side),
       told: Object.keys(A.heroes).concat(A.warriors).flatMap(k => (UNITS[k].rules || []).filter(x => !RULE_TEXT[x])) };
   });
-  expect(r).toEqual({ tiers: ['legend', 'valour', 'fortitude'], warriors: ['dale_warrior', 'dale_knight'], girion: false, rules: ['Skilled Bowmen', 'Protect the King', 'Stoic Defence', 'Composition'], open: ['Army of Dale good'], told: [] });
+  expect(r).toEqual({ tiers: ['legend', 'valour', 'fortitude', 'minor'], warriors: ['dale_warrior', 'dale_knight'], girion: false, rules: ['Skilled Bowmen', 'Protect the King', 'Stoic Defence', 'Composition'], open: ['Army of Dale good'], told: [] });
 });
 
 test('composition: Brand must come and is always the General; a third of the Warriors may have a bow', async ({ app }) => {
@@ -43,11 +43,11 @@ test('composition: Brand must come and is always the General; a third of the War
 test('Skilled Bowmen: Dale models shoot on a 3+, only in this army', async ({ app }) => {
   await start(app.page);
   const r = await app.page.evaluate(() => {
-    const all = () => ['brand', 'bard2', 'dale_warrior', 'dale_knight'].map(u => ENGINE.S(g(u)).sh), a = all();
+    const all = () => ['brand', 'bard2', 'dale_warrior', 'dale_knight', 'windlance', 'dale_siege_crew'].map(u => ENGINE.S(g(u)).sh), a = all();
     const need = ENGINE.shootNeed(g('dale_warrior', 2), g('orc_w')).need; ENGINE.G.sides.good.key = 'DE';
     return { a, need, elsewhere: all(), orc: ENGINE.S(g('orc_w')).sh === UNITS.orc_w.stats[2] };
   });
-  expect(r).toEqual({ a: [3, 3, 3, 3], need: 3, elsewhere: [4, 4, 4, 4], orc: true });
+  expect(r).toEqual({ a: [3, 3, 3, 3, 3, 3], need: 3, elsewhere: [4, 4, 4, 4, 4, 4], orc: true });
 });
 
 test('Protect the King: everyone passes Courage Tests while Brand is alive and on the battlefield', async ({ app }) => {
@@ -75,6 +75,25 @@ test('Stoic Defence: asked once an enemy is near, once per game, and then nobody
   expect(r).toEqual({ still: true, acted: 0, dom: [2, 1], budget: [0, r.budget[1]] }); expect(r.budget[1]).toBeGreaterThan(0);
   // after the Move Phase they may Move again (a Heroic Combat), next turn it is over, and it is never asked again
   expect(await page.evaluate(async () => { const G = ENGINE.G, out = []; G.phase = 'fight'; out.push(ENGINE.stoicStand(g('brand')), ENGINE.dominance(g('brand'))); G.phase = 'move'; G.turn++; G.ver++; out.push(ENGINE.stoicStand(g('brand')), ENGINE.dominance(g('brand'))); await ENGINE.stoicDefence(); return out; })).toEqual([false, 2, false, 1]);
+  expect(errors).toEqual([]);
+});
+
+test('the Windlance: its crew touch it on every map, and Stoic Defence keeps its crew from pushing or turning it', async ({ app }) => {
+  const { page, errors } = app;
+  for (const map of ['classic', 'forest', 'ruins', 'pass', 'marsh']) {
+    const r = await page.evaluate(([map, sides]) => {
+      window.startGame({ limit: 500, scenario: 'to_the_death', map, sides, ctrl: { good: 'human', evil: 'human' } }, { fast: true });
+      const G = ENGINE.G, f = u => G.models.find(m => m.uid === u), e = f('dale_windlance');
+      return ['windlance', 'dale_siege_crew'].map(u => ENGINE.edge(f(u), e) <= .1 && ENGINE.inZone('good', f(u).x, f(u).z, 0));
+    }, [map, SIDES]);
+    expect(r, map).toEqual([true, true]);
+  }
+  await start(page);
+  const r = await page.evaluate(() => {
+    const G = ENGINE.G, e = at('dale_windlance', 0, 15), a = at('windlance', 0, 15 + e.r + .52), b = at('dale_siege_crew', e.r + .52, 15); e.st.pushers = [a.id, b.id]; e.st.moved = 0;
+    const out = [ENGINE.engineMoveWhy(e)]; G.sides.good.stoic = G.turn; out.push(ENGINE.engineMoveWhy(e)); return out;
+  });
+  expect(r).toEqual(['', 'its crew cannot Move this Move Phase (Stoic Defence)']);
   expect(errors).toEqual([]);
 });
 
