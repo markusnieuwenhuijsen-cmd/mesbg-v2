@@ -55,7 +55,7 @@ async function newTurn() {
   G.turn++; G.fights = []; G.passed = {}; G.standFast = []; G.fx = {}; G.dec = {}; undo = []; G.cur = null; G.hcMove = null; G.hurlT = [];
   for (const m of G.models) { m.st = {}; m.fx = {}; if (m.paralysed) m.fx.transfix = 1; if (m.stunT === G.turn) m.st.stunned = 1; m.freeM = 0; m.freeW = 0; }
   freePoints();
-  if (G.turn === 1) { await serpentTarget(); await longTermDeposit(); }
+  if (G.turn === 1) { await serpentTarget(); await longTermDeposit(); await priceOfGreed(); }
   G.powers = G.powers.filter(p => p.dur === 'e');
   for (const s of ['good', 'evil']) { const sd = G.sides[s]; if (!sd.broken && brokenNow(s)) { sd.broken = 1; log(`${sd.naam} is Broken: models must pass a Courage Test when they Activate.`, s); } }
   G.phase = 'priority'; refresh();
@@ -401,7 +401,7 @@ async function forcedCharge(t, e, spot, groups, why) {
   if (terrorOf(e, t)) { const ok = await courage(t, 'terror', groups, { vs: e }); if (!ok) { log(`${nm(t)} freezes in terror before ${nm(e)} and stays where it is.`, t.side); return false; } }
   t.x = spot.x; t.z = spot.z; t.st.moved = spot.cost || .001; t.st.charged = 1; t.st.chargeTerrain = roughCharge(t);
   t.rot = Math.atan2(e.x - t.x, e.z - t.z); e.rot = Math.atan2(t.x - e.x, t.z - e.z); snapRot(e); G.ver++;
-  noteCharge(t, e); animPath(t, spot.pts || [[t.x, t.z]]);
+  noteCharge(t, e); animPath(t, spot.pts || [[t.x, t.z]]); await greedTest(t);
   log(`${why}: ${nm(t)} is made to charge ${nm(e)}.`, e.side);
   return true;
 }

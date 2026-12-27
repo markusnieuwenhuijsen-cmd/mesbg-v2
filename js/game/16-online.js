@@ -157,6 +157,7 @@ window.WTGAME = {
 
 /* Engine interface for the NPC */
 window.ENGINE = {
+  downHere, saveAtMarkers, slainKin, dubiousCounsel, moneybags, masterNear, coinTarget, masterCoin, priceOfGreed, snubs, heroicFor, letHimGoDeclare, letHimGo,
   unlikelyAllies, spoilsPieces, spoilsSpots, pieceGap, pieceAt, pieceName, treasureDue, hideTreasure, autoTreasure, depHide, searchable, searchTerrain, spoilsVP, fielded,
   canLore, loreTarget, loremaster, aimLore, loreMod, lastStandDefence,
   dwarfMirrors, mirrorWhy, setDwarfMirror, depPlaceMirror, autoDwarfMirrors, removeDwarfMirrors, byDwarfMirror,

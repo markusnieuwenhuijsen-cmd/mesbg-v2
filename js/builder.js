@@ -67,6 +67,11 @@ const PRESETS = {
   TC: [
     { hero: 'thorin', opts: ['orcrist', 'oak'], f: [['balin', '', 1], ['dwalin', '', 1], ['gloin', '', 1], ['fili', '', 1], ['kili', '', 1], ['bofur', '', 1]] }
   ],
+  ALT: [
+    { hero: 'bard', opts: [], f: [['bards_family', '', 1], ['laketown_guard', 'bow', 3], ['laketown_guard', '', 3]] },
+    { hero: 'master_laketown', opts: [], f: [['laketown_guard', 'sp', 4], ['laketown_guard', '', 5], ['laketown_guard', 'bow', 2]] },
+    { hero: 'braga', opts: [], f: [['laketown_guard', 'sp', 4], ['laketown_guard', '', 2]] }
+  ],
   // Assault on Ravenhill: one Warband, all of it Heroes
   AR: [
     { hero: 'thorin_king', opts: [], f: [['dwalin_ch', '', 1], ['fili_ch', '', 1], ['kili_ch', '', 1], ['legolas_mw', 'orcrist', 1]] }
@@ -427,6 +432,9 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (key === 'BF' && !unitLegal(key, w.hero, f.uid)) err.push(f.uid === 'lor_w' ? 'Lothlórien Warriors may only join Haldir’s warband.' : `${fu.name} may only join Aragorn’s warband.`);
       if (key === 'TC' && !unitLegal(key, w.hero, f.uid)) err.push(f.uid === 'great_eagle' ? 'Great Eagles may only join Gwaihir’s warband.' : `${fu.name} may only join Thorin’s warband.`);
       if ((key === 'FC' || key === 'GE') && !unitLegal(key, w.hero, f.uid)) err.push(f.uid === 'son_eorl' ? 'Sons of Eorl may only join Eorl’s warband.' : f.uid === 'citadel_guard' && UNITS[w.hero].kw.includes('Gondor') ? 'Citadel Guard may only join the warband of the King of Men.' : `${fu.name} may only join the warband of a ${allyKw(f.uid)} Hero.`);
+      if (f.uid === 'bards_family' && !unitLegal(key, w.hero, f.uid)) err.push(`Bard’s Family may only join the warband of Bard${key === 'ALT' ? ' or Tauriel' : ''}.`);
+      if (f.uid === 'bards_family' && !wbs.some(x => x.hero === 'bard')) err.push('Bard’s Family may only be taken together with Bard.');
+      if (key === 'ALT' && f.uid !== 'bards_family' && !unitLegal(key, w.hero, f.uid)) err.push(fu.hero ? `${fu.name} may only join Tauriel’s warband, or lead his own.` : `${fu.name} may only join the warband of a Lake-town Hero.`);
       if (key === 'EE' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of a ${UNITS[f.uid].kw.includes('Dwarf') ? 'Dwarf' : 'Gondor'} Hero.`);
       if ((key === 'DE' || key === 'ED') && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of ${UNITS[f.uid].kw.includes('Dale') ? 'a Dale' : 'an Erebor'} Hero.`);
       if (key === 'LOM' && !unitLegal(key, w.hero, f.uid)) err.push(lomWhy(w.hero, f.uid));
@@ -600,7 +608,7 @@ const allyKw = uid => UNITS[uid].kw.includes('Rohan') ? 'Rohan' : 'Gondor';
 const allyLegal = (hero, uid) => uid === 'son_eorl' ? !!UNITS[hero].flags.leaderEorl : uid === 'citadel_guard' ? !!UNITS[hero].flags.leaderCitadel : allyKw(uid) === allyKw(hero);
 /* Khazad-dûm: without Durin a Dwarf King can be the General, and then he leads Khazad Guard. The King who has them is the one meant */
 const kdKing = wbs => wbs.some(w => w.hero === 'durin') ? null : wbs.find(w => w.hero === 'dwarf_king' && w.f.some(f => f.uid === 'khazad_guard')) || null;
-const unitLegal = (key, hero, uid) => uid === 'khazad_guard' ? key === 'RM' ? hero === 'balin_moria' : hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : key === 'TC' ? (uid === 'great_eagle') === (hero === 'gwaihir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'DE' || key === 'ED' ? UNITS[uid].kw.includes('Dale') === UNITS[hero].kw.includes('Dale') : key === 'EE' ? UNITS[uid].kw.includes('Dwarf') === UNITS[hero].kw.includes('Dwarf') : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+const unitLegal = (key, hero, uid) => uid === 'bards_family' ? hero === 'bard' || (key === 'ALT' && hero === 'tauriel') : key === 'ALT' ? (UNITS[uid].hero ? hero === 'tauriel' : UNITS[hero].kw.includes('Lake-town')) : uid === 'khazad_guard' ? key === 'RM' ? hero === 'balin_moria' : hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : key === 'TC' ? (uid === 'great_eagle') === (hero === 'gwaihir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'DE' || key === 'ED' ? UNITS[uid].kw.includes('Dale') === UNITS[hero].kw.includes('Dale') : key === 'EE' ? UNITS[uid].kw.includes('Dwarf') === UNITS[hero].kw.includes('Dwarf') : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 const meter = (v, max) => `<span class="meter ${v > max ? 'over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i></span>`;
 /* which warband cards are open, by side and position */
 const openWb = { good: new Set(), evil: new Set() };

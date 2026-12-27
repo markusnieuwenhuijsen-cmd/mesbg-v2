@@ -126,6 +126,8 @@ function chargeValue(m, e, side, spot) {
   if (spot && spot.tread) v -= spot.tread.reduce((t, o) => t + pW(3, x.S(o).d) * value(o, side) / Math.max(1, o.w), 0);   // Relentless Advance: friends it would hurt
   if (x.terrorOf(e, m)) v *= courageOdds(m);
   if (G.fx.thunder === side || x.flag(m, 'fearful')) v *= courageOdds(m);
+  if (x.flag(m, 'holdBack')) v -= 1.5;   // no fighters: the Master of Lake-town, Alfrid, Sigrid and Tilda
+  if (e.greedBearer === m.id) v += .4 + W(side, 'charge') * value(e, side) * (1 - P2D6(x.S(e).c - Math.min(4, x.will(e) + x.might(e))));   // Price of Greed
   return v;
 }
 function standingThreat(m, side) {
@@ -325,6 +327,13 @@ function posValue(m, x0, z0, side, cost) {
   if (x.G.sides[side].key === 'EE' && fr.some(o => x.kwHas(o, x.kwHas(m, 'Dwarf') ? 'Gondor' : 'Dwarf') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 1)) v += .2;   // Unlikely Allies
   if (['DE', 'ED'].includes(x.G.sides[side].key) && fr.some(o => x.kwHas(o, x.kwHas(m, 'Dale') ? 'Erebor' : 'Dale') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 1)) v += .2;   // Long-standing Alliance; in Erebor & Dale it brings both peoples into the same Combats
   if (x.flag(m, 'shieldwall') && m.gear.shield && fr.filter(o => x.flag(o, 'shieldwall') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1).length >= 2) v += .35;
+  if (x.flag(m, 'holdBack')) v += dN * .09 * W(side, 'advance') * stance(side) - Math.max(0, 9 - dN) * .3;   // he follows the others and stays out of reach
+  const by = (o, r) => Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= r;
+  if (['sigrid', 'tilda'].includes(m.uid)) { if (fr.some(o => o.uid === 'bard' && by(o, 6))) v += .5; }
+  else if (m.uid === 'bard') v += .15 * fr.filter(o => ['sigrid', 'tilda'].includes(o.uid) && by(o, 6)).length;   // Da! Down Here!
+  else if (['braga', 'guard_captain', 'laketown_guard'].includes(m.uid)) { if (fr.some(o => o.uid === 'master_laketown' && x.will(o) > 0 && by(o, 6))) v += .15; }
+  else if (m.uid === 'master_laketown') v += .1 * Math.min(6, fr.filter(o => ['braga', 'guard_captain', 'laketown_guard'].includes(o.uid) && by(o, 6)).length);
+  else if (m.uid === 'alfrid' && fr.some(o => x.isHero(o) && x.kwHas(o, 'Lake-town') && by(o, 6))) v += .3;
   if (x.isCav(m) && x.inDifficult(x0, z0)) v -= .8;   // cavalry keep out of woods, marsh, water and rubble
   v -= lightningRisk(m, x0, z0, side, dN);
   v += objValue(m, x0, z0, side) + spoilsValue(m, x0, z0, side);
@@ -719,7 +728,7 @@ async function driveChariot(c) {
 /* the crew of a Siege Engine stay in base contact with it while it stands */
 function keepCrew(m) { const x = E(); if (m.siegeOf == null) return false; const e = x.G.models[m.siegeOf]; return !!(e && e.alive && x.edge(m, e) <= .1); }
 function wantForm(m) { const x = E(), u = x.U(m); return !!(x.flag(m, 'skinChanger') && u.form && UNITS[u.form].kw.includes('Bear')); }
-function rank(m) { const x = E(); if (x.flag(m, 'lifeGuard')) return .5; if (x.isHero(m)) return 0; if (m.gear.missile && MISSILES[m.gear.missile].bow) return 3; if (m.gear.spear) return 2; return 1; }
+function rank(m) { const x = E(); if (x.flag(m, 'dubiousCounsel')) return -1; if (x.flag(m, 'lifeGuard')) return .5; if (x.isHero(m)) return 0; if (m.gear.missile && MISSILES[m.gear.missile].bow) return 3; if (m.gear.spear) return 2; return 1; }
 /* the throw before a charge has slain its target: charge someone else, or walk on, with the Move that is left */
 async function followUp(m, side) {
   const x = E(); if (!m.alive || !m.st.threw || m.st.moved || x.G.cur !== m.id || x.engaged(m)) return;
@@ -1214,6 +1223,21 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     for (const { m, opts } of list) if (phase === 'fight' && !dec[m.id] && opts.includes('Heroic Defence') && x.heroicCost(m, 'Heroic Defence') === 0) dec[m.id] = 'Heroic Defence';
     return dec;
   },
+  /* Dubious Counsel (Alfrid). counselWorth: what result k is worth on t */
+  counselWorth(t, k) {
+    const x = E(), [M0, W0] = x.U(t).mwf, foes = x.foesOf(t.side), close = foes.some(e => x.edge(e, t) <= x.S(t).mv + 2);
+    return k === 1 ? (t.M > 0 ? -.7 : 0) : k === 2 ? (t.W < W0 ? .35 : 0) : k === 3 ? (close ? .15 * x.S(t).a : 0) : k === 4 ? (x.G.sides[t.side].broken ? .8 : .05) : k === 5 ? (close ? .3 + .1 * x.S(t).a : 0) : t.M < M0 ? 1.4 : 0;
+  },
+  counselBest(m, t, nat, can) { return can.map(k => ({ k, v: AI.counselWorth(t, k) - .2 * Math.abs(k - nat) })).sort((a, b) => b.v - a.v)[0]; },
+  counselWho(m, list) {
+    const w = E().will(m), odds = t => [1, 2, 3, 4, 5, 6].reduce((s, n) => s + AI.counselBest(m, t, n, [1, 2, 3, 4, 5, 6].filter(k => Math.abs(k - n) <= w)).v, 0) / 6;
+    const best = list.map(t => ({ t, v: odds(t) })).sort((a, b) => b.v - a.v)[0]; return best && best.v > .1 ? best.t : null;
+  },
+  counselWhat(m, t, nat, can) { return AI.counselBest(m, t, nat, can).k; },
+  /* Moneybags: worth a Will Point when two or more of his men are fighting. His last point also feeds Everyone has a Price, so that one needs more */
+  moneybags(m, men) { return men.length >= (E().will(m) > 1 ? 2 : 5); },
+  /* The Master's Coin: Braga's own Will only matters once it is gone (Captain of the Guard) */
+  masterCoin(m, b) { const x = E(); return x.will(m) >= 3 && x.will(b) < 1; },
   /* Orcrist (Assault on Ravenhill): Thorin gets it when he has Orcs before him and Legolas has nobody better to use it on */
   throwOrcrist(l, t) {
     const x = E(), foes = m => x.foesOf(m.side).filter(e => x.touching(e, m)), prey = m => foes(m).filter(e => x.baneVs(l, e)).reduce((n, e) => Math.max(n, e.w), 0);
