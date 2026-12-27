@@ -151,16 +151,18 @@ function outnumbered(m) {
   const n = side => f[side].filter(i => G.models[i].alive).length;
   return n(other(m.side)) > n(m.side);
 }
-/* Hatred (X): +1 To Wound in Strikes against X. The Age of Men is Over: Mordor Orcs within 3" of Gothmog have Hatred (Man) */
+/* Hatred (X): +1 To Wound in Strikes against X. The Age of Men is Over: Mordor Orcs within 3" of Gothmog have Hatred (Man).
+   The Destruction of Men (Army of Gothmog) makes that 12", and The time of the Orc has come reaches the whole battlefield instead of 12" */
+const ageOfMenRange = g => armyOf(g) === 'AOG' ? 12 : 3, orcTimeRange = g => armyOf(g) === 'AOG' ? Infinity : 12;
 function hatredOf(w, t) {
   if (U(w).flags.hatred && [].concat(U(w).flags.hatred).some(k => kwHas(t, k))) return 1;   // one people or several (Kalazâl, Múrin's blade)
   if (armyOf(w) === 'RMW' && kwHas(t, 'Spider')) return 1;   // Clear the Nests (Rangers of Mirkwood)
   if (armyOf(w) === 'EE' && kwHas(t, 'Easterling')) return 1;   // Campaign in Rhûn (Expedition to the East)
-  if (kwHas(t, 'Man') && kwHas(w, 'Mordor Orc') && alive(w.side).some(g => flag(g, 'ageOfMen') && edge(g, w) <= 3)) return 1;
+  if (kwHas(t, 'Man') && kwHas(w, 'Mordor Orc') && alive(w.side).some(g => flag(g, 'ageOfMen') && edge(g, w) <= ageOfMenRange(g))) return 1;
   return 0;
 }
 /* The time of the Orc has come: until the end of the turn, friendly Mordor Orcs within 12" of Gothmog re-roll failed To Wound rolls in Strikes */
-const orcTime = w => kwHas(w, 'Mordor Orc') && G.sides[w.side] && G.sides[w.side].orcTime === G.turn && alive(w.side).some(g => flag(g, 'timeOfOrc') && edge(g, w) <= 12);
+const orcTime = w => kwHas(w, 'Mordor Orc') && G.sides[w.side] && G.sides[w.side].orcTime === G.turn && alive(w.side).some(g => flag(g, 'timeOfOrc') && edge(g, w) <= orcTimeRange(g));
 function S(m) {
   const u = U(m); let [mv, f, sh, s, d, a, w, c, i] = u.stats;
   if (armyOf(m) === 'AR') { if (m.uid === 'legolas_mw') { f = 7; a = 3; } if (m.uid === 'kili_ch' || m.uid === 'fili_ch') a = 3; }   // Heroes of Mirkwood, The Line of Durin (Assault on Ravenhill)
@@ -460,7 +462,8 @@ function deployWarband(side, wb) {
       }
       let k = 0;
       if (gunner) { ccx = gunner.x; ccz = gunner.z; }   // his warband stands round him, out of the line of fire
-      for (const m of ms) if (m !== cap && !atGun.has(m)) for (let t = 0; t < (gunner ? 600 : 200); t++, k++) {
+      // a Troll takes his place before the others: once they stand round the Captain there may be no gap left for his base
+      for (const m of ms.slice().sort((a, b) => (b.r >= 1) - (a.r >= 1))) if (m !== cap && !atGun.has(m)) for (let t = 0; t < (gunner ? 600 : 200); t++, k++) {
         const ring = Math.floor(Math.sqrt(k / 2)) + 1, ang = k * 2.39996, rr = gunner ? Math.min(5.8, .9 + ring * .8) : big ? Math.min(cap.r + (cars.length ? 6.4 : 4.5), cap.r + .3 + ring * (cars.length ? .7 : 1.05)) : Math.min(cars.length ? 6.4 : 5.2, .9 + ring * (cars.length ? .7 : 1.05));
         const x = ccx + Math.cos(ang) * rr, z = ccz + Math.sin(ang) * rr * (big ? 1 : .8);
         if (gunner && inArc(eng, { x, z, r: m.r })) continue;
