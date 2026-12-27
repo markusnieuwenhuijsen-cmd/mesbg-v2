@@ -197,6 +197,7 @@ function courageAuto(m, why, vs) {
   if (side === 'good' && G.sides.good.key === 'MOTW' && alive('good').some(o => o.uid === 'aragorn')) return 'This day we fight!';
   if (kwHas(m, 'Dunland') && alive(side).some(o => o.uid === 'oathmaker' && edge(o, m) <= 6)) return 'Bloodoath';
   if (G.sides[side].key === 'FI' && alive(side).some(o => o.uid === 'theodred' && !hiddenM(o))) return 'Protect the Prince';   // Fords of Isen: everyone is his Sworn Protector
+  if (G.sides[side].key === 'AOD' && alive(side).some(o => o.uid === 'brand' && !hiddenM(o))) return 'Protect the King';   // Army of Dale: everyone is his Sworn Protector
   if (flag(m, 'sworn') && alive().some(o => armySide(o) === side && o.uid === flag(m, 'sworn') && !hiddenM(o))) return 'Sworn Protector';   // Raza, while Suladân lives
   if (hurinGuarded(m)) return 'In Defence of the King';
   if (armyOf(m) === 'GE' && kwHas(m, 'Rohan')) { if (m.uid === 'eomer') return 'Fear no enemy'; const eo = alive(side).find(o => o.uid === 'eomer' && !hiddenM(o)); if (eo && canSee(m, eo)) return 'Fear no enemy'; }
@@ -305,6 +306,7 @@ async function woundRoll(o) {
   if (o.strike && o.src && o.src.side !== tgt.side && longstanding(o.src)) o.natReroll = true;   // Long-standing Alliance (Defenders of Erebor)
   if (o.strike && o.src && o.src.side !== tgt.side && (girionNear(o.src) || menAndDwarves(o.src))) o.natReroll = true;   // Lord of Dale (Girion); Alliance of Men and Dwarves (Erebor & Dale)
   if (o.strike && o.src && flag(o.src, 'wallBlades') && o.src.gear.spear && (tgt.st.chargedAt || []).includes(o.src.id)) o.mod = (o.mod || 0) + 1;   // Wall of Blades (Bard II, Knight of Dale)
+  if (o.strike && o.src && o.src.side !== tgt.side && stoic(o.src.side)) o.failReroll = true;   // Stoic Defence (Army of Dale)
   if (o.strike && o.src && o.src.st.fury) o.failReroll = true;   // Dwarven Fury (young Dwalin)
   if (o.strike && o.src && flag(o.src, 'recklessCharge') && o.src.st.charged) o.failReroll = true;   // Reckless Charge (Théodred)
   // I shall kill you if you touch him (Éowyn): re-roll 1s near Théoden, and every failed roll against the model that slew him

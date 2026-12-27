@@ -21,6 +21,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-dale.js` | The Men of Dale, shared by the lists that have them. |
 | `js/data-defenders-of-erebor.js` | Adds Defenders of Erebor (`DE`). |
 | `js/data-erebor-and-dale.js` | Adds Erebor & Dale (`ED`): only a list. Thrór's people are in `js/data-army-of-thror.js`, Girion and the Men of Dale in `js/data-dale.js`. |
+| `js/data-army-of-dale.js` | Adds the Army of Dale (`AOD`): only a list. Its units are in `js/data-dale.js`. |
 | `js/data-champions.js` | Thorin, King Under the Mountain (`thorin_king`), and the twelve Champions of Erebor (`balin_ch` … `gloin_ch`), shared by the Erebor lists. A list opens one by naming it in its own `ARMY` entry. |
 | `js/data-erebor-reclaimed.js` | Adds Erebor Reclaimed (`ER`), which uses those Champions and the Iron Hills Dwarves of `js/data-dwarves.js`. |
 | `js/data-army-of-erebor.js` | Adds the Army of Erebor (`AE`): only a list. Dáin (`dain_king`) and Thorin III (`thorin3`) are in `js/data-dwarves.js`, the Champions in `js/data-champions.js`. |

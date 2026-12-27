@@ -138,7 +138,7 @@ function standingThreat(m, side) {
 }
 function bestCharge(m, side) {
   const x = E(); let best = null;
-  if (x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
+  if (x.stoicStand(m) || x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
   for (const e of x.foesOf(side)) {
     if (x.edge(m, e) > x.moveBudget(m) + .2) continue;
     if (!x.canSee(m, e)) continue;
@@ -760,7 +760,7 @@ async function activate(m, side, allowCharge, mayWait) {
   if (x.flag(m, 'song') && !m.st.sang && x.canSing(m)) await singFor(m, side);
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
   if (wantForm(m) && x.canChangeForm(m)) { await x.changeForm(m); if (!m.alive) return; }
-  if (m.prone) { await x.standUp(m, true); if (!m.alive) return; }
+  if (m.prone && !x.stoicStand(m)) { await x.standUp(m, true); if (!m.alive) return; }
   // siege crew stay with their engine to push or fire it
   if (keepCrew(m)) { if (await x.beginActivation(m)) x.finishActivation(m); return; }
   // Mindless Killers: the Intelligence Test comes first; a failed one ends the Activation or forces a charge
@@ -1155,7 +1155,8 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   lightningPoint,
   heroics(phase, side, list) {
     const x = E(), G = x.G, dec = {};
-    for (const { m, opts } of list) {
+    for (const { m, opts: may } of list) {
+      const opts = phase === 'move' && x.stoicStand(m) ? may.filter(h => h !== 'Heroic Move' && h !== 'Heroic March') : may;   // Stoic Defence: nobody Moves, so neither is any use
       let pick = null;
       // Monstrous Rampage: the free Heroic Combat of a Mûmak's rider, when the Mûmak is likely to slay everyone it fights
       if (phase === 'fight' && m.on != null) {
@@ -1230,6 +1231,12 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   },
   /* Drums in the Deep: beat them once fights are close (3+ Moria Goblins within 8" of an enemy), or late in the game */
   drumsDeep(side) { const x = E(), foes = x.foesOf(side); return x.G.turn >= 8 || x.alive(side).filter(m => x.U(m).kw.includes('Moria Goblin') && foes.some(o => x.edge(m, o) <= 8)).length >= 3; },
+  /* Stoic Defence (Army of Dale): stand firm when enough enemies are close enough to come to the line by themselves */
+  stoicDefence(side) {
+    const x = E(), mine = x.alive(side).filter(m => !m.engine), foes = x.foesOf(side).filter(e => !e.engine);
+    const near = foes.filter(e => mine.some(m => x.edge(e, m) <= x.S(e).mv)).length;
+    return near >= Math.max(4, Math.min(foes.length, mine.length) * .5);
+  },
   /* Invoke the Bruinen: the best spot once it catches enough (worth about one model swept away), or anything from turn 8 */
   bruinen(side, spots) { const x = E(), b = spots[0]; return b && (b.score >= 1 || x.G.turn >= 8) ? b : null; },
   /* Uglúk: slay an Orc Warrior when enough Uruk-hai are about to fight, or any Warrior when the army is Broken (Head Taker) */
