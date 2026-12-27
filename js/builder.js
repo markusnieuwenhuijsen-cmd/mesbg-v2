@@ -565,7 +565,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   if (!gen) { let b = -1; for (const w of wbs) { const r = TIERS[A.heroes[w.hero]].rank; if (r > b && w.hero !== 'grima') { b = r; gen = w; } } }
   // a Dragon may take up to two options; Beast of Legend lets the General of Dragons of the North take three
   for (const w of wbs) if (UNITS[w.hero].flags.dragonOpts) { const max = key === 'DN' && w === gen ? 3 : 2; if (w.opts.length > max) err.push(`${w === gen && key === 'DN' ? 'The Dragon that is your General' : 'A Dragon'} may take at most ${max} options, now ${w.opts.length}.`); }
-  return { pts, models, warriors, bows, bowLimit, throws, thrLimit, err, warn, gen: gen ? UNITS[gen.hero].name : '–', bp: key === 'LS' ? Math.floor(models * .66) : models / 2 };
+  return { pts, models, warriors, bows, bowLimit, throws, thrLimit, err, warn, gen: gen ? UNITS[gen.hero].name : '–', bp: A.breakAt ? Math.floor(models * A.breakAt) : models / 2 };
 }
 
 /* ------- builder ------- */

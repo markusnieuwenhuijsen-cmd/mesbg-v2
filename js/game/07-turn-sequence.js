@@ -145,8 +145,8 @@ async function foresight(g, e) {
 function brokenNow(s) {
   if (isDM(s)) { const b = balrogOf(s); if (b) { if (!b.alive) return true; if (b.w >= 6) return false; } }
   if (frodoArmy(s) && frodoAlive(s)) return false;   // You have my sword: never Broken while Frodo lives
-  // "You do not know pain, you do not know fear": Lurtz's Scouts break at 66% instead of 50%
-  return casualties(s) > G.sides[s].start * (G.sides[s].key === 'LS' ? .66 : .5);
+  // "You do not know pain, you do not know fear" (breakAt in the ARMY entry): the army breaks at 66% instead of 50%
+  return casualties(s) > G.sides[s].start * ((ARMY[G.sides[s].key] || {}).breakAt || .5);
 }
 /* why an army that lost more than half its models is still not Broken (shown on the end screen) */
 const hobbitNear = m => !!(G && G.models && G.models.some(o => o !== m && o.alive && o.side === m.side && frodoArmy(o.side) && U(o).kw.includes('Hobbit') && edge(o, m) <= 3));

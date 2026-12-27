@@ -706,13 +706,17 @@ async function resolveDuel() {
     if (t) { panned.add(w.id); butts.push([w, t]); }
   }
   // Flail (Bombur): instead of his Strikes a single Strike against each enemy model that was in the Combat
+  // Berserker Blade (Uruk-hai Berserker): the same, but only when he used it two-handed, and only against the enemies he was Engaged with (no supporters)
   const sweeps = {};
   if (!D.shielding[win]) for (const w of winners) {
-    if (!flag(w, 'sweep') || !w.alive || w.prone || w.fx.transfix || w.st.knocked || bpa[w.id] || panned.has(w.id)) continue;
-    const pool = sl.concat(f.sup[lose].map(i => G.models[i])).filter(l => l.alive && !ownFriend(win, l)); if (pool.length < 2) continue;
+    const blade = flag(w, 'berserkerBlade') && D.use2h[w.id];
+    if (!(flag(w, 'sweep') || blade) || !w.alive || w.prone || w.fx.transfix || w.st.knocked || bpa[w.id] || panned.has(w.id)) continue;
+    const met = blade ? ((contacts.get(w.id) || []).length ? contacts.get(w.id) : sl) : sl.concat(f.sup[lose].map(i => G.models[i]));
+    const pool = met.filter(l => l.alive && !ownFriend(win, l)); if (pool.length < 2) continue;
+    const what = blade ? 'Berserker Blade' : 'Flail';
     const go = isAI(win) ? pool.length > S(w).a
-      : (await ask(`<h3>Flail</h3><p>${esc(nm(w))} may swing his flail at everyone: a single Strike against each of the ${pool.length} enemies in the Combat, instead of his ${S(w).a} normal Strikes.</p><div class="btnrow"><button class="seal" data-v="n">Make Strikes</button><button data-v="y">Strike each enemy once</button></div>`, win)).v === 'y';
-    if (go) { sweeps[w.id] = pool; notes.push(`${nm(w)} swings his flail: a single Strike against each enemy.`); log(`Flail: ${nm(w)} strikes at each enemy in the Combat.`, win); }
+      : (await ask(`<h3>${what}</h3><p>${esc(nm(w))} may swing his ${blade ? 'blade' : 'flail'} at everyone: a single Strike against each of the ${pool.length} enemies ${blade ? 'he was Engaged with' : 'in the Combat'}, instead of his ${S(w).a} normal Strikes.</p><div class="btnrow"><button class="seal" data-v="n">Make Strikes</button><button data-v="y">Strike each enemy once</button></div>`, win)).v === 'y';
+    if (go) { sweeps[w.id] = pool; notes.push(`${nm(w)} swings his ${blade ? 'blade' : 'flail'}: a single Strike against each enemy.`); log(`${what}: ${nm(w)} strikes at each enemy in the Combat.`, win); }
   }
   // Mattock: before the Strikes a winner may give up its own to knock one enemy of the Combat down: both roll a D6 + Strength, equal or higher does it
   let hammers = D.shielding[win] ? [] : winners.filter(w => hasMattock(w) && w.alive && !w.prone && !w.fx.transfix && !w.st.knocked && !bpa[w.id] && !panned.has(w.id));

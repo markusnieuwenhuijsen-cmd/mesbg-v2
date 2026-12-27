@@ -899,7 +899,7 @@ function combatOptions(side, ours, theirs, f) {
     if (t === 'hah' && m.gear.grasper) { /* Dwalin: the extra Attack of Grasper & Keeper is worth more than +1 To Wound */ }
     else if (t === 'hah' && x.freeTwoHanded(m)) out['two' + m.id] = true; // Burly, Protect the Young: two-handed costs nothing on the Duel roll
     else if (t === 'hah' && !x.U(m).flags.bane && theirs.some(o => x.kwHas(o, x.baneOf(m)))) { }   // Aragorn's Elven dagger does D3 Wounds to an Uruk-hai: he keeps to one hand
-    else if (t === 'hah' && pWin > .62 && pW(strengthOf(m), foeD) < .5) out['two' + m.id] = true;
+    else if (t === 'hah' && pWin > .62 && (pW(strengthOf(m), foeD) < .5 || (x.flag(m, 'berserkerBlade') && theirs.length > x.S(m).a))) out['two' + m.id] = true;   // Berserker Blade: two-handed he strikes every enemy around him
     if (t === 'gimli' && pW(x.S(m).s, foeD) <= 1 / 3) out['gim' + m.id] = '2h';
     if (x.flag(m, 'unhinged') && m.st.charged && pWin >= .5) out['unh' + m.id] = true;
     // Reckless Fighter: -1 Defence, +1 Strength, when the extra Strength wounds more easily and the foes find him no easier to wound
