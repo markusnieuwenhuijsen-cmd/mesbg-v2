@@ -11,6 +11,7 @@ const EMBLEMS = {
   claw: '<path d="M14 50c6-4 10-14 10-26M28 54c4-6 6-18 4-32M42 52c2-8 2-20-2-30M18 24l6-10 4 10M30 20l4-12 3 12M38 22l6-10 1 12"/>',
   wing: '<path d="M8 46c8-2 14-8 18-18 2 8 6 12 12 14-4-10-2-22 6-30 0 10 4 18 12 22-6 0-10 4-12 10-8-4-18-4-24 2-4 4-8 2-12 0z"/>',
   axe: '<path d="M32 58V8"/><path d="M32 14c10 0 16 6 16 14s-6 14-16 14M32 14c-10 0-16 6-16 14s6 14 16 14"/>',
+  spider: '<ellipse cx="32" cy="41" rx="9" ry="11"/><circle cx="32" cy="25" r="5" class="fill"/><path d="M27 24c-6-2-9-7-9-14M37 24c6-2 9-7 9-14M27 28c-8 0-14-3-18-10M37 28c8 0 14-3 18-10M25 34c-8 1-13 5-15 13M39 34c8 1 13 5 15 13M25 46c-4 2-7 6-7 12M39 46c4 2 7 6 7 12"/>',
   ring: '<circle cx="32" cy="32" r="23"/><circle cx="32" cy="32" r="15"/><path d="M32 9v0M14 25c1-3 3-6 6-8M50 39c-1 3-3 6-6 8" />',
   whitetree: '<path d="M32 58V26M22 58h20M32 44c-9 0-15-5-16-13M32 44c9 0 15-5 16-13M32 34c-6-2-9-7-9-13M32 34c6-2 9-7 9-13"/><g class="fill"><circle cx="32" cy="18" r="3"/><circle cx="21" cy="17" r="2.6"/><circle cx="43" cy="17" r="2.6"/><circle cx="14" cy="28" r="2.6"/><circle cx="50" cy="28" r="2.6"/><path d="M32 4l1.4 3.2 3.4.3-2.6 2.2.8 3.3-3-1.8-3 1.8.8-3.3-2.6-2.2 3.4-.3z"/></g>',
   horse: '<path d="M18 56c0-12 4-18 10-23-5 2-9 5-13 4-4-2-4-7-1-10l11-13 1-8 6 6c13 3 20 15 20 28 0 6-1 11-3 16z"/><path d="M33 13c9 5 13 14 12 26"/><circle cx="27" cy="22" r="2.2" class="fill"/>',
@@ -78,6 +79,7 @@ const ARMY_LOOK = {
   BG: { c: '#b8402e', e: 'tower', g: 'Mordor' },
   AGE: { c: '#c9622e', e: 'eye', g: 'Mordor' },
   LOM: { c: '#a8503a', e: 'axe', g: 'Mordor' },
+  CU: { c: '#8a8f5a', e: 'spider', g: 'Mordor' },
   HAR: { c: '#c79a3c', e: 'tusks', g: 'Harad and Umbar' },
   COR: { c: '#7a6a9a', e: 'serpent', g: 'Harad and Umbar' }
 };

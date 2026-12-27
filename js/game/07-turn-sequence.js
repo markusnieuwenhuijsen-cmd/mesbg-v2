@@ -186,7 +186,7 @@ const ereborFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'AE' && !m.e
 const qualityFree = (m, h) => h === 'Heroic Resolve' && m.uid === 'faramir' && !!G.sides[m.side].broken;
 function heroicCost(m, h) { if (qualityFree(m, h) || (h === 'Heroic Combat' && m.st.bond != null) || (h === 'Heroic Defence' && lastStandDefence(m))) return 0; if (h === 'Heroic March' && raisedBanner(m.side, 'gundabad') && kwHas(m, 'Gundabad')) return 0;   // Raise the Banners: the Banner of Gundabad
   if (m.st.death && (h === 'Heroic Combat' || h === 'Heroic Strike')) return 0;   // “Death!” (Riders of Théoden)
-  if (h === 'Heroic Move' && m.st.freeMove) return 0;   // Embedded Axe (Bifur)
+  if (h === 'Heroic Move' && (m.st.freeMove || m.st.swiftHunter)) return 0;   // Embedded Axe (Bifur), Swift Hunter (Shelob in Cirith Ungol)
   if (h === 'Heroic Move' && m.fury != null && m.fury === G.turn - 1) return 0;   // Beorn's Fury (Radagast's Alliance)
   if (h === 'Heroic Combat' && m.elvenking != null && m.elvenking === G.turn - 1) return 0;   // Fury of the Elvenking (Thranduil)
   if (h === 'Heroic Combat' && (freeCombat(m) || rampageFree(m, h) || ereborFree(m, h))) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
@@ -258,16 +258,20 @@ async function declareHeroics(phase) {
   const cols = {}, dec = {}, at = {};   // at: the order in which they declared (coolHeaded)
   if (phase === 'fight') await royalBonds(dec);
   for (const id in dec) at[id] = 0;   // before all others
-  for (const s of ['good', 'evil']) cols[s] = alive(s).filter(m => !dec[m.id] && HEROIC[phase].some(h => canDeclare(m, h, phase)));
+  if (phase === 'move') for (const s of ['good', 'evil']) if (isAI(s)) await swiftHunter(s, dec, at);
+  const able = s => alive(s).filter(m => !dec[m.id] && HEROIC[phase].some(h => canDeclare(m, h, phase)));
+  for (const s of ['good', 'evil']) cols[s] = able(s);
   const frodoOK = phase === 'fight' && G.sides.good.key === 'MOTW' && !G.sides.good.forFrodo && alive('good').some(m => m.uid === 'aragorn');
   let frodo = false;
   // the NPC declares first, so the player can respond
-  const aiNotes = [];
+  const aiNotes = Object.entries(dec).filter(([id]) => G.models[id].st.swiftHunter).map(([id, h]) => `${nm(G.models[id])}: ${h}`);
   for (const s of ['good', 'evil']) if (isAI(s) && window.AI) {
     const d = AI.heroics(phase, s, cols[s].map(m => ({ m, opts: HEROIC[phase].filter(h => canDeclare(m, h, phase)) })));
     for (const [id, h] of Object.entries(d)) { dec[id] = h; at[id] = 0; aiNotes.push(`${nm(G.models[id])}: ${h}`); }
     if (s === 'good' && frodoOK && AI.forFrodo()) frodo = true;
   }
+  // a player's Shelob feeds once the NPC has declared; whoever she eats declares nothing
+  if (phase === 'move') for (const s of ['good', 'evil']) if (!isAI(s)) { await swiftHunter(s, dec, at, aiNotes); cols[s] = able(s); }
   const humanCols = ['good', 'evil'].filter(s => !isAI(s) && (cols[s].length || (s === 'good' && frodoOK)));
   let docked = null;
   if (humanCols.length) {

@@ -36,6 +36,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-mirkwood.js` | The Elves of Mirkwood, shared by the lists that have them: Thranduil (`thranduil`) with the Great Elk, the Mirkwood Elf Captain, Warrior and Knight, the Mirkwood Ranger and the Palace Guard with their Captains; also the options of Legolas and Tauriel in those lists. |
 | `js/data-halls-of-thranduil.js` | Adds Halls of Thranduil (`HT`): only a list. |
 | `js/data-rangers-of-mirkwood.js` | Adds Rangers of Mirkwood (`RMW`): only a list. Legolas and Tauriel are in `js/data-assault-on-ravenhill.js`, the Rangers in `js/data-mirkwood.js`, the Dwarves and Bilbo in `js/data-thorins-company.js`. |
+| `js/data-cirith-ungol.js` | Adds Cirith Ungol (`CU`): only a list. Its units are in `js/data-mordor.js`. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/maps.js` | The five battlefields: `MAPS`, `MAP_ORDER` (`classic`, `forest`, `ruins`, `pass`, `marsh`). Plain data: `name`, `theme`, `hills`, `walls`, `lowWalls`, `areas` (woods, water, marsh, rubble), `trees`, `rocks`, `doors`. |
 | `js/scenery.js` | How the scenery looks: leaves, stones, logs, rocks, grass, water, and the sky and hills round the table (`LANDS`, picked by `theme.cover`). Only dressing: sight and movement use the plain shapes in `js/game/01-terrain-scene.js`, which are in the scene but not drawn. `window.SCENERY`. |

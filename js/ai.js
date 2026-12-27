@@ -1157,10 +1157,16 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   /* Master of Battle after a failed roll: pay for the same Heroic Action only when it is a Heroic Move or Combat and Might is plentiful */
   masterOfBattle(g, h, phase) { const x = E(); return x.might(g) >= 2 && (h === 'Heroic Move' || (h === 'Heroic Combat' && phase === 'fight')); },
   orcTime(g, orcs) { return orcs.length >= 3; },
-  /* She is always hungry: a cheap friend is eaten only when an enemy is within her reach this turn */
+  /* She is always hungry: a cheap friend is eaten only when an enemy is within her reach this turn, and never when that Breaks her own army */
   shelobFeed(m, food) {
-    const x = E(); if (!x.foesOf(m.side).some(e => x.edge(e, m) <= x.S(m).mv)) return null;
+    const x = E(), sd = x.G.sides[m.side]; if (!x.foesOf(m.side).some(e => x.edge(e, m) <= x.S(m).mv)) return null;
+    if (!sd.broken && x.casualties(m.side) + 1 > sd.start * .5) return null;
     return food.filter(o => !x.isHero(o)).sort((a, b) => value(a, m.side) - value(b, m.side))[0] || null;
+  },
+  /* Swift Hunter: only when the enemy would move first */
+  swiftHunter(m, food) {
+    const x = E();
+    return x.G.priority === m.side ? null : this.shelobFeed(m, food);
   },
   heartDark(k, orcs) {
     const x = E(); if (k.W > 1) return null;
