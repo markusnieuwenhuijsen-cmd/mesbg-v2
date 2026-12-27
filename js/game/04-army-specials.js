@@ -941,6 +941,15 @@ function saveTheGold(m, why) {
 }
 const atMarker = m => objLive().some(o => (o.kind === 'obj' || o.kind === 'supply') && Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= .06);
 function saveAtMarkers() { for (const m of alive()) if (flag(m, 'moneybags') && atMarker(m)) saveTheGold(m, 'at an Objective Marker'); }
+/* ================= Survivors of Lake-town ================= */
+/* Saviour of Lake-town: other friendly Lake-town models within 6" of Bard, never Alfrid. The banner is in LORD_BANNERS (js/game/12) */
+const saviourOf = m => !!(G && G.models && G.sides) && armyOf(m) === 'SL' && isLakeTown(m) && m.uid !== 'bard' && m.uid !== 'alfrid' && alive(m.side).some(b => b.uid === 'bard' && !hiddenM(b) && edge(b, m) <= 6 + 1e-6);
+/* Archers, this way! (Percy): a natural 1 To Hit may be re-rolled within 6" and sight of him; it counts for Percy himself too */
+const archersThisWay = m => isLakeTown(m) && alive(m.side).some(p => flag(p, 'archersThisWay') && !hiddenM(p) && (p === m || (edge(p, m) <= flag(p, 'archersThisWay') + 1e-6 && canSee(p, m))));
+/* Stand by our Men! (Hilda-Bianca): in a turn in which she Charged, she and the Lake-town Warriors within 3" have +1 To Wound in Strikes */
+const standByMen = m => isLakeTown(m) && alive(m.side).some(h => flag(h, 'standByMen') && h.st.charged && !hiddenM(h) && (h === m || (!isHero(m) && edge(h, m) <= flag(h, 'standByMen') + 1e-6)));
+/* Onwards Men of Esgaroth (Lake-town Militia) */
+const onwards = m => !!flag(m, 'onwards') && alive(m.side).some(h => h !== m && isHero(h) && isLakeTown(h) && engaged(h) && edge(h, m) <= flag(m, 'onwards') + 1e-6);
 /* ================= Champions of Erebor and Erebor Reclaimed ================= */
 /* "The Dwarves, they're rallying" (`rallying` in the ARMY entry): every Infantry Hero may declare a Heroic March, and Infantry that takes part in one can still Charge */
 const rallies = m => !!(ARMY[armyOf(m)] || {}).rallying && kwHas(m, 'Infantry') && !isCav(m);

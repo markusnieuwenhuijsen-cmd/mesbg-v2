@@ -99,6 +99,7 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'fearless' && m.uid === 'girion' && armyOf(m) === 'GD' ? 1   // Girion's Last Stand (Garrison of Dale)
   : f === 'masterBattle' && armyOf(m) === 'IH' && m.uid === 'dain' ? 5   // "I've always found Thorin the more reasonable of the two..."
   : f === 'bannerRange' && armyOf(m) === 'DE' && ROYAL_BLOOD.includes(m.uid) ? 3   // Royal Bloodlines (Defenders of Erebor): friendly models treat each of the four as a banner
+  : (f === 'mightyHero' || f === 'fearless') && m.uid === 'bard' && armyOf(m) === 'SL' ? 1   // Heir of Dale (Survivors of Lake-town)
   : f === 'bannerRange' && armyOf(m) === 'AR' && m.uid === 'thorin_king' ? 6   // The Line of Durin (Assault on Ravenhill)
   : f === 'terror' && U(m).flags.fearsomeCharge && m.st && m.st.charged ? 1   // Fearsome Charge (Dáin)
   : f === 'fearless' && m.st && m.st.counsel === 4 ? 1   // Dubious Counsel (Alfrid)
@@ -180,6 +181,7 @@ function S(m) {
   if (u.flags.heraldsDuty && G && G.models) d += G.models.filter(o => o !== m && o.alive && o.side === m.side && o.wb === m.wb && flag(o, 'heraldsDuty') && baseTouch(o, m)).length;   // The Herald's Duty (King's Champion Group)
   if (u.flags.pride && G.models.some(o => o.alive && o.uid === 'imrahil' && o.side === m.side && edge(o, m) <= 3)) f += 1;
   if (u.flags.ridersOfEorl && G.models.some(o => o.alive && o.uid === 'eorl' && o.side === m.side && edge(o, m) <= 6)) f += 1;   // Riders of Eorl
+  if (saviourOf(m)) f += 1;   // Saviour of Lake-town
   if (m.uid === 'eomer' && m.st && m.st.charged && armyOf(m) === 'GE') f += 1;   // Éomer's Wrath (The Grief of Éomer)
   if (u.flags.twin && G.models.some(o => o.uid === u.flags.twin && o.side === m.side && !o.alive)) s += 1;
   if (m.fx.enrage) { f += 2; s += 2; a += 2; }

@@ -175,6 +175,7 @@ function courageAuto(m, why, vs) {
   if (crownBlocks(m, vs)) return G.passed[m.id + why] ? 'already passed this turn' : '';
   if (why === 'broken' && flag(m, 'chariot')) return 'Chariot';   // Rules Manual p.98
   if (flag(m, 'fearless') || m.fx.enrage) return 'Fearless';
+  if (why === 'broken' && onwards(m)) return 'Onwards Men of Esgaroth';
   if (kwHas(m, 'Iron Hills') && alive(side).some(o => flag(o, 'lordIronHills') && !hiddenM(o) && edge(o, m) <= flag(o, 'lordIronHills') + 1e-6)) return 'Lord of the Iron Hills';
   if (m.st.farCharge) return 'Faramir’s Charge';
   if (lordsWill(m)) return 'His lord’s will';
@@ -306,6 +307,7 @@ async function woundRoll(o) {
     if (o.strike && defendsDale(o.src)) o.mod = (o.mod || 0) + 1;
     if (o.shot) o.mod = (o.mod || 0) + hatredOf(o.src, o.tgt);   // Bring down the Dragon: Hatred (Dragon) counts for shooting too (a Siege Engine: doSiegeShot)
   }
+  if (o.strike && o.src && o.src.side !== o.tgt.side && !o.extra && standByMen(o.src)) o.mod = (o.mod || 0) + 1;   // Stand by our Men! (Hilda-Bianca)
   // Piercing Talons (War Bat): +1 To Wound when making Strikes in a turn in which it Charges
   if (o.strike && o.src && flag(o.src, 'piercingTalons') && o.src.st.charged) o.mod = (o.mod || 0) + 1;
   if (window.__wounds) window.__wounds.push({ src: o.src ? o.src.id : null, str: o.str, tgt: o.tgt ? o.tgt.id : null, mod: o.mod || 0 });   // read-only test hook
@@ -317,6 +319,7 @@ async function woundRoll(o) {
   if (o.strike && o.src && armyOf(o.src) === 'AT' && kwHas(o.src, 'Erebor') && inZone(o.src.side, o.src.x, o.src.z, -o.src.r)) o.natReroll = true;   // Erebor Treasure Hoard (Army of Thrór): any part of the base in the deployment zone counts as within
   if (o.strike && o.src && o.src.side !== tgt.side && longstanding(o.src)) o.natReroll = true;   // Long-standing Alliance (Defenders of Erebor)
   if (o.strike && o.src && o.src.side !== tgt.side && (girionNear(o.src) || menAndDwarves(o.src))) o.natReroll = true;   // Lord of Dale (Girion); Alliance of Men and Dwarves (Erebor & Dale)
+  if (o.strike && o.src && o.src.side !== tgt.side && armyOf(o.src) === 'SL' && !isHero(o.src) && byObjective(o.src)) o.natReroll = true;   // Hold the Streets (Survivors of Lake-town)
   if (o.strike && o.src && flag(o.src, 'wallBlades') && o.src.gear.spear && (tgt.st.chargedAt || []).includes(o.src.id)) o.mod = (o.mod || 0) + 1;   // Wall of Blades (Bard II, Knight of Dale)
   if (o.strike && o.src && o.src.st.counsel === 3) o.natReroll = true;   // Dubious Counsel (Alfrid)
   if (o.strike && o.src && flag(o.src, 'hasPrice') && masterNear(o.src)) o.natReroll = true;   // Everyone has a Price (the Lake-town Guard)
