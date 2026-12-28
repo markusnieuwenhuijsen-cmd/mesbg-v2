@@ -221,7 +221,7 @@ function renderCard() {
   c.innerHTML = `${head}
     <table class="prof"><tr>${['Mv', 'Fv', 'Sv', 'S', 'D', 'A', 'W', 'C', 'I'].map(k => `<th>${k}</th>`).join('')}</tr>
     <tr><td>${s.mv}″</td><td>${s.f}</td><td>${s.sh}+</td><td>${s.s}</td><td>${s.d}${m.fx.shieldwall && G.phase === 'fight' ? '+1' : ''}</td><td>${s.a}</td><td>${m.w}/${m.wMax}</td><td>${s.c}+</td><td>${s.i}+</td></tr></table>
-    ${isCav(m) ? `<p class="sub">Mount: ${esc(MOUNTS[m.mount.key].naam)} · D${MOUNTS[m.mount.key].d}</p>` : ''}
+    ${isCav(m) ? `<p class="sub">Mount: ${esc(MOUNTS[m.mount.key].naam)} · D${MOUNTS[m.mount.key].d}${mountWill(m) ? ` · Will ${m.mount.W} (to Resist)` : ''}</p>` : ''}
     ${isHero(m) ? `<div class="mwf">${[['Might', m.M, m.freeM], ['Will', m.W, m.freeW], ['Fate', m.F, 0]].map(([k, v, f]) => `<span>${k} <i>${'◆'.repeat(Math.max(0, v))}${f ? '<b title="free this turn">+' + f + ' free</b>' : ''}</i></span>`).join('')}</div>${m.freeM ? '<p class="sub">Mighty Hero: one free Might point every turn, on top of his own store.</p>' : ''}` : ''}
     <p class="status">${esc(statusText(m))}</p>${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}
     <p class="sub">${esc(gearBits)}</p>
