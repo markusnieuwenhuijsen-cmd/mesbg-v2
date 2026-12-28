@@ -277,7 +277,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   const u = UNITS[uid], gear = {};
   let mount = null;
   for (const o of gearOpts) {
-    if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
+    if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, W: (MOUNTS[o.mount].mwf || [0, 0, 0])[1], F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
     for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'merry', 'redshield', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd', 'flail', 'club', 'scythe', 'mattock', 'oakenshield', 'grasper', 'ringDurin', 'orcrist', 'burly', 'glaive']) if (o[k]) gear[k] = 1;
     if (o.pike) gear.spear = 1;   // an Easterling halberd is a pike (it Supports as a spear) or a two-handed weapon
     if (o.armour) gear.armour = o.armour;

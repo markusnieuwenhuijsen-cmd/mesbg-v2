@@ -270,30 +270,42 @@ async function castResolve(m, key, cv, nd, tgt) {
   afterCast(m);
 }
 function afterCast(m) { if (m.st.moved) finishActivation(m); afterAction(); }
+/* The Will of a Mount that is a Hero (Shadowfax, Asfaloth): Rules Manual p.75, its rider may spend it to Resist, but never to Cast */
+const mountWill = m => isCav(m) && m.mount.W > 0 ? m.mount.W : 0;
+/* Resist Test (Rules Manual p.114): the player says how many Will Points he spends before any dice is rolled. Free dice (Resistant to Magic,
+   Fortify Spirit, Heroic Resolve: p.128) are always rolled on top of those, also with no Will at all. */
 async function resist(caster, t, best, groups, key) {
-  let free = 0;
-  if (flag(t, 'resistMagic')) free++;
-  if (armyOf(t) === 'BF' || G.powers.some(p => p.key === 'fortify' && p.target === t.id)) free++;   // Blessing of Galadriel counts as Fortify Spirit
-  if (alive(t.side).some(o => o.fx.hresolve && edge(o, t) <= 6 && heroicFor(o, t))) free++;
+  const why = [];
+  if (flag(t, 'resistMagic')) why.push('Resistant to Magic');
+  if (armyOf(t) === 'BF' || G.powers.some(p => p.key === 'fortify' && p.target === t.id)) why.push(armyOf(t) === 'BF' ? 'Blessing of Galadriel' : 'Fortify Spirit');   // Blessing of Galadriel counts as Fortify Spirit
+  if (alive(t.side).some(o => o.fx.hresolve && edge(o, t) <= 6 && heroicFor(o, t))) why.push('Heroic Resolve');
+  const free = why.length, diceTxt = n => `${n} dice`, steed = mountWill(t), left = isHero(t) ? will(t) + steed : 0;
   let paid = 0;
-  if (isHero(t) && will(t) > 0) {
-    if (isAI(t.side)) paid = window.AI ? Math.min(will(t), AI.resist(t, caster, key, best, free)) : 0;
+  if (left > 0) {
+    if (isAI(t.side)) paid = window.AI ? Math.min(left, AI.resist(t, caster, key, best, free)) : 0;
     else {
-      const r = await ask(`<h3>Resist?</h3><p>${esc(nm(caster))} casts <b>${esc(POWERS[key].naam)}</b> on ${esc(nm(t))}, highest dice <b>${best}</b>. To resist, a dice must score ${best} or more.</p>
-        <p>${free ? `${free} free dice. ` : ''}How much Will (${will(t)} left) does ${esc(SIDE[t.side].naam)} spend?</p>
-        <div class="btnrow">${Array.from({ length: will(t) + 1 }, (_, i) => `<button ${i ? '' : 'class="seal"'} data-v="${i}">${i} Will</button>`).join('')}</div>`, t.side);
-      paid = +r.v;
+      const last = flag(t, 'willOfEvil') && !steed ? left : 0;   // Will of Evil: at 0 Will he is banished
+      const r = await ask(`<h3>Resist ${esc(POWERS[key].naam)}?</h3><p>${esc(nm(caster))} casts it on <b>${esc(nm(t))}</b> with a highest dice of <b>${best}</b>. One of your dice must score <b>${best} or more</b>.</p>
+        ${free ? `<p><b>${diceTxt(free)} free</b> (${esc(why.join(', '))}): always rolled, costs no Will.</p>` : ''}
+        <p>How many dice do you roll? Each ${free ? 'extra ' : ''}dice costs 1 Will (${left} left${t.freeW ? `, ${t.freeW} of it free this turn` : ''}${steed ? `, ${steed} of it from ${esc(MOUNTS[t.mount.key].naam)}, spent first` : ''}). You choose before you roll.</p>
+        <div class="btnrow">${Array.from({ length: left + 1 }, (_, i) => `<button ${i ? '' : 'class="seal"'} data-v="${i}">${i + free ? `${diceTxt(i + free)} · ${i ? `${i} Will` : 'free'}` : 'Do not resist'}${last && i === last ? ' (banished)' : ''}</button>`).join('')}</div>`, t.side);
+      paid = Math.min(left, +r.v || 0);
     }
   }
   if (!paid && !free) { if (!flag(t, 'barahir')) return false; await barahirGate(t, groups); return barahir(t, groups); }
-  const mineW = Math.min(paid, ownPts(t, 'W')), kinW = paid > mineW || t.kinFirst ? familyPayer(t, 'W') : t;   // Family Ties: who paid gets a natural 6 back
-  spendWill(t, paid);
+  // who pays for each dice, so that a natural 6 gives the Will Point back to him; a Will Point that was free itself is never given back
+  const payers = [];
+  for (let i = 0; i < paid; i++) {
+    if (mountWill(t)) { t.mount.W--; payers.push(t.mount); continue; }
+    const p = familyPayer(t, 'W'); payers.push(p.freeW > 0 ? null : p); spendWill(t, 1);
+  }
+  if (!t.alive) return true;   // his last Will is gone (Will of Evil): nothing left for the power to affect
   const dec = caster.uid === 'saruman' && G.sides.evil.deceit === t.id ? 1 : 0;
-  if (!paid) await rollGate(null, t.side, `Resist ${POWERS[key].naam}`, { text: `${nm(t)} has ${free} free dice`, need: best, n: free });   // spending Will was already a click
+  if (!paid) await rollGate(null, t.side, `Resist ${POWERS[key].naam}`, { text: `${nm(t)}: ${diceTxt(free)} free (${why.join(', ')})`, need: best, n: free });   // spending Will was already a click
   const dice = Array.from({ length: paid + free }, d6);
   const mod = dice.map(v => v === 6 ? 6 : Math.max(1, v - dec));
   let top = Math.max(...mod);
-  dice.forEach((v, i) => { if (i < paid && v === 6) (i < mineW && !t.kinFirst ? t : kinW).W++; });
+  dice.forEach((v, i) => { if (v === 6 && payers[i]) payers[i].W++; });
   if (top < best) top = await askMight(t, top, best, 'Resist Test');
   const ok = top >= best;
   groups.push({ label: `Resist ${nm(t)}${dec ? ' (Saruman’s Deceit -1)' : ''}`, side: t.side, dice: mod, ok, res: ok ? 'resisted' : 'failed' });
