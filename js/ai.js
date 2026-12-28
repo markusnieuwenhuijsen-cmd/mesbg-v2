@@ -1140,7 +1140,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     return gap <= 1 && left >= reserve;
   },
   resist(t, caster, key, best, free) {
-    const x = E(), harm = { transfix: 2, compel: 1.5, flameburst: 2, blast: 1.8, curse: 1, staffbroken: 2.6, foil: .6, blackdart: 1.8, wither: 1.5, panic: 1.8, banish: 2 }[key] || 1, w = x.castWill(t);
+    const x = E(), harm = { transfix: 2, compel: 1.5, flameburst: 2, blast: 1.8, curse: 1, staffbroken: 2.6, foil: .6, blackdart: 1.8, wither: 1.5, panic: 1.8, banish: 2 }[key] || 1, w = x.castWill(t) + (t.mount && t.mount.W || 0);
     if (best >= 6) return harm >= 2 && w >= 2 ? 1 : 0;
     if (harm >= 2) return Math.min(w, best >= 5 ? 2 : 1);
     return w >= 3 ? 1 : 0;

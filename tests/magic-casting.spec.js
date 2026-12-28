@@ -1,7 +1,8 @@
 // Casting and Resisting (Rules Manual p.81, p.114-116), checked with fixed dice:
+// the number of Resist dice is chosen before the roll, with the free ones on top,
 // a Prone model cannot Cast, only one power per Activation, a natural 6 on a paid Will dice gives the Will back,
 // and a lasting power ends when the caster reaches 0 Will.
-const { test, expect, startSmall, dice } = require('./helpers');
+const { test, expect, startSmall, dice, diceLeft } = require('./helpers');
 
 const LA = {
   good: { key: 'LA', gen: 'Elendil, High King of Gondor and Arnor', warbands: [
@@ -44,6 +45,63 @@ test.describe('Casting and Resisting (Rules Manual p.81, p.114-116)', () => {
     expect(r.resisted).toBe(true);
     expect(r.w).toBe(r.w0);                                 // spent 1, got it back on the 6
     expect(errors).toEqual([]);
+  });
+
+  // start a Resist Test against a 5 and hand back its dialog; the answer is in window.__res
+  const resistNow = (page, set) => page.evaluate(({ e, t, set }) => {
+    const m = ENGINE.G.models[t]; Object.assign(m, { W: 2, M: 0, freeW: 0 }, set); if (set.free) UNITS[m.uid].flags.resistMagic = 1; ENGINE.G.ver++;
+    window.__res = ENGINE.resist(ENGINE.G.models[e], m, 5, [], 'transfix'); window.__m = m;
+  }, { e: ELROND, t: ORC_CAP, set });
+  const outcome = page => page.evaluate(async () => ({ ok: await window.__res, W: window.__m.W, freeW: window.__m.freeW, mount: window.__m.mount && window.__m.mount.W }));
+  const buttons = page => page.locator('#box .btnrow button');
+
+  test('Resist: with Resistant to Magic the player chooses the total number of dice, and the first one is free', async ({ app }) => {
+    const { page, errors } = app; await startSmall(page, { sides: LA });
+    await dice(page, 1, 2, 5);
+    await resistNow(page, { free: 1 });
+    await expect(buttons(page)).toHaveText(['1 dice · free', '2 dice · 1 Will', '3 dice · 2 Will']);
+    await expect(page.locator('#box')).toContainText('1 dice free (Resistant to Magic)');
+    expect(await diceLeft(page)).toBe(3);                   // nothing is rolled before the choice
+    await buttons(page).nth(2).click();
+    expect(await outcome(page)).toMatchObject({ ok: true, W: 0 });
+    expect(await diceLeft(page)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('Resist: the free dice alone costs no Will, and its natural 6 gives none', async ({ app }) => {
+    const { page } = app; await startSmall(page, { sides: LA });
+    await dice(page, 6, 1);
+    await resistNow(page, { free: 1 });
+    await buttons(page).first().click();
+    expect(await outcome(page)).toMatchObject({ ok: true, W: 2 });
+    expect(await diceLeft(page)).toBe(1);
+  });
+
+  test('Resist: without a free dice the player may decline', async ({ app }) => {
+    const { page } = app; await startSmall(page, { sides: LA });
+    await dice(page, 6);
+    await resistNow(page, {});
+    await expect(buttons(page)).toHaveText(['Do not resist', '1 dice · 1 Will', '2 dice · 2 Will']);
+    await buttons(page).first().click();
+    expect(await outcome(page)).toMatchObject({ ok: false, W: 2 });
+    expect(await diceLeft(page)).toBe(1);
+  });
+
+  test('Resist: a natural 6 on a Will Point that was free this turn gives nothing back', async ({ app }) => {
+    const { page } = app; await startSmall(page, { sides: LA });
+    await dice(page, 6, 1);
+    await resistNow(page, { freeW: 1 });
+    await buttons(page).nth(2).click();                     // the free Will Point rolls the 6, his own the 1
+    expect(await outcome(page)).toMatchObject({ ok: true, W: 1, freeW: 0 });
+  });
+
+  test('Resist: a rider may spend the Will of his Hero Mount (Rules Manual p.75), and a 6 gives it back to the Mount', async ({ app }) => {
+    const { page } = app; await startSmall(page, { sides: LA });
+    await dice(page, 1, 6, 1);
+    await resistNow(page, { mount: { key: 'shadowfax', w: 1, alive: 1, W: 2, F: 1 } });
+    await expect(buttons(page)).toHaveCount(5);
+    await buttons(page).nth(3).click();
+    expect(await outcome(page)).toMatchObject({ ok: true, W: 1, mount: 1 });
   });
 
   test('a lasting power ends when its caster reaches 0 Will', async ({ app }) => {
