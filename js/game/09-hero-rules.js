@@ -24,7 +24,7 @@ async function masterOfBattle(dec, phase, groups) {
       if (dec[g.id]) break;
       const e = G.models[id]; if (e.side === g.side || edge(e, g) > 6) continue;
       if (phase !== 'fight' && engaged(g) && (h === 'Heroic Move' || h === 'Heroic March')) continue;
-      if (phase === 'fight' && !G.fights.some(f => f[g.side].includes(g.id) || f.sup[g.side].includes(g.id))) continue;
+      if (phase === 'fight' && !G.fights.some(f => f[g.side].includes(g.id))) continue;
       await rollGate(groups, g.side, 'Master of Battle', { text: `${nm(g)} answers the ${h} of ${nm(e)}`, need: flag(g, 'masterBattle') });
       const r = d6(), ok = r >= flag(g, 'masterBattle');
       groups.push({ label: `Master of Battle: ${nm(g)} answers ${nm(e)}'s ${h} (${flag(g, 'masterBattle')}+)`, side: g.side, dice: [r], ok, res: ok ? 'free' : 'not free' });
@@ -1239,24 +1239,71 @@ async function relentlessHits(m, pts, groups) {
     else await woundRoll({ str: 3, tgt: o, noMight: 1, groups, label: `Relentless Advance S3 → ${nm(o)}` });
   tray('Relentless Advance', groups); G.ver++;
 }
-const canSpear = m => !!(m.gear.spear || (flag(m, 'spearMastery') && (m.gear.missile === 'tspear' || m.gear.missile2 === 'tspear')) || flag(m, 'chittering'));   // Chittering Hordes: supports as if it had a spear
-/* a friend this spear can support: in combat (or just charged), and the spot behind must not touch an enemy */
+/* ---------- Supporting with a spear or a pike (Rules Manual p.104) ----------
+   Only Infantry may Support, and only a friend on the same size of base or a smaller one. A friend in a Combat has one spear behind him;
+   a pike may stand behind a pike that Supports, so a friend has two Supports at most. */
+const canSpear = m => !isCav(m) && !!(m.gear.spear || (flag(m, 'spearMastery') && (m.gear.missile === 'tspear' || m.gear.missile2 === 'tspear')) || flag(m, 'chittering'));   // Chittering Hordes: supports as if it had a spear
+const spearReady = m => canSpear(m) && m.alive && !m.prone && !m.fx.transfix && !m.paralysed && !m.st.shot && !m.st.knocked && !m.st.fightHeroic && !engaged(m);
+const spearFits = (m, f) => f !== m && f.side === m.side && f.alive && footBase(f) <= footBase(m) && (!flag(m, 'chittering') || !!flag(f, 'chittering'));
+/* who Supports whom as the models stand now: Map of supporter id -> { f: the friend in the Combat, front: the pike in between, or null }.
+   spent: ids that cannot Support any more this Fight Phase. over: tells if the Combat of a friend has been fought.
+   A model stays with the friend its player chose (st.supports) if it can, and as many friends as possible get their spear */
+function spearSupports(spent, over) {
+  const spears = alive().filter(m => !(spent && spent.has(m.id)) && spearReady(m)), out = new Map(), taken = new Map(), opts = new Map();
+  const wish = (m, a) => a.sort((p, q) => (q.id === m.st.supports) - (p.id === m.st.supports));
+  for (const m of spears) opts.set(m.id, wish(m, alive(m.side).filter(f => touching(f, m) && spearFits(m, f) && engaged(f) && !f.ringOn && !onlyVsInvisible(f) && !(over && over(f)))));
+  const place = (m, seen) => opts.get(m.id).some(f => {
+    if (seen.has(f.id)) return false; seen.add(f.id);
+    const by = taken.get(f.id); if (by && !place(by, seen)) return false;
+    taken.set(f.id, m); return true;
+  });
+  spears.sort((a, b) => (a.st.supports == null) - (b.st.supports == null));
+  for (const m of spears) place(m, new Set());
+  for (const [id, m] of taken) out.set(m.id, { f: G.models[id], front: null });
+  const first = new Map(out), used = new Set();
+  for (const m of spears) {
+    if (!m.gear.pike || out.has(m.id)) continue;
+    const front = wish(m, alive(m.side).filter(o => o.gear.pike && first.has(o.id) && !used.has(o.id) && touching(o, m) && spearFits(m, o)))[0]; if (!front) continue;
+    used.add(front.id); out.set(m.id, { f: first.get(front.id).f, front });
+  }
+  return out;
+}
+let spearMemo = null;
+const spearsNow = () => { const k = `${G.ver}|${G.turn}|${G.phase}`; if (!spearMemo || spearMemo.G !== G || spearMemo.k !== k) spearMemo = { G, k, map: spearSupports() }; return spearMemo.map; };
+/* the friend this model stands behind and Supports, or null. In the Fight Phase the Combats say so */
+function supportedBy(m) {
+  if (G.phase === 'fight' && G.fights.length) { const f = G.fights.find(f => f.sup[m.side].includes(m.id)); return f ? G.models[(f.supOf || {})[m.id]] || G.models[f[m.side][0]] : null; }
+  const s = spearsNow().get(m.id); return s ? s.front || s.f : null;
+}
+const supportingNow = m => !!supportedBy(m);
+/* a friend a spear or pike could stand behind: in a Combat, or (for a pike) a pike that Supports one who is */
+const inSupportLine = (m, f) => engaged(f) || !!(m.gear.pike && f.gear.pike && (spearsNow().get(f.id) || { front: 1 }).front === null);
+/* why m cannot Support this friend, or '' */
+function supportBar(m, f) {
+  if (!inSupportLine(m, f)) return `${nm(f)} is not in a fight`;
+  if (footBase(f) > footBase(m)) return `${nm(f)} has a bigger base than ${nm(m)}, so ${nm(m)} cannot support`;
+  if (!spearFits(m, f)) return `${nm(m)} cannot support ${nm(f)}`;
+  const direct = engaged(f), by = [...spearsNow()].find(([id, s]) => id !== m.id && (direct ? !s.front && s.f === f : s.front === f));
+  return by ? `${nm(f)} already has the support of ${nm(G.models[by[0]])}: only one spear per friend` : '';
+}
+const canSupport = (m, f) => canSpear(m) && f !== m && f.side === m.side && f.alive && !supportBar(m, f);
+/* a friend this spear can support, and the spot behind must not touch an enemy */
 function supportSpot(m, f, pref) {
-  if (!canSpear(m) || f === m || f.side !== m.side || !f.alive || (flag(m, 'chittering') && !flag(f, 'chittering')) || !(engaged(f) || (m.gear.pike && f.gear.pike && supportingNow(f)))) return null;
+  if (!canSupport(m, f)) return null;
   const en = alive(other(m.side));
   return contactSpots(m, f, .005, pref, 'move', c => en.every(o => Math.hypot(c.x - o.x, c.z - o.z) - o.r - m.r > .05));
 }
-const supportingNow = m => canSpear(m) && m.alive && !engaged(m) && !m.prone && alive(m.side).some(o => o !== m && touching(o, m) && (engaged(o) || (m.gear.pike && o.gear.pike && !engaged(o) && o !== m && alive(m.side).some(q => q !== o && q !== m && engaged(q) && touching(q, o)))));
 function supportReach(m) {
   if (!canSpear(m) || stoicStand(m) || m.st.moved || engaged(m) || m.prone) return [];
   const b = moveBudget(m);
-  return alive(m.side).filter(o => o !== m && engaged(o) && edge(m, o) <= b + .05);
+  return alive(m.side).filter(o => o !== m && edge(m, o) <= b + .05 && engaged(o) && canSupport(m, o));
 }
 async function doSupport(m, f, forAI, pref) {
   const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
   if (m.st.moved) return flash(`${nm(m)} has already moved.`);
   if (stoicStand(m)) return flash(STOIC_WHY);
   if (m.prone) return flash(`${nm(m)} is Prone: choose Stand up first.`);
+  if (canSpear(m) && f !== m && f.side === m.side && supportBar(m, f)) return flash(`${supportBar(m, f)}.`);
   const spot = supportSpot(m, f, pref); if (!spot) return flash(`${nm(m)} cannot reach a spot behind ${nm(f)}.`);
   if (!await beginActivation(m)) return;
   undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: 1 });

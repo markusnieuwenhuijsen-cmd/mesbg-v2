@@ -92,7 +92,7 @@ function snapTarget(s, pt) {
   if (!pt) return null;
   const gapTo = o => Math.hypot(pt.x - o.x, pt.z - o.z) - o.r - s.r;
   const e = !noMarchCharge(s) && !s.prone ? foesOf(s.side).filter(o => gapTo(o) < .9).sort((a, b) => gapTo(a) - gapTo(b))[0] : null;
-  const f = canSpear(s) ? alive(s.side).filter(o => o !== s && engaged(o) && gapTo(o) < .7).sort((a, b) => gapTo(a) - gapTo(b))[0] : null;
+  const f = canSpear(s) ? alive(s.side).filter(o => o !== s && gapTo(o) < .7 && engaged(o) && canSupport(s, o)).sort((a, b) => gapTo(a) - gapTo(b))[0] : null;
   if (f && (!e || gapTo(f) <= gapTo(e))) return { kind: 'support', o: f };
   if (e) return { kind: 'charge', o: e };
   return null;
