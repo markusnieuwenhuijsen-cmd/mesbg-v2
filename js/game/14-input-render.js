@@ -97,7 +97,8 @@ async function clickAt(model, pt, shift) {
       }
       if (G.phase === 'shoot' && !canShoot(s)) { const i = shotInfo(s, model); if (!i.err) return doShoot(s, model); flash('Cannot shoot: ' + i.err); return select(model.id); }
     }
-    if (s && s.alive && model.side === s.side && model !== s && s.side === G.active && mine(s.side) && G.phase === 'move' && (!canActivate(s) || G.cur === s.id) && !s.st.moved && canSpear(s) && (engaged(model) || (s.gear.pike && model.gear.pike && supportingNow(model)))) {
+    if (s && s.alive && model.side === s.side && model !== s && s.side === G.active && mine(s.side) && G.phase === 'move' && (!canActivate(s) || G.cur === s.id) && !s.st.moved && canSpear(s) && inSupportLine(s, model)) {
+      if (supportBar(s, model)) { flash(`${supportBar(s, model)}.`); return; }
       if (supportSpot(s, model, pt)) return doSupport(s, model, false, pt);
       flash(`${nm(s)} cannot reach a free spot behind ${nm(model)}.`); return;
     }
@@ -190,7 +191,7 @@ function hover(e) {
   if (G.phase === 'move' && (!canActivate(s) || G.cur === s.id) && !s.st.moved) {
     const sn = !model ? snapTarget(s, pt) : null;
     const chargeT = model && model.side !== s.side ? model : sn && sn.kind === 'charge' ? sn.o : null;
-    const supT = model && model.side === s.side && model !== s && canSpear(s) && (engaged(model) || (s.gear.pike && model.gear.pike && supportingNow(model))) ? model : sn && sn.kind === 'support' ? sn.o : null;
+    const supT = model && model.side === s.side && model !== s && canSpear(s) && inSupportLine(s, model) ? model : sn && sn.kind === 'support' ? sn.o : null;
     if (chargeT) {
       const sees = seesToCharge(s, chargeT), c = sees ? chargeSpot(s, chargeT, pt) : null;
       if (c) { prevG.add(line3(groundLine(c.pts), 0xffc760), ghost(s, c.x, c.z, true), loop3(chargeT.x, chargeT.z, chargeT.r + .08, 0xffc760, .9)); for (const o of c.also) prevG.add(loop3(o.x, o.z, o.r + .08, 0xffc760, .9)); tipShow(e, `Charge ${nm(chargeT)}${c.also.length ? ' and ' + c.also.map(nm).join(' and ') : ''} · ${fmt(c.cost)}${c.over ? ' · over the barrier: he defends' : ''}${!skipsTests(s) && crossings(s, c.pts).length ? ' · Jump or Climb Test' : ''}${terrorOf(chargeT, s) ? ' · Terror test' : ''}`); }
@@ -198,7 +199,7 @@ function hover(e) {
     } else if (supT) {
       const c = supportSpot(s, supT, pt);
       if (c) { prevG.add(line3(groundLine(c.pts), 0x9fe08a), ghost(s, c.x, c.z, true), loop3(supT.x, supT.z, supT.r + .08, 0x9fe08a, .9)); tipShow(e, `Support ${nm(supT)} with the spear · ${fmt(c.cost)}`); }
-      else tipShow(e, `No free spot behind ${nm(supT)} within reach`, true);
+      else tipShow(e, supportBar(s, supT) || `No free spot behind ${nm(supT)} within reach`, true);
     } else if (pt && !model) {
       const q = besideFriend(s, pt), p = findPath(s, q.x, q.z, 'move'), b = moveBudget(s), t = !p.err ? endTether(s, q.x, q.z) : '', bad = p.err || p.cost > b + 1e-6 || t;
       if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0xf3e3b5));

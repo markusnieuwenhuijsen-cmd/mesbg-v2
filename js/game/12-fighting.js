@@ -16,6 +16,9 @@ async function startFightPhase() {
   await throwOrcrist();
   await moneybags();
   const dec = await declareHeroics('fight');
+  // a Hero who declares a Heroic Action in the Fight Phase cannot Support in it (Rules Manual p.104)
+  for (const id of Object.keys(dec)) G.models[id].st.fightHeroic = 1;
+  if (G.fights.some(f => f.sup.good.concat(f.sup.evil).some(i => dec[i]))) pairCombats();
   for (const [id, h] of Object.entries(dec)) {
     const m = G.models[id];
     if (h === 'Heroic Strike') { m.fx.hstrikeDue = 1; log(`${nm(m)} declares Heroic Strike: D3 added to his Fight at the start of his first Combat.`, m.side); }
@@ -45,7 +48,7 @@ function barrierOf(f) {
   }
   return null;
 }
-function pairCombats() {
+function pairCombats(spent, done) {
   const ms = alive().filter(m => engaged(m)), adj = new Map(ms.map(m => [m.id, []]));
   for (const a of ms) for (const b of ms) if (a.id < b.id && a.side !== b.side && touching(a, b)) { adj.get(a.id).push(b.id); adj.get(b.id).push(a.id); }
   const seen = new Set(), comps = [];
@@ -72,23 +75,9 @@ function pairCombats() {
     if (!asg) { add(g, e); continue; }
     for (const [x, ys] of asg) role === 'good' ? add([x], ys) : add(ys, [x]);
   }
-  const supported = new Set();
-  for (const m of alive()) {
-    const sp = canSpear(m);
-    if (!sp || engaged(m) || m.prone || m.fx.transfix || m.st.shot || m.st.knocked) continue;
-    const friend = alive(m.side).find(o => o !== m && engaged(o) && touching(o, m) && !supported.has(o.id) && !o.ringOn && !onlyVsInvisible(o)); if (!friend) continue;
-    const f = G.fights.find(f => f[m.side].includes(friend.id)); if (!f) continue;
-    f.sup[m.side].push(m.id); f.supOf[m.id] = friend.id; supported.add(friend.id);
-  }
-  // a pike may support a friend who is supporting with a pike (second rank)
-  const pikeUsed = new Set();
-  for (const m of alive()) {
-    if (!m.gear.pike || engaged(m) || m.prone || m.fx.transfix || m.st.knocked || G.fights.some(f => f.sup[m.side].includes(m.id))) continue;
-    const front = alive(m.side).find(o => o !== m && o.gear.pike && !engaged(o) && touching(o, m) && !pikeUsed.has(o.id) && G.fights.some(f => f.sup[m.side].includes(o.id)));
-    if (!front) continue;
-    const f = G.fights.find(f => f.sup[m.side].includes(front.id));
-    f.sup[m.side].push(m.id); f.supOf[m.id] = f.supOf[front.id]; pikeUsed.add(front.id);
-  }
+  // a spear Supports one Combat in each Fight Phase, and none that has been fought already (repairCombats)
+  const comb = m => G.fights.find(f => f[m.side].includes(m.id)), fought = f => !!done && f.good.concat(f.evil).every(i => done.has(i));
+  for (const [id, s] of spearSupports(spent, o => { const f = comb(o); return !f || fought(f); })) { const f = comb(s.f); f.sup[s.f.side].push(id); f.supOf[id] = s.f.id; }
   // Shieldwall; The Gleaming Horde (Easterlings) gives it on horseback too, to Heroes without a shield as well
   const sw = m => !m.prone && ((flag(m, 'shieldwall') && hasShield(m) && !isCav(m)) || (flag(m, 'gleaming') && isCav(m) && (hasShield(m) || isHero(m))));
   for (const m of alive()) m.fx.shieldwall = sw(m) && alive(m.side).filter(o => o !== m && sw(o) && touching(o, m)).length >= 2 ? 1 : 0;
@@ -1319,7 +1308,7 @@ async function doHurl(w, h, lose, notes, groups) {
   }
   G.ver++;
 }
-function startHcMove(ids, mv, what) { G.hcMove = { ids: ids.slice(), all: ids.slice(), mv: mv || 0, what: what || 'Heroic Combat' }; if (!isAI(G.models[ids[0]].side)) { setSelFor(G.models[ids[0]].side, ids[0]); log(mv ? `${nm(G.models[ids[0]])} may move ${mv}″ or charge again – or press Done.` : 'Choose where the Heroic Combat winners go, or press Done.'); } refresh(); }
+function startHcMove(ids, mv, what) { G.hcMove = { ids: ids.slice(), all: ids.slice(), mv: mv || 0, what: what || 'Heroic Combat' }; if (G.hcMove.what !== 'Barge') for (const i of ids) G.models[i].st.hcMoves = (G.models[i].st.hcMoves || 0) + 1; if (!isAI(G.models[ids[0]].side)) { setSelFor(G.models[ids[0]].side, ids[0]); log(mv ? `${nm(G.models[ids[0]])} may move ${mv}″ or charge again – or press Done.` : 'Choose where the Heroic Combat winners go, or press Done.'); } refresh(); }
 const hcMv = m => (G.hcMove && G.hcMove.mv) || S(m).mv;
 async function hcMoveTo(m, x, z, e) {
   let p = e ? chargeSpot(m, e) : findPath(m, x, z, 'move');
@@ -1433,7 +1422,7 @@ function letGoTarget(sam, fro, fresh) {
 async function letHimGo(sam, froId, fresh) {
   const fro = G.models[froId], tgt = letGoTarget(sam, fro, fresh);
   if (!tgt) { log(`${nm(sam)} cannot get closer to ${nm(fro)}.`, sam.side); return false; }
-  G.hcMove = { ids: [sam.id], all: [sam.id], mv: 0, what: 'Let him go' };
+  G.hcMove = { ids: [sam.id], all: [sam.id], mv: 0, what: 'Let him go' }; sam.st.hcMoves = (sam.st.hcMoves || 0) + 1;
   await hcMoveTo(sam, tgt.x, tgt.z, tgt.e ? G.models[tgt.e.id] : null);
   if (G.hcMove) await endHcMove();
   return true;
@@ -1456,7 +1445,10 @@ async function endHcMove() {
 function repairCombats(again = []) {
   const doneIds = new Set(G.fights.filter(f => f.done).flatMap(f => f.good.concat(f.evil)).filter(i => !again.includes(i))), prevDone = G.fights.filter(f => f.done);
   const due = G.fights.filter(f => !f.done && f.hc && f.hc.length);
-  pairCombats();
+  // who has Supported does not Support again, nor does a model that has fought, unless a Heroic Combat gave it a Move since (Rules Manual p.104)
+  const spent = new Set(prevDone.flatMap(f => f.sup.good.concat(f.sup.evil))), n = {};
+  for (const f of prevDone) for (const i of f.good.concat(f.evil)) if ((n[i] = (n[i] || 0) + 1) > (G.models[i].st.hcMoves || 0)) spent.add(i);
+  pairCombats(spent, doneIds);
   // the Heroic Combats still to be fought stay declared, in the Combat each of their Heroes is in now
   for (const o of due) for (const id of o.hc) {
     const n = G.fights.find(f => f.good.includes(id) || f.evil.includes(id)); if (!n || (n.hc || []).includes(id)) continue;

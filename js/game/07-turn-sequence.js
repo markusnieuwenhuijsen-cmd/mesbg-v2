@@ -203,7 +203,7 @@ function canDeclare(m, h, phase, free) {
   if (phase === 'shoot' && engaged(m)) return false;   // Heroic Accuracy: never while Engaged (Rules Manual, Heroic Accuracy section); Deadly Shot only lets him shoot
   if (h === 'Heroic Challenge') return phase === 'fight' && challengeTargets(m).length > 0;
   if (phase === 'fight' && rampageFree(m, h)) { const b = G.models[m.on]; return b.alive && !b.stampede && engaged(b); }   // Monstrous Rampage: he fights through his Mûmak
-  if (phase === 'fight' && !engaged(m) && !G.fights.some(f => f.sup.good.includes(m.id) || f.sup.evil.includes(m.id))) return false;
+  if (phase === 'fight' && !engaged(m)) return false;   // a Supporting Hero would only lose his Support by it (Rules Manual p.104)
   if (h === 'Heroic Channelling' && !U(m).powers) return false;
   return true;
 }

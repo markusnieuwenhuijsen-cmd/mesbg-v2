@@ -324,7 +324,7 @@ function posValue(m, x0, z0, side, cost) {
   } else threat = (threats[0] || 0) + (threats[1] || 0) * .6;
   v -= W(side, 'threat') * threat * (first ? .85 : .3) / stance(side);
   v += W(side, 'cohesion') * Math.min(3, placed) * .25;
-  if (x.canSpear(m) && fr.some(o => x.engaged(o) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1)) v += W(side, 'support') * 1.4;
+  if (x.canSpear(m) && fr.some(o => Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .1 && x.canSupport(m, o))) v += W(side, 'support') * 1.4;
   if (!x.isHero(m)) { const cap = fr.find(o => o.captain && o.wb === m.wb); if (cap && Math.hypot(cap.x - x0, cap.z - z0) - cap.r - m.r <= 6) v += W(side, 'leader') * .35; }
   if (fr.some(o => (o.gear.banner || x.flag(o, 'bannerRange')) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= (x.flag(o, 'bannerRange') || x.flag(o, 'standard') || 3))) v += .2;
   else if (x.kwHas(m, 'Dwarf') && fr.some(o => x.flag(o, 'duBekar') && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= 3)) v += .2;   // Du Bekar (Thorin)
@@ -397,8 +397,8 @@ function candidates(m, side) {
     for (let a = 0; a < 8; a++) out.push([f.x + Math.sin(a * Math.PI / 4) * (f.r + m.r + .02), f.z + sg * Math.cos(a * Math.PI / 4) * (f.r + m.r + .02), 'group']);
   }
   if (x.canSpear(m)) for (const f of fr) {
-    if (f === m || !x.engaged(f) || x.edge(f, m) > budget + 1) continue;
-    const foe = en.find(e => x.touching(e, f)); if (!foe) continue;
+    if (f === m || x.edge(f, m) > budget + 1 || !x.canSupport(m, f)) continue;
+    const foe = en.find(e => x.touching(e, f)) || nearest; if (!foe) continue;   // a pike that Supports touches no enemy
     const a = Math.atan2(f.x - foe.x, f.z - foe.z);
     for (const o of [0, .5, -.5]) out.push([f.x + Math.sin(a + o) * (f.r + m.r + .03), f.z + Math.cos(a + o) * (f.r + m.r + .03), 'support']);
   }
