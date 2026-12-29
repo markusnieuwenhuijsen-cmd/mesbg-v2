@@ -486,5 +486,11 @@ function deployWarband(side, wb) {
         if (gunner && inArc(eng, { x, z, r: m.r })) continue;
         if (inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) { place(m, x, z); k++; if (isCharge(m)) teamRound(m); break; }
       }
+      // a warband of many big bases (Giant Spiders, bats) does not fit in those rings: whoever is left takes the free spot nearest to the Captain, within 6" of him
+      if (!eng) for (const m of ms) if (m !== cap && !atGun.has(m) && !inZone(side, m.x, m.z, m.r)) {
+        let best = null; const far = 6 + cap.r + m.r - .05;
+        for (let dx = -far; dx <= far; dx += .3) for (let dz = -far; dz <= far; dz += .3) { const d = Math.hypot(dx, dz), x = cap.x + dx, z = cap.z + dz; if (d <= far && (!best || d < best.d) && inZone(side, x, z, m.r) && !blockedAt(x, z, m, 1)) best = { x, z, d }; }
+        if (best) place(m, best.x, best.z);
+      }
     }
 }

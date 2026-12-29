@@ -230,6 +230,7 @@ function canTarget(c, key, t) {
   if (t.engine && !['blackdart', 'blast', 'flameburst', 'collapse'].includes(key)) return 'a Siege Engine ignores every power that does no damage';
   if (key === 'transfix' && flag(t, 'warBeast')) return 'a War Beast is immune to powers that stop it Activating (target its Commander instead)';
   if (edge(c, t) > pw[1]) return `out of range (${pw[1]}″)`;
+  if (tooDark(c, t)) return 'too dark: more than 12″ away';   // before Saruman's Crebain: the rule is about the target, not about sight alone
   if (t !== c && !canSee(c, t) && !(c.uid === 'saruman' && alive('evil').some(k => k.uid === 'crebain' && canSee(k, t)))) return 'no line of sight';
   return '';
 }
@@ -457,6 +458,7 @@ function vineSpotFor(c) {
   return { x: c.x + Math.sin(a) * 2.5, z: c.z + Math.cos(a) * 2.5 };
 }
 function knockDown(o) {
+  if (isSwarm(o)) return;
   if (flag(o, 'immovable')) { log(`${nm(o)} is an Immovable Object and stays on his feet.`, o.side); return; }
   // Unyielding Combat Stance: on a 4+ it keeps its footing (a rider is still parted from his horse, landing on his feet)
   if (flag(o, 'unyielding')) { const r = d6(); if (r >= 4) {

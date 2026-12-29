@@ -189,7 +189,7 @@ async function doSiegeShot(e, t) {
   e.st.shots = 1; e.st.shot = 1; for (const c of crew) c.st.shot = 1;
   arrowFx(e, t);
   // the Catapult Troll shoots by itself: after any Move it only hits on a natural 6, and it turns to a target outside its arc
-  const own = carriesCatapult(e), trained = o => own || siegeTrained(o), turned = turnPen(e, crew) || (own && !inArc(e, t)), only6 = own && e.st.moved > 0;
+  const own = carriesCatapult(e), trained = o => own || siegeTrained(o), turned = turnPen(e, crew) || (own && !inArc(e, t)), blind = tooDark(e, t), only6 = blind || own && e.st.moved > 0;   // blind: Fighting at Night, further than 12" away
   if (own) { e.rot = Math.atan2(t.x - e.x, t.z - e.z); snapRot(e); }
   // To Hit with the crew's Shoot value (the worst of the firing crew; untrained crew count as 6+), 1 worse if it was turned
   let need = only6 ? 6 : Math.max(...crew.map(o => trained(o) ? S(o).sh : 6)) + (turned ? 1 : 0) + (warded(t, e.side) ? 1 : 0) + mirrorGlare(t, e.side);
@@ -201,10 +201,10 @@ async function doSiegeShot(e, t) {
   if (walls && h === 1) { groups.push({ label: 'Break the Walls: re-roll the 1 To Hit', side: e.side, dice: [h] }); h = d6(); }
   if (black && h < need && h < 6) { groups.push({ label: 'The Black Arrow: re-roll the To Hit roll', side: e.side, dice: [h] }); h = d6(); }
   const nat = h;
-  if (vet && h < need && h < 6) h = await askMight(vet, h, Math.min(6, need), 'To Hit roll');
-  const hit = nat === 6 || h >= need;
-  const crewTxt = own ? (only6 ? 'moved: natural 6 only' : 'no crew needed') : crew.map(o => trained(o) ? nm(o) : nm(o) + ' (untrained, 6+)').join(', ');
-  groups.push({ label: `${nm(e)} shoots (${Math.min(6, need)}+${turned && !only6 ? ', turned this turn' : ''}) · ${crewTxt}`, side: e.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
+  if (vet && !blind && h < need && h < 6) h = await askMight(vet, h, Math.min(6, need), 'To Hit roll');
+  const hit = nat === 6 || !blind && h >= need;
+  const crewTxt = own ? (only6 && !blind ? 'moved: natural 6 only' : 'no crew needed') : crew.map(o => trained(o) ? nm(o) : nm(o) + ' (untrained, 6+)').join(', ');
+  groups.push({ label: `${nm(e)} shoots (${Math.min(6, need)}+${turned && !only6 ? ', turned this turn' : ''}${blind ? ', a natural 6 only: too dark to aim' : ''}) · ${crewTxt}`, side: e.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
   if (own && nat === 1 && engaged(e)) { groups.push({ label: `The Catapult malfunctions: ${nm(e)} suffers a Wound`, side: e.side, dice: [] }); log(`The Catapult malfunctions in the press of the fight: ${nm(e)} suffers a Wound.`, e.side); await wound(e, 'rider', null, groups); }
   if (!hit) { log(`${nm(e)}'s shot goes wide.`, e.side); tray('Siege Engine', groups); busy = false; afterAction(); return true; }
   if (await twirlRoll(e, t, groups)) { tray('Siege Engine', groups); busy = false; afterAction(); return true; }
@@ -217,7 +217,7 @@ async function doSiegeShot(e, t) {
     if (sc < 6 && isMonster(t) && ownGunner(e, crew)) { sc++; groups.push({ label: `Windlance Trained: +1 on the Scatter Table against a Monster`, side: e.side, dice: [] }); }
     if (vet && sc < 6) sc = await askMight(vet, sc, 6, 'Scatter roll (6 = Dead On)');
     const rad = E.accurate ? 3 : 6;
-    const near = side => G.models.filter(o => o.alive && o !== t && !hiddenM(o) && o.on == null && !siegeTarget(o) && (!side || o.side === side) && edge(o, t) <= rad && (E.arcing || canSee(e, o)));
+    const near = side => G.models.filter(o => o.alive && o !== t && !hiddenM(o) && o.on == null && !siegeTarget(o) && (!side || o.side === side) && edge(o, t) <= rad && (E.arcing || clearView(e, o)));
     if (sc === 1) {
       const pick = await pickModel(foe, 'Wide of the Mark', `${esc(SIDE[foe].naam)} may choose any Battlefield Target within ${rad}″ of ${esc(nm(t))}, from either army, to be hit instead — or let the shot miss.`, near(null), true);
       groups.push({ label: 'Scatter: Wide of the Mark', side: e.side, dice: [sc], ok: !!pick, res: pick ? nm(pick) : 'misses' });
@@ -251,12 +251,13 @@ async function doSiegeShot(e, t) {
     // a Siege Target: one Wound (Wall-breaker: the best of two rolls and D3 Wounds); Flaming Ammunition re-rolls a failed roll
     const D = partD(act, part), nd = woundNeed(E.s, D);
     const hate = armyOf(e) === 'GD' && kwHas(shooter, 'Dale') ? hatredOf(shooter, act) : 0;   // Bring down the Dragon
+    const dark = nightMod(act, part), bonus = hate + dark;
     let ok = false;
     if (nd) {
-      const one = () => { let v = Math.max(d6(), E.wallBreaker ? d6() : 0); if (E.bladed && v === 1) { groups.push({ label: 'Bladed Bolts: re-roll the 1 To Wound', side: e.side, dice: [1] }); v = d6(); } return Math.min(6, v + hate); };
+      const one = () => { let v = Math.max(d6(), E.wallBreaker ? d6() : 0); if (E.bladed && v === 1) { groups.push({ label: 'Bladed Bolts: re-roll the 1 To Wound', side: e.side, dice: [1] }); v = d6(); } return Math.min(6, v + bonus); };
       const roll = async () => { let v = one(); if (vet && v < nd[0]) v = await askMight(vet, v, nd[0], 'To Wound roll'); let good = v >= nd[0]; if (good && nd[1]) { let v2 = one(); good = v2 >= nd[1]; } return { v, good }; };
       let r = await roll(); if (!r.good && e.ammo && e.ammo.flame) { groups.push({ label: 'Flaming Ammunition: re-roll the failed To Wound roll', side: e.side, dice: [r.v] }); r = await roll(); }
-      ok = r.good; groups.push({ label: `Wound S${E.s} → ${part === 'howdah' ? 'the Howdah' : nm(act)} (D${D}${E.wallBreaker ? ', Wall-breaker: best of two' : ''}${hate ? ', Hatred: +1 already added' : ''})`, side: e.side, dice: [r.v], ok, res: ok ? 'wound' : 'no wound' });
+      ok = r.good; groups.push({ label: `Wound S${E.s} → ${part === 'howdah' ? 'the Howdah' : nm(act)} (D${D}${E.wallBreaker ? ', Wall-breaker: best of two' : ''}${hate ? ', Hatred: +1 already added' : ''}${dark ? ', in the dark: +1 already added' : ''})`, side: e.side, dice: [r.v], ok, res: ok ? 'wound' : 'no wound' });
     } else groups.push({ label: `Wound S${E.s} vs D${D}`, side: 'n', dice: [], ok: false, res: 'cannot wound' });
     const scale = part === 'rider' && act === t && nat === 6 && !!flag(act, 'missingScale');   // Missing Scale (Smaug): as many Wounds as the Strength of the shot
     if (scale && ok) groups.push({ label: `Missing Scale: ${E.s} Wounds`, side: e.side, dice: [] });
@@ -267,9 +268,9 @@ async function doSiegeShot(e, t) {
     const piercing = E.piercing && S(act).s <= 5;
     if (!flag(act, 'immovable') && !act.engine) { knockDown(act); groups.push({ label: `${nm(act)} is knocked Prone by the shot`, side: e.side, dice: [] }); }
     const hate = armyOf(e) === 'GD' && kwHas(shooter, 'Dale') ? hatredOf(shooter, act) : 0;   // Bring down the Dragon
-    await woundRoll({ src, str: E.s, tgt: act, mod: hate, part: 'rider', slay: big ? 0 : 1, mult: big ? Math.floor(act.wMax / 2) : 0, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${nm(act)}` });
-    if (act.alive && passOn(act)) await woundRoll({ src, str: E.s, tgt: act, part: 'pass', slay: 1, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${UNITS[act.pass.uid].name}` });
-    if (cav && act.alive && isCav(act)) await woundRoll({ src, str: E.s, tgt: act, part: 'mount', slay: 1, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${MOUNTS[act.mount.key].naam}` });
+    await woundRoll({ src, str: E.s, tgt: act, mod: hate, shot: 1, part: 'rider', slay: big ? 0 : 1, mult: big ? Math.floor(act.wMax / 2) : 0, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${nm(act)}` });
+    if (act.alive && passOn(act)) await woundRoll({ src, str: E.s, tgt: act, shot: 1, part: 'pass', slay: 1, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${UNITS[act.pass.uid].name}` });
+    if (cav && act.alive && isCav(act)) await woundRoll({ src, str: E.s, tgt: act, shot: 1, part: 'mount', slay: 1, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${MOUNTS[act.mount.key].naam}` });
     if (piercing && act.alive) await flingBack(e, act, groups);
     // Area Effect: every other model within 2" suffers a Strength 5 hit and, if it survives, is knocked Prone
     if (E.area) for (const o of G.models.filter(o => o.alive && o !== act && o.on == null && !hiddenM(o) && edge(o, act) <= 2)) {

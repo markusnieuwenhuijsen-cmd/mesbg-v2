@@ -465,7 +465,8 @@ function topF(D, side) {
   // Invisible: alone in the fight he halves the Fight of the enemies fighting him; with Slip Away (Bilbo) even when friends are there
   const ghost = foes.find(g => g.ringOn && (flag(g, 'slipAway') || (foes.length === 1 && !D.f.sup[other(side)].length)));
   const fv = m => S(m).f + (D.cno && D.cno.has(m.id) ? 1 : 0) + (D.f.sup[side].includes(m.id) ? warChiefFavour(m) : 0);
-  return Math.max(0, ...ids.map(i => G.models[i]).filter(m => m.alive && !m.paralysed).map(m => ghost && touching(m, ghost) && !flag(m, 'willOfEvil') ? Math.ceil(fv(m) / 2) : fv(m)));
+  const bats = foes.filter(b => flag(b, 'blindingSwarm')), halved = m => bats.some(b => touching(m, b));   // Blinding Swarm (Bat Swarm): the enemies Engaged with it, not those who only Support
+  return Math.max(0, ...ids.map(i => G.models[i]).filter(m => m.alive && !m.paralysed).map(m => halved(m) || ghost && touching(m, ghost) && !flag(m, 'willOfEvil') ? Math.ceil(fv(m) / 2) : fv(m)));
 }
 function leader(D) { if (D.auto) return D.auto; const g = best(D, 'good'), e = best(D, 'evil'); if (g !== e) return g > e ? 'good' : 'evil'; const fg = topF(D, 'good'), fe = topF(D, 'evil'); if (fg !== fe) return fg > fe ? 'good' : 'evil'; return null; }
 function renderDuel(result) {
@@ -560,6 +561,7 @@ async function resolveDuel() {
   const B = barrierOf(f), held = !!(B && B.safe);   // a defended position
   const contacts = new Map(winners.map(w => [w.id, losers.filter(l => touching(w, l))]));
   const trapped = new Set(), notes = [];
+  { const add = trapped.add.bind(trapped); trapped.add = id => isSwarm(G.models[id]) ? trapped : add(id); }   // a Swarm can never be Trapped
   // Brutal Power Attacks are chosen before anyone Backs Away (Rules Manual p.91)
   const bpa = {}; let ender = null;
   for (const w of winners) {
@@ -612,7 +614,7 @@ async function resolveDuel() {
       const wouldTrap = !backAwaySpot(l, winners);
       notes.push(`Resolute Fighter: ${nm(l)} does not Back Away; the enemy Backs Away instead.`);
       for (const w of winners.filter(w => touching(w, l) && !w.prone)) { const sp = backAwaySpot(w, [l]); if (sp) doBackAway(w, sp, notes); }
-      if (wouldTrap) { trapped.add(l.id); notes.push(`${nm(l)} would be Trapped: double Strikes.`); }
+      if (wouldTrap && !isSwarm(l)) { trapped.add(l.id); notes.push(`${nm(l)} would be Trapped: double Strikes.`); }
       continue;
     }
     if (l.prone) { trapped.add(l.id); notes.push(`${nm(l)} is Prone and counts as Trapped.`); continue; }
@@ -629,6 +631,7 @@ async function resolveDuel() {
     const sp = await pickBackAway(l, winners);
     if (sp) doBackAway(l, sp, notes);
     else if (flag(l, 'agility')) notes.push(`${nm(l)} cannot Back Away, but Preternatural Agility: he never counts as Trapped.`);
+    else if (isSwarm(l)) notes.push(`${nm(l)} cannot Back Away, but a Swarm is never Trapped.`);
     else if (dropSpot(l, winners)) { falls.push({ l, sp: dropSpot(l, winners) }); notes.push(`${nm(l)} has nowhere to Back Away but over the edge: he will fall once the Strikes are made.`); }
     else { trapped.add(l.id); notes.push(`${nm(l)} cannot Back Away and is Trapped: double Strikes.`); log(`${nm(l)} cannot Back Away and is Trapped.`, l.side); }
   }
@@ -856,7 +859,7 @@ async function resolveDuel() {
         m2 += lorienMod(w) + allianceMod(w, t) + (chalFoe(w, t) ? 1 : 0) + (w.fx.callous ? 1 : 0) + scoutsMod(w, f);
         if (flag(w, 'backstab') && trapped.has(t.id)) m2++;
         if (w.st.mindless) m2++;   // Mindless Killers: +1 To Wound with Strikes, and failed rolls are re-rolled
-        if (hordesOfMordor(w, f, win)) m2++;
+        if (hordesOfMordor(w, f, win) || ruthlessSavagery(w, f, win)) m2++;
         const vsMount = part === 'mount', ancient = [].concat(flag(w, 'ancientEnemies') || []).some(k => kwHas(t, k));   // a flag may name one race or several (Ancient Enemies (Dwarf)(Elf))
         if (vsMount && w.gear.pike && t.st.charged) m2++;   // Pike (p.79): +1 To Wound against the Mount of a Cavalry model that Charged
         // Captain of the Citadel Guard (Irolas, Minas Tirith): friendly Citadel Guard within 3" of Irolas get +1 To Wound in Strikes
@@ -892,7 +895,7 @@ async function resolveDuel() {
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || strikable(sl).sort((a, b) => a.w - b.w)[0]; if (!t) break;
     if (!await pastBarrier(s, t)) continue;
     const nT = trapped.has(t.id) ? 2 : 1;   // Rules Manual p.51: a Trapped model takes two To Wound rolls per Strike, the Supporting spear's single Strike included
-    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + warCry(s) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + foeSpearMod(s, t, f) + wallOfSteel(s), natReroll: !!s.gear.lorienGuard || ruthlessAssault(s, t, trapped) || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneVs(s, t), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
+    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + warCry(s) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + (ruthlessSavagery(s, f, win) ? 1 : 0) + foeSpearMod(s, t, f) + wallOfSteel(s), natReroll: !!s.gear.lorienGuard || ruthlessAssault(s, t, trapped) || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneVs(s, t), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
   }
   // pushed over the edge of a drop (Rules Manual p.33-34): the Strikes came first, now the model falls (p.17)
   for (const { l, sp } of falls) {
@@ -1090,6 +1093,10 @@ function hordesOfMordor(w, f, win) {
   const n = s => f[s].filter(i => G.models[i].alive).length;
   return n(other(win)) < n(win);
 }
+/* Ruthless Savagery (Assault on Lothlórien): the Strikes of Orcs and Goblins, those of a Supporting spear included, have +1 To Wound against an
+   enemy that is outnumbered in the Combat. Only the models Engaged in it count for the numbers */
+const ruthlessSavagery = (w, f, win) => armyOf(w) === 'ASL' && (kwHas(w, 'Orc') || kwHas(w, 'Goblin')) && w.side === win && standingIn(f, other(win)) < standingIn(f, win);
+const standingIn = (f, s) => f[s].filter(i => G.models[i].alive).length;
 const scoutsMod = (w, f) => animosity(w, f) + (w.fx.meat ? 1 : 0);
 /* The Last Alliance: Aiglos, Hadhafang, the Shards of Narsil and the Elven lance (+1 To Wound in Strikes) */
 function allianceMod(w, t) {

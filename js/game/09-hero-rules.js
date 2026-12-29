@@ -529,6 +529,7 @@ function heroicFor(h, o, standFast) {
   if (h.on != null) return o.on === h.on;
   if (flag(o, 'loneHunter')) return false;   // Lone Hunter (Shelob): never benefits from other models' Heroic Actions
   if (miasma(o)) return false;               // Miasmatic Presence: Warriors near the Tainted take no part in Heroic Actions
+  if (flag(h, 'packlord') && !kwHas(o, 'Warg')) return false;   // Packlord (Wild Warg Chieftain), Stand Fast! included
   if (flag(h, 'spiderKin') && !kwHas(o, 'Spider')) return false;
   if (flag(h, 'berserk') && !kwHas(o, 'Beorning')) return false;
   if (flag(h, 'beorningLeader') && !kwHas(o, 'Beorning') && !kwHas(o, 'Bear')) return false;
@@ -655,7 +656,7 @@ async function afterObstacle(m, run) {
     tray('Knocked Flying', groups);
   }
   if (run.fell) {
-    m.prone = 1; snap(m);
+    m.prone = isSwarm(m) ? 0 : 1; snap(m);
     if (run.fell > 0) { const groups = []; for (let i = 0; i < run.fell && m.alive; i++) await woundRoll({ str: 3, tgt: m, noMight: 1, groups, label: `Falling S3 → ${nm(m)}` }); tray('Falling', groups); }
   }
   if (run.failed) { m.st.act = 2; if (G.cur === m.id) G.cur = null; G.ver++; }

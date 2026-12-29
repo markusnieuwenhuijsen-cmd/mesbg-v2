@@ -90,7 +90,9 @@ function shotInfo(m, e) {
   const eng = engaged(e) && (!touching(m, e) || (W.rapidBolt && alive(m.side).some(o => o !== m && touching(o, e))));   // the Chariot may shoot at what it fights, but not when a friend fights it too
   if (err) ;
   else if (r > W.r) err = `out of range (${W.r}″)`;
+  else if (!U(m).engine && tooDark(m, e)) err = 'too dark: more than 12″ away';
   else if (!l.vis) err = 'no line of sight';
+  else if (W.web && e.engine) err = 'webs do nothing to a Siege Engine';
   else if (W.rapidBolt && !inArc(m, e, 45)) err = 'more than 45° to its left or right';
   else if (W.s <= 6 && !W.siege && twirls().length && twirlCross(m, e)) err = 'The Old Twirly Whirlies are in the air there';
   else if (eng && m.side === 'good' && !flag(m, 'pinpoint') && !flag(e, 'colossal')) err = 'Good never shoots into a fight';
@@ -119,7 +121,7 @@ function shotInfo(m, e) {
 /* Pinpoint Accuracy (Elfhelm): with his throwing spears no -1 for Moving, and he re-rolls failed To Hit, In The Way and To Wound rolls */
 const pinSpears = m => !!flag(m, 'pinpointSpears') && m.gear.missile === 'tspear';
 function shootNeed(m, e) {
-  if (carriesCatapult(m)) return { need: S(m).sh + (inArc(m, e) ? 0 : 1) + (warded(e, m.side) ? 1 : 0) + mirrorGlare(e, m.side), only6: m.st.moved > 0, movePen: false };
+  if (carriesCatapult(m)) return { need: S(m).sh + (inArc(m, e) ? 0 : 1) + (warded(e, m.side) ? 1 : 0) + mirrorGlare(e, m.side), only6: m.st.moved > 0 || tooDark(m, e), movePen: false };
   let need = m.engine && engOf(m).rapid ? crewShoot(m, siegeFiring(m)) : flag(m, 'orcArchers') && m.howdah ? m.howdah.sh : S(m).sh;
   const movePen = m.st.moved > 0 && !rapidBolt(m) && !pinSpears(m) && !flag(m, 'swiftShot') && !(flag(m, 'deadlyShot') && !isCav(m)) && !flag(m, 'tentacles') && !flag(m, 'orcArchers');
   if (movePen) need++;
@@ -127,7 +129,7 @@ function shootNeed(m, e) {
   if (warded(e, m.side)) need++;   // Protection of the Valar
   need += mirrorGlare(e, m.side);   // Dwarven Mirrors (Khazad-dûm)
   if (flag(e, 'shadow') && !G.sides[e.side].flameUsed) need = Math.max(need, 5);
-  const only6 = flag(e, 'cloudOfBirds') || alive(e.side).some(o => o.fx.pall && edge(o, e) <= 6) || G.powers.some(p => p.key === 'blinding' && G.models[p.caster].side !== m.side && G.models[p.caster].alive && edge(G.models[p.caster], e) <= 6);
+  const only6 = (m.engine && tooDark(m, e)) || flag(e, 'cloudOfBirds') || alive(e.side).some(o => o.fx.pall && edge(o, e) <= 6) || G.powers.some(p => p.key === 'blinding' && G.models[p.caster].side !== m.side && G.models[p.caster].alive && edge(G.models[p.caster], e) <= 6);
   return { need, only6, movePen };
 }
 /* Smoke Bombs (Dalamyr, Tabletop Admiral): a model hit but not slain must expend a Will Point, or else suffer Transfix and have its Fight
@@ -140,6 +142,18 @@ async function smokeBombed(t) {
   if (willPaid) { spendWill(t, 1); log(`${nm(t)} expends a Will Point against the Smoke Bombs.`, t.side); }
   else { t.fx.transfix = 1; t.fx.smoked = 1; if (G.cur === t.id) G.cur = null; log(`${nm(t)} is Transfixed by the Smoke Bombs, and his Fight is halved until the End Phase.`, t.side); }
   G.ver++;
+}
+/* Spider Webs (Mirkwood Giant Spider): no To Wound roll. The model hit is Paralysed, rider and Mount together; a Hero may spend a Fate Point to avoid it.
+   A human player is asked, the NPC always spends it, as with any other Fate Point */
+async function webHit(t, groups) {
+  if (!t.alive || t.paralysed) return;
+  if (isHero(t) && fateOf(t) > 0) {
+    const pay = isAI(t.side) || window.WT_TEST_FATE === 'auto' || (await ask(`<h3>Caught in the webs</h3><p>${esc(nm(t))} is hit by spider webs and will be Paralysed. Spend a Fate Point (${fateOf(t)} left) to avoid it? There is no roll.</p><div class="btnrow"><button class="seal" data-v="y">Spend a Fate Point</button><button data-v="n">Be Paralysed</button></div>`, t.side)).v === 'y';
+    if (pay) { spendFate(t); groups.push({ label: `${nm(t)} spends a Fate Point`, side: t.side, dice: [], ok: true, res: 'the webs have no effect' }); log(`${nm(t)} spends a Fate Point and tears free of the webs.`, t.side); G.ver++; return; }
+  }
+  if (await steadfast(t, 'the webs', groups)) return;
+  groups.push({ label: `Spider webs: ${nm(t)}`, side: t.side, dice: [], ok: false, res: 'Paralysed' });
+  paralyse(t);
 }
 async function doShoot(m, e, opt = {}) {
   if ((m.engine && !engOf(m).rapid) || carriesCatapult(m)) return doSiegeShot(m, e);
@@ -209,6 +223,7 @@ async function doShoot(m, e, opt = {}) {
     const r = d6(), ok = r >= 4; groups.push({ label: 'Shot into a fight', side: m.side, dice: [r], ok, res: ok ? 'the target' : 'a friend' });
     if (!ok) { /* any friend of the shooter in the Combat, closest first (Rules Manual p.26) */ const fr = G.models.filter(o => o.alive && o.side === m.side && o !== m && info.combat.has(o.id) && los(m, o).vis > 0).sort((a, b) => cdist(a, m) - cdist(b, m))[0]; if (fr) tgt = fr; }
   }
+  if (tgt && W.web) { log(`${nm(m)} hits ${nm(tgt)}${tgt !== e ? ' (in the way)' : ''} with its webs.`, m.side); if (!tgt.engine && !opt.howdah) await webHit(tgt, groups); tgt = null; }
   if (tgt) {
     let part = 'rider';
     if (opt.howdah) part = 'howdah';
@@ -252,7 +267,7 @@ async function breathFire(m, t, part, W, groups) {
   const burn = (o, why) => { if (!o.alive) return; if (flag(o, 'fireImmune')) { groups.push({ label: `${nm(o)}: immune to fire`, side: o.side, dice: [] }); return; } if (!o.ablaze) { o.ablaze = 1; log(`${nm(o)} is Set Ablaze${why}.`, m.side); } };
   const hit10 = async (o, p) => {
     if (flag(o, 'fireImmune')) { groups.push({ label: `${nm(o)}: immune to fire`, side: o.side, dice: [] }); return; }
-    await woundRoll({ src: m, str: 10, tgt: o, part: p, slay: 1, groups, label: `Breathe Fire S10 → ${p === 'mount' ? MOUNTS[o.mount.key].naam : nm(o)}` });
+    await woundRoll({ src: m, str: 10, tgt: o, part: p, shot: o === t ? 1 : 0, slay: 1, groups, label: `Breathe Fire S10 → ${p === 'mount' ? MOUNTS[o.mount.key].naam : nm(o)}` });
   };
   if (W.breath === 'smaug') {
     await hit10(t, part); if (t.alive) burn(t, '');

@@ -27,6 +27,7 @@ window.startGame = (roster, opts = {}) => {
   buildFigures(); $('hud').hidden = false;
   loadFigures();   // after the battle has started: nobody waits for a download
   log(`${G.sides.good.naam} against ${G.sides.evil.naam} – ${SCENARIOS.find(s => s.id === roster.scenario).name} on ${MAP.name}, ${roster.limit} points.`);
+  if (night()) log('The battle is fought at night: models see 12″ far, and shots gain +1 To Wound against models in the dark.');
   if (G.training) tray('Deployment', [{ label: 'The NPC trains against itself', side: 'n', dice: [] }]);
   homeCam(humanSide() || 'good');
   if (window.AI) AI.beginGame(G.ctrl, !!opts.training);

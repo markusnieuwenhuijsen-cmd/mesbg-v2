@@ -106,7 +106,7 @@ Object.assign(UNITS, {
     melee: { type: 'hand' }, gear: 'Heavy armour, hand weapon, spear',
     heroics: ['Heroic Channelling'], rules: [], flags: { furyKw: 'Mordor Orc' },
     powers: [['fury_mordor', 0, 3], ['curse', 12, 4], ['transfix', 12, 5]],
-    opts: [{ id: 'warg', naam: 'Warg', pts: 20, mount: 'warg' }],
+    opts: [{ id: 'warg', naam: 'Warg', pts: 20, mount: 'warg', notIn: ['ASL'] }],
     look: { kind: 'orc', style: 'mordorShaman', height: 1.14, gear: { skullStaff: 1, noBlade: 1 } }
   },
   kardush: {
@@ -541,7 +541,7 @@ Object.assign(RULE_TEXT, {
   'Gothmog’s Right Hand': ['While the Enforcer is within 3" of Gothmog, Gothmog may pay for a Heroic Move or March with the Enforcer\'s Will points, and may measure With Me! or At the Double! from the Enforcer.', 1],
   'Elfbane': ['Each successful Strike on an Elf causes D3 Wounds instead of 1.', 1],
   'Hatred (Elf)': ['+1 To Wound with Strikes on Elf models.', 1],
-  'The Beasts of Mirkwood': ['He may take Bat Swarms, Mirkwood Giant Spiders, Mirkwood Hunting Spiders and Fell Wargs in his Warband even when the list does not have them (none of them are in War Table yet).', 1],
+  'The Beasts of Mirkwood': ['He may take Bat Swarms, Mirkwood Giant Spiders, Mirkwood Hunting Spiders and Fell Wargs in his Warband even when the list does not have them.', 1],
   'War Leader of the North': ['His Stand Fast! reaches 12" instead of 6".', 1],
   'Bone-breaker': ['Unique hand weapon. Enemies with an Elven weapon fighting him, or supporting a model fighting him, get no bonus in the roll-off of a drawn Duel.', 1],
   'Hands off the shiny shirt; that’s mine!': ['In scenarios where Objectives are carried, during his move he may pick a friend within 3" carrying one and take an Intelligence Test: passed, he takes it. He may carry several (no War Table scenario has carried Objectives yet).', 1],
@@ -557,7 +557,7 @@ Object.assign(RULE_TEXT, {
   'Plenty of Orcs': ['If he would lose his last Wound while riding the Great Beast, the Howdah suffers the Wound instead. If the Great Beast is slain, he is slain too.', 1],
   'Siege Veteran': ['A Minor Hero whose Warband holds only his Siege Engine and its crew. He may use his Might on its To Hit, Scatter and To Wound rolls.', 1],
   'Swift Movement': ['Never slowed by Difficult Terrain (except water); crosses obstacles without Jump or Climb Tests.', 1],
-  'Venom': ['Re-rolls every failed To Wound roll with Strikes. At the end of the Combat, one enemy she wounded but did not slay rolls a D6: on a natural 6 it suffers another Wound.', 1],
+  'Venom': ['Re-rolls every failed To Wound roll with Strikes. At the end of the Combat, one enemy this model wounded but did not slay rolls a D6: on a natural 6 it suffers another Wound.', 1],
   'Lone Hunter': ['Never part of another model\'s Warband, and never benefits from other models\' Heroic Actions.', 1],
   'She is always hungry': ['At the start of her Activation, if not in a fight, she may slay a friend within 1": until the end of the turn she may re-roll one dice in each of her Duel Rolls.', 1],
   'She hungers for sweeter meats': ['+1 Attack while fighting an enemy Man, Elf, Dwarf or Hobbit.', 1],

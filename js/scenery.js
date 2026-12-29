@@ -382,6 +382,7 @@
     tex.wrapS = THREE.RepeatWrapping; lands.key = key; lands.tex = tex; return tex;
   }
   const haze = { value: new THREE.Color() };   // as shown on the screen, not linear
+  const dusk = { value: new THREE.Color(1, 1, 1) };   // how much of that light is left at night, by colour
   /* a dome that always has the camera in its middle. It is drawn last, at the very back of the depth range, so only the part
      that nothing stands in front of costs any time, and the far plane never cuts it off */
   function dome() {
@@ -396,10 +397,10 @@
   /* the wooden table fades into the haze of the land, in the same colours as the picture of the land has at that height, so it has no hard edge */
   function melt(mat) {
     mat.onBeforeCompile = sh => {
-      sh.uniforms.haze = haze;
+      sh.uniforms.haze = haze; sh.uniforms.dusk = dusk;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWood; varying vec3 vFrom;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWood = position.xz; vFrom = (modelMatrix * vec4(position, 1.)).xyz - cameraPosition;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWood; varying vec3 vFrom; uniform vec3 haze;')
-        .replace('#include <encodings_fragment>', `#include <encodings_fragment>\nfloat under = -normalize(vFrom).y * ${(57.3 / LOW).toFixed(3)}; vec3 far = mix(haze, vec3(.102, .0745, .0627), clamp((under - .08) / .92, 0., 1.));\ngl_FragColor.rgb = mix(gl_FragColor.rgb, far, smoothstep(29., 53., length(vWood * vec2(.8, 1.))));`).replace('#include <fog_fragment>', '');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWood; varying vec3 vFrom; uniform vec3 haze, dusk;')
+        .replace('#include <encodings_fragment>', `#include <encodings_fragment>\nfloat under = -normalize(vFrom).y * ${(57.3 / LOW).toFixed(3)}; vec3 far = mix(haze, vec3(.102, .0745, .0627), clamp((under - .08) / .92, 0., 1.)) * dusk;\ngl_FragColor.rgb = mix(gl_FragColor.rgb, far, smoothstep(29., 53., length(vWood * vec2(.8, 1.))));`).replace('#include <fog_fragment>', '');
     };
     return mat;
   }
@@ -416,6 +417,8 @@
   window.SCENERY = {
     crown, pine, limbs, twigs, bushGeo, tuftGeo, reedGeo, grassMat, bushMat, masonry, barricade, rocks, water, flowerGeo, trample, barkTex, dome, melt, snowfall, barkMat,
     land(mesh, cover) { mesh.material.map = landTex(cover); mesh.material.needsUpdate = true; const c = (LANDS[cover] || LANDS.grass).haze; haze.value.setRGB(...[1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255)); return c; },
+    /* the sky and the hills by night: r, g and b say how much of their light is left (1, 1, 1 by day) */
+    night(mesh, r, g, b) { mesh.material.color.setRGB(r, g, b); dusk.value.setRGB(...[r, g, b].map(v => Math.pow(v, 1 / 2.2))); },
     grows(im, room = .06) { meadow.push({ im, room, home: im.instanceMatrix.array.slice() }); return im; }, mown() { meadow = []; },
     tick(now) { if (!still) time.value = now / 1000 % 3600; }
   };

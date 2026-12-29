@@ -158,6 +158,7 @@ window.WTGAME = {
 /* Engine interface for the NPC */
 window.ENGINE = {
   rivalBehind, swiftHunter,
+  night, tooDark, nightMod, darkEyes, litUp, NIGHT_SIGHT, isSwarm, ruthlessSavagery, webHit,
   tierRank, arrives, waitMen, snapEdge, clickArrive, arriveRoll, comeOn, armiesWait, escapedHeroes, arrivalsLeft, arrivals, arrivePlan, arrivePoints, exitSpot, exitTable, escapedN, battleEnds, leadPoints, objRange, mustered, timeOfHeroes, wipedOut,
   dunlendingWarCry, warCry, warChiefFavour, guardedHero,
   timeOfTheOrc, orcTime, ruthlessAssault,

@@ -241,7 +241,7 @@ async function deathTouch(m, groups) {
 function paralyse(m) {
   if (!m.alive) return;
   m.paralysed = 1; m.fx.transfix = 1; if (G.cur === m.id) G.cur = null;
-  if (isCav(m)) knockDown(m); else { m.prone = 1; setProne(m); }
+  if (isCav(m)) knockDown(m); else if (!flag(m, 'immovable')) { m.prone = 1; setProne(m); }
   log(`${nm(m)} is Paralysed.`, m.side); G.ver++;
 }
 /* end of the End Phase: a Paralysed model recovers on a 6; then each friend in base contact may roll, one at a time */
@@ -427,7 +427,9 @@ function refigure(m) {
   objs[m.id] = g; scene.add(g); hitMeshes.push(g.userData.hit); setProne(m);
   if (m.ringOn) setGhost(m);
 }
-function setProne(m) { const g = objs[m.id]; if (!g) return; const b = g.userData.body; b.rotation.x = m.prone ? -1.45 : 0; b.position.y = m.prone ? .25 : .13; b.position.z = m.prone ? -.35 * m.height / 1.3 : 0; }
+/* Swarm (Bat Swarm, Crebain): never Prone and never Trapped */
+const isSwarm = m => kwHas(m, 'Swarm');
+function setProne(m) { if (isSwarm(m)) m.prone = 0; const g = objs[m.id]; if (!g) return; const b = g.userData.body; b.rotation.x = m.prone ? -1.45 : 0; b.position.y = m.prone ? .25 : .13; b.position.z = m.prone ? -.35 * m.height / 1.3 : 0; }
 
 /* ================= Blocking, line of sight ================= */
 /* Invisible (the One Ring): models of either side may move through him, and he moves through anyone and ignores enemy Control Zones,
@@ -467,10 +469,25 @@ function los(a, b) {
   }
   // Stalk Unseen: an Infantry model in an Elven cloak, partly hidden by terrain, cannot be seen beyond 6"
   const stalk = !!(b.gear && (b.gear.cloak || flag(b, 'stalk')) && !isCav(b) && vis > 0 && vis < pts.length && pieces.size && Math.hypot(b.x - a.x, b.z - a.z) - a.r - b.r > 6);
+  // Silent Hunters (Mirkwood Hunting Spider): in woodland, or partly hidden by it, enemies more than 6" away cannot see it
+  const silent = !!flag(b, 'silentHunters') && a.side !== b.side && vis > 0 && edge(a, b) > 6 && (inWood(b.x, b.z) || [...pieces.values()].some(p => p.label === 'tree'));
+  if (silent) { vis = 0; for (const r of rays) r.ok = false; }
   if (stalk) { vis = 0; for (const r of rays) r.ok = false; }
-  return { vis, total: pts.length, pieces: [...pieces.values()], rays, stalk };
+  return { vis, total: pts.length, pieces: [...pieces.values()], rays, stalk, silent };
 }
-const canSee = (a, b) => !(b.ringOn && a.side !== b.side && b.alive && !flag(a, 'willOfEvil')) && (!!U(a).flags.masterOfBirds || los(a, b).vis > 0);   // Master of Birds (Radagast): Line of Sight to any point
+/* Fighting at Night (Rules Manual p.137), in every battle with an army whose list says so (Cover of Darkness, Assault on Lothlórien).
+   Models see 12" far. Cave Dwellers see as by day (nightEyes: a Warg Marauder's Goblins, whose Warg is no Cave Dweller), and whoever stands within
+   6" of a caster of Blinding Light or of a Dwarven Mirror is lit up and can be seen from further away. */
+const NIGHT_SIGHT = 12;
+const night = () => !!G && ['good', 'evil'].some(s => G.sides[s] && (ARMY[G.sides[s].key] || {}).night);
+const darkEyes = m => !!(flag(m, 'caveDweller') || flag(m, 'nightEyes'));
+const litUp = m => G.powers.some(p => p.key === 'blinding' && G.models[p.caster].alive && edge(G.models[p.caster], m) <= 6 + 1e-6) || ['good', 'evil'].some(s => byDwarfMirror(m, s));
+const tooDark = (a, b) => night() && a !== b && edge(a, b) > NIGHT_SIGHT + 1e-6 && !darkEyes(a) && !litUp(b);
+/* every shot has +1 To Wound against a model in the dark, unless it hits a Cave Dweller (his Mount is none) */
+const nightMod = (t, part) => night() && !litUp(t) && (part === 'mount' || !darkEyes(t)) ? 1 : 0;
+const canSee = (a, b) => !tooDark(a, b) && clearView(a, b);
+/* a clear line of sight, whatever the light: a Siege Engine may shoot into the dark */
+const clearView = (a, b) => !(b.ringOn && a.side !== b.side && b.alive && !flag(a, 'willOfEvil')) && (!!U(a).flags.masterOfBirds || los(a, b).vis > 0);   // Master of Birds (Radagast): Line of Sight to any point
 /* Expert Rider (Rules Manual p.125): a model with it does not need Line of Sight to Charge */
 const seesToCharge = (a, b) => canSee(a, b) || !!flag(a, 'expertRider') || !!flag(a, 'fellSight');   // Will of Evil: Ringwraiths ignore Invisible
 
