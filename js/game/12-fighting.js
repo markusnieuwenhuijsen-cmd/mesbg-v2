@@ -1477,11 +1477,10 @@ async function endPhase() {
   saveAtMarkers();
   await greatEyeRing();
   for (const s of ['good', 'evil']) { const left = alive(s); if (left.length === 1 && left[0].ringOn && !flag(left[0], 'notAwoken')) kill(left[0], 'succumbs to the Ring and is lost (My Precious!)'); }
-  const low = ['good', 'evil'].filter(s => standing(s) <= G.sides[s].start * .25 || !fielded(s));
   for (const m of alive().filter(m => m.fx.enrage)) { const groups = []; log(`The rage leaves ${nm(m)}.`, m.side); await wound(m, 'rider', null, groups); tray('Enrage Beast', groups); }
   for (const m of alive()) Object.assign(m.fx, { transfix: 0, hstrike: 0, hstrikeDue: 0, hstrength: 0, hdefence: 0, hresolve: 0, forFrodo: 0, haccuracy: 0, hmarch: 0, hchannel: 0, bladewrath: 0, enrage: 0, enchant: 0, hymn: 0, lay: 0, callous: 0, callousRisk: 0, meat: 0 });
   await paralyseRecover();
-  if (low.length || (G.maxTurns && G.turn >= G.maxTurns)) return finishGame();
+  if (await battleEnds() || (G.maxTurns && G.turn >= G.maxTurns)) return finishGame();
   await newTurn();
 }
 /* Line of Command (Húrin, Minas Tirith): while Húrin is alive and on the battlefield, the opponent gains no Victory Points for
@@ -1494,6 +1493,19 @@ function scoreVP() {
   const vp = { good: 0, evil: 0 }, rows = { good: [], evil: [] };
   const broken = s => G.sides[s].broken || brokenNow(s);
   const bn = x => alive(x).filter(m => m.gear.banner).length + thorinBanner(x) + liveProps().filter(o => o.kind === 'drum' && o.owner === x && drumPlaying(o)).length;
+  if (NEWVP[G.scen]) {
+    const bnw = x => bn(x) + G.models.filter(m => m.side === x && m.wait && m.gear.banner).length;   // a banner that is still to arrive is not lost
+    for (const s of ['good', 'evil']) {
+      const e = other(s), gen = G.models[G.sides[e].general], big = G.scen === 'reconnoitre' ? 2 : 3;
+      const add = (n, t) => { if (n) { vp[s] += n; rows[s].push([t, n]); } };
+      NEWVP[G.scen](s, e, add);
+      if (gen && !lineOfCommand(e)) { if (!gen.alive && !gen.reserve) add(big, 'enemy General slain'); else if (gen.lost) add(1, 'enemy General wounded'); }
+      if (broken(e)) add(broken(s) ? 1 : 3, broken(s) ? 'enemy Broken' : 'enemy Broken, we are not');
+      if (G.scen !== 'reconnoitre' && !bnw(e)) add(2, 'enemy has no banner left');
+    }
+    goldVP(vp, rows); reclaimVP(vp, rows); spoilsVP(vp, rows);
+    return { vp, rows };
+  }
   if (G.scen === 'domination' || G.scen === 'destroy_supplies') {
     for (const s of ['good', 'evil']) {
       const e = other(s), gen = G.models[G.sides[e].general];
@@ -1537,7 +1549,7 @@ function recordBattle() {
     const ms = G.models.filter(m => m.side === s), sd = G.sides[s], gen = G.models[sd.general];
     const top = ms.filter(m => m.kills > 0).sort((a, b) => b.kills - a.kills)[0];
     return { key: sd.key, army: sd.naam, start: sd.start, lost: Math.min(sd.start, casualties(s)), heroesLost: ms.filter(m => isHero(m) && !m.alive && !m.reserve).length,
-      general: gen ? nm(gen).split(',')[0] : '', generalSlain: !!(gen && !gen.alive), broken: !!sd.broken, top: top ? { name: nm(top), kills: top.kills } : null };
+      general: gen ? nm(gen).split(',')[0] : '', generalSlain: !!(gen && !gen.alive && !gen.reserve), broken: !!sd.broken, top: top ? { name: nm(top), kills: top.kills } : null };
   };
   const res = !G.over.win ? 'draw' : you ? (G.over.win === you ? 'won' : 'lost') : null;
   const mins = G.started ? Math.max(1, Math.round((Date.now() - G.started) / 60000)) : null;
@@ -1548,7 +1560,7 @@ function recordBattle() {
 function finishGame() {
   const { vp, rows } = scoreVP();
   let win = vp.good === vp.evil ? null : vp.good > vp.evil ? 'good' : 'evil';
-  if (!fielded('good')) win = 'evil'; if (!fielded('evil')) win = 'good';
+  if (wipedOut('good')) win = 'evil'; if (wipedOut('evil')) win = 'good';
   G.over = { win, vp, rows, notes: ['good', 'evil'].map(unbrokenWhy).filter(Boolean) }; G.phase = 'over';
   recordBattle(); if (!G.training && !G.lesson) dropSave();
   log(win ? `${SIDE[win].naam} wins the battle, ${vp[win]} to ${vp[other(win)]} Victory Points.` : `A draw: ${vp.good} to ${vp.evil}.`, win || '');

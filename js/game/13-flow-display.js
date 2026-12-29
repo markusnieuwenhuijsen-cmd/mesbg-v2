@@ -43,6 +43,7 @@ async function aiStep() {
 function whoActs() {
   if (!G) return null;
   if (G.compel && G.compel.done) return G.models[G.compel.caster].side;   // the enemy player moves this model, whoever is active
+  if (G.placeW && G.placeW.arrive) return G.placeW.who;   // the opponent may be the one who picks where a Warband arrives
   if (G.phase === 'deploy') return G.dep && G.dep.stage !== 'done' ? (G.dep.cur ? G.dep.cur.side : G.dep.who) : isAI('good') && isAI('evil') ? 'good' : null;
   if (G.phase === 'move' || G.phase === 'shoot') return G.active;
   if (G.phase === 'fight') { if (G.hcMove) return G.models[G.hcMove.ids[0]].side; return G.fights.some(f => !f.done) ? G.priority : G.priority; }
@@ -57,6 +58,7 @@ function renderHint() {
   const h = $('hint'); if (h.classList.contains('bad') || !G) return;
   const side = SIDE[G.active] && SIDE[G.active].naam; let t = '';
   if (G.backPick) t = `${G.backPick.name || 'The model'} loses: tap on the gold band where it backs away (1″ in a straight line).`;
+  else if (G.placeW && G.placeW.arrive && mine(G.placeW.who)) t = arriveHint();
   else if (tool === 'measure') t = 'Measuring tape: click a start point and an end point. Esc stops.';
   else if (tool === 'eye') t = 'Model’s eye view: drag to look around. Esc or the button returns.';
   else if (focusF) { const F = fightMembers(focusF); t = `Fight: ${F.good.map(nm).join(', ')} against ${F.evil.map(nm).join(', ')}${F.sg.length + F.se.length ? ' (with spear support)' : ''}. Hover a name in the panel to find the model.`; }
@@ -84,7 +86,7 @@ function renderTop() {
   const br = ['good', 'evil'].filter(s => G.sides[s].broken).map(s => SIDE[s].naam);
   $('turn').innerHTML = G.phase === 'deploy' ? 'Before the battle' : G.phase === 'over' ? 'Battle over' : `Turn ${G.turn} · <span class="chip ${G.active}">${SIDE[G.active].naam}${isAI(G.active) ? ' · NPC' : NET ? (G.active === NET.side ? ' · you' : ' · opponent') : ''}</span>${br.length ? ' · Broken: ' + br.join(', ') : ''}`;
   { const os = objStatus(); if (os || G.phase !== 'deploy') $('turn').innerHTML += `<span class="tsep"> · </span><a id="objBar" title="Show the Victory Points right now">${os || 'Score'}</a>`; }
-  const n = $('next'); let lab = 'Done', dis = busy || blocked();
+  const n = $('next'); let lab = 'Done', dis = busy || blocked() || !!(G.placeW && G.placeW.arrive);
   if (G.phase === 'over') { lab = 'To the menu'; dis = false; }
   else if (aiTurn()) lab = 'NPC is playing…';
   else if (NET && G.phase === 'deploy' && G.depReady && G.depReady[NET.side]) lab = 'Waiting for opponent…';
@@ -93,7 +95,7 @@ function renderTop() {
   else if (G.phase === 'deploy') lab = 'Deployment done';
   else if (G.compel && G.compel.done) lab = 'Leave it there';
   else if (G.hcMove) lab = G.hcMove.what === 'Barge' ? 'Done with the Barge' : 'Done with Heroic Combat';
-  else if (G.phase === 'move') lab = G.mv && G.mv.sub === 'heroic' ? 'Heroic Move done' : `${SIDE[G.active].naam}: end activations`;
+  else if (G.phase === 'move') lab = G.mv && G.mv.sub === 'heroic' ? 'Heroic Move done' : arrivalsLeft(G.active).length ? `${SIDE[G.active].naam}: roll for arrivals` : `${SIDE[G.active].naam}: end activations`;
   else if (G.phase === 'shoot') lab = G.sh && G.sh.sub === 'heroic' ? 'Heroic Shoot done' : `${SIDE[G.active].naam}: end shooting`;
   else if (G.phase === 'fight') { const o = G.fights.filter(f => !f.done).length; lab = o ? `${o} fight${o > 1 ? 's' : ''} left` : 'End turn'; dis = dis || o > 0; }
   else if (G.phase === 'priority' || G.phase === 'end') { lab = 'One moment'; dis = true; }
@@ -106,7 +108,8 @@ function renderTop() {
 const undoSide = () => ((G.phase === 'move' && undo.length && undo[undo.length - 1].clean) || (G.phase === 'deploy' && undo.length)) ? G.models[undo[undo.length - 1].id].side : null;
 const canUndo = () => isGuest() ? NETX.undo === NET.side : !!undoSide() && (!NET || undoSide() === (actor || NET.side));
 function statusText(m) {
-  if (!m.alive) return m.leftWith ? 'Left with the treasure' : 'Slain';
+  if (m.wait) return 'Still to arrive';
+  if (!m.alive) return m.escaped ? 'Escaped by the enemy’s table edge' : m.leftWith ? 'Left with the treasure' : 'Slain';
   const bits = [];
   if (m.prone) bits.push('Prone – choose Stand up when it activates');
   if (engaged(m)) bits.push(m.st.charged ? 'charged into combat' : 'in combat');
@@ -122,7 +125,7 @@ function statusText(m) {
   if (G.sides[m.side].key === 'EE' && !G.sides[m.side].spoils && G.phase === 'move' && (G.sides[m.side].searched || []).some(i => { const p = spoilsPieces()[i]; return p && pieceGap(p, m.x, m.z, m.r) <= TOUCH_T; })) bits.push('stands by terrain that holds no treasure');
   if (stoicStand(m)) bits.push('Stoic Defence: no Move this phase');
   if (cried(m) && G.phase === 'move') bits.push('Piercing Cry: no charge this turn');
-  if (m.arrived === G.turn && G.phase === 'move') bits.push('just risen: no charge this turn');
+  if (m.arrived === G.turn && G.phase === 'move') bits.push('just arrived: no charge this turn');
   if (m.st.knocked) bits.push('cannot act this turn');
   if (m.st.stunned) bits.push(m.st.stunned === 2 ? 'fled: cannot Move again this turn' : 'stunned: cannot Move this turn');
   if (m.shardsHeld) bits.push('wields the shards of Narsil: +1 To Wound');
@@ -189,7 +192,8 @@ function renderCard() {
     if (canRing(m) && m.ringOn && !m.st.ringStuck) acts.push(`<button data-act="ringOff" title="Needs a Courage Test.">Take off the Ring</button>`);
     if (canDragonFire(m)) acts.push(`<button data-act="dragonfire" title="Spend a Will Point, before he Moves: he causes Terror until the end of the turn.${isCav(m) ? '' : ' On foot, every enemy within 3″ that is not in combat also takes a Courage Test, or flees.'}">Do not talk to me of Dragon fire</button>`);
     if (canChangeForm(m)) acts.push(`<button data-act="form" class="seal" title="Skin-changer: the ${formName(U(m).form)} is placed in base contact; Wounds, Might, Will and Fate stay the same. He then carries on with his Activation.">Change into a ${formName(U(m).form)}</button>`);
-    if (fireOK(m)) acts.push(`<button data-act="fire" class="seal" title="Once per game: while Uglúk lives, friendly models within 3″ of this objective count as two (Dominant (2)).">Get a fire going</button>`);
+    if (exitSpot(m)) acts.push(`<button data-act="exit" class="seal" title="He reaches the enemy’s table edge with this Move and leaves the battle: no casualty, and he counts as escaped.">Escape off the table</button>`);
+    if (fireOK(m)) acts.push(`<button data-act="fire" class="seal" title="Once per game: while Uglúk lives, friendly models within ${objRange()}″ of this objective count as two (Dominant (2)).">Get a fire going</button>`);
     if (m.pass && canDismount(m)) acts.push(`<button data-act="passoff" title="The Passenger is placed in base contact. ${m.pass.uid === 'gimli' ? 'He may Activate once Legolas has finished.' : 'He can Move no further this phase.'} ${esc(nm(m).split(',')[0])} may go on.">${esc(UNITS[m.pass.uid].name.split(' ')[0])} gets down</button>`);
     if (G.phase === 'move' && G.cur === m.id) for (const o of horseOffers(m)) acts.push(`<button data-act="gethorse:${o.id}" title="Back on your horses: they change places and he rides on. This ends his Move.">Take the horse of the ${esc(nm(o))}</button>`);
     if (canDismount(m)) acts.push(`<button data-act="dismount" aria-pressed="${G.dismount === m.id}" title="The rider is placed next to his mount and carries on on foot, with his own Move less what he rode. The mount leaves the battle for good.">${G.dismount === m.id ? 'Click where he steps down' : 'Dismount'}</button>`);
@@ -240,6 +244,7 @@ async function cardAct(act, m) {
   if (act === 'shieldThrow' && m && m.alive && mine(m.side) && G.phase === 'shoot' && m.side === G.active) { aimShield(m, m.gear.missile !== 'shieldthrow'); return refresh(); }
   if (!m || !m.alive || !mine(m.side) || G.phase !== 'move' || m.side !== G.active) return;
   if (act === 'fire') await getFire(m);
+  if (act === 'exit') await exitTable(m);
   if (act === 'herbs' || act === 'spirits') return companyCare(m, act);
   if (act === 'coin') return masterCoin(m);
   if (act === 'cast') await castMenu(m);
@@ -421,6 +426,7 @@ function updateRings() {
 function updateSelVis() {
   clearG(selG); if (!G) return;
   if (G.phase === 'deploy') for (const s of ['good', 'evil']) { const z = edgeSg(s) * (HALF - zoneDepth() + (zoneDepth() >= HALF ? .12 : 0)); selG.add(line3([[-24, z], [24, z]].map(([x, zz]) => new V(x, heightAt(x, zz) + .08, zz)), SIDE[s].hex, .8)); }
+  arriveMarks();
   for (const t of twirls()) selG.add(line3(groundLine([[t.x1, t.z1], [t.x2, t.z2]]), 0xffc760, .9), loop3(t.x2, t.z2, .5, 0xffc760, .95));   // The Old Twirly Whirlies
   for (const p of G.powers) if (['dismay', 'blinding'].includes(p.key) && G.models[p.caster].alive) { const c = G.models[p.caster]; selG.add(loop3(c.x, c.z, 6 + c.r, p.key === 'blinding' ? 0xfff6c8 : 0x8a5bd0, .6)); }
   const m = selM(); if (!m || !m.alive || tool === 'eye' || !mine(m.side)) return;

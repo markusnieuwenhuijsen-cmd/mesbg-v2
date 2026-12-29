@@ -146,7 +146,7 @@ function standingThreat(m, side) {
 }
 function bestCharge(m, side) {
   const x = E(); let best = null;
-  if (x.stoicStand(m) || x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
+  if (runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
   for (const e of x.foesOf(side)) {
     if (x.edge(m, e) > x.moveBudget(m) + .2) continue;
     if (!x.canSee(m, e)) continue;
@@ -161,11 +161,15 @@ function noise(side) { const lv = LEVELS[brain.level] || LEVELS.veteran; return 
 
 
 /* ---------- scenario objectives ---------- */
+/* Reconnoitre: how far this model still is from the edge by which it escapes; one that can be there in two Moves runs on and starts no fight */
+const toExit = (m, side, z = m.z) => { const x = E(); return Math.max(0, x.HALF - m.r + x.edgeSg(side) * z); };
+const runner = (m, side) => E().G.scen === 'reconnoitre' && !m.engine && toExit(m, side) <= 2 * E().S(m).mv;
 const OPTS = (a, b) => !a ? 0 : !b ? 3 : a >= 2 * b ? 2 : a > b ? 1 : 0;
 const within = (o, q, px, pz, d) => Math.hypot(px - o.x, pz - o.z) - q.r - o.r <= d;
 function onEnemySupply(m, side) { const G = E().G; return G.scen === 'destroy_supplies' && (G.obj || []).some(o => !o.gone && o.side !== side && within(o, m, m.x, m.z, .12)); }
 function objValue(m, x0, z0, side) {
-  const x = E(), G = x.G; if (!G.obj || !G.obj.length) return 0;
+  const x = E(), G = x.G; if (G.scen === 'reconnoitre') return (48 - toExit(m, side, z0)) * (x.engaged(m) ? 0 : .13);   // every inch towards the enemy's edge
+  if (!G.obj || !G.obj.length) return 0;
   const e = x.other(side), fr = x.alive(side).filter(q => q !== m), en = x.alive(e);
   let v = 0;
   if (G.scen === 'domination') {
@@ -175,6 +179,24 @@ function objValue(m, x0, z0, side) {
       const gain = (OPTS(f + me, n) - OPTS(n, f + me)) - (OPTS(f, n) - OPTS(n, f));
       if (within(o, m, x0, z0, 3)) v += gain * 1.7 + .12;
       else if (gain > 0) pull = Math.max(pull, gain * 1.3 * Math.max(0, 1 - (Math.hypot(x0 - o.x, z0 - o.z) - 3) / 28));
+    }
+    v += pull;
+  } else if (G.scen === 'hold_ground') {   // more, twice or three times as many near the centre: 4, 8 or 12 points
+    const o = G.obj[0], R = x.objRange(), n3 = (a, b) => !a ? 0 : a >= 3 * b ? 3 : a >= 2 * b ? 2 : a > b ? 1 : 0, sum = l => l.filter(q => within(o, q, q.x, q.z, R)).reduce((a, q) => a + x.dominance(q), 0);
+    const f = sum(fr), n = sum(en), me = x.dominance(m), gain = n3(f + me, n) - n3(n, f + me) - n3(f, n) + n3(n, f), d = Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r;
+    v += d <= R ? 1 + gain * 1.6 : 1.4 * Math.max(0, 1 - (d - R) / 30);
+  } else if (G.scen === 'lead_from_the_front') {   // only Heroes count: alone 4 points, a higher Heroic Tier than theirs 2
+    const hero = x.isHero(m) && x.dominance(m) > 0, rank = q => x.tierRank(q), pts = (a, b) => !a.length ? 0 : !b.length ? 4 : Math.max(...a.map(rank)) > Math.max(...b.map(rank)) ? 2 : 0;
+    let pull = 0;
+    for (const o of G.obj) {
+      const near = l => l.filter(q => x.isHero(q) && x.dominance(q) > 0 && within(o, q, q.x, q.z, 3)), f = near(fr), n = near(en), d = Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r;
+      if (!hero) { if (f.length || n.length) pull = Math.max(pull, .5 * Math.max(0, 1 - Math.max(0, d - 3) / 24)); continue; }   // warriors guard a Hero who holds one, or go for theirs
+      const gain = pts(f.concat(m), n) - pts(n, f.concat(m)) - pts(f, n) + pts(n, f);
+      if (d <= 3) v += gain * .7 + .1;
+      else if (gain > 0) {   // each Hero his own objective: one that a friend is nearer to is worth less
+        const mine = fr.some(q => x.isHero(q) && Math.hypot(q.x - o.x, q.z - o.z) < Math.hypot(m.x - o.x, m.z - o.z)) ? .35 : 1;
+        pull = Math.max(pull, gain * .6 * mine * Math.max(0, 1 - (d - 3) / 34));
+      }
     }
     v += pull;
   } else if (G.scen === 'destroy_supplies') {
@@ -371,6 +393,7 @@ function candidates(m, side) {
   if (nearest) targets.push([nearest.x, nearest.z]);
   if (en.length) targets.push(cen(en));
   targets.push(cen(fr)); targets.push([0, 0]);
+  if (G.scen === 'reconnoitre') for (const dx of [0, 8, -8]) targets.push([Math.max(-x.HALF + 1, Math.min(x.HALF - 1, m.x + dx)), -x.edgeSg(side) * (x.HALF - m.r)]);
   for (const o of (G.obj || [])) if (!o.gone && (o.kind === 'obj' || o.side !== side)) targets.push([o.x, o.z]);
   if (G.props) for (const o of G.props) if (!o.gone && !o.carried && (o.owner !== side || m.uid === 'galadriel' || m.uid === 'celeborn')) for (let a = 0; a < 8; a++) { const px = o.x + Math.sin(a * Math.PI / 4) * (o.r + m.r + .05), pz = o.z + Math.cos(a * Math.PI / 4) * (o.r + m.r + .05); if (Math.hypot(px - m.x, pz - m.z) <= budget) out.push([px, pz, 'mirror']); }
   for (const o of (G.obj || [])) if (!o.gone && o.kind === 'supply') for (let a = 0; a < 8; a++) {
@@ -604,6 +627,8 @@ async function movePhase(side) {
     for (const o of x.alive(side).filter(o => o.st.withMe === h.id)) { await activate(o, side, true); await pause(); }
     return;
   }
+  // Reconnoitre: whoever can walk off by the enemy's edge does so first
+  for (const m of x.alive(side)) if (x.exitSpot(m)) { await x.exitTable(m, true); await pause(); }
   // Durbûrz's Will, when a mass of Goblins is just out of reach
   for (const m of x.alive(side)) if (x.canWill(m) && window.AI.will(m)) { await x.durburzWill(m); await pause(); }
   // Broken Mind (Denethor): send him at his own men when that is a good Charge; if not, he is left standing and may be attacked
@@ -873,7 +898,7 @@ async function activate(m, side, allowCharge, mayWait) {
 /* "Get a fire going": Uglúk walks into base contact with the nearest objective he can reach and claims it */
 async function fireMove(m, side) {
   const x = E(), G = x.G;
-  if (m.uid !== 'ugluk' || G.scen !== 'domination' || G.sides[side].fire != null || G.sides[side].key !== 'US' || x.engaged(m)) return false;
+  if (m.uid !== 'ugluk' || G.sides[side].fire != null || G.sides[side].key !== 'US' || x.engaged(m)) return false;
   const budget = x.moveBudget(m), objs = (G.obj || []).filter(o => o.kind === 'obj').sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z));
   for (const o of objs) {
     const d = Math.hypot(o.x - m.x, o.z - m.z); if (d - o.r - m.r > budget) break;
@@ -1007,6 +1032,19 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   setLevel(l) { if (LEVELS[l]) { brain.level = l; save(); } },
   reset() { brain = fresh(); save(); },
   movePhase, shootPhase, combatOptions, duelMight,
+  /* a Warband's arrival roll: the best result a free change gives; Might only when it brings on a Warband that has waited too long */
+  arriveValue(side, wb, o) {
+    const x = E(), cap = x.waitMen(side, wb).find(m => m.captain), M = cap ? x.might(cap) : 0;
+    return o.free < o.need && o.top >= o.need && o.need - o.free === 1 && M >= 2 && (!o.mael || x.G.turn >= 3) ? o.need : o.free;
+  },
+  /* the point where a Warband enters: near the centre (Reconnoitre: in a lane with few enemies) for our own, the worst of those for one of theirs */
+  arriveAt(who, side, wb, pts) {
+    const x = E(), G = x.G, foes = x.alive(x.other(side)), pals = x.alive(side), sg = x.edgeSg(side);
+    const val = p => G.scen === 'reconnoitre'
+      ? -foes.reduce((t, e) => t + (e.z * sg < p.z * sg ? Math.max(0, 1 - Math.abs(e.x - p.x) / 10) : 0), 0) - pals.reduce((t, q) => t + Math.max(0, 1 - Math.hypot(q.x - p.x, q.z - p.z) / 10), 0) * .15 - Math.abs(p.x) * .01
+      : -Math.hypot(p.x, p.z) * .25 - Math.max(0, foes.filter(e => Math.hypot(e.x - p.x, e.z - p.z) < 14).length - p.plan.length) * .3 + Math.min(6, pals.filter(q => Math.hypot(q.x - p.x, q.z - p.z) < 14).length) * .1;
+    return pts.map(p => ({ p, v: (who === side ? 1 : -1) * val(p) })).sort((a, b) => b.v - a.v)[0].p;
+  },
   async hcMove(ids) {
     const x = E();
     for (const id of ids) {

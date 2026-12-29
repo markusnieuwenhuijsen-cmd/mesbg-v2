@@ -94,7 +94,7 @@ const SAVE = 'wartable-battle';
 const live = () => !!G && G.phase !== 'over' && !G.training && !G.lesson && !G.left;
 /* A battle can only be picked up between two actions. Everything the game waits for in the middle of one is
    a dialog, a pause, a moving figure or a click on the table, so without any of those it is a safe moment. */
-const quiet = () => live() && ['deploy', 'move', 'shoot', 'fight'].includes(G.phase) && !busy && !aiBusy && !pending && !G.backPick && !asleep && !tweens.length && !G.duel && !G.compel && !G.lightning && !G.placeW && !G.vinePick && !(G.phase === 'deploy' && G.dep && G.dep.asking);
+const quiet = () => live() && ['deploy', 'move', 'shoot', 'fight'].includes(G.phase) && !busy && !aiBusy && !pending && !G.backPick && !asleep && !tweens.length && !G.duel && !G.compel && !G.lightning && !(G.placeW && !G.placeW.arrive) && !G.vinePick && !(G.phase === 'deploy' && G.dep && G.dep.asking);
 let saveDue = false, saveT = 0;
 function saveSoon() { if (!live() || isGuest()) return; saveDue = true; if (!saveT) saveT = setTimeout(saveTry, 60); }
 function saveTry() { saveT = 0; if (saveDue && live() && !saveBattle()) saveT = setTimeout(saveTry, 200); }

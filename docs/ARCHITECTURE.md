@@ -55,7 +55,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/figs/survivors-of-lake-town.js` | The sculpted files of the Militia, their Captain, Percy, Hilda-Bianca, and Bard and Gandalf the Grey on horseback (`models/lake-town/`). |
 | `js/figs/lothlorien.js`, `js/figs/rivendell.js` | Declare which sculpted files belong to the Lothlórien/Galadhrim and Rivendell/Lindon units (`SETS`, `BLUE_SETS`). |
 | `js/models-mordor.js`, `js/models-eye.js`, `js/models-harad.js` | Figure builders for the Mordor, Great Eye and Harad units. They share helpers through `window.MORDOR3D`. |
-| `js/game/01-…` to `16-…` | The rules engine and the table, in sixteen parts that share their names (see below). |
+| `js/game/01-…` to `16-…` | The rules engine and the table, in seventeen parts that share their names (see below). |
 | `js/ai.js` | The NPC. `window.AI`: scores moves, shots, charges, priority and heroics with the real rule odds, weighted by a "temperament" (`GENES`) that it learns (see below). |
 | `js/builder.js` | Menus and the army builder: `PRESETS` (a starting army per list), army and option choice, the NPC journal, training games. Exposes `window.WTB`. |
 | `js/tutorial.js` | Learn to play: `LESSONS`, five guided lessons on the real table. Each step has a text, what to light up and a `done()` that looks at `G`; a check every 150 ms moves the lesson on. Adds `MAPS.lesson` (the practice field, not in `MAP_ORDER`). Finished lessons are kept in `localStorage` (`wartable-lessons`). |
@@ -80,6 +80,7 @@ They were one file, `js/game.js`. Where a comment or the text below says game.js
 | `js/game/02-state-setup.js` | The state of the battle and setting up the armies. |
 | `js/game/03-deployment-scenarios.js` | Deployment, objectives, supplies and scoring helpers. |
 | `js/game/04-army-specials.js` | The Mirror, Moria, Gundabad, Enchanting Song, Dragons and the Desolator. |
+| `js/game/04b-arrivals.js` | Armies that arrive during the battle (Maelstrom of Battle, Reconnoitre), leaving the table, and the scoring and end of Hold Ground, Reconnoitre and Lead from the Front. |
 | `js/game/05-movement.js` | Back Away, Make Way, passengers, line of sight, path finding, defended positions. |
 | `js/game/06-dice-courage-wounds.js` | The log, dialogs, Courage, wounds and animation. |
 | `js/game/07-turn-sequence.js` | The turn, heroic actions and the start of each phase. |

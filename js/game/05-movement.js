@@ -393,7 +393,7 @@ function objMesh(o) {
     g.add(part(new THREE.CylinderGeometry(SUPR * .9, SUPR, .05, 12), ash, 0, .03, 0));
     for (let i = 0; i < 6; i++) { const b = part(new THREE.BoxGeometry(.5, .06, .08), i % 2 ? ember : ash, Math.sin(i) * .25, .08 + i * .015, Math.cos(i * 2) * .25); b.rotation.y = i * 1.1; g.add(b); }
   }
-  const ring = loop3(o.x, o.z, o.r + (o.kind === 'obj' ? 3 : .05), 0xf3e3b5, o.kind === 'obj' ? .35 : .6); top.add(ring); top.userData.ring = ring;
+  const ring = loop3(o.x, o.z, o.r + (o.kind === 'obj' ? objRange() : .05), 0xf3e3b5, o.kind === 'obj' ? .35 : .6); top.add(ring); top.userData.ring = ring;
   for (const c of g.children) if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; }
   return top;
 }

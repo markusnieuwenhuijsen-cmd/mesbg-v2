@@ -26,7 +26,7 @@ async function click(e) {
 }
 async function clickAt(model, pt, shift) {
   if (G.dismount != null) { const d = G.models[G.dismount]; if (!d || !canDismount(d)) G.dismount = null; else { if (pt && mine(d.side) && !busy) await doDismount(d, pt.x, pt.z); return; } }
-  if (G.placeW) { if (pt && mine(G.models[G.placeW.id].side)) clickWatcher(pt); return; }
+  if (G.placeW) { if (pt && mine(G.placeW.who || G.models[G.placeW.id].side)) clickWatcher(pt); return; }
   if (G.vinePick) { if (pt && mine(G.models[G.vinePick.caster].side)) clickVine(pt); return; }
   if (G.backPick) {   // a Back Away the losing player makes by hand after a Duel. Checked before blocked(): the NPC can hold the
     // priority in the Fight Phase, which closes the board for every other click, but not this one
@@ -135,6 +135,7 @@ function hover(e) {
   const { model, pt } = pick(e); clearG(prevG); $('tip').hidden = true;
   const nh = model ? model.id : null; if (nh !== hov) { hov = nh; updateRings(); }
   if (tool === 'measure') { if (meas.a && !meas.b && pt) { drawMeasure(pt); tipShow(e, fmt(Math.hypot(pt.x - meas.a.x, pt.z - meas.a.z))); } return; }
+  if (G.placeW && G.placeW.arrive && pt && mine(G.placeW.who)) return hoverArrive(e, pt);
   if (busy || blocked()) return;
   if (G.lightning && pt) { const near = alive('evil').find(o => Math.hypot(o.x - pt.x, o.z - pt.z) - o.r < 12); prevG.add(loop3(pt.x, pt.z, 2, near ? 0xd8432f : 0xdfeaff, .9)); return tipShow(e, near ? `too close to ${nm(near)}` : 'lightning here', !!near); }
   if (G.compel && pt) { const t = G.models[G.compel.target], full = G.compel.full, p = findPath(t, pt.x, pt.z, full ? 'move' : 'charge'), half = full === 3 ? moveBudget(t) : full ? S(t).mv : Math.ceil(S(t).mv / 2), bad = p.err || p.cost > half; if (p.pts) prevG.add(line3(groundLine(p.pts), bad ? 0xd8432f : 0x9fb8ff)); prevG.add(ghost(t, pt.x, pt.z, !bad)); return tipShow(e, p.err ? p.err : fmt(p.cost) + ' / ' + fmt(half), !!bad); }
@@ -308,7 +309,7 @@ function homeCam(side) {
   let d = Math.hypot(38, 35);
   for (; d < 200; d += 1) {
     camera.position.copy(tgt).addScaledVector(dir, d); camera.lookAt(tgt); camera.updateMatrixWorld();
-    if (corners.every(c => Math.abs(c.clone().project(camera).x) <= .96)) break;
+    if (corners.every(c => { const p = c.clone().project(camera); return Math.abs(p.x) <= .96 && (!arrives() || Math.abs(p.y) <= .78); })) break;   // where armies arrive from the edges, the near edge has to be in view too
   }
   controls.maxDistance = Math.max(95, d + 10); scene.fog.near = Math.max(90, d + 40); scene.fog.far = Math.max(180, d + 130);
   camera.position.copy(tgt).addScaledVector(dir, d); controls.target.copy(tgt); camera.lookAt(tgt);

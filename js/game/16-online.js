@@ -96,7 +96,7 @@ function netApply(m) {
   else for (const n of ng.models) {
     const o = og.models[n.id];
     if ((o.mount && o.mount.key) !== (n.mount && n.mount.key) || o.uid !== n.uid) { sizeModel(n); refigure(n); continue; }
-    if (o.alive && !n.alive) { visKill(n); continue; }
+    if (o.alive && !n.alive) { if (n.reserve) visLeave(n); else visKill(n); continue; }
     if (!o.alive && n.alive) { refigure(n); continue; }
     if (!n.alive) continue;
     if (Math.hypot(n.x - o.x, n.z - o.z) > .01) animPath(n, [[o.x, o.z], [n.x, n.z]]);
@@ -158,6 +158,7 @@ window.WTGAME = {
 /* Engine interface for the NPC */
 window.ENGINE = {
   rivalBehind, swiftHunter,
+  tierRank, arrives, waitMen, snapEdge, clickArrive, arriveRoll, comeOn, armiesWait, escapedHeroes, arrivalsLeft, arrivals, arrivePlan, arrivePoints, exitSpot, exitTable, escapedN, battleEnds, leadPoints, objRange, mustered, timeOfHeroes, wipedOut,
   dunlendingWarCry, warCry, warChiefFavour, guardedHero,
   timeOfTheOrc, orcTime, ruthlessAssault,
   kingNear, elvesOfMirkwood, glaiveFree, onElk, elkCharge, canDragonFire, dragonFire, dragonFireFoes,

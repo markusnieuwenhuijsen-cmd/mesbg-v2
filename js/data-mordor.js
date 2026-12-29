@@ -553,7 +553,7 @@ Object.assign(RULE_TEXT, {
   'Power from Death': ['Each enemy he slays in a fight gives back a spent Will point.', 1],
   '“For the Dark Lord!”': ['While a friendly Ringwraith is on the battlefield his Courage is 4+.', 1],
   'Visage of Terror': ['An enemy that fails its Terror test to charge him ends its Activation at once; it cannot shoot this turn or move in a Heroic Combat.', 1],
-  'Master of Reserves': ['When rolling for Warbands to arrive (or where a Warband deploys) he may change his Warband\'s roll by 1, and the others\' too while he is on the battlefield (no War Table scenario rolls for reserves yet).', 1],
+  'Master of Reserves': ['When rolling for Warbands to arrive (or where a Warband deploys) he may change his Warband\'s roll by 1, and the others\' too while he is on the battlefield (Hold Ground and Reconnoitre).', 1],
   'Plenty of Orcs': ['If he would lose his last Wound while riding the Great Beast, the Howdah suffers the Wound instead. If the Great Beast is slain, he is slain too.', 1],
   'Siege Veteran': ['A Minor Hero whose Warband holds only his Siege Engine and its crew. He may use his Might on its To Hit, Scatter and To Wound rolls.', 1],
   'Swift Movement': ['Never slowed by Difficult Terrain (except water); crosses obstacles without Jump or Climb Tests.', 1],

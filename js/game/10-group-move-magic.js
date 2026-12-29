@@ -170,6 +170,7 @@ async function nextMove() {
     if (G.mv.queue.length) { nextHeroicMover(); return refresh(); }
     G.mv.sub = 'normal'; G.active = G.priority; G.cur = null; await lookToTheSun(G.active); await stampedes(G.active); await aiEngines(G.active); return refresh();
   }
+  if (await arrivals(G.active)) return refresh();   // a Warband came on: its models may act now, and then the next one is rolled for
   await mercenaryAmbush(G.active);
   if (G.active === G.priority) { G.active = other(G.priority); G.cur = null; await lookToTheSun(G.active); await stampedes(G.active); await aiEngines(G.active); return refresh(); }
   await moveGreatEye();
