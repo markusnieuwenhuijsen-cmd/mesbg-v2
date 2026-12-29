@@ -317,8 +317,9 @@ test.describe('army rules', () => {
     await fight(page);
     await page.evaluate(() => window.__fight);
     expect((await model(page, 3)).alive).toBe(false);
-    const tray = await page.locator('#diceBody').innerText();
-    expect(tray).toContain('4+, +1 already added to the dice');
+    // the die shows the 3 that was rolled, with the bonus beside it
+    await expect(page.locator('#diceBody .da .dw').first()).toHaveAttribute('aria-label', '3');
+    await expect(page.locator('#diceBody .da .plus').first()).toHaveText('(+1)');
   });
   test('the great bow Beorning fights with his axe only (no hand-and-a-half axe)', async ({ app }) => {
     const r = await app.page.evaluate(ids => [ENGINE.mType(ENGINE.G.models[ids[0]]), ENGINE.mType(ENGINE.G.models[ids[1]]), ENGINE.G.models[ids[1]].gear.missile], [BNG, BOW]);

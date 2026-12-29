@@ -475,11 +475,15 @@ button.fold svg{width:16px;height:16px;transition:transform .2s}
 .dw.ok .cube .f{box-shadow:inset 0 0 0 2.5px var(--goldHi),inset 0 -2px 4px rgba(0,0,0,.28)}
 .dw.ok::before{content:"";position:absolute;z-index:-1;inset:-20%;border-radius:50%;background:radial-gradient(closest-side,rgba(240,200,110,.6),transparent)}
 .dv{position:absolute;right:-9px;top:-8px;min-width:21px;height:21px;padding:0 4px;display:grid;place-items:center;border-radius:999px;font:700 14px/1 var(--ui);background:var(--goldHi);color:var(--goldInk);box-shadow:0 1px 4px rgba(0,0,0,.6)}
+/* a To Wound bonus beside the die that got it: "(+2)" */
+.da{display:inline-flex;align-items:center;white-space:nowrap}
+.da .plus{margin:0 8px 0 2px;font:700 17px/1 var(--ui);color:var(--goldHi)!important}
+.lr .plus{margin-right:4px;font-size:13px;color:var(--goldHi)}
 /* nothing gives the result away before the dice lie still */
 @keyframes settle{from{filter:none}to{}}
 @keyframes reveal{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
 .dw.no.thrown{animation:settle .2s .95s both}
-.dw.ok.thrown::before,.dw.thrown .dv,.roll:has(.thrown) em,.versus:has(.thrown) .vn,.versus:has(.thrown)+.vend,.needline:has(.thrown)>:not(.dw),.duel.rolling .score,.duel.rolling~.state{animation:reveal .25s .95s both}
+.dw.ok.thrown::before,.dw.thrown .dv,.dw.thrown+.plus,.roll:has(.thrown) em,.versus:has(.thrown) .vn,.versus:has(.thrown)+.vend,.needline:has(.thrown)>:not(.dw),.duel.rolling .score,.duel.rolling~.state{animation:reveal .25s .95s both}
 .dw.ok.thrown .f{animation:ring .2s .95s both}
 @keyframes ring{from{box-shadow:inset 0 0 0 1px var(--de),inset 0 -2px 4px rgba(0,0,0,.28)}to{}}
 

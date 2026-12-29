@@ -38,6 +38,48 @@ test('the Priority roll stands side by side with the higher die lit', async ({ a
   await expect(page.locator('#diceBody .vend')).toContainText('Evil');
 });
 
+/* one To Wound roll of model 0 at an Orc Warrior (D4), Strength 4 unless given: what the dice tray and the battle log show */
+const wound = (page, o, rolls) => page.evaluate(async ({ o, rolls }) => {
+  const M = ENGINE.G.models, t = M.find(m => m.side === 'evil' && m.uid === 'orc_w' && m.alive), groups = [];
+  window.WT_TEST_DICE = rolls; await ENGINE.woundRoll(Object.assign({ src: M[0], str: 4, tgt: t, strike: 1, noMight: 1, groups, label: 'Strike' }, o));
+  tray('Test', groups);
+  return [...document.querySelectorAll('#diceBody .da')].map(d => ({ die: +d.querySelector('.dw').getAttribute('aria-label'), plus: d.querySelector('.plus') ? d.querySelector('.plus').textContent : '', ok: !!d.querySelector('.dw.ok') }));
+}, { o, rolls });
+
+test('a To Wound bonus stands beside the number rolled, in the tray and in the battle log', async ({ app }) => {
+  const { page, errors } = app;
+  await startSmall(page);
+  expect(await wound(page, { str: 2, mod: 2 }, [4])).toEqual([{ die: 4, plus: '(+2)', ok: true }]);   // S2 against D4 needs a 5
+  expect(await wound(page, { mod: 1 }, [2])).toEqual([{ die: 2, plus: '(+1)', ok: false }]);
+  expect(await wound(page, { mod: 0 }, [3])).toEqual([{ die: 3, plus: '', ok: false }]);
+  expect(await wound(page, { mod: 2 }, [6])).toEqual([{ die: 6, plus: '(+2)', ok: true }]);
+  expect(await wound(page, { mod: -1 }, [4])).toEqual([{ die: 4, plus: '(−1)', ok: false }]);
+  await page.evaluate(() => { document.getElementById('logView').hidden = false; document.getElementById('lvDice').checked = true; renderLogView(); });
+  await expect(page.locator('#lvBody .plus', { hasText: '(+2)' })).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test('rolls on one line each keep their own bonus, and Might spent stands apart', async ({ app }) => {
+  const { page } = app;
+  await startSmall(page);
+  const seen = await page.evaluate(() => {
+    const g = (nat, mod, might) => ({ label: 'Strike (6+)', side: 'good', dice: [Math.min(6, nat + mod) + might], add: [{ nat, mod, might }], ok: true, res: 'wound' });
+    tray('Test', [g(4, 2, 0), g(5, 0, 1), g(3, 1, 2)]);
+    return [...document.querySelectorAll('#diceBody .roll')].map(r => [...r.querySelectorAll('.da')].map(d => d.textContent));
+  });
+  expect(seen).toEqual([['(+2)', '(+1 Might)', '(+1) (+2 Might)']]);
+});
+
+test('the Might question shows the roll and its bonus', async ({ app }) => {
+  const { page } = app;
+  await startSmall(page);
+  await page.evaluate(() => { const M = ENGINE.G.models; M[0].M = 2; window.WT_TEST_DICE = [2]; window.__w = []; window.__p = ENGINE.woundRoll({ src: M[0], str: 4, tgt: M.find(m => m.uid === 'orc_w'), strike: 1, mod: 1, groups: window.__w, label: 'Strike' }); });
+  await expect(page.locator('#box .needline .plus')).toHaveText('(+1)');
+  await expect(page.locator('#box .needline')).toContainText('makes 3');
+  await page.locator('#box [data-v="y"]').click();
+  expect(await page.evaluate(async () => { await window.__p; return window.__w[0].add; })).toEqual([{ nat: 2, mod: 1, might: 1 }]);
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 393, height: 852 } });
   test('the Duel shows the dice of both sides and its button at once', async ({ app }) => {
