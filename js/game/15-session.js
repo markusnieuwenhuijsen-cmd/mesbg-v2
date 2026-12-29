@@ -153,8 +153,8 @@ function renderLogView() {
   const turns = new Map();
   for (const it of items) { const k = it.turn == null ? 0 : it.turn; if (!turns.has(k)) turns.set(k, []); turns.get(k).push(it); }
   const keys = [...turns.keys()].sort((a, b) => b - a);
-  const dieTxt = (v, ok) => `<b class="ld ${ok === true ? 'y' : ok === false ? 'n' : ''}">${v}</b>`;
-  const rollLine = g => `<li class="lr ${g.side || ''}"><span>${esc(g.label)}</span> ${g.dice.map((v, i) => dieTxt(v, g.oks ? g.oks[i] : g.ok)).join('')}${g.res ? ` <i>${esc(g.res)}</i>` : ''}</li>`;
+  const dieTxt = (v, ok, a) => `<b class="ld ${ok === true ? 'y' : ok === false ? 'n' : ''}">${a ? a.nat : v}</b>${addTxt(a) ? `<b class="plus">${addTxt(a).trim()}</b>` : ''}`;
+  const rollLine = g => `<li class="lr ${g.side || ''}"><span>${esc(g.label)}</span> ${g.dice.map((v, i) => dieTxt(v, g.oks ? g.oks[i] : g.ok, addOf(g, i))).join('')}${g.res ? ` <i>${esc(g.res)}</i>` : ''}</li>`;
   $('lvBody').innerHTML = keys.length ? keys.map(k => {
     let ph = null;
     const rows = turns.get(k).map(it => {
