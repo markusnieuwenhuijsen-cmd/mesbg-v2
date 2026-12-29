@@ -318,6 +318,7 @@ async function woundRoll(o) {
   // Piercing Talons (War Bat): +1 To Wound when making Strikes in a turn in which it Charges
   if (o.strike && o.src && flag(o.src, 'piercingTalons') && o.src.st.charged) o.mod = (o.mod || 0) + 1;
   if (o.strike && o.src && o.src.side !== o.tgt.side && !o.extra && elvesOfMirkwood(o.src)) o.mod = (o.mod || 0) + 1;   // The Elves of Mirkwood (Halls of Thranduil)
+  if (o.shot || o.night) o.mod = (o.mod || 0) + nightMod(o.tgt, o.part || 'rider');   // Fighting at Night: any shot, whoever shoots and whoever is hit (night: that of a Siege Engine or a Dragon's breath, which the rules for shot do not touch)
   if (window.__wounds) window.__wounds.push({ src: o.src ? o.src.id : null, str: o.str, tgt: o.tgt ? o.tgt.id : null, mod: o.mod || 0 });   // read-only test hook
   const { tgt } = o; const part = o.part || 'rider';
   if (o.strike && o.src && o.src.priceGrief) o.failReroll = true;   // The Price of Grief (Éomer)

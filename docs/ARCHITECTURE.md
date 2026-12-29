@@ -40,6 +40,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-assault-upon-helms-deep.js` | Adds Assault Upon Helm's Deep (`AUH`), with the Isengard Assault Ballista (`isengard_ballista`, `uruk_ballista`, `uruk_siege_crew`) and the Demolition Team (`demo_team`: `demo_warrior`, `demo_berserker` and the Charge, `demo_charge`). |
 | `js/data-halls-of-thranduil.js` | Adds Halls of Thranduil (`HT`): only a list. |
 | `js/data-rangers-of-mirkwood.js` | Adds Rangers of Mirkwood (`RMW`): only a list. Legolas and Tauriel are in `js/data-assault-on-ravenhill.js`, the Rangers in `js/data-mirkwood.js`, the Dwarves and Bilbo in `js/data-thorins-company.js`. |
+| `js/data-assault-on-lothlorien.js` | Adds Assault on Lothlórien (`ASL`), which is fought at night (`night` in `js/game/05-movement.js`), with the Wild Warg Chieftain (`wild_warg_chieftain`), the Bat Swarm (`bat_swarm`) and the Mirkwood Spiders (`giant_spider`, `hunting_spider`). |
 | `js/data-cirith-ungol.js` | Adds Cirith Ungol (`CU`): only a list. Its units are in `js/data-mordor.js`. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/data-army-of-gothmog.js` | Adds the Army of Gothmog (`AOG`): only a list. Its units are in `js/data-mordor.js`. |
@@ -53,6 +54,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/figs/champions.js` | The sculpted files of the Champions of Erebor (`models/champions/`). |
 | `js/figs/mirkwood.js` | The sculpted files of the Elves of Mirkwood, with Legolas, Prince of Mirkwood, and Tauriel (`models/mirkwood/`). |
 | `js/figs/survivors-of-lake-town.js` | The sculpted files of the Militia, their Captain, Percy, Hilda-Bianca, and Bard and Gandalf the Grey on horseback (`models/lake-town/`). |
+| `js/figs/assault-on-lothlorien.js` | The sculpted files of the Wild Warg Chieftain, the Bat Swarm and the Mirkwood Spiders (`models/assault-on-lothlorien/`). |
 | `js/figs/lothlorien.js`, `js/figs/rivendell.js` | Declare which sculpted files belong to the Lothlórien/Galadhrim and Rivendell/Lindon units (`SETS`, `BLUE_SETS`). |
 | `js/models-mordor.js`, `js/models-eye.js`, `js/models-harad.js` | Figure builders for the Mordor, Great Eye and Harad units. They share helpers through `window.MORDOR3D`. |
 | `js/game/01-…` to `16-…` | The rules engine and the table, in seventeen parts that share their names (see below). |

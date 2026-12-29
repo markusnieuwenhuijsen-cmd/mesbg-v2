@@ -60,7 +60,7 @@ let training = false;
 const W = (side, k) => (play[side] ? play[side].w : brain.w)[k];
 
 /* ---------- odds ---------- */
-function pW(s, d) { const n = E().woundNeed(s, d); if (!n) return 0; return n.length > 1 ? (1 / 6) * ((7 - n[1]) / 6) : (7 - n[0]) / 6; }
+function pW(s, d, mod = 0) { const n = E().woundNeed(s, d), p = k => Math.min(6, 7 - k + mod) / 6; if (!n) return 0; return n.length > 1 ? p(6) * p(n[1]) : p(n[0]); }
 function duelWin(a, fa, b, fb) {
   if (a <= 0) return 0; if (b <= 0) return 1;
   let p = 0;
@@ -104,6 +104,8 @@ function strengthOf(m) { const x = E(); if (x.flag(m, 'gauntlets')) return 10; l
 function defOf(m) { const x = E(); return x.S(m).d + (m.fx.shieldwall ? 1 : 0); }
 
 /* ---------- charges ---------- */
+/* the best Fight of `men` against `foes`; a Bat Swarm among those halves it (Blinding Swarm). Good enough for a choice: the Duel itself uses topF */
+const fightOf = (men, foes) => { const x = E(), f = Math.max(0, ...men.map(o => x.S(o).f)); return foes.some(b => x.flag(b, 'blindingSwarm')) ? Math.ceil(f / 2) : f; };
 function chargeValue(m, e, side, spot) {
   const x = E(), G = x.G;
   const ours = [m, ...x.alive(side).filter(o => o !== m && x.touching(o, e))];
@@ -115,7 +117,7 @@ function chargeValue(m, e, side, spot) {
     const joiners = x.alive(e.side).filter(o => o !== e && !x.engaged(o) && x.edge(o, e) <= x.S(o).mv + 1).slice(0, 2);
     bDice += joiners.reduce((s, o) => s + x.S(o).a * .6, 0);
   }
-  const fa = Math.max(...ours.map(o => x.S(o).f)), fb = x.S(e).f;
+  const fa = fightOf(ours, theirs), fb = fightOf(theirs, ours);
   const pWin = duelWin(aDice, fa, Math.round(bDice), fb);
   const wall = !!(spot && (spot.over || x.doorOf(e, m)));   // a defended position: every Strike needs a 4+ first, and no bonus for the charge
   const knocked = !wall && (x.isCav(m) && !x.isCav(e) && x.S(e).s < 6) || (x.flag(m, 'monstrousCharge') && x.S(e).s < x.S(m).s);
@@ -308,9 +310,9 @@ function posValue(m, x0, z0, side, cost) {
   } else if (Wm && (Wm.bow || Wm.sling) && (side !== 'good' || en.some(e => !x.engaged(e)))) {
     // Good may never shoot into a fight: once every enemy is locked in combat, a Good archer joins the fighting instead
     const marks = side === 'good' ? en.filter(e => !x.engaged(e)) : en, dB = Math.min(...marks.map(ed));
-    const ideal = Wm.r * .8;
+    const range = x.night() && !x.darkEyes(m) ? Math.min(Wm.r, x.NIGHT_SIGHT) : Wm.r, ideal = range * .8;   // at night an archer has to come closer
     v -= Math.abs(dB - ideal) * .06 * W(side, 'advance');
-    if (cost <= x.S(m).mv / 2 + 1e-6) v += W(side, 'shootHold') * (marks.some(e => ed(e) <= Wm.r) ? .8 : .2);
+    if (cost <= x.S(m).mv / 2 + 1e-6) v += W(side, 'shootHold') * (marks.some(e => ed(e) <= range) ? .8 : .2);
   } else if (x.flag(m, 'catapult') && dN > 14) { if (cost < .05) v += 2 * W(side, 'shootHold'); }   // the Catapult Troll stands and shoots until the enemy is near
   else v -= dN * .09 * W(side, 'advance') * stance(side) + (dN > 12 ? (dN - 12) * .05 : 0);
   // threat of being charged next
@@ -936,14 +938,16 @@ async function shootPhase(side) {
         const { need, only6 } = x.shootNeed(m, e);
         const pHit = only6 ? 1 / 6 : (7 - Math.min(6, need)) / 6;
         const pass = .5 ** (info.l.pieces.length + info.inway.length);
-        let v = pHit * pass * pW(Wm.s, x.partD(e, 'rider')) * value(e, side) / Math.max(1, e.w);
+        // webs do not Wound: a Paralysed model is out of the battle until someone rolls a 6, and falls easily to whoever fights it
+        const hurts = o => Wm.web ? (o.paralysed || o.engine ? 0 : o.F > 0 ? .2 : .5) * Math.max(1, o.w) : pW(Wm.s, x.partD(o, 'rider'), x.nightMod(o));
+        let v = pHit * pass * hurts(e) * value(e, side) / Math.max(1, e.w);
         if ((m.engine && !x.U(m).engine.rapid) || x.flag(m, 'catapult')) {   // a Siege Engine: a Battlefield Target that is wounded is slain outright, and the Area Effect hits all round it
           const st = x.flag(e, 'warBeast') || x.flag(e, 'colossal') || (e.engine && x.U(e).engine.large);
           v = pHit * pW(Wm.s, x.partD(e, 'rider')) * value(e, side) / (st ? Math.max(1, e.w / 2) : 1);
           if (x.U(m).engine.area && !st) v += x.alive().filter(o => o !== e && x.edge(o, e) <= 2).reduce((t, o) => t + (o.side === side ? -1.2 : .5) * pW(5, x.partD(o, 'rider')) * value(o, side) / Math.max(1, o.w), 0) * pHit;
         }
         // a friend who may be hit instead: one in the way, or one in the fight that is shot into
-        const own = o => pW(Wm.s, x.partD(o, 'rider')) * value(o, side) / Math.max(1, o.w);
+        const own = o => hurts(o) * value(o, side) / Math.max(1, o.w);
         if (info.eng) v = v * .45 - .5 * pHit * pass * Math.max(0, ...x.alive(side).filter(o => o !== m && x.touching(o, e)).map(own));
         if (info.inway.some(o => o.side === side)) v -= Math.max(.3, pHit * .5 * Math.max(...info.inway.filter(o => o.side === side).map(own)));
         if (Wm.breath) { // a gout of fire: count everyone within 2" of the target, and never burn yourself
@@ -981,7 +985,7 @@ async function shootPhase(side) {
 function combatOptions(side, ours, theirs, f) {
   const x = E(), out = {};
   const aD = ours.reduce((s, o) => s + attacksOf(o, o.st.charged, theirs), 0), bD = theirs.reduce((s, o) => s + attacksOf(o, o.st.charged, ours), 0);
-  const fa = Math.max(0, ...ours.map(o => x.S(o).f)), fb = Math.max(0, ...theirs.map(o => x.S(o).f));
+  const fa = fightOf(ours, theirs), fb = fightOf(theirs, ours);
   const pWin = duelWin(aD, fa, bD, fb);
   const foeD = Math.min(...theirs.map(o => x.partD(o, 'rider')));
   for (const m of ours) {

@@ -85,7 +85,7 @@ function renderTop() {
   document.querySelectorAll('#phases li').forEach(li => { const j = order.indexOf(li.dataset.p); li.className = j === i ? 'now' : j < i ? 'done' : ''; if (li.dataset.p === 'priority') li.innerHTML = G.priority && ['move', 'shoot', 'fight', 'end'].includes(G.phase) ? `Priority <span class="pw ${G.priority}" title="${SIDE[G.priority].naam} has Priority">⚑ ${SIDE[G.priority].naam}</span>` : 'Priority'; });
   const br = ['good', 'evil'].filter(s => G.sides[s].broken).map(s => SIDE[s].naam);
   $('turn').innerHTML = G.phase === 'deploy' ? 'Before the battle' : G.phase === 'over' ? 'Battle over' : `Turn ${G.turn} · <span class="chip ${G.active}">${SIDE[G.active].naam}${isAI(G.active) ? ' · NPC' : NET ? (G.active === NET.side ? ' · you' : ' · opponent') : ''}</span>${br.length ? ' · Broken: ' + br.join(', ') : ''}`;
-  { const os = objStatus(); if (os || G.phase !== 'deploy') $('turn').innerHTML += `<span class="tsep"> · </span><a id="objBar" title="Show the Victory Points right now">${os || 'Score'}</a>`; }
+  { if (night()) $('turn').innerHTML += '<span class="tsep"> · </span><span title="Fighting at Night: models see 12″ far, and shots gain +1 To Wound against models in the dark">Night</span>'; const os = objStatus(); if (os || G.phase !== 'deploy') $('turn').innerHTML += `<span class="tsep"> · </span><a id="objBar" title="Show the Victory Points right now">${os || 'Score'}</a>`; }
   const n = $('next'); let lab = 'Done', dis = busy || blocked() || !!(G.placeW && G.placeW.arrive);
   if (G.phase === 'over') { lab = 'To the menu'; dis = false; }
   else if (aiTurn()) lab = 'NPC is playing…';
@@ -287,7 +287,17 @@ function renderMarkers() {
     return `<button class="mk ${hc ? 'hc' : hcFirst ? 'wait' : ''}" data-f="${f.k}" aria-label="${hc ? `Heroic Combat by ${esc(who)}: resolve this fight first` : hcFirst ? `Fight ${i + 1}: waits for the Heroic Combat` : `Resolve fight ${i + 1}`}" title="${esc(F.good.map(nm).join(', '))} against ${esc(F.evil.map(nm).join(', '))}${hc ? ` · Heroic Combat by ${esc(who)}: resolve first` : hcFirst ? ' · waits until the Heroic Combat fights are done' : ''}">${SWORDS}<b>${hc ? '!' : i + 1}</b> ${F.good.length} v ${F.evil.length}${hc ? ' · Heroic Combat: first' : ''}</button>`; }).join('');
   if (!focusF) { if (open.length && !markHover) drawFightsOverview(open); else if (!open.length) clearG(fightG); }
 }
-function refresh() { if (!G) return; if (G.backPick) syncBackPick(); if (window.FigModel) G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); updateObjVis(); renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); saveSoon(); }
+/* the light on the table: moonlight in a battle at night, otherwise that of the map (js/game/01, buildTerrain) */
+let lightKey = '';
+function setLight() {
+  const dark = night(), key = MAP.id + dark; if (key === lightKey) return; lightKey = key;
+  const L = MAP.theme.light, tint = (c, hex, k) => c.lerp(new THREE.Color(hex), dark ? k : 0);
+  tint(hemi.color.set(L.hemi[0]), 0x8fa6d8, .75); hemi.intensity = L.hemi[2] * (dark ? .75 : 1);
+  tint(sun.color.set(L.sun[0]), 0x9db8f0, .8); sun.intensity = L.sun[1] * (dark ? .42 : 1);
+  scene.background.set(L.fog[0]); scene.fog.color.set(L.fog[0]); tint(scene.background, 0x0b1020, .85); tint(scene.fog.color, 0x0b1020, .85);
+  if (dark) SCENERY.night(landDome, .05, .075, .16); else SCENERY.night(landDome, 1, 1, 1);
+}
+function refresh() { if (!G) return; setLight(); if (G.backPick) syncBackPick(); if (window.FigModel) G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); updateObjVis(); renderTop(); renderHint(); renderCard(); renderMarkers(); renderBadges(); updateRings(); updateSelVis(); if (aiTurn()) aiPump(); if (isHost()) netSnapSoon(); saveSoon(); }
 /* floating labels above the models: state (charged, support, no shooting) and key gear */
 const GEARSVG = {
   bow: '<path d="M6 3c7 3 7 15 0 18M6 3v18" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 12h13M15 9l4 3-4 3" fill="none" stroke="currentColor" stroke-width="1.8"/>',
@@ -442,7 +452,7 @@ function updateSelVis() {
     selG.add(loop3(m.x, m.z, hcMv(m) + m.r, 0xf3e3b5, .9));
     for (const e of alive(other(m.side))) if (hasCZ(e)) selG.add(loop3(e.x, e.z, e.r + 1, 0xd8432f, .5));
   }
-  if (G.phase === 'shoot' && !canShoot(m)) selG.add(loop3(m.x, m.z, MISSILES[m.gear.missile].r + m.r, SIDE[m.side].hex, .85));
+  if (G.phase === 'shoot' && !canShoot(m)) selG.add(loop3(m.x, m.z, Math.min(MISSILES[m.gear.missile].r, night() && !darkEyes(m) && !m.engine ? NIGHT_SIGHT : 99) + m.r, SIDE[m.side].hex, .85));
   if (G.pick && G.pick.caster === m.id && G.pick.rng) selG.add(loop3(m.x, m.z, G.pick.rng + m.r, 0x9fb8ff, .9));
 }
 function clearPrev() { clearG(prevG); $('tip').hidden = true; }
