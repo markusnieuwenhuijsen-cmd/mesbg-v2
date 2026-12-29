@@ -470,7 +470,7 @@ function los(a, b) {
   // Stalk Unseen: an Infantry model in an Elven cloak, partly hidden by terrain, cannot be seen beyond 6"
   const stalk = !!(b.gear && (b.gear.cloak || flag(b, 'stalk')) && !isCav(b) && vis > 0 && vis < pts.length && pieces.size && Math.hypot(b.x - a.x, b.z - a.z) - a.r - b.r > 6);
   // Silent Hunters (Mirkwood Hunting Spider): in woodland, or partly hidden by it, enemies more than 6" away cannot see it
-  const silent = !!flag(b, 'silentHunters') && a.side !== b.side && vis > 0 && edge(a, b) > 6 && (inWood(b.x, b.z) || [...pieces.values()].some(p => p.label === 'tree'));
+  const silent = !!b.gear && !!flag(b, 'silentHunters') && a.side !== b.side && vis > 0 && edge(a, b) > 6 && (inWood(b.x, b.z) || [...pieces.values()].some(p => p.label === 'tree'));
   if (silent) { vis = 0; for (const r of rays) r.ok = false; }
   if (stalk) { vis = 0; for (const r of rays) r.ok = false; }
   return { vis, total: pts.length, pieces: [...pieces.values()], rays, stalk, silent };

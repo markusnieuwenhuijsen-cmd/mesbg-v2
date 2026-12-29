@@ -224,6 +224,8 @@ test('Silent Hunters: in or behind woodland a Hunting Spider is seen from 6" at 
     const open = see(h, 8); x.AREAS.push({ kind: 'wood', x: 0, z: 9, r: 6 }); x.bucketAreas(); x.G.ver++;
     const inWood = x.inWood(0, 9), out = [open, inWood, see(h, 8), see(h, 5.9)]; gap(o, h, 8); out.push(x.canSee(o, h)); h.x = 90; out.push(see(s, 8)); return out;
   });
+  // a bare spot on the table (Wrath of Bruinen looks for one) is no model, and must not stop the search
+  expect(await page.evaluate(() => ENGINE.los(g('w_mt'), { x: 0, z: 10, r: .5, height: 1.3 }).vis > 0)).toBe(true);
   expect(r).toEqual([true, true, false, true, true, true]);   // friends still see it, and a Giant Spider does not hide
   expect(errors).toEqual([]);
 });
