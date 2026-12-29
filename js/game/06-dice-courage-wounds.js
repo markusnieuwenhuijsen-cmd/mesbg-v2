@@ -25,7 +25,12 @@ function die(value, side, ok) {
 }
 /* the number to roll, "(4+)" at the end of a label, stands out as a gold tag */
 const labelHTML = t => esc(t).replace(/\((\d(?:\/\d)?\+)\)/g, '<b class="need">$1</b>').replace(/\((\d(?:\/\d)?\+),/g, '(<b class="need">$1</b>,');
-const diceHTML = g => g.dice.map((v, i) => die(v, g.side, g.oks ? g.oks[i] : g.ok)).join('');
+/* What was added to a To Wound roll. g.dice holds the result; g.add[i] = { nat, mod, might } says how it came about: the die shows the number rolled and the bonus stands beside it, "(+2)" */
+const addOf = (g, i) => (g.add && g.add[i]) || null;
+const signed = n => (n > 0 ? '+' : '−') + Math.abs(n);
+const addTxt = a => !a ? '' : (a.mod ? ` (${signed(a.mod)})` : '') + (a.might ? ` (+${a.might} Might)` : '');
+const dieAdd = (v, side, ok, a) => a ? `<span class="da">${die(a.nat, side, ok)}${addTxt(a) ? `<b class="plus">${addTxt(a).trim()}</b>` : ''}</span>` : die(v, side, ok);
+const diceHTML = g => g.dice.map((v, i) => dieAdd(v, g.side, g.oks ? g.oks[i] : g.ok, addOf(g, i))).join('');
 const rollGood = g => g.oks ? g.oks.some(Boolean) : g.ok;
 const rollHTML = g => `<div class="roll${g.dice.length ? '' : ' plain'}"><span class="rl">${labelHTML(g.label)}</span>${g.dice.length ? `<span class="rd">${diceHTML(g)}</span>` : ''}${g.res ? `<em class="${rollGood(g) ? 'y' : 'n'}">${esc(g.res)}</em>` : ''}</div>`;
 /* Good and Evil each roll one die against the other (Priority, deployment): side by side, the higher one lit */
@@ -42,9 +47,10 @@ function compact(groups) {
     const p = out[out.length - 1];
     if (p && g.dice.length === 1 && p.label === g.label && p.side === g.side && (p.oks || p.dice.length === 1)) {
       if (!p.oks) { p.oks = [p.ok]; p.tally = {}; if (p.res) p.tally[p.res] = 1; }
+      if (p.add || g.add) (p.add = p.add || [])[p.dice.length] = addOf(g, 0);
       p.dice.push(g.dice[0]); p.oks.push(g.ok); if (g.res) p.tally[g.res] = (p.tally[g.res] || 0) + 1;
       p.res = Object.entries(p.tally).map(([k, n]) => `${n}× ${k}`).join(' · ');
-    } else out.push(Object.assign({}, g, { dice: g.dice.slice() }));
+    } else out.push(Object.assign({}, g, { dice: g.dice.slice() }, g.add ? { add: g.add.slice() } : null));
   }
   return out;
 }
@@ -142,18 +148,19 @@ async function chooseMaster(w, t) {
 /* For the Shire! (TTA, Merry and Pippin of The Fellowship): within 3" of Boromir they may spend his Might points as if they were their own. */
 const mightDonor = m => { if (!flag(m, 'forTheShire')) return m; const b = alive(m.side).find(o => o.uid === 'boromir' && edge(o, m) <= 3); return b && might(b) > 0 ? b : m; };
 /* in a question about a roll: the die itself, and the number it must reach */
-const needHTML = (roll, side, need) => `<div class="needline">${die(roll, side)}<span>rolled <b>${roll}</b></span><i>→</i><span>needs <b class="need">${need}+</b></span></div>`;
-async function askMight(m, roll, need, label) {
+const needHTML = (roll, side, need, add) => `<div class="needline">${dieAdd(roll, side, undefined, add)}<span>${add && add.mod ? 'makes' : 'rolled'} <b>${roll}</b></span><i>→</i><span>needs <b class="need">${need}+</b></span></div>`;
+/* add: what is in the roll already, { nat, mod } (To Wound) */
+async function askMight(m, roll, need, label, add) {
   // Legolas cannot use Gimli's Might for To Hit, To Wound or In The Way Tests of a shot: only his own counts
   if (G.phase === 'shoot' && passOn(m) && m.pass.uid === 'gimli' && passLeft(m, 'M') > 0) {
     const his = passLeft(m, 'M'), p = m.pass; m.pass = null; m.M -= his; const M = m.M;
-    try { return await askMight(m, roll, need, label); } finally { m.pass = p; p.own.M -= M - m.M; m.M += his; }
+    try { return await askMight(m, roll, need, label, add); } finally { m.pass = p; p.own.M -= M - m.M; m.M += his; }
   }
   if (!isHero(m) || roll >= need || need > 6) return roll;
   const gap = need - roll, pay = mightDonor(m); if (gap > might(pay)) return roll;
   if (isAI(m.side)) { if (window.AI && AI.might(m, roll, need, label)) { spendMight(pay, gap); log(`${nm(m)} spends ${gap} Might${pay !== m ? ` (Boromir's Might, For the Shire!)` : ''}.`, m.side); return roll + gap; } return roll; }
   const r = await ask(`<h3>Spend Might?</h3><p>${esc(nm(m))} – ${esc(label)}</p>
-    ${needHTML(roll, m.side, need)}
+    ${needHTML(roll, m.side, need, add)}
     <p>Spend ${gap} Might to succeed? (${mightTxt(pay)}${pay !== m ? ', Boromir’s Might' : ''})</p><div class="btnrow"><button class="seal" data-v="y">Yes, ${gap} Might</button><button data-v="n">No</button></div>`, m.side);
   if (r.v === 'y') { spendMight(pay, gap); log(`${nm(m)} spends ${gap} Might${pay !== m ? ' (Boromir’s, For the Shire!)' : ''}.`, m.side); return roll + gap; }
   return roll;
@@ -311,7 +318,7 @@ async function woundRoll(o) {
   // Piercing Talons (War Bat): +1 To Wound when making Strikes in a turn in which it Charges
   if (o.strike && o.src && flag(o.src, 'piercingTalons') && o.src.st.charged) o.mod = (o.mod || 0) + 1;
   if (o.strike && o.src && o.src.side !== o.tgt.side && !o.extra && elvesOfMirkwood(o.src)) o.mod = (o.mod || 0) + 1;   // The Elves of Mirkwood (Halls of Thranduil)
-  if (o.shot) o.mod = (o.mod || 0) + nightMod(o.tgt, o.part || 'rider');   // Fighting at Night: any shot, whoever shoots and whoever is hit
+  if (o.shot || o.night) o.mod = (o.mod || 0) + nightMod(o.tgt, o.part || 'rider');   // Fighting at Night: any shot, whoever shoots and whoever is hit (night: that of a Siege Engine or a Dragon's breath, which the rules for shot do not touch)
   if (window.__wounds) window.__wounds.push({ src: o.src ? o.src.id : null, str: o.str, tgt: o.tgt ? o.tgt.id : null, mod: o.mod || 0 });   // read-only test hook
   const { tgt } = o; const part = o.part || 'rider';
   if (o.strike && o.src && o.src.priceGrief) o.failReroll = true;   // The Price of Grief (Éomer)
@@ -367,17 +374,18 @@ async function woundRoll(o) {
     let v = d6(), again = false;   // a dice is never re-rolled twice
     if (o.natReroll && v === 1) { v = d6(); again = true; }
     if (o.failReroll && !again && Math.min(6, v + (o.mod || 0)) < n) { v = d6(); again = true; }
-    if (o.once && !again && !o.once.used && Math.min(6, v + (o.mod || 0)) < n) { o.once.used = 1; o.groups.push({ label: `${o.once.why}: ${nm(o.src)} re-rolls a ${Math.min(6, v + (o.mod || 0))} To Wound`, side: o.src.side, dice: [] }); v = d6(); }
+    if (o.once && !again && !o.once.used && Math.min(6, v + (o.mod || 0)) < n) { o.once.used = 1; o.groups.push({ label: `${o.once.why}: ${nm(o.src)} re-rolls a ${v}${addTxt({ mod: o.mod })} To Wound`, side: o.src.side, dice: [] }); v = d6(); }
     const nat = v; v = Math.min(6, v + (o.mod || 0));
-    if (o.src && isHero(o.src) && !o.noMight && !hd && v < n) v = await askMight(o.src, v, n, 'To Wound roll');
-    return { v, nat };
+    const add = { nat, mod: hd ? 0 : o.mod || 0, might: 0 }, was = v;   // what the player sees beside the die (Heroic Defence: only the natural roll counts)
+    if (o.src && isHero(o.src) && !o.noMight && !hd && v < n) v = await askMight(o.src, v, n, 'To Wound roll', add);
+    add.might = v - was;
+    return { v, nat, add };
   };
-  const a = await rollOne(need[0]); const dice = [a.v]; let ok = hd ? a.nat === 6 : a.v >= need[0];
+  const a = await rollOne(need[0]); const dice = [a.v], add = [a.add]; let ok = hd ? a.nat === 6 : a.v >= need[0];
   // (Heroic Defence, Rules Manual, overrides any special rule: only a natural 6 wounds, so Durtuz applies only when hd is off)
   if (durtuz && !hd && a.nat >= 5) { ok = true; o.groups.push({ label: `Durtuz: a natural ${a.nat} always wounds a Hero`, side: o.src.side, dice: [] }); }
-  else if (ok && need[1]) { const b = await rollOne(need[1]); dice.push(b.v); ok = hd ? b.nat === 6 : b.v >= need[1]; }
-  const modTxt = !hd && o.mod ? `, ${o.mod > 0 ? '+' : ''}${o.mod} already added to the dice` : '';
-  o.groups.push({ label: `${o.label}${blades ? ` (Blades of the Dead: D${D})` : ''} (${hd ? 'natural 6 only' : need.join('/') + '+'}${modTxt})`, side: o.src ? o.src.side : 'n', dice, ok, res: ok ? 'wound' : 'no wound' });
+  else if (ok && need[1]) { const b = await rollOne(need[1]); dice.push(b.v); add.push(b.add); ok = hd ? b.nat === 6 : b.v >= need[1]; }
+  o.groups.push({ label: `${o.label}${blades ? ` (Blades of the Dead: D${D})` : ''} (${hd ? 'natural 6 only' : need.join('/') + '+'})`, side: o.src ? o.src.side : 'n', dice, add, ok, res: ok ? 'wound' : 'no wound' });
   if (ok && o.strike && o.src && flag(o.src, 'udun') && !flag(tgt, 'fireImmune')) tgt.st.udun = 1;
   // Grasper & Keeper: a natural 6 that is not prevented deals 2 Wounds
   const woundsLeft = () => part === 'mount' ? (isCav(tgt) ? tgt.mount.w : 0) : part === 'pass' ? (tgt.pass ? tgt.pass.w : 0) : part === 'howdah' ? (tgt.howdah ? tgt.howdah.w : 0) : tgt.w, before = woundsLeft();

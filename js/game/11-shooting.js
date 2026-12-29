@@ -267,7 +267,7 @@ async function breathFire(m, t, part, W, groups) {
   const burn = (o, why) => { if (!o.alive) return; if (flag(o, 'fireImmune')) { groups.push({ label: `${nm(o)}: immune to fire`, side: o.side, dice: [] }); return; } if (!o.ablaze) { o.ablaze = 1; log(`${nm(o)} is Set Ablaze${why}.`, m.side); } };
   const hit10 = async (o, p) => {
     if (flag(o, 'fireImmune')) { groups.push({ label: `${nm(o)}: immune to fire`, side: o.side, dice: [] }); return; }
-    await woundRoll({ src: m, str: 10, tgt: o, part: p, shot: o === t ? 1 : 0, slay: 1, groups, label: `Breathe Fire S10 → ${p === 'mount' ? MOUNTS[o.mount.key].naam : nm(o)}` });
+    await woundRoll({ src: m, str: 10, tgt: o, part: p, night: o === t ? 1 : 0, slay: 1, groups, label: `Breathe Fire S10 → ${p === 'mount' ? MOUNTS[o.mount.key].naam : nm(o)}` });
   };
   if (W.breath === 'smaug') {
     await hit10(t, part); if (t.alive) burn(t, '');

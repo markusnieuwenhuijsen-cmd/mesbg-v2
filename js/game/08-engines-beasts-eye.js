@@ -254,10 +254,10 @@ async function doSiegeShot(e, t) {
     const dark = nightMod(act, part), bonus = hate + dark;
     let ok = false;
     if (nd) {
-      const one = () => { let v = Math.max(d6(), E.wallBreaker ? d6() : 0); if (E.bladed && v === 1) { groups.push({ label: 'Bladed Bolts: re-roll the 1 To Wound', side: e.side, dice: [1] }); v = d6(); } return Math.min(6, v + bonus); };
-      const roll = async () => { let v = one(); if (vet && v < nd[0]) v = await askMight(vet, v, nd[0], 'To Wound roll'); let good = v >= nd[0]; if (good && nd[1]) { let v2 = one(); good = v2 >= nd[1]; } return { v, good }; };
-      let r = await roll(); if (!r.good && e.ammo && e.ammo.flame) { groups.push({ label: 'Flaming Ammunition: re-roll the failed To Wound roll', side: e.side, dice: [r.v] }); r = await roll(); }
-      ok = r.good; groups.push({ label: `Wound S${E.s} → ${part === 'howdah' ? 'the Howdah' : nm(act)} (D${D}${E.wallBreaker ? ', Wall-breaker: best of two' : ''}${hate ? ', Hatred: +1 already added' : ''}${dark ? ', in the dark: +1 already added' : ''})`, side: e.side, dice: [r.v], ok, res: ok ? 'wound' : 'no wound' });
+      const one = () => { let v = Math.max(d6(), E.wallBreaker ? d6() : 0); if (E.bladed && v === 1) { groups.push({ label: 'Bladed Bolts: re-roll the 1 To Wound', side: e.side, dice: [1] }); v = d6(); } return { nat: v, v: Math.min(6, v + bonus) }; };
+      const roll = async () => { const r1 = one(), add = { nat: r1.nat, mod: bonus, might: 0 }; let v = r1.v; if (vet && v < nd[0]) v = await askMight(vet, v, nd[0], 'To Wound roll', add); add.might = v - r1.v; let good = v >= nd[0]; if (good && nd[1]) { good = one().v >= nd[1]; } return { v, good, add }; };
+      let r = await roll(); if (!r.good && e.ammo && e.ammo.flame) { groups.push({ label: 'Flaming Ammunition: re-roll the failed To Wound roll', side: e.side, dice: [r.v], add: [r.add] }); r = await roll(); }
+      ok = r.good; groups.push({ label: `Wound S${E.s} → ${part === 'howdah' ? 'the Howdah' : nm(act)} (D${D}${E.wallBreaker ? ', Wall-breaker: best of two' : ''}${hate ? `, Hatred ${signed(hate)}` : ''}${dark ? ', in the dark +1' : ''})`, side: e.side, dice: [r.v], add: [r.add], ok, res: ok ? 'wound' : 'no wound' });
     } else groups.push({ label: `Wound S${E.s} vs D${D}`, side: 'n', dice: [], ok: false, res: 'cannot wound' });
     const scale = part === 'rider' && act === t && nat === 6 && !!flag(act, 'missingScale');   // Missing Scale (Smaug): as many Wounds as the Strength of the shot
     if (scale && ok) groups.push({ label: `Missing Scale: ${E.s} Wounds`, side: e.side, dice: [] });
@@ -268,9 +268,9 @@ async function doSiegeShot(e, t) {
     const piercing = E.piercing && S(act).s <= 5;
     if (!flag(act, 'immovable') && !act.engine) { knockDown(act); groups.push({ label: `${nm(act)} is knocked Prone by the shot`, side: e.side, dice: [] }); }
     const hate = armyOf(e) === 'GD' && kwHas(shooter, 'Dale') ? hatredOf(shooter, act) : 0;   // Bring down the Dragon
-    await woundRoll({ src, str: E.s, tgt: act, mod: hate, shot: 1, part: 'rider', slay: big ? 0 : 1, mult: big ? Math.floor(act.wMax / 2) : 0, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${nm(act)}` });
-    if (act.alive && passOn(act)) await woundRoll({ src, str: E.s, tgt: act, shot: 1, part: 'pass', slay: 1, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${UNITS[act.pass.uid].name}` });
-    if (cav && act.alive && isCav(act)) await woundRoll({ src, str: E.s, tgt: act, shot: 1, part: 'mount', slay: 1, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${MOUNTS[act.mount.key].naam}` });
+    await woundRoll({ src, str: E.s, tgt: act, mod: hate, night: 1, part: 'rider', slay: big ? 0 : 1, mult: big ? Math.floor(act.wMax / 2) : 0, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${nm(act)}` });
+    if (act.alive && passOn(act)) await woundRoll({ src, str: E.s, tgt: act, night: 1, part: 'pass', slay: 1, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${UNITS[act.pass.uid].name}` });
+    if (cav && act.alive && isCav(act)) await woundRoll({ src, str: E.s, tgt: act, night: 1, part: 'mount', slay: 1, noMight: !vet, natReroll: !!E.bladed, groups, label: `Wound S${E.s} → ${MOUNTS[act.mount.key].naam}` });
     if (piercing && act.alive) await flingBack(e, act, groups);
     // Area Effect: every other model within 2" suffers a Strength 5 hit and, if it survives, is knocked Prone
     if (E.area) for (const o of G.models.filter(o => o.alive && o !== act && o.on == null && !hiddenM(o) && edge(o, act) <= 2)) {
