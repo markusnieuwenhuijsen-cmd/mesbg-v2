@@ -288,7 +288,10 @@ const ambushMen = cap => [cap].concat(G.models.filter(m => m.side === cap.side &
 function ambushPlans(ms, pt) {
   const plans = ambushPieces().map(p => ambushFit(ms, ambushCands(p, ms[0].r), pt)).filter(Boolean);
   if (plans.length) return plans;
-  const L = HALF, pts = []; for (let a = -L + 4; a <= L - 4; a += 4) pts.push({ x: a, z: L }, { x: a, z: -L }, { x: L, z: a }, { x: -L, z: a });
+  const L = HALF, pts = [];
+  // Reconnoitre (Matched Play Guide p.20): whoever may arrive from any edge comes from his own
+  if (scenOf().arrive === 'edge') { const z = edgeSg(ms[0].side) * L; for (let a = -L + 6; a <= L - 6; a += 4) pts.push({ x: a, z }); return pts.map(p => ambushEdge(ms, p)).filter(Boolean); }
+  for (let a = -L + 4; a <= L - 4; a += 4) pts.push({ x: a, z: L }, { x: a, z: -L }, { x: L, z: a }, { x: -L, z: a });
   return pts.concat(pt).map(p => ambushEdge(ms, p)).filter(Boolean);
 }
 const planDist = (plan, pt) => Math.min(...plan.map(s => Math.hypot(s.x - pt.x, s.z - pt.z)));
@@ -302,7 +305,7 @@ function ambushArrive(ms, plan) {
 }
 async function mercenaryAmbush(side) {
   if (G.turn < 2) return;
-  for (const cap of G.models.filter(m => m.side === side && m.reserve && m.captain && flag(m, 'ambush'))) {
+  for (const cap of G.models.filter(m => m.side === side && m.reserve && !m.wait && m.captain && flag(m, 'ambush'))) {
     const ms = ambushMen(cap), foes = alive(other(side)), mid = foes[0] || { x: 0, z: 0 };
     if (!ambushPlans(ms, mid).length) { log(`Mercenary Ambush: there is no room for the Warband of ${nm(cap)} this turn.`, side); continue; }
     const groups = []; await intGate(cap, groups);
@@ -325,6 +328,7 @@ function clickAmbush(cap, pt) {
   const res = G.placeW.res; G.placeW = null; ambushArrive(ms, best); if (res) res();
 }
 function clickWatcher(pt) {
+  if (G.placeW.arrive) return clickArrive(pt);
   if (G.placeW.ambush) return clickAmbush(G.models[G.placeW.id], pt);
   const w = G.models[G.placeW.id], why = tentacleSpot(w, pt.x, pt.z);
   if (why) return flash(`Not there: ${why}.`);
@@ -528,7 +532,7 @@ const smaugSide = () => ['good', 'evil'].find(s => G.sides[s] && G.sides[s].key 
 async function goldSetup() {
   const ds = smaugSide(); if (!ds || G.goldDone) return;
   G.goldDone = 1;
-  const foe = other(ds), pool = alive(foe), n = Math.min(3, pool.length); if (!n) return;
+  const foe = other(ds), pool = mustered(foe), n = Math.min(3, pool.length); if (!n) return;
   let ids;
   if (isAI(foe)) ids = window.AI && AI.goldBearers ? AI.goldBearers(pool, n) : pool.slice(0, n).map(m => m.id);
   else {
@@ -572,7 +576,7 @@ function goldPickup(m, pts) {
 }
 /* Lust for Gold: when Smaug moves he must charge a model carrying gold if he can */
 function lustTargets(m) {
-  if (cried(m)) return [];
+  if (cried(m) || m.arrived === G.turn) return [];
   if (!flag(m, 'smaug') || G.sides[m.side].key !== 'DS') return [];
   return liveProps().filter(o => o.kind === 'gold' && o.carrier != null).map(o => G.models[o.carrier])
     .filter(e => e && e.alive && e.side !== m.side && !touching(m, e) && !e.ringOn && canSee(m, e) && chargeSpot(m, e));
@@ -583,7 +587,7 @@ function goldVP(vp, rows) {
   if (ds && G.goldDone) {
     const gold = (G.props || []).filter(o => o.kind === 'gold');
     if (gold.length && gold.every(o => o.reclaimed)) add(ds, 2, 'Smaug reclaimed all his gold');
-    if (gold.some(o => !o.gone && o.carrier != null && G.models[o.carrier].alive)) add(other(ds), 2, 'still carrying Smaug’s gold');
+    if (gold.some(o => !o.gone && o.carrier != null && (G.models[o.carrier].alive || G.models[o.carrier].reserve))) add(other(ds), 2, 'still carrying Smaug’s gold');
   }
   for (const s of ['good', 'evil']) if (G.sides[s].key === 'DN') { const rich = G.models.filter(m => m.side === s && m.alive && (m.gold || 0) >= 6).length; if (rich) add(s, rich, `${rich} model${rich > 1 ? 's' : ''} with 6 or more gold`); }
 }
@@ -664,14 +668,14 @@ async function longTermDeposit() {
     const mine = list.slice().sort((a, b) => far(a) - far(b));
     let o = mine[0];
     if (!isAI(s)) {
-      const where = p => `${fmt(Math.hypot(p.x, p.z))} from the centre, ${p.x < -2 ? 'left' : p.x > 2 ? 'right' : 'middle'}, ${fmt(Math.min(...ds.map(m => Math.hypot(m.x - p.x, m.z - p.z) - m.r - p.r)))} from your nearest model`;
-      const r = await ask(`<h3>“We’re making a long-term deposit”</h3><p>Choose one Objective Marker. Friendly Dwarves within range of it (3″) count as 2 models.</p><div class="btnrow col">${mine.map((p, i) => `<button ${i ? '' : 'class="seal"'} data-v="${p.id}">${p.kind === 'supply' ? 'Supplies' : 'Objective'} · ${where(p)}</button>`).join('')}</div>`, s);
+      const where = p => `${fmt(Math.hypot(p.x, p.z))} from the centre, ${p.x < -2 ? 'left' : p.x > 2 ? 'right' : 'middle'}${ds.length ? `, ${fmt(Math.min(...ds.map(m => Math.hypot(m.x - p.x, m.z - p.z) - m.r - p.r)))} from your nearest model` : ''}`;
+      const r = await ask(`<h3>“We’re making a long-term deposit”</h3><p>Choose one Objective Marker. Friendly Dwarves within range of it (${objRange()}″) count as 2 models.</p><div class="btnrow col">${mine.map((p, i) => `<button ${i ? '' : 'class="seal"'} data-v="${p.id}">${p.kind === 'supply' ? 'Supplies' : 'Objective'} · ${where(p)}</button>`).join('')}</div>`, s);
       o = mine.find(p => p.id === +r.v) || o;
     }
     sd.deposit = o.id; G.ver++; log('“We’re making a long-term deposit”: the Dwarves bury their gold at one Objective Marker. Those within range of it have Dominant (2).', s);
   }
 }
-const atDeposit = m => { const sd = G.sides[m.side]; if (sd.deposit == null || sd.key !== 'TC' || !kwHas(m, 'Dwarf')) return false; const o = (G.obj || []).find(p => p.id === sd.deposit); return !!o && Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= 3 + 1e-6; };
+const atDeposit = m => { const sd = G.sides[m.side]; if (sd.deposit == null || sd.key !== 'TC' || !kwHas(m, 'Dwarf')) return false; const o = (G.obj || []).find(p => p.id === sd.deposit); return !!o && Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= objRange() + 1e-6; };
 /* Combat Synergy (Kili and Fili): at the start of a phase, within 1" of each other, they may swap places; this is not a Move */
 async function combatSynergy(phase) {
   for (const s of ['good', 'evil']) {
@@ -994,8 +998,8 @@ async function masterCoin(m) {
 }
 /* Price of Greed: at the start of the battle the enemy names the Hero who bears the gold; his coming is a Courage Test for the Master */
 async function priceOfGreed() {
-  for (const m of alive().filter(o => flag(o, 'moneybags') && o.greedBearer == null)) {
-    const foe = other(m.side), list = alive(foe).filter(o => isHero(o) && !o.engine); if (!list.length) continue;
+  for (const m of mustered().filter(o => flag(o, 'moneybags') && o.greedBearer == null)) {
+    const foe = other(m.side), list = mustered(foe).filter(o => isHero(o) && !o.engine); if (!list.length) continue;
     let t = list.slice().sort((a, b) => S(b).mv + S(b).f - S(a).mv - S(a).f || U(b).pts - U(a).pts)[0];
     if (!isAI(foe) && list.length > 1) t = G.models[+(await ask(`<h3>Price of Greed</h3><p>Name the Hero who bears a great sum of gold. If he Moves into base contact with the ${esc(nm(m))}, the Master must pass a Courage Test or flee the battle.</p><div class="btnrow col">${list.map(o => `<button ${o === t ? 'class="seal"' : ''} data-v="${o.id}">${esc(nm(o))} · Move ${S(o).mv}″, Fight ${S(o).f}</button>`).join('')}</div>`, foe)).v] || t;
     m.greedBearer = t.id; G.ver++; log(`Price of Greed: ${nm(t)} bears a great sum of gold. The ${nm(m)} had better keep away from him.`, foe);

@@ -70,7 +70,7 @@ Object.assign(ARMY, {
     heroes: { dain: 'legend', dwarf_king: 'valour', murin: 'fortitude', drar: 'fortitude', iron_hills_captain: 'fortitude', iron_hills_ballista: 'minor' },
     warriors: ['iron_hills_warrior', 'iron_hills_goat_rider', 'iron_hills_chariot'],
     regels: [
-      ['“Ironfoot has come!”', 'In a Scenario in which you roll for your Warbands to arrive, or for the part of the board where they deploy, you may change each roll by 1. None of the Scenarios in War Table has such a roll.'],
+      ['“Ironfoot has come!”', 'In a Scenario in which you roll for your Warbands to arrive, or for the part of the board where they deploy, you may change each roll by 1. (Hold Ground and Reconnoitre.)'],
       ['Yanad Durinul', 'Friendly Infantry models re-roll natural 1s To Wound when making Strikes while in base contact with two or more other friendly Infantry models.'],
       ['Long March from the Iron Hills', 'Friendly models gain Mountain Dweller.'],
       ['“I’ve always found Thorin the more reasonable of the two...”', 'Dáin gains Master of Battle (5+).']

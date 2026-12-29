@@ -2,15 +2,15 @@
 /* ================= Turn sequence ================= */
 /* free Might and Will at the start of a turn: Mighty Hero, Staff of Power, the Lady and Lord of Lórien, the Shipwright's Power, Wise Counsel */
 function freePoints() {
-  for (const m of alive()) { if (flag(m, 'mightyHero')) m.freeM = 1; if (m.staff) m.freeW = 1; if (flag(m, 'freeWill')) m.freeW += 1; }
+  for (const m of mustered()) { if (flag(m, 'mightyHero')) m.freeM = 1; if (m.staff) m.freeW = 1; if (flag(m, 'freeWill')) m.freeW += 1; }
   // Wise Counsel: Elrond within 6" of Lindir at the start of the turn gains a free Will point
   for (const l of alive().filter(m => flag(m, 'wiseCounsel'))) for (const e of alive(l.side).filter(o => o.uid === 'elrond' && edge(o, l) <= 6)) { e.freeW += 1; log(`Wise Counsel: ${nm(e)} gains a free Will point this turn.`, e.side); }
 }
 /* The Serpent's Weapon (Raza): after deployment one enemy Hero is secretly chosen as his target; in a fight with it he has +2 Fight */
 async function serpentTarget() {
-  for (const r of alive().filter(m => flag(m, 'serpentWeapon'))) {
+  for (const r of mustered().filter(m => flag(m, 'serpentWeapon'))) {
     const sd = G.sides[r.side]; if (sd.razaT != null) continue;
-    const hs = alive(other(r.side)).filter(o => isHero(o) && !hiddenM(o)); if (!hs.length) continue;
+    const hs = mustered(other(r.side)).filter(o => isHero(o) && !hiddenM(o)); if (!hs.length) continue;
     let t;
     if (isAI(r.side)) t = hs.find(o => o.general) || hs.sort((a, b) => TIERS[b.tier || 'minor'].rank - TIERS[a.tier || 'minor'].rank)[0];
     else { const q = await ask(`<h3>${esc(nm(r))}: The Serpent’s Weapon</h3><p>Secretly choose one enemy Hero as his target. In any fight with it he has +2 Fight.</p><div class="btnrow col">${hs.map(o => `<button data-v="${o.id}">${esc(nm(o))}</button>`).join('')}</div>`, r.side); t = G.models[+q.v] || hs[0]; }
@@ -72,7 +72,7 @@ async function newTurn() {
     const use = isAI(m.side) ? !!window.AI && AI.palantir() : (await ask(`<h3>The eyes of the White Tower</h3><p>Once per game Denethor may automatically win the roll for Priority.${auto ? ' Saruman has used the Palantír this turn: the dice then decide, and both are spent.' : ''}</p><div class="btnrow"><button class="seal" data-v="y">Use it</button><button data-v="n">Keep it</button></div>`, m.side)).v === 'y';
     if (use) { G.sides[m.side].eyes = 1; auto = auto ? null : m.side; log('“Do you think the eyes of the White Tower are blind?” Denethor looks into the Palantír.', m.side); }
   }
-  if (G.turn === 1) for (const s of ['good', 'evil']) { const el = alive(s).find(m => flag(m, 'foresight')); if (el) { await rollGate(null, s, 'Foresight of the Eldar', { text: `${nm(el)} rolls for his Foresight points` }); G.sides[s].foresight = d6(); log(`Foresight of the Eldar: ${nm(el)} has ${G.sides[s].foresight} Foresight point${G.sides[s].foresight > 1 ? 's' : ''} to spend on Priority rolls.`, s); } }
+  if (G.turn === 1) for (const s of ['good', 'evil']) { const el = mustered(s).find(m => flag(m, 'foresight')); if (el) { await rollGate(null, s, 'Foresight of the Eldar', { text: `${nm(el)} rolls for his Foresight points` }); G.sides[s].foresight = d6(); log(`Foresight of the Eldar: ${nm(el)} has ${G.sides[s].foresight} Foresight point${G.sides[s].foresight > 1 ? 's' : ''} to spend on Priority rolls.`, s); } }
   let winner, rolled = null;
   if (!auto) await rollGate(null, 'any', `Priority – turn ${G.turn}`, { text: 'Both sides roll a D6; the highest chooses who acts first' });
   for (;;) {
@@ -87,7 +87,8 @@ async function newTurn() {
     if (G.turn > 1) { winner = other(G.chooser); tray(`Turn ${G.turn} · priority`, [{ label: 'Good', side: 'good', dice: [g] }, { label: 'Evil', side: 'evil', dice: [e] }, { label: 'Tie: the other player chooses', side: 'n', dice: [], ok: true, res: SIDE[winner].naam }]); break; }
   }
   G.chooser = winner; G.prioWho = winner;
-  if (isAI(winner)) { G.priority = window.AI ? AI.choosePriority(winner) : winner; }
+  if (G.turn === 1 && G.scen === 'lead_from_the_front') G.priority = winner;   // Matched Play Guide p.38: the highest roll simply has Priority
+  else if (isAI(winner)) { G.priority = window.AI ? AI.choosePriority(winner) : winner; }
   else {
     const r = await ask(`<h3>Priority – turn ${G.turn}</h3>${rolled ? versusHTML(...rolled) : ''}<p><b>${SIDE[winner].naam}</b> chooses who has Priority this turn.</p>
       <div class="btnrow"><button class="seal" data-v="${winner}">${SIDE[winner].naam} takes Priority</button><button data-v="${other(winner)}">Give it to ${SIDE[other(winner)].naam}</button></div>`, winner);
@@ -143,8 +144,8 @@ async function foresight(g, e) {
   return out;
 }
 function brokenNow(s) {
-  if (isDM(s)) { const b = balrogOf(s); if (b) { if (!b.alive) return true; if (b.w >= 6) return false; } }
-  if (frodoArmy(s) && frodoAlive(s)) return false;   // You have my sword: never Broken while Frodo lives
+  if (isDM(s)) { const b = balrogOf(s); if (b) { if (!b.alive && !b.reserve) return true; if (b.w >= 6) return false; } }
+  if (frodoArmy(s) && frodoLives(s)) return false;   // You have my sword: never Broken while Frodo lives
   // "You do not know pain, you do not know fear" (breakAt in the ARMY entry): the army breaks at 66% instead of 50%
   return casualties(s) > G.sides[s].start * ((ARMY[G.sides[s].key] || {}).breakAt || .5);
 }
@@ -152,8 +153,9 @@ function brokenNow(s) {
 const hobbitNear = m => !!(G && G.models && G.models.some(o => o !== m && o.alive && o.side === m.side && frodoArmy(o.side) && U(o).kw.includes('Hobbit') && edge(o, m) <= 3));
 const frodoArmy = s => ['FP', 'BF'].includes(G.sides[s].key);   // the armies with "You have my sword"
 const frodoAlive = s => !!(G && G.models && G.models.some(o => o.alive && o.uid === 'frodo' && o.side === s));
+const frodoLives = s => G.models.some(o => (o.alive || o.reserve) && o.uid === 'frodo' && o.side === s);   // also while he is still to arrive, or has escaped
 function unbrokenWhy(s) {
-  if (frodoArmy(s) && !G.sides[s].broken && frodoAlive(s) && casualties(s) > G.sides[s].start * .5) return 'The Fellowship is not Broken while Frodo lives: "You have my sword".';
+  if (frodoArmy(s) && !G.sides[s].broken && frodoLives(s) && casualties(s) > G.sides[s].start * .5) return 'The Fellowship is not Broken while Frodo lives: "You have my sword".';
   if (G.sides[s].broken || brokenNow(s) || !isDM(s)) return '';
   const b = balrogOf(s); if (!b || !b.alive || b.w < 6) return '';
   if (casualties(s) <= G.sides[s].start * .5) return '';

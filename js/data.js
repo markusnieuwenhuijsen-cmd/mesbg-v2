@@ -45,15 +45,20 @@ LISTS.forEach(l => { l.id = l.name.toLowerCase().normalize('NFD').replace(/[^a-z
 const OPEN_LISTS = { men_of_the_west: 'MOTW', army_of_the_white_hand: 'WH', lothlo_rien: 'LL', depths_of_moria: 'DM', the_last_alliance: 'LA', rivendell: 'RIV', lindon: 'LIN', moria: 'MO', dragons_of_the_north: 'DN', desolator_of_the_north: 'DS', lurtz_s_scouts: 'LS', uglu_k_s_scouts: 'US', the_beornings: 'BE', kingdom_of_rohan: 'KR', minas_tirith: 'MT', the_fellowship: 'FP', army_of_gundabad: 'GUN', the_eagles: 'EG', nu_menor: 'NUM', fords_of_isen: 'FI', riders_of_e_omer: 'RE', riders_of_the_oden: 'RT', road_to_helm_s_deep: 'RH', ride_out: 'RO', breaking_of_the_fellowship: 'BF', radagast_s_alliance: 'RA', fields_of_celebrant: 'FC', the_grief_of_e_omer: 'GE', army_of_thro_r: 'AT' };
 // The Watcher's water rules wait until the table has water features
 
-/* Scenarios: To the Death! is playable, the rest will follow. */
+/* Scenarios: those with open: true are playable, the rest will follow. */
 const SCENARIOS = [
   { id: 'to_the_death', name: 'To the Death!', open: true, zone: 12, about: 'Crush the foe and slay the enemy leader.' },
   { id: 'domination', name: 'Domination', open: true, zone: 24, about: 'Hold five objectives: 1, 2 or 3 points each for having more, twice as many or the only models within 3″.' },
   { id: 'destroy_supplies', name: 'Destroy the Supplies', open: true, zone: 12, about: 'Each army guards three Supply Markers. Stand against an enemy marker in the End Phase, without fighting, shooting or casting, to burn it.' },
-  ...['Hold Ground','Reconnoitre','Fog of War','Capture & Control','Breakthrough',
-      'Stake a Claim','Lords of Battle','Contest of Champions','Heirloom of Ages Past','Sites of Power',
+  /* arrive: the armies come on during the battle (Matched Play Guide p.12 and p.20). range: how near an objective a model has to be.
+     randomEnd: once an army is Broken a D6 decides each turn. timeOfHeroes: A Time of Heroes (p.13) */
+  { id: 'hold_ground', name: 'Hold Ground', open: true, zone: 12, arrive: 'maelstrom', range: 6, randomEnd: 1, about: 'Maelstrom of Battle: nobody starts on the table, and a roll for each Warband says when and on which edge it arrives. Have more models within 6″ of the centre: 4 points, 8 for twice as many, 12 for three times as many or the only ones. Once an army is Broken, the battle may end on any turn.' },
+  { id: 'reconnoitre', name: 'Reconnoitre', open: true, zone: 12, arrive: 'edge', about: 'Both armies arrive from their own edge and try to leave by the enemy’s. More models escaped than the enemy: 4 points, 8 for twice as many (at least two), 12 for three times as many (at least three), and 1 for each Hero, up to 3.' },
+  { id: 'lead_from_the_front', name: 'Lead from the Front', open: true, zone: 12, timeOfHeroes: 1, about: 'Only Heroes hold the three objectives: 4 points for each with your Hero and no enemy Hero within 3″, 2 if both sides have one there and yours is of a higher Heroic Tier. A Hero in a fight where an enemy Hero falls regains a spent Might point.' },
+  ...['Fog of War','Capture & Control','Breakthrough',
+      'Stake a Claim','Lords of Battle','Assassination','Contest of Champions','Heirloom of Ages Past','Sites of Power',
       'Command the Battlefield','Retrieval','Seize the Prizes','Treasure Hoard','Storm the Camp','Divide & Conquer',
-      'Escort the Wounded','Clash by Moonlight'].map(n => ({ id: n, name: n, open: false }))
+      'Escort the Wounded','Clash by Moonlight','Convergence'].map(n => ({ id: n, name: n, open: false }))
 ];
 
 const TIERS = {
@@ -1101,7 +1106,7 @@ const ARMY = {
     warriors: ['uruk_scout', 'orc_w'],
     regels: [
       ['“Their pace has quickened”', 'Friendly Uruk-hai models have a Move of 8" and the Woodland Creature special rule.'],
-      ['“Get a fire going”', 'Once per game, in a scenario with Objective Markers (here: Domination), Uglúk may choose an Objective Marker in base contact during his Move. While he is alive and on the battlefield, friendly models within range of it gain Dominant (2).'],
+      ['“Get a fire going”', 'Once per game, in a scenario with Objective Markers, Uglúk may choose an Objective Marker in base contact during his Move. While he is alive and on the battlefield, friendly models within range of it gain Dominant (2).'],
       ['Animosity', 'Friendly Orc models gain +1 To Wound in their Strikes if a friendly Uruk-hai model is Engaged in the same fight, and friendly Uruk-hai gain +1 To Wound if a friendly Orc model is Engaged in the same fight.'],
       ['Composition', 'The army must include Uglúk, who is always its General. Orc Warriors may only join the warband of an Orc Hero, Uruk-hai Warriors only that of an Uruk-hai Hero.']
     ]
@@ -1327,7 +1332,7 @@ const RULE_TEXT = {
   'Throw Stones (12", S8)': ['If it did not move it may throw a boulder (12", S8).', 1],
   'War drum (Isengard)': ['A free Heroic March every Move Phase: At the Double for Isengard models within 12".', 1],
   'War drum (Uruk-hai)': ['A free Heroic March every Move Phase, without Might: At the Double reaches 12" and only Uruk-hai models benefit. He leads no warband of his own.', 1],
-  'Find the Halflings': ['In scenarios with Maelstrom of Battle, Lurtz chooses where his warband arrives (no scenario on this table uses Maelstrom of Battle yet).', 1],
+  'Find the Halflings': ['In scenarios with Maelstrom of Battle (Hold Ground) his Warband does not roll to arrive: Lurtz chooses the result.', 1],
   'Shield Throw': ['If he carries a shield: once per game he may throw it (6", S4, the To Hit roll may be re-rolled); a model on a 25mm base that is hit is knocked Prone. He keeps the +1 Defence of the shield afterwards.', 1],
   'Head Taker': ['While his army is Broken, at the start of his Activation he may slay a friendly Warrior within 2" instead of taking his Courage Test: he passes it, and his Stand Fast! reaches 12" and holds Heroes and Warriors alike.', 1],
   '“Looks like meat’s back on the menu, boys!”': ['At the start of his Activation Uglúk may slay a friendly Orc Warrior within 2": friendly Uruk-hai within 6" become Fearless and gain +1 To Wound in their Strikes until the end of the turn. In a turn his army is Broken this also counts as Head Taker.', 1],
@@ -1393,7 +1398,7 @@ const STATUS = {
     'Pairing off fights, spear support, banners, two-handed and hand-and-a-half weapons, Shielding, Elven weapons, Shieldwall, Trapped and Prone models.',
     'Cavalry: Mount values, Extra Attack and Knock to the Ground after charging (Rules Manual p.73), rider or Mount hits, Thrown Rider, Dismounting. Throwing weapons during a charge.',
     'Monsters: Monstrous Charge and the Brutal Power Attacks Rend, Barge and Hurl. Large Target, free Strikes at the supporters of a slain model. Broken armies, Stand Fast, Last Stand, war horns.',
-    'Scenarios To the Death!, Domination and Destroy the Supplies with Victory Points, Dominant (X) and The Final Stand.',
+    'Scenarios To the Death!, Domination, Destroy the Supplies, Hold Ground, Reconnoitre and Lead from the Front with Victory Points, Dominant (X) and The Final Stand.',
     'Invisible models walk through others, the enemy player steers a Ringbearer under Sauron’s Will, and Gríma can hide in the enemy army.',
     'NPC opponent that learns from every game and from training against itself.',
     'All heroes and warriors of Men of the West and the Army of the White Hand, Legacy models included, checked against Tabletop Admiral (game data 2026.12.10): Dol Amroth, Elladan and Elrohir, Beregond, the Dunlendings, Vraskû, the Shamans, Feral Uruk-hai and the Isengard Troll.',
@@ -1408,6 +1413,6 @@ const STATUS = {
   ],
   later: [
     'Unbreakable Bond forcing a charge, choosing whom a Bodyguard protects.',
-    'Hold Ground, Reconnoitre, Fog of War, the other scenarios and army lists.'
+    'Fog of War, the other scenarios and army lists.'
   ]
 };

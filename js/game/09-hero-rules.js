@@ -695,7 +695,7 @@ async function doMove(m, x, z, forAI, quiet) {
   if (!await beginActivation(m)) return;
   const run = await obstacleTests(m, p.pts), pts = run.pts, stop = run.stop, was = m.st.walked || 0;
   const last = pts[pts.length - 1], carry = carrying(m);
-  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: !stop && !m.st.jumped && !m.st.walked, grp: undoGrp });
+  undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: !stop && !m.st.jumped && (!m.st.walked || !!m.st.entered), grp: undoGrp });
   m.rot = Math.atan2(last[0] - pts[pts.length - 2][0], last[1] - pts[pts.length - 2][1]);
   m.x = last[0]; m.z = last[1]; m.st.moved = was + pathCost(m, pts) || .001; G.ver++;
   if (carry) undo[undo.length - 1].drum = carryDrum(m);
@@ -848,7 +848,7 @@ async function doCharge(m, e, forAI, pref) {
   if (m.prone) return flash(`${nm(m)} is Prone and cannot charge.`);
   if (m.on != null && !(await rappelDown(m, e.x, e.z))) return;   // Rappelling Lines: climb down, then charge
   if (cried(m)) return flash(`Piercing Cry: ${nm(m)} cannot charge this turn.`);
-  if (m.arrived === G.turn) return flash(`${nm(m)} has just risen From the Deep and cannot charge this turn.`);
+  if (m.arrived === G.turn) return flash(`${nm(m)} has just arrived and cannot charge this turn.`);
   if (m.st.atDouble != null && m.st.atDouble !== m.id && flag(m, 'cunningMind') && !m.st.act) { m.st.atDouble = null; log(`Cunning Mind: ${nm(m)} ignores the Heroic March and acts as normal.`, m.side); }
   if (noMarchCharge(m)) return flash('No charging while At the Double.');
   const mc = mustCharge(m);
@@ -1005,7 +1005,7 @@ async function issueChallenge(m, only) {
 }
 /* an accepted Challenge: when either Hero Activates he must charge the other if he can */
 function mustCharge(m) {
-  if (cried(m)) return null;
+  if (cried(m) || m.arrived === G.turn) return null;
   if (!G.chal || m.st.ringDrag) return null;
   const c = G.chal.find(c => c.acc && chalLive(c) && (c.by === m.id || c.tgt === m.id)); if (!c) return null;
   const f = G.models[c.by === m.id ? c.tgt : c.by];

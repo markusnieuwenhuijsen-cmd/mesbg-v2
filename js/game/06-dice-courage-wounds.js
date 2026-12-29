@@ -507,6 +507,7 @@ async function wound(t, part, src, groups, opt = {}) {
     if (src && src.alive && t.general && flag(src, 'herald')) src.heraldWon = 1;   // Herald of Victory: a 6" banner from now on
     goldDeath(t, src);
     livingLore(t, src);
+    await timeOfHeroes(t, src);
     if (src) t.slayer = src.id;   // Unbreakable Bond: the model that slew him is noted
     if (src && src.uid === 'bolg' && src.side !== t.side && G.phase === 'fight') src.deathN = (src.deathN || 0) + 1;   // The Bringer of Death: Bolg counts the enemies he kills in Combat
     kill(t);

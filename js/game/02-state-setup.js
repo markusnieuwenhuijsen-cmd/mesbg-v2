@@ -26,6 +26,8 @@ const U = m => m.ux && m.ux.length ? unitWith(m.uid, m.ux) : UNITS[m.uid];
 window.WT_U = U;   // the upgraded profile of a model, for the figures (models.js)
 const alive = s => G.models.filter(m => m.alive && (!s || m.side === s));
 /* models still in the fight, counting the Watcher waiting below */
+/* models on the table, and those of Warbands that are still to arrive (Hold Ground, Reconnoitre): for what happens before the first turn */
+const mustered = s => G.models.filter(m => (m.alive || m.wait) && (!s || m.side === s));
 const standing = s => G.models.filter(m => armySide(m) === s && !m.engine && (m.alive || m.reserve)).length;
 /* models that are, or can still come, on the table: one that left with the treasure (Spoils of War) is no casualty, but it does not come back */
 const fielded = s => G.models.some(m => armySide(m) === s && !m.engine && (m.alive || (m.reserve && !m.leftWith)));
