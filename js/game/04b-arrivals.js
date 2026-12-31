@@ -233,6 +233,13 @@ const NEWVP = {
   },
   lead_from_the_front(s, e, add) { G.obj.forEach((o, i) => { const n = leadPoints(o, s); add(n, `objective ${i ? i + 1 : '1 (centre)'}: ${n === 4 ? 'our Heroes alone' : 'our Hero is of a higher tier'}`); }); }
 };
+/* No quarter was asked... (The Easterlings): once per game, when the dice would end the battle before they wish it, it is re-rolled */
+async function noQuarter(s, r) {
+  const sd = G.sides[s]; if (sd.key !== 'EAS' || sd.noQuarter) return false;
+  const { vp } = scoreVP(), go = isAI(s) ? vp[s] <= vp[other(s)] : (await ask(`<h3>No quarter was asked...</h3><p>The dice shows a <b>${r}</b>, so the battle would end now with ${vp[s]} Victory Points for you and ${vp[other(s)]} for the enemy. Once per game you may have this dice re-rolled.</p><div class="btnrow"><button class="seal" data-v="y">Re-roll the dice</button><button data-v="n">Let the battle end</button></div>`, s)).v === 'y';
+  if (go) { sd.noQuarter = 1; log(`No quarter was asked...: the Easterlings have the ${r} re-rolled.`, s); }
+  return go;
+}
 /* the End Phase: is the battle over? */
 async function battleEnds() {
   const sides = ['good', 'evil'];
@@ -240,7 +247,8 @@ async function battleEnds() {
   if (scenOf().randomEnd) {
     if (!sides.some(s => G.sides[s].broken || brokenNow(s))) return false;
     await rollGate(null, 'any', 'Does the battle end?', { text: 'An army is Broken: on a 1 or 2 the battle ends', shared: 1 });
-    const r = d6(), end = r <= 2; tray(`End of turn ${G.turn}`, [{ label: 'An army is Broken: 1-2 the battle ends', side: 'n', dice: [r], ok: end, res: end ? 'it ends' : 'it goes on' }]);
+    let r = d6(); if (r <= 2) for (const s of sides) if (r <= 2 && await noQuarter(s, r)) r = d6();
+    const end = r <= 2; tray(`End of turn ${G.turn}`, [{ label: 'An army is Broken: 1-2 the battle ends', side: 'n', dice: [r], ok: end, res: end ? 'it ends' : 'it goes on' }]);
     log(`An army is Broken: a ${r}, the battle ${end ? 'ends' : 'goes on'}.`); return end;
   }
   if (sides.some(s => standing(s) <= G.sides[s].start * .25)) return true;

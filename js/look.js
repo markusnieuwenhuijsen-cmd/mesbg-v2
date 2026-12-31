@@ -86,6 +86,7 @@ const ARMY_LOOK = {
   CU: { c: '#8a8f5a', e: 'spider', g: 'Mordor' },
   BD: { c: '#d0622c', e: 'eye', g: 'Mordor' },
   AOG: { c: '#9a5b4a', e: 'swords', g: 'Mordor' },
+  EAS: { c: '#b0892f', e: 'serpent', g: 'Harad and Umbar' },
   HAR: { c: '#c79a3c', e: 'tusks', g: 'Harad and Umbar' },
   COR: { c: '#7a6a9a', e: 'serpent', g: 'Harad and Umbar' }
 };

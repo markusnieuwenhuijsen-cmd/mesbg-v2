@@ -112,6 +112,8 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'burly' && m.gear.burly ? 1   // Hearthguard (Khazad-dûm)
   : f === 'fearless' && m.uid === 'dwarf_king' && factionOf(m) === 'Iron Hills' ? 1   // Dwarven Lords
   : f === 'ancientEnemies' && m.uid === 'dwarf_king' && factionOf(m) === 'Erebor' ? 'Orc'   // Dwarven Lords
+  : f === 'fearless' && armyOf(m) === 'EAS' && isHero(m) && kwHas(m, 'Easterling') && (G.sides[other(m.side)].broken || brokenNow(other(m.side))) ? 1   // Press the advantage (The Easterlings)
+  : f === 'ancientEnemies' && armyOf(m) === 'EAS' ? 'Gondor'   // Raze the White City (The Easterlings)
   : f === 'resistMagic' && m.on != null && G.models[m.on] && sigilsOn(G.models[m.on]) ? 1 : undefined);
 const ROYAL_BLOOD = ['dain_king', 'thorin3', 'brand', 'bard2'];
 const eaglesComing = m => ['EG', 'RA'].includes(armyOf(m));   // the armies with "The Eagles are Coming!"
@@ -172,6 +174,7 @@ const orcTime = w => kwHas(w, 'Mordor Orc') && G.sides[w.side] && G.sides[w.side
 const warCry = w => armyOf(w) === 'DUN' && kwHas(w, 'Dunland') && G.sides[w.side].warCry === G.turn && alive(w.side).some(t => flag(t, 'warCry') && !hiddenM(t) && edge(t, w) <= flag(t, 'warCry')) ? 1 : 0;
 function S(m) {
   const u = U(m); let [mv, f, sh, s, d, a, w, c, i] = u.stats;
+  if (m.slowed) { f = Math.max(1, f - 1); a = Math.min(a, Math.max(1, a - 1)); }   // Slow-acting Venom (War Drake of Rhûn)
   if (armyOf(m) === 'AR') { if (m.uid === 'legolas_mw') { f = 7; a = 3; } if (m.uid === 'kili_ch' || m.uid === 'fili_ch') a = 3; }   // Heroes of Mirkwood, The Line of Durin (Assault on Ravenhill)
   if (kiliLost(m)) { s = 5; d = 4; }   // Vengeful Fury (Tauriel)
   if (m.fx && m.fx.smoked) f = Math.ceil(f / 2);   // Smoke Bombs: Fight halved until the End Phase (rounded up, as for the invisible halving in topF)

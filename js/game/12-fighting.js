@@ -526,6 +526,8 @@ function closeDuel() {
 /* Sense of impending doom (Mouth of Sauron): enemy models within 6″ cannot re-roll a 1 as part of a Duel Roll */
 const doomOn = m => alive(other(m.side)).some(e => flag(e, 'impendingDoom') && edge(e, m) <= 6);
 const doomStop = d => d.v === 1 && doomOn(G.models[d.mid]);
+/* Ancient Enemies (X): natural 1s To Wound in Strikes against them are re-rolled */
+const ancientFoe = (w, t) => [].concat(flag(w, 'ancientEnemies') || []).some(k => kwHas(t, k));
 async function resolveDuel() {
   const D = G.duel, f = D.f, groups = [];
   const ms = side => f[side].map(i => G.models[i]).filter(m => m.alive);
@@ -800,6 +802,7 @@ async function resolveDuel() {
   // over a Barrier: an In The Way Test for every Strike of the attacker and of those who support him
   const pastBarrier = async (w, t) => {
     if (!held || w.side !== B.a.side) return true;
+    if (flag(w, 'supremeAgility')) return true;
     await rollGate(groups, w.side, 'Strikes', { text: 'Over the Barrier: each Strike must first get past it', need: 4 });
     let r = d6(); if (r < 4) r = await askMight(w, r, 4, 'In The Way Test');
     groups.push({ label: `In The Way: ${nm(w)} → ${nm(t)} (4+)`, side: w.side, dice: [r], ok: r >= 4, res: r >= 4 ? 'past the barrier' : 'hits the barrier' });
@@ -876,7 +879,7 @@ async function resolveDuel() {
         if (flag(w, 'backstab') && trapped.has(t.id)) m2++;
         if (w.st.mindless) m2++;   // Mindless Killers: +1 To Wound with Strikes, and failed rolls are re-rolled
         if (hordesOfMordor(w, f, win) || ruthlessSavagery(w, f, win)) m2++;
-        const vsMount = part === 'mount', ancient = [].concat(flag(w, 'ancientEnemies') || []).some(k => kwHas(t, k));   // a flag may name one race or several (Ancient Enemies (Dwarf)(Elf))
+        const vsMount = part === 'mount', ancient = ancientFoe(w, t);   // a flag may name one race or several (Ancient Enemies (Dwarf)(Elf))
         if (vsMount && w.gear.pike && t.st.charged) m2++;   // Pike (p.79): +1 To Wound against the Mount of a Cavalry model that Charged
         // Captain of the Citadel Guard (Irolas, Minas Tirith): friendly Citadel Guard within 3" of Irolas get +1 To Wound in Strikes
         if (w.uid === 'citadel_guard' && alive(w.side).some(o => o.uid === 'irolas' && edge(o, w) <= 3 + 1e-6)) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Captain of the Citadel Guard'))) groups.push({ label: `Captain of the Citadel Guard: Irolas is near, +1 To Wound`, side: w.side, dice: [] }); }
@@ -911,7 +914,7 @@ async function resolveDuel() {
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || strikable(sl).sort((a, b) => a.w - b.w)[0]; if (!t) break;
     if (!await pastBarrier(s, t)) continue;
     const nT = trapped.has(t.id) ? 2 : 1;   // Rules Manual p.51: a Trapped model takes two To Wound rolls per Strike, the Supporting spear's single Strike included
-    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + warCry(s) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + (ruthlessSavagery(s, f, win) ? 1 : 0) + foeSpearMod(s, t, f) + wallOfSteel(s), natReroll: !!s.gear.lorienGuard || ruthlessAssault(s, t, trapped) || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneVs(s, t), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
+    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + warCry(s) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + (ruthlessSavagery(s, f, win) ? 1 : 0) + foeSpearMod(s, t, f) + wallOfSteel(s), natReroll: ancientFoe(s, t) || !!s.gear.lorienGuard || ruthlessAssault(s, t, trapped) || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneVs(s, t), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
   }
   // pushed over the edge of a drop (Rules Manual p.33-34): the Strikes came first, now the model falls (p.17)
   for (const { l, sp } of falls) {

@@ -226,6 +226,7 @@ function courageBonus(m, why) {
   if (alive(other(side)).some(o => o.hornBlown === G.turn && edge(o, m) <= 24)) bonus--;   // Horn of the Hammerhand (Erkenbrand)
   if (side === 'evil' && G.sides.evil.key === 'WH' && sarumanSees(m)) bonus++;
   if (armyOf(m) === 'GD' && kwHas(m, 'Dale') && alive(side).some(o => o.uid === 'girion' && o !== m && !hiddenM(o) && canSee(m, o))) bonus++;   // Girion's Last Stand (Garrison of Dale)
+  if (armyOf(m) === 'EAS' && kwHas(m, 'Easterling') && (G.sides[side].broken || brokenNow(side))) bonus++;   // No quarter was asked... (The Easterlings)
   if (armyOf(m) === 'BD' && kwHas(m, 'Orc') && alive(side).some(o => o.uid === 'dark_lord_sauron' && !hiddenM(o))) bonus++;   // Victory is at hand (Barad-dûr)
   if (G.sides[side].key === 'RIV') bonus++; // Protection of Imladris
   if (why === 'terror' && flag(m, 'steely')) bonus += 2;   // Steely Nerve (Watchers of Kârna)
@@ -405,6 +406,7 @@ async function woundRoll(o) {
   if (ok && o.cleave && a.nat === 6 && tgt.alive) { o.groups.push({ label: 'Cleaving Blow: a natural 6 – a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups); }
   if (ok && o.bane && part === 'rider' && tgt.alive) { const n = d3(); o.groups.push({ label: `${o.bane === true ? U(o.src).flags.bane : o.bane}bane: ${n} Wound${n > 1 ? 's' : ''} in all`, side: o.src.side, dice: [n] }); for (let k = 1; k < n && tgt.alive; k++) await wound(tgt, part, o.src, o.groups); }
   if (ok && o.strike && o.src && flag(o.src, 'venom') && tgt.alive) (o.src.st.venom = o.src.st.venom || []).push(tgt.id);
+  if (ok && o.strike && o.src && flag(o.src, 'slowVenom') && part === 'rider' && tgt.alive && tgt.w < before && !tgt.slowed) { tgt.slowed = 1; G.ver++; log(`Slow-acting Venom: ${nm(tgt)} has 1 Fight and 1 Attack less for the rest of the battle.`, o.src.side); }
   if (ok && o.trollSpear && a.nat === 6 && tgt.alive) { o.groups.push({ label: 'Troll spear: a natural 6 – a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups); }
   if (o.guthwine && a.nat === 6 && !o.extra && tgt.alive) await woundRoll(Object.assign({}, o, { extra: 1, part: part === 'mount' && !tgt.mount ? 'rider' : part, label: o.label + ' (Gúthwinë)' }));
   return ok;
