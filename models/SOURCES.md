@@ -23,7 +23,7 @@ Each file: the sculpt's JPEG texture restored byte for byte (hash checked by too
 | moria_durburz.glb | Durbûrz, Goblin-King | Durburz_Goblin-King_of_Moria__1a0d15cc.glb | 1a0d15cc |
 | moria_druzhag.glb | Drúzhag, The Beastcaller | Druzhag_The_Beastcaller__37ef42ef.glb | 37ef42ef |
 | moria_groblog.glb | Gróblog | Groblog__f1ea021c.glb | f1ea021c |
-| (not linked) | Ashrak: the only pack model (Ashrak__bae08092.glb) reads as a heap of rock and bone at close range; left out until a better model is found. Ashrak stays code-built. | Ashrak__bae08092.glb | bae08092 |
+| moria_ashrak.glb | Ashrak (25 mm) | Ashrak__bae08092.glb | bae08092 |
 | moria_dweller.glb | Dweller in the Dark (60 mm) | Dweller_in_the_Dark__d18ea808.glb | d18ea808 |
 | moria_prowler.glb | Moria Goblin Prowler | Moria_Goblin_Prowler__b7b6acac.glb | b7b6acac |
 | moria_cave_troll.glb | Cave Troll, hand-and-a-half weapon (50 mm) | Cave_Troll_Hand-and-a-half_weapon__548f9d70.glb | 548f9d70 |
@@ -267,6 +267,8 @@ The cavalry that was on a 25 mm base (and so drawn 1.6 times too large) was fixe
 
 Files that serve more than one unit or option: lom_royal_mumak.glb for both Mûmaks (the pack's other Mûmak is the same sculpt with a spoiled texture, removed),
 lom_siege_veteran.glb for both Siege Veterans, age/mordor_warg_archer.glb for every weapon of the Mordor Warg Rider, wh/wildman_sword.glb for every Wild Man except the bowman.
-Still built in code because the pack has no fitting model: The Tainted (on foot and on his horse), the Isengard Orc Shaman on foot, the Haradrim Commander, the Mahud Beastmaster Chieftain, the Mûmak War Leader and Ashrak.
+Still built in code because the pack has no fitting model: The Tainted (on foot and on his horse; the pack has only his Fell Beast), the Isengard Orc Shaman on foot and the Haradrim Commander.
+
+The Commanders of the Mûmakil (25 mm): lom_mahud_beastmaster.glb is Mahud_Beastmaster_Chieftain__4e1dcaba (MESBG_Cleaned), turned 180. lom_mumak_war_leader.glb is the rider of Mumak_Warleader__ad95e360 (LOTR_Evil), taken off his Mûmak and given a base of his own, turned -90.
 
 Leftover pieces of the pack's own brown base stuck out beside or through the grass on 25 files. They are no longer drawn (their triangles were made empty; textures and vertices are unchanged): age/catapult_troll, age/great_beast, age/mordor_cap_sword, age/muzgur, age/orc_commander, age/razgush, age/war_catapult, age/zagdush, cave_drake, lom_black_dragon, lom_black_dragon_banner, lom_gothmog_warg, lom_kataphrakt_captain, lom_raider_banner, lom_royal_mumak, mm_orc_captain, mm_witchking_horse, moria_cave_troll, moria_groblog, smaug, wh/chieftain_hero, wh/dun_war_banner, wh/grima_hero, wh/saruman_hero, wh/wildman_archer.

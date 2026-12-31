@@ -6,10 +6,9 @@ const vm = require('vm');
 const { test, expect, openApp, startSmall, SMALL } = require('./helpers');
 test.setTimeout(600000);
 
-// code-built on purpose, see models/SOURCES.md: Ashrak (heap of rock, left out)
-const ALLOWED = ['ashrak sword',
+const ALLOWED = [
   // no fitting model among the sculpts. Take a unit out when it gets its model.
-  'mumak_leader spear', 'orc_shaman spear', 'tainted sword', 'war_mumak spear', 'war_mumak sword'
+  'orc_shaman spear', 'tainted sword', 'war_mumak spear'
 ];
 const ROOT = path.join(__dirname, '..');
 
