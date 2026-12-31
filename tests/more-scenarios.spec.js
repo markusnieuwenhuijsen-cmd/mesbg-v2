@@ -215,7 +215,7 @@ test.describe('Storm the Camp', () => {
 });
 
 test.describe('the computer opponent', () => {
-  const level = page => page.evaluate(() => { AI.setLevel('sauron'); });
+  const level = page => page.evaluate(() => { AI.setLevel('morgoth'); });   // no noise, and none of its men dawdles
   test('Seize the Prizes: it sends Infantry to the Artefacts, and a bearer runs for the edge and charges nobody', async ({ app }) => {
     const { page, errors } = app; await small(page, 'seize_prizes'); await level(page);
     for (let i = 0; i < 4; i++) await put(page, { side: 'good', uid: 'w_mt', n: i }, -9 + 6 * i, 8); await put(page, { side: 'good', uid: 'cap_mt' }, 0, 12);
