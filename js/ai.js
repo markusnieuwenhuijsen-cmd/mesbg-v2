@@ -36,7 +36,7 @@ const span = k => GENES[k].max - GENES[k].min;
    objectives; might: weighs Might points and Heroic Actions;
    line: keeps out of reach or shoulder to shoulder; order: picks the order of the Combats; drill: plays with the temperament found in practice games (DRILLED) */
 const LEVELS = {
-  orc: { name: 'Orc', tag: 'easy', about: 'charges what it sees and forgets the objectives', noise: .45, explore: 1.6, cands: .6 },
+  orc: { name: 'Orc', tag: 'easy', about: 'charges what it sees and forgets the objectives', noise: 1.5, explore: 1.6, cands: .6, slack: .35, rash: 1, heed: .25 },
   nazgul: { name: 'Nazgûl', tag: 'medium', about: 'picks its fights, but makes mistakes', noise: .12, explore: 1, cands: 1 },
   sauron: { name: 'Sauron', tag: 'hard', about: 'plans for the objectives and wastes little', noise: .3, explore: .5, cands: 1, combat: 1, goals: 1, plan: 1, might: 1, line: 1, order: 1 },
   morgoth: { name: 'Morgoth', tag: 'nightmare', about: 'weighs everything and shows no mercy', noise: 0, explore: .3, cands: 1.4, combat: 1, goals: 1, plan: 1, might: 1, line: 1, order: 1, drill: 1 }
@@ -73,8 +73,9 @@ async function save() {
   saving = false; if (saveAgain) { saveAgain = false; save(); }
 }
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-/* the temperament that won most in thousands of practice games of the NPC against itself */
-const DRILLED = {};
+/* the temperament that came out of 614 practice games of the NPC against itself (every weight a little up or down in each pair), checked in 200 fresh ones:
+   52% ±3 against the defaults, 68% ±6 in Reconnoitre */
+const DRILLED = { leader: .65, mightKeep: 1.55, cohesion: 1, advance: 1.15, general: 2.8, chargeMin: -.4, heroTarget: 1.25, banner: 5, magic: 1.3 };
 /* what this level starts a battle with. A drilled level keeps close to what practice taught it; what it learns from its own battles shifts that only a little */
 function temper(k) {
   if (!level().drill) return brain.w[k];
@@ -289,7 +290,7 @@ function standingThreat(m, side) {
 function pickCharge(men, side, floor = -Infinity) {
   const x = E(), list = []; let best = null;
   for (const m of men) {
-    if (runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) continue;
+    if (dawdles(m) || runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) continue;
     const bud = x.moveBudget(m) + .2;
     for (const e of x.foesOf(side)) {
       if (e.engine || e.on != null || e.traitor || x.edge(m, e) > bud) continue;
@@ -315,13 +316,13 @@ function pickCharge(men, side, floor = -Infinity) {
 function bestCharge(m, side) {
   if (skill('combat')) return pickCharge([m], side);
   const x = E(); let best = null;
-  if (runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
+  if (dawdles(m) || runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
   for (const e of x.foesOf(side)) {
     if (x.edge(m, e) > x.moveBudget(m) + .2) continue;
     if (!x.canSee(m, e)) continue;
     const spot = x.chargeSpot(m, e); if (!spot) continue;
     if (x.endTether(m, spot.x, spot.z)) continue;
-    const v = chargeValue(m, e, side, spot) + noise(side) * .3;
+    let v = chargeValue(m, e, side, spot) + noise(side) * .3; if (skill('rash') && v > -4) v = 1.5 + v * .15 - x.edge(m, e) * .1;   // the nearest one, whatever the odds
     if (!best || v > best.v) best = { e, v };
   }
   return best;
@@ -329,6 +330,12 @@ function bestCharge(m, side) {
 function noise(side) { const lv = level(); return training ? gauss() * .08 : gauss() * lv.noise; }
 
 
+/* a lower level does not keep all its men in hand: each turn some of them (`slack`, a share) see no Charge and stay where they are. The same men for the whole turn */
+function dawdles(m) {
+  const p = skill('slack'); if (!p || training) return false; const G = E().G, key = G.gid + ':' + G.turn + ':' + m.id; let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h ^= h >>> 12; return (h >>> 0) / 4294967296 < p;
+}
 /* ---------- scenario objectives ---------- */
 /* Reconnoitre: how far this model still is from the edge by which it escapes; one that can be there in two Moves runs on and starts no fight */
 const toExit = (m, side, z = m.z) => { const x = E(); return Math.max(0, x.HALF - m.r + x.edgeSg(side) * z); };
@@ -337,7 +344,8 @@ const nearExit = (m, side) => E().G.scen === 'reconnoitre' && !m.engine && toExi
 const OPTS = (a, b) => !a ? 0 : !b ? 3 : a >= 2 * b ? 2 : a > b ? 1 : 0;
 const within = (o, q, px, pz, d) => Math.hypot(px - o.x, pz - o.z) - q.r - o.r <= d;
 function onEnemySupply(m, side) { const G = E().G; return G.scen === 'destroy_supplies' && (G.obj || []).some(o => !o.gone && o.side !== side && within(o, m, m.x, m.z, .12)); }
-function objValue(m, x0, z0, side) {
+function objValue(m, x0, z0, side) { const h = skill('heed'); return objWorth(m, x0, z0, side) * (h == null ? 1 : h); }   // heed: how much a level cares about the objectives
+function objWorth(m, x0, z0, side) {
   const x = E(), G = x.G; if (G.scen === 'reconnoitre') return (48 - toExit(m, side, z0)) * (x.engaged(m) ? 0 : .13);   // every inch towards the enemy's edge
   if (!G.obj || !G.obj.length) return 0;
   const e = x.other(side), fr = x.alive(side).filter(q => q !== m), en = x.alive(e);
@@ -678,7 +686,7 @@ function along(pts, frac) {
   return pts[pts.length - 1];
 }
 function bestMove(m, side) {
-  const x = E(); const stay = { x: m.x, z: m.z, v: posValue(m, m.x, m.z, side, 0) + noise(side) * .2, stay: 1 };
+  const x = E(); const stay = { x: m.x, z: m.z, v: posValue(m, m.x, m.z, side, 0) + noise(side) * .2, stay: 1 }; if (dawdles(m)) return stay;
   const budget = x.moveBudget(m);
   // cheap estimate first (straight line), then check routes only for the most promising spots
   // friends that have not moved yet this turn and stand close enough to be in the way
@@ -1274,6 +1282,7 @@ function duelMightWorth(side, D) {
   return true;
 }
 function duelMight(side, D) {
+  if (skill('rash') && Math.random() < .5) return false;
   if (skill('might')) return duelMightWorth(side, D);
   const x = E(), foe = x.other(side);
   const ob = x.best(D, foe), fOurs = x.topF(D, side), fTheirs = x.topF(D, foe);
@@ -1485,6 +1494,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   rend(w, losers) { const x = E(); const t = losers.filter(l => l.alive).sort((a, b) => x.S(a).s - x.S(b).s)[0]; if (!t) return false; return pW(x.S(w).s, x.S(t).s) > pW(x.S(w).s, x.partD(t, 'rider')) * 1.6; },
   /* add.tgt: whom a To Wound roll is against */
   might(m, roll, need, label, add) {
+    if (skill('rash') && Math.random() < .5) return false;
     const x = E(), gap = need - roll, left = x.might(m) - gap, reserve = Math.round(W(m.side, 'mightKeep'));
     if (skill('might')) {
       const t = add && add.tgt != null ? x.G.models[add.tgt] : null, cost = gap * .9 * W(m.side, 'mightKeep') + (left < 1 ? .4 : 0);
