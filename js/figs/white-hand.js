@@ -21,7 +21,7 @@
     dun_horse: { sword: { far: 'models/wh/dun_horse_sword.glb', close: 'models/wh/dun_horse_sword.glb' }, foot: { far: 'models/wh/dun_war_sword.glb', close: 'models/wh/dun_war_sword.glb' } },
     grima: { hero: { far: 'models/wh/grima_hero.glb', close: 'models/wh/grima_hero.glb' } },
     uruk_shaman: { spear: { far: 'models/wh/uruk_shaman_sword.glb', close: 'models/wh/uruk_shaman_sword.glb' }, armour: { far: 'models/wh/uruk_shaman_armour.glb', close: 'models/wh/uruk_shaman_armour.glb' }, pick: m => m.gear.armour ? 'armour' : null },
-    orc_shaman: { mounted: { far: 'models/wh/orc_shaman_warg.glb', close: 'models/wh/orc_shaman_warg.glb' } },   // on foot he has no model in the pack
+    orc_shaman: { hero: { far: 'models/age/mordor_shaman.glb', close: 'models/age/mordor_shaman.glb' }, mounted: { far: 'models/wh/orc_shaman_warg.glb', close: 'models/wh/orc_shaman_warg.glb' } },   // on foot he has no sculpt of his own: he borrows the Angmar Orc Shaman's
     dun_war: { sword: { far: 'models/wh/dun_war_sword.glb', close: 'models/wh/dun_war_sword.glb' }, archer: { far: 'models/wh/dun_war_archer.glb', close: 'models/wh/dun_war_archer.glb' }, banner: { far: 'models/wh/dun_war_banner.glb', close: 'models/wh/dun_war_banner.glb' }, twohand: { far: 'models/wh/dun_war_twohand.glb', close: 'models/wh/dun_war_twohand.glb' } },
     dun_huscarl: { spear: { far: 'models/wh/dun_huscarl.glb', close: 'models/wh/dun_huscarl.glb' } },   // his war axe is also his spear
     frida: { hero: { far: 'models/wh/frida_hero.glb', close: 'models/wh/frida_hero.glb' } },

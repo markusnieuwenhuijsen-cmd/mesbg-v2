@@ -14,7 +14,8 @@
     // heroes of valour
     // the Golden King carries the Golden Throne (a banner): his sculpt has it, so the figure shows its own banner
     golden_king: { hero: one('lom_golden_king'), own: ['banner', 'sculptBanner'] },
-    // The Tainted: no model of him on foot or on a horse in the index; stays code-built (see twijfelgevallen-legions.md)
+    // The Tainted has no sculpt of his own on foot or on a horse: he borrows the plain Ringwraith's
+    tainted: { hero: one('mm_ringwraith_foot'), mounted: one('mm_ringwraith_horse') },
     harad_king: { hero: one('lom_haradrim_king'), mounted: one('lom_haradrim_king_horse') },
     knight_umbar: nazgul('lom_knight_umbar', 'lom_knight_umbar_horse', 'knight_umbar_fb'),
     betrayer: nazgul('lom_betrayer', 'lom_betrayer_horse', 'betrayer_fb'),
@@ -28,8 +29,8 @@
     amdur: { hero: one('lom_amdur'), mounted: one('lom_amdur_horse') },
     gothmog: { hero: ge('gothmog'), mounted: one('lom_gothmog_warg') },
     // heroes of fortitude and minor
-    // the Commander of a War Mûmak: only the Mahud Beastmaster Chieftain has a sculpt, the Haradrim Commander stays code-built
-    war_mumak: { sword: one('lom_mahud_beastmaster'), own: ['horn'] },
+    // the Commander of a War Mûmak: the Mahud Beastmaster Chieftain has his own sculpt, the Haradrim Commander (with a spear) borrows the Haradrim Chieftain's
+    war_mumak: { spear: one('lom_haradrim_chieftain'), sword: one('lom_mahud_beastmaster'), own: ['horn'] },
     mumak_leader: { hero: one('lom_mumak_war_leader') },
     great_beast: { hero: ge('orc_commander') },
     zagdush: { hero: ge('zagdush') },
