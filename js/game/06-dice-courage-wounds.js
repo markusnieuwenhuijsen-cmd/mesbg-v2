@@ -376,8 +376,8 @@ async function woundRoll(o) {
     if (o.failReroll && !again && Math.min(6, v + (o.mod || 0)) < n) { v = d6(); again = true; }
     if (o.once && !again && !o.once.used && Math.min(6, v + (o.mod || 0)) < n) { o.once.used = 1; o.groups.push({ label: `${o.once.why}: ${nm(o.src)} re-rolls a ${v}${addTxt({ mod: o.mod })} To Wound`, side: o.src.side, dice: [] }); v = d6(); }
     const nat = v; v = Math.min(6, v + (o.mod || 0));
-    const add = { nat, mod: hd ? 0 : o.mod || 0, might: 0, tgt: tgt.id }, was = v;   // what the player sees beside the die (Heroic Defence: only the natural roll counts)
-    if (o.src && isHero(o.src) && !o.noMight && !hd && v < n) v = await askMight(o.src, v, n, 'To Wound roll', add);
+    const add = { nat, mod: hd ? 0 : o.mod || 0, might: 0 }, was = v;   // what the player sees beside the die (Heroic Defence: only the natural roll counts)
+    if (o.src && isHero(o.src) && !o.noMight && !hd && v < n) v = await askMight(o.src, v, n, 'To Wound roll', { ...add, tgt: tgt.id });   // tgt: the NPC weighs who is hit
     add.might = v - was;
     return { v, nat, add };
   };
