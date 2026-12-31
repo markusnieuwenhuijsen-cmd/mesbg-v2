@@ -426,7 +426,7 @@ function deployAuto() {
 function beastSpot(b, side, cx, reach = 40, by = null) {   // by: the model it has to stay near, no further than reach
   const sg = edgeSg(side), was = [b.x, b.z]; let best = null;
   const over = flag(b, 'chariot') ? driveField(b, (x, z) => G.camp ? inCamp(other(side), x, z, 0) : z * sg < zoneDepth() - HALF) : null;   // a Chariot: how far it drives to the enemy's zone
-  for (let row = 0; row < (G.camp ? 11 : flag(b, 'chariot') ? 5 : 3); row++) for (let x = -20; x <= 20; x += 1) {
+  for (let row = 0; row < (G.camp || scenOf().middle ? 11 : flag(b, 'chariot') ? 5 : 3); row++) for (let x = -20; x <= 20; x += 1) {
     const z = sg * (HALF - zoneDepth() + b.r + .3 + row * 1.5);
     if ((by ? Math.hypot(x - by.x, z - by.z) : Math.abs(x - cx)) > reach || !inZone(side, x, z, b.r) || blockedAt(x, z, b, 1)) continue;
     b.x = x; b.z = z; let way = 0;
@@ -441,6 +441,9 @@ function deployWarband(side, wb) {
     {
       const ms = G.models.filter(m => m.side === side && m.wb === wb && m.on == null);
       let cx = Math.max(-19, Math.min(19, -24 + (i + .5) * 48 / wbs.length)), cz = sg * (tooFarBack(side, sg * (HALF - 1), 1) ? 7 : HALF - zoneDepth() / 2 - 1);
+      if (scenOf().middle) {   // a half circle round the middle of the edge: close together, and in two rows when there are many
+        cx = -8 + (i + .5) * 16 / wbs.length; cz = sg * (HALF - (wbs.length < 4 ? 5.5 : i % 2 ? 3 : 7.5));
+      }
       if (G.camp) {   // a camp in a corner: the first Warbands in an arc at the front, the others behind them
         const front = Math.min(3, wbs.length), back = Math.max(1, wbs.length - 3), a = (i < 3 ? (i + .5) / front : (i - 2.5) / back) * Math.PI / 2, R = i < 3 ? 12 : 6;
         cx = G.camp[side][0] * (HALF - Math.sin(a) * R); cz = G.camp[side][1] * (HALF - Math.cos(a) * R);
@@ -462,7 +465,7 @@ function deployWarband(side, wb) {
       });
       // a Siege Engine is deployed wholly within 6" of its table edge, facing the enemy, with room behind it for its crew
       if (eng && G.camp) { cap.rot = faceOf(side); const p = campSpot(cap, side, { x: cx, z: cz }); if (p) { ccx = p.x; ccz = p.z; } }
-      else if (eng) { cap.rot = sg > 0 ? Math.PI : 0; for (let t = 0; t < 40; t++) { const x = cx + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * .8, z = sg * (HALF - eng.r - 1.3); if (!blockedAt(x, z, eng, 1)) { ccx = x; ccz = z; break; } } }
+      else if (eng) { cap.rot = sg > 0 ? Math.PI : 0; for (let t = 0; t < 40; t++) { const x = cx + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * .8, z = sg * (HALF - eng.r - 1.3); if (inZone(side, x, z, eng.r) && !blockedAt(x, z, eng, 1)) { ccx = x; ccz = z; break; } } }
       else if (atGun.has(cap)) { ccx = cap.x; ccz = cap.z; }
       else if (atGun.size) {   // the nearest clear spot beside the Chariots
         const mx = cars.reduce((n, c) => n + c.x, 0) / cars.length, mz = cars.reduce((n, c) => n + c.z, 0) / cars.length;

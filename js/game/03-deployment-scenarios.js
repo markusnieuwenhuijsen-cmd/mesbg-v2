@@ -195,7 +195,7 @@ const mirrorsDue = () => ['good', 'evil'].find(s => G.sides[s].key === 'KD' && (
 /* why a mirror cannot stand there; '' when it can */
 function mirrorWhy(side, x, z) {
   if (Math.abs(x) > HALF - MIRR || Math.abs(z) > HALF - MIRR) return 'off the table';
-  if (G.camp ? Math.hypot(x + G.camp[side][0] * HALF, z + G.camp[side][1] * HALF) - MIRR < zoneDepth() : -edgeSg(side) * z + MIRR > HALF - zoneDepth() + 1e-6) return 'in the enemy deployment zone';
+  if (G.camp ? Math.hypot(x + G.camp[side][0] * HALF, z + G.camp[side][1] * HALF) - MIRR < zoneDepth() : scenOf().middle ? Math.hypot(x, z + edgeSg(side) * HALF) - MIRR < zoneDepth() : -edgeSg(side) * z + MIRR > HALF - zoneDepth() + 1e-6) return 'in the enemy deployment zone';
   if (terrainBlock(x, z, MIRR)) return 'in the way of the terrain';
   if (G.models.some(m => m.alive && m.on == null && !hiddenM(m) && Math.hypot(m.x - x, m.z - z) < m.r + MIRR + .02)) return 'a model stands there';
   if ((G.props || []).some(o => !o.gone && !FLATPROP.includes(o.kind) && Math.hypot(o.x - x, o.z - z) < o.r + MIRR + .02) || (G.obj || []).some(o => o.kind === 'supply' && !o.gone && Math.hypot(o.x - x, o.z - z) < o.r + MIRR + .02)) return 'something else stands there';
@@ -303,12 +303,14 @@ function setupObjectives() {
     pts.forEach(([x, z], i) => G.obj.push({ id: i, kind: 'obj', x, z, r: OBJR }));
   }
   // Hold Ground: one in the centre. Lead from the Front: the centre and halfway to the middle of the east and west edges
-  // Seize the Prizes: the same, each with an Artefact under it. Capture & Control: also halfway to the middle of the north and south edges
-  const at = { hold_ground: [[0, 0]], lead_from_the_front: [[0, 0], [-12, 0], [12, 0]], seize_prizes: [[0, 0], [-12, 0], [12, 0]], capture_control: [[0, 0], [0, -12], [12, 0], [0, 12], [-12, 0]] }[G.scen] || [];
+  // Seize the Prizes: the same, each with an Artefact under it. Capture & Control and Stake a Claim: also halfway to the middle of the north and south edges
+  // Treasure Hoard: three Artefacts in each half, 18" from the table edge. Clash by Moonlight: one in the centre
+  const at = { hold_ground: [[0, 0]], lead_from_the_front: [[0, 0], [-12, 0], [12, 0]], seize_prizes: [[0, 0], [-12, 0], [12, 0]], capture_control: [[0, 0], [0, -12], [12, 0], [0, 12], [-12, 0]], stake_claim: [[0, 0], [0, -12], [12, 0], [0, 12], [-12, 0]],
+    treasure_hoard: [[-12, 6], [0, 6], [12, 6], [-12, -6], [0, -6], [12, -6]], clash_moonlight: [[0, 0]] }[G.scen] || [];
   at.forEach(([bx, bz], i) => {
     let x = bx, z = bz;
     for (let k = 1; k < 200 && !free(x, z, OBJR); k++) { const a = k * 2.39996, d = .25 * Math.sqrt(k); x = bx + Math.sin(a) * d; z = bz + Math.cos(a) * d; }
-    G.obj.push(Object.assign({ id: i, kind: 'obj', x, z, r: OBJR }, G.scen === 'seize_prizes' ? { art: 1, x0: x, z0: z } : {}));
+    G.obj.push(Object.assign({ id: i, kind: 'obj', x, z, r: OBJR }, scenOf().arts ? { art: 1, x0: x, z0: z } : {}));
   });
   setupSupplies();
 }

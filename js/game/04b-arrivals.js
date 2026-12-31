@@ -233,7 +233,7 @@ function arriveMarks() {
 /* ================= Reconnoitre: leaving by the enemy's edge ================= */
 /* the spot from which this model walks off the table this Move, or null. Only a part of its base has to pass the edge. */
 function exitSpot(m) {
-  if (!G || !m || (G.scen !== 'reconnoitre' && !artsOf(m).length) || G.phase !== 'move' || !m || !m.alive || m.engine || m.on != null || m.prone || m.traitor || m.lent || artsOf(m).some(o => o.mt === G.turn)) return null;
+  if (!G || !m || (G.scen !== 'reconnoitre' && !(G.scen === 'seize_prizes' && artsOf(m).length)) || G.phase !== 'move' || !m || !m.alive || m.engine || m.on != null || m.prone || m.traitor || m.lent || artsOf(m).some(o => o.mt === G.turn)) return null;
   if (m.st.moved || (G.cur !== m.id && canActivate(m, true)) || stoicStand(m)) return null;
   const e = -edgeSg(m.side), budget = moveBudget(m), z = e * (HALF - m.r - .01); if (Math.abs(z - m.z) >= budget) return null;
   for (let k = 0; k < 17; k++) {

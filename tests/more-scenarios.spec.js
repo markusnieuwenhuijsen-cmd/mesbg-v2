@@ -22,11 +22,11 @@ const vp = (page, side) => page.evaluate(s => ENGINE.scoreVP().rows[s].map(r => 
 const ends = (page, ...d) => page.evaluate(async d => { window.WT_TEST_DICE = d; return ENGINE.battleEnds(); }, d);
 const kill = (page, side, n) => page.evaluate(([side, n]) => { ENGINE.G.models.filter(m => m.side === side && m.alive).slice(0, n).forEach(m => { m.alive = 0; }); }, [side, n]);
 
-test('the five scenarios can be chosen', async ({ app }) => {
+test('the scenarios of the Matched Play Guide that are ready can be chosen', async ({ app }) => {
   await app.page.click('#mNpc');
   const s = await app.page.evaluate(() => [...document.querySelectorAll('#scenario option')].filter(o => !o.disabled).map(o => o.textContent));
-  for (const n of ['Capture & Control', 'Lords of Battle', 'Command the Battlefield', 'Seize the Prizes', 'Storm the Camp']) expect(s).toContain(n);
-  expect(s.length).toBe(11);
+  for (const n of ['Capture & Control', 'Lords of Battle', 'Command the Battlefield', 'Seize the Prizes', 'Storm the Camp', 'Stake a Claim', 'Treasure Hoard', 'Clash by Moonlight']) expect(s).toContain(n);
+  expect(s.length).toBe(14);
 });
 
 test.describe('Capture & Control', () => {

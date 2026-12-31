@@ -1,14 +1,16 @@
-/* War Table – rules engine, between parts 4b and 5: Capture & Control, Lords of Battle, Command the Battlefield, Seize the Prizes and Storm the Camp
-   (Matched Play Guide p.22, 25, 30, 32 and 34). The parts share their names. */
+/* War Table – rules engine, between parts 4b and 5: Capture & Control, Lords of Battle, Command the Battlefield, Seize the Prizes, Storm the Camp,
+   Stake a Claim, Treasure Hoard and Clash by Moonlight (Matched Play Guide p.22, 25, 30, 32, 34, 24, 33 and 37). The parts share their names. */
 /* ================= Deployment zones =================
    The usual zone runs along an army's own edge (zoneDepth). Storm the Camp: a camp within 18" of a corner of the table, G.camp[side] = [sign of x, sign of z].
+   Treasure Hoard: within 12" of the middle of the army's own edge (inMiddle).
    Capture & Control: G.dep.lim says that the Warband now being placed must stand within 12" of the centre line. */
 const NEARLINE = 12;
 const inCamp = (side, x, z, r) => { const [cx, cz] = G.camp[side]; return Math.hypot(x - cx * HALF, z - cz * HALF) + r <= zoneDepth() + 1e-6; };
+const inMiddle = (side, x, z, r) => Math.hypot(x, z - edgeSg(side) * HALF) + r <= zoneDepth() + 1e-6;
 /* the deployments with a zone of 24": at least 1" from the enemy */
 const nearFoe = (side, x, z, r) => !!(scenOf().apart && G.phase === 'deploy' && G.dep) && G.models.some(o => o.side !== side && o.alive && !o.traitor && o.on == null && !hiddenM(o) && Math.hypot(o.x - x, o.z - z) - o.r - r < 1 - 1e-6);
 const tooFarBack = (side, z, r) => !!(G.phase === 'deploy' && G.dep && G.dep.lim && G.dep.lim.side === side && G.dep.lim.near) && edgeSg(side) * z + r > NEARLINE + 1e-6;
-const zoneWords = () => G.camp ? `within ${zoneDepth()}″ of your corner` : G.dep && G.dep.lim && G.dep.lim.near ? `in your own half, within ${NEARLINE}″ of the centre line` : zoneDepth() >= HALF ? 'in your own half of the table' : `within ${zoneDepth()}″ of your edge`;
+const zoneWords = () => G.camp ? `within ${zoneDepth()}″ of your corner` : scenOf().middle ? `within ${zoneDepth()}″ of the middle of your table edge` : G.dep && G.dep.lim && G.dep.lim.near ? `in your own half, within ${NEARLINE}″ of the centre line` : zoneDepth() >= HALF ? 'in your own half of the table' : `within ${zoneDepth()}″ of your edge`;
 const zoneWhy = (side, x, z, r) => nearFoe(side, x, z, r) ? 'Models are deployed at least 1″ from the enemy.' : `Outside your deployment zone (${zoneWords()}).`;
 /* where an army looks when it is set up */
 const faceOf = side => G.camp ? Math.atan2(-G.camp[side][0], -G.camp[side][1]) : edgeSg(side) > 0 ? Math.PI : 0;
@@ -89,13 +91,30 @@ function takeObjectives() {
   });
 }
 const ownedObjs = s => G.obj.filter(o => o.own === s).length;
+/* ================= Stake a Claim: Fortification Points =================
+   At the start of every End Phase each objective gives 1 to the side with more models within 3" of it, or 2 when the enemy has none there. */
+const fortOf = s => G.sides[s].fort || 0;
+const leadsObjs = s => G.obj.filter(o => objCount(o, s, objRange()) > objCount(o, other(s), objRange())).length;
+function fortify() {
+  if (G.scen !== 'stake_claim') return;
+  for (const s of ['good', 'evil']) {
+    const n = G.obj.reduce((t, o) => { const f = objCount(o, s, objRange()), e = objCount(o, other(s), objRange()); return t + (f <= e ? 0 : e ? 1 : 2); }, 0);
+    G.sides[s].fort = fortOf(s) + n; if (n) log(`${SIDE[s].naam} scores ${n} Fortification Point${n === 1 ? '' : 's'} (${fortOf(s)} in all).`, s);
+  }
+  G.ver++;
+}
+/* ================= Treasure Hoard, Clash by Moonlight ================= */
+const artsHeld = s => G.obj.filter(o => o.art && !o.gone && o.carrier != null && armySide(G.models[o.carrier]) === s).length;
+/* models wholly within 12" of the enemy's table edge */
+const atEnemyEdge = s => headCount(alive(s).filter(m => -edgeSg(s) * m.z - m.r >= HALF - 12 - 1e-6));
+const clashPoints = (f, n) => f <= n ? 0 : f >= 2 * n ? 4 : 1;
 /* ================= Lords of Battle: the Wound Tally =================
    sides[s].hurt: the Wounds s has suffered and the Fate points it has spent, kept by wound() and kill(). It is the tally of its enemy. */
 function hurt(m, n = 1) { const s = m && G.sides[armySide(m)]; if (s && n) s.hurt = (s.hurt || 0) + n; }
 const tallyOf = s => G.sides[other(s)].hurt || 0;
 /* a model that is removed any other way than by losing its last Wound (it flees, an engine is disabled): what it had left counts, and so do the Fate points a Hero never spent */
 function hurtRest(m) { if (isCharge(m)) return; hurt(m, Math.max(0, m.w)); if (isHero(m)) hurt(m, Math.max(0, m.F || 0)); }
-/* ================= Seize the Prizes: Artefacts =================
+/* ================= Seize the Prizes and Treasure Hoard: Artefacts =================
    They lie buried under the objective markers (G.obj, art). An Infantry model that ends its Move touching one may take an Intelligence Test, without Might; one try for
    each side, Artefact and turn. After that it is a Light Object (Rules Manual p.134): found, and carried by o.carrier or lying on the ground. */
 const artsOf = m => (G && G.obj || []).filter(o => o.art && !o.gone && o.carrier === m.id);
@@ -111,7 +130,7 @@ function artTurn() { for (const o of G.obj || []) if (o.art) { const p = artPos(
 const canHold = m => m.alive && !m.engine && m.on == null && !flag(m, 'warBeast') && !flag(m, 'chariot');
 /* the Artefacts m may try to free now */
 function buried(m) {
-  if (!G || G.scen !== 'seize_prizes' || G.phase !== 'move' || !m || !m.alive || m.side !== G.active || !kwHas(m, 'Infantry') || isCav(m) || !canHold(m) || m.traitor || m.lent || m.fx.transfix) return [];
+  if (!G || !scenOf().arts || G.phase !== 'move' || !m || !m.alive || m.side !== G.active || !kwHas(m, 'Infantry') || isCav(m) || !canHold(m) || m.traitor || m.lent || m.fx.transfix) return [];
   if ((engaged(m) && !m.st.charged) || (m.st.act === 2 && !m.st.moved) || (m.st.act !== 2 && G.cur !== m.id && canActivate(m, true))) return [];
   return G.obj.filter(o => o.art && !o.found && !o.gone && onObj(m, o) && (o.tried || {})[m.side] !== G.turn);
 }
@@ -128,7 +147,7 @@ async function uncover(m, id) {
 }
 /* a model that touches a loose Artefact on its way picks it up; Cavalry would have to Dismount first. One that has moved this turn stays where it is, so only who ends his Move there can take it up */
 function artPickup(m, pts) {
-  if (!G || G.scen !== 'seize_prizes' || !canHold(m) || isCav(m) || m.traitor) return false;
+  if (!G || !scenOf().arts || !canHold(m) || isCav(m) || m.traitor) return false;
   let got = false;
   for (const o of G.obj) {
     if (!o.art || !o.found || o.gone || o.carrier != null) continue;
@@ -184,8 +203,12 @@ function scenMarks() {
   if (G.camp) for (const s of ['good', 'evil']) {
     const [cx, cz] = G.camp[s], R = zoneDepth(), pts = []; for (let k = 0; k <= 24; k++) { const a = k / 24 * Math.PI / 2; pts.push([cx * (HALF - Math.sin(a) * R), cz * (HALF - Math.cos(a) * R)]); }
     selG.add(line3(groundLine(pts), SIDE[s].hex, .85));
+  } else if (scenOf().middle && G.phase === 'deploy') for (const s of ['good', 'evil']) {
+    const R = zoneDepth(), pts = []; for (let k = 0; k <= 32; k++) { const a = (k / 32 - .5) * Math.PI; pts.push([Math.sin(a) * R, edgeSg(s) * (HALF - Math.cos(a) * R)]); }
+    selG.add(line3(groundLine(pts), SIDE[s].hex, .85));
   } else if (G.phase === 'deploy') for (const s of ['good', 'evil']) { const z = edgeSg(s) * (HALF - zoneDepth() + (zoneDepth() >= HALF ? .12 : 0)); selG.add(line3([[-24, z], [24, z]].map(([x, zz]) => new V(x, heightAt(x, zz) + .08, zz)), SIDE[s].hex, .8)); }
   const L = G.phase === 'deploy' && G.dep && G.dep.lim; if (L && L.near) selG.add(line3(groundLine([[-HALF, edgeSg(L.side) * NEARLINE], [HALF, edgeSg(L.side) * NEARLINE]]), 0xffc760, .9));
+  if (G.scen === 'treasure_hoard' && G.phase !== 'deploy') for (const s of ['good', 'evil']) selG.add(line3(groundLine([[-HALF, edgeSg(s) * (HALF - 12)], [HALF, edgeSg(s) * (HALF - 12)]]), SIDE[s].hex, .4));   // the strip that gives the enemy 1 or 2 points
   if (G.scen === 'command_battlefield') {
     selG.add(loop3(0, 0, WORTHLESS, 0xf3e3b5, .5));
     for (const [a, b] of [[[-HALF, 0], [0, 0]], [[0, 0], [HALF, 0]], [[0, -HALF], [0, 0]], [[0, 0], [0, HALF]]]) selG.add(line3(groundLine([a, b]), 0xf3e3b5, .45));
@@ -207,11 +230,24 @@ Object.assign(NEWVP, {
     const us = inCampOf(e, s), f = headCount(us), n = headCount(inCampOf(e, e));
     if (f > n) add(us.some(m => m.gear.banner) ? 10 : us.some(isHero) ? 7 : 5, `enemy camp captured (${f} against ${n})${us.some(m => m.gear.banner) ? ', with a banner' : us.some(isHero) ? ', with a Hero' : ''}`);
     add(Math.min(5, f), `${f} model${f === 1 ? '' : 's'} in the enemy camp`);
+  },
+  stake_claim(s, e, add) {
+    const f = fortOf(s), n = fortOf(e); add(f <= n ? 0 : f >= 3 * n ? 12 : f >= 2 * n ? 8 : 4, `Fortification Points: ${f} against ${n}`);
+    const a = leadsObjs(s), b = leadsObjs(e); if (a > b) add(2, `most objectives held: ${a} against ${b}`);
+  },
+  treasure_hoard(s, e, add) {
+    const n = artsHeld(s), k = atEnemyEdge(s); add(2 * n, `${n} Artefact${n === 1 ? '' : 's'} held`);
+    add(k >= 3 ? 2 : k ? 1 : 0, `${k} model${k === 1 ? '' : 's'} within 12″ of the enemy edge`);
+  },
+  clash_moonlight(s, e, add) {
+    const f = objCount(G.obj[0], s, objRange()), n = objCount(G.obj[0], e, objRange()); add(clashPoints(f, n), `models near the centre: ${f} against ${n}`);
+    add(Math.min(4, G.models.filter(m => m.side === e && isHero(m) && !m.alive && !m.reserve).length), 'enemy Heroes slain');
   }
 });
 /* the numbers in the bar at the top */
 const SCENBAR = {
   capture_control: ['Objectives', ownedObjs], lords_of_battle: ['Wound Tally', tallyOf],
   command_battlefield: ['Quarters', s => { const f = quarterMen(s), n = quarterMen(other(s)); return f.reduce((t, k, i) => t + objPoints(k, n[i]), 0); }],
-  seize_prizes: ['Artefacts', s => artPoints(s).reduce((t, a) => t + a[1], 0)], storm_camp: ['In the enemy camp', s => headCount(inCampOf(other(s), s))]
+  seize_prizes: ['Artefacts', s => artPoints(s).reduce((t, a) => t + a[1], 0)], storm_camp: ['In the enemy camp', s => headCount(inCampOf(other(s), s))],
+  stake_claim: ['Fortification', fortOf], treasure_hoard: ['Artefacts', artsHeld], clash_moonlight: ['Centre', s => objCount(G.obj[0], s, objRange())]
 };

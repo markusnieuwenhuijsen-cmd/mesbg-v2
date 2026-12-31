@@ -147,8 +147,8 @@ function goalValue(m, side) {
   let v = pts / 8 + (x.isCav(m) ? 1.4 : 0);
   if (u.hero && !own) v *= W(side, 'heroTarget') / 1.3;
   if (!m.engine) v += W(side, 'count') * (g.broken ? .8 : g.left <= 4 ? 1.6 : 1);
-  if (m.general) v += W(side, 'general') * (scen === 'to_the_death' ? 1 : .6);
-  else if (u.hero && scen === 'to_the_death') v += 1;
+  if (m.general) v += W(side, 'general') * (scen === 'to_the_death' || scen === 'clash_moonlight' ? 1 : .6);
+  else if (u.hero && (scen === 'to_the_death' || scen === 'clash_moonlight')) v += 1;
   if (scen === 'lords_of_battle') v += .3 * (m.w + (m.F || 0));   // every Wound and Fate point goes on the Wound Tally
   if (x.artsOf(m).length) v += own ? 2 : 4;
   if (m.gear.banner) v += g.banners > 1 ? 2 : W(side, 'banner');
@@ -267,8 +267,8 @@ function chargeValue(m, e, side, spot) {
     const foe = x.other(side), w = W(side, 'goal');
     if (G.scen === 'reconnoitre' && toExit(e, foe) <= 2.5 * x.S(e).mv) v += 1.6 * w;
     else if (G.scen === 'destroy_supplies' && G.obj.some(o => !o.gone && o.side === side && within(o, e, e.x, e.z, 4))) v += 1.6 * w;
-    else if ((G.scen === 'domination' && G.obj.some(o => within(o, e, e.x, e.z, 3))) || (G.scen === 'hold_ground' && within(G.obj[0], e, e.x, e.z, x.objRange()))) v += .6 * w;
-    else if (G.scen === 'seize_prizes') { if (x.artsOf(e).length) v += 3 * w; else if (G.obj.some(o => !o.gone && o.carrier == null && within(o, e, e.x, e.z, .5))) v += 1 * w; }
+    else if ((['domination', 'stake_claim', 'clash_moonlight'].includes(G.scen) && G.obj.some(o => within(o, e, e.x, e.z, 3))) || (G.scen === 'hold_ground' && within(G.obj[0], e, e.x, e.z, x.objRange()))) v += .6 * w;
+    else if (x.scenOf().arts) { if (x.artsOf(e).length) v += 3 * w; else if (G.obj.some(o => !o.gone && o.carrier == null && within(o, e, e.x, e.z, .5))) v += 1 * w; }
     else if (G.scen === 'capture_control' && G.obj.some(o => within(o, e, e.x, e.z, .5))) v += .8 * w;
     else if (G.scen === 'storm_camp' && x.inCamp(side, e.x, e.z, -e.r)) v += .8 * w;
     else if (G.scen === 'lead_from_the_front' && x.isHero(e) && G.obj.some(o => within(o, e, e.x, e.z, 3))) v += 1 * w;
@@ -344,9 +344,12 @@ function dawdles(m) {
 /* ---------- scenario objectives ---------- */
 /* Reconnoitre: how far this model still is from the edge by which it escapes; one that can be there in two Moves runs on and starts no fight */
 const toExit = (m, side, z = m.z) => { const x = E(); return Math.max(0, x.HALF - m.r + x.edgeSg(side) * z); };
-const runner = (m, side) => { const t = skill('plan') && plan(side)[m.id]; return !!(t && t.exit && toExit(m, side) <= 3 * E().S(m).mv) || nearExit(m, side) || E().artsOf(m).length > 0; };
-const nearExit = (m, side) => (E().G.scen === 'reconnoitre' || E().artsOf(m).length > 0) && !m.engine && toExit(m, side) <= 2 * E().S(m).mv;
+const runner = (m, side) => { const t = skill('plan') && plan(side)[m.id]; return !!(t && t.exit && toExit(m, side) <= 3 * E().S(m).mv) || nearExit(m, side) || (E().artsOf(m).length > 0 && hides(side)); };
+/* a bearer keeps out of the fighting. In Treasure Hoard only an army that is ahead can go on doing that: otherwise two armies of bearers would wait for each other for ever */
+const hides = side => { const x = E(); return x.G.scen !== 'treasure_hoard' || x.G.turn < 6 || x.artsHeld(side) > x.artsHeld(x.other(side)); };
+const nearExit = (m, side) => (E().G.scen === 'reconnoitre' || (E().G.scen === 'seize_prizes' && E().artsOf(m).length > 0)) && !m.engine && toExit(m, side) <= 2 * E().S(m).mv;
 const OPTS = (a, b) => !a ? 0 : !b ? 3 : a >= 2 * b ? 2 : a > b ? 1 : 0;
+const FORT = (a, b) => a <= b ? 0 : b ? 1 : 2;   // Stake a Claim: the Fortification Points for one objective in one turn
 const within = (o, q, px, pz, d) => Math.hypot(px - o.x, pz - o.z) - q.r - o.r <= d;
 function onEnemySupply(m, side) { const G = E().G; return G.scen === 'destroy_supplies' && (G.obj || []).some(o => !o.gone && o.side !== side && within(o, m, m.x, m.z, .12)); }
 function objValue(m, x0, z0, side) { const h = skill('heed'); return objWorth(m, x0, z0, side) * (h == null ? 1 : h); }   // heed: how much a level cares about the objectives
@@ -355,11 +358,11 @@ function objWorth(m, x0, z0, side) {
   const zoned = G.scen === 'command_battlefield' || G.scen === 'storm_camp'; if (!zoned && (!G.obj || !G.obj.length)) return 0;
   const e = x.other(side), fr = x.alive(side).filter(q => q !== m), en = x.alive(e);
   let v = 0;
-  if (G.scen === 'domination') {
-    let pull = 0;
+  if (G.scen === 'domination' || G.scen === 'stake_claim' || G.scen === 'clash_moonlight') {
+    let pull = 0; const pts = G.scen === 'stake_claim' ? FORT : G.scen === 'clash_moonlight' ? (a, b) => x.clashPoints(a, b) * .5 : OPTS;
     for (const o of G.obj) {
       const f = fr.filter(q => within(o, q, q.x, q.z, 3)).reduce((a, q) => a + x.dominance(q), 0), n = en.filter(q => within(o, q, q.x, q.z, 3)).reduce((a, q) => a + x.dominance(q), 0), me = x.dominance(m);
-      const gain = (OPTS(f + me, n) - OPTS(n, f + me)) - (OPTS(f, n) - OPTS(n, f));
+      const gain = (pts(f + me, n) - pts(n, f + me)) - (pts(f, n) - pts(n, f));
       if (within(o, m, x0, z0, 3)) v += gain * 1.7 + .12;
       else if (gain > 0) pull = Math.max(pull, gain * 1.3 * Math.max(0, 1 - (Math.hypot(x0 - o.x, z0 - o.z) - 3) / 28));
     }
@@ -402,7 +405,8 @@ function objWorth(m, x0, z0, side) {
       if (d <= .1) v += w; else pull = Math.max(pull, w * .6 * Math.max(0, 1 - d / 30));
     }
     v += pull;
-  } else if (G.scen === 'seize_prizes') {
+  } else if (x.scenOf().arts) {
+    if (x.artsOf(m).length && G.scen === 'treasure_hoard') return !hides(side) ? 0 : x.engaged(m) ? 0 : (24 + x.edgeSg(side) * z0) * .06;   // back to our own side with it
     if (x.artsOf(m).length) return (48 - toExit(m, side, z0)) * (x.engaged(m) ? 0 : .3);   // off the table with it
     let pull = 0;
     for (const o of G.obj) {
@@ -439,13 +443,19 @@ function objWorth(m, x0, z0, side) {
   return v;
 }
 
-/* Seize the Prizes: who can free a buried Artefact (Infantry), and who can pick up a loose one (not Cavalry) */
+/* Artefacts: who can free a buried Artefact (Infantry), and who can pick up a loose one (not Cavalry) */
 const mayTake = (m, o) => { const x = E(); return !m.engine && m.on == null && !x.isCav(m) && !x.flag(m, 'warBeast') && !x.flag(m, 'chariot') && (o.found || x.kwHas(m, 'Infantry')); };
 /* the lane to the enemy's edge with the fewest enemies in it */
 function laneOf(m, side, en) {
   const x = E(); let best = null;
   for (const px of [-20, -15, -10, -5, 0, 5, 10, 15, 20]) { const c = Math.abs(px - m.x) * .09 + en.reduce((t, e) => t + (x.edgeSg(side) * (m.z - e.z) > -1 ? Math.max(0, 1 - Math.abs(e.x - px) / 8) : 0), 0); if (!best || c < best.c) best = { c, px }; }
   return { o: { x: best.px, z: -x.edgeSg(side) * x.HALF, r: 0 }, r: 0, v: 4, exit: 1 };
+}
+/* Treasure Hoard: the quietest place on our own side for whoever carries an Artefact */
+function homeOf(m, side, en) {
+  const x = E(), z = x.edgeSg(side) * 18; let best = null;
+  for (const px of [-18, -12, -6, 0, 6, 12, 18]) { const c = Math.hypot(px - m.x, z - m.z) * .06 + en.reduce((t, e) => t + Math.max(0, 1 - Math.hypot(e.x - px, e.z - z) / 14), 0); if (!best || c < best.c) best = { c, px }; }
+  return { o: { x: best.px, z, r: 0 }, r: 3, v: 5 };
 }
 /* ---------- the battle plan: who goes for which objective ----------
    Once a turn the army is divided: some models get a task (a place to be), the others fight. The Victory Points of a scenario are mostly won by
@@ -460,7 +470,7 @@ function plan(side) {
   const near = (l, o, d) => l.filter(q => within(o, q, q.x, q.z, d)), big = m => x.isHero(m) || x.isMonster(m) || m.gear.banner;
   // the cheapest model that is there soonest; an archer can shoot from an objective
   const pick = (o, ok = () => true, cost = m => pointsValue(m, side) * .5 - (m.gear.missile ? 1 : 0)) => free().filter(ok).map(m => ({ m, s: dist(m, o) / mv(m) + cost(m) })).sort((a, b) => a.s - b.s).map(c => c.m);
-  if (G.scen === 'domination') {
+  if (G.scen === 'domination' || G.scen === 'stake_claim') {
     const max = Math.max(2, Math.round(mine.length * .4)); let n = 0;
     const list = G.obj.map(o => { const e = near(en, o, 8).reduce((s, q) => s + x.dominance(q), 0), d = Math.min(...mine.map(m => dist(m, o) / mv(m))), ed = Math.min(99, ...en.map(m => dist(m, o) / mv(m))); return { o, e, d, ed }; }).sort((a, b) => a.e - b.e || a.d - b.d);
     for (const { o, e } of list) {
@@ -511,6 +521,18 @@ function plan(side) {
     for (const m of mine) if (x.artsOf(m).length) to[m.id] = Object.assign(laneOf(m, side, en), { v: 6 });
     // one man for every Artefact, and then a second for the buried ones: the first Test often fails
     for (const second of [0, 1]) for (const o of G.obj) if (!o.gone && o.carrier == null && !(second && o.found)) { const m = pick(o, q => mayTake(q, o) && !q.general && !q.gear.banner, q => (o.found ? 0 : (x.S(q).i - 6) * .25) + pointsValue(q, side) * .15)[0]; if (m) to[m.id] = { o, r: .08, v: 5 }; }
+  } else if (G.scen === 'treasure_hoard') {
+    if (hides(side)) for (const m of mine) if (x.artsOf(m).length) to[m.id] = homeOf(m, side, en);
+    // one man for every Artefact that is not deep among the enemy, the nearest first, and a second for the buried ones: the first Test often fails
+    const max = Math.max(2, Math.round(mine.length * .6)), list = G.obj.filter(o => !o.gone && o.carrier == null).map(o => ({ o, e: near(en, o, 6).length, d: Math.min(...mine.map(m => dist(m, o) / mv(m))) })).sort((a, b) => a.e + a.d - b.e - b.d); let n = 0;
+    for (const second of [0, 1]) for (const { o, e } of list) if (n < max && e <= 3 && !(second && o.found)) { const m = pick(o, q => mayTake(q, o) && !q.general && !q.gear.banner, q => (o.found ? 0 : (x.S(q).i - 6) * .25) + pointsValue(q, side) * .15)[0]; if (m) { to[m.id] = { o, r: .08, v: 5 }; n++; } }
+    // up to three slip through to the enemy's side of the table: 1 point for one, 2 for three
+    const lead = m => -x.edgeSg(side) * m.z;
+    if (G.turn >= 3 && mine.length >= 8) for (const m of free().filter(q => !big(q) && lead(q) > -6).sort((a, b) => lead(b) / mv(b) - lead(a) / mv(a)).slice(0, 3)) to[m.id] = { o: { x: laneOf(m, side, en).o.x, z: -x.edgeSg(side) * 18, r: 0 }, r: 4, v: 2.5 };
+  } else if (G.scen === 'clash_moonlight') {
+    // twice as many as the enemy near the centre, but no more than that needs: slain Heroes and a Broken army are worth more
+    const o = G.obj[0], e = near(en, o, 6).reduce((t, q) => t + x.dominance(q), 0), want = Math.min(Math.round(mine.length * .4), Math.max(2, 2 * e));
+    for (const m of pick(o, q => !big(q)).slice(0, want)) to[m.id] = { o, r: 2.5, v: 3, soft: 1 };
   } else if (G.scen === 'storm_camp') {
     // a storming party for the enemy's camp, with a banner once it is likely to be captured; the others fight, and some go home when the enemy comes
     const [cx, cz] = G.camp[foe], theirs = x.headCount(x.inCampOf(foe, foe)), us = x.headCount(x.inCampOf(foe, side)), o = { x: cx * 15, z: cz * 15, r: 0 };   // 4″ around this spot is wholly inside the camp
@@ -566,7 +588,7 @@ function spoilsValue(m, x0, z0, side) {
 /* at the end of his Activation a Warrior searches the terrain he touches */
 async function searchFor(m) { const x = E(); if (x.G.sides[m.side].key !== 'EE' || !m.alive || !mayLeave(m)) return; const p = x.searchable(m)[0]; if (p) await x.searchTerrain(m, p.id); }
 
-/* Seize the Prizes: at the end of his Move an Infantry model tries to free the Artefact he touches */
+/* Artefacts: at the end of his Move an Infantry model tries to free the Artefact he touches */
 async function freeArt(m) { const x = E(), o = m.alive && !m.st.cast && x.buried(m)[0]; if (o) await x.uncover(m, o.id); }
 
 /* ---------- stance: how hard the whole army presses ---------- */
@@ -724,7 +746,7 @@ function candidates(m, side) {
   if (G.scen === 'reconnoitre') for (const dx of [0, 8, -8]) targets.push([Math.max(-x.HALF + 1, Math.min(x.HALF - 1, m.x + dx)), -x.edgeSg(side) * (x.HALF - m.r)]);
   for (const o of (G.obj || [])) if (!o.gone && (o.kind === 'obj' || o.side !== side)) targets.push([o.x, o.z]);
   if (G.props) for (const o of G.props) if (!o.gone && !o.carried && (o.owner !== side || m.uid === 'galadriel' || m.uid === 'celeborn')) for (let a = 0; a < 8; a++) { const px = o.x + Math.sin(a * Math.PI / 4) * (o.r + m.r + .05), pz = o.z + Math.cos(a * Math.PI / 4) * (o.r + m.r + .05); if (Math.hypot(px - m.x, pz - m.z) <= budget) out.push([px, pz, 'mirror']); }
-  for (const o of (G.obj || [])) if (!o.gone && o.carrier == null && (o.kind === 'supply' || G.scen === 'capture_control' || G.scen === 'seize_prizes')) for (let a = 0; a < 8; a++) {
+  for (const o of (G.obj || [])) if (!o.gone && o.carrier == null && (o.kind === 'supply' || G.scen === 'capture_control' || x.scenOf().arts)) for (let a = 0; a < 8; a++) {
     const px = o.x + Math.sin(a * Math.PI / 4) * (o.r + m.r + .05), pz = o.z + Math.cos(a * Math.PI / 4) * (o.r + m.r + .05);
     if (Math.hypot(px - m.x, pz - m.z) <= budget) out.push([px, pz, 'supply']);
   }
