@@ -1131,7 +1131,7 @@ const ARMY = {
       ['“We cannot get out, they are coming.”', 'Friendly Moria Goblins Engaged in Combat with an enemy that would be Trapped gain +1 Fight for that Combat.'],
       ['Skittering Warriors', 'Friendly Moria Goblins gain Mountain Dweller: they move through rubble as if it were open ground and re-roll Jump, Leap and Climb Tests.'],
       ['Durbûrz’s Will', 'Once per game, at the start of his Activation, Durbûrz may give up his move: all friendly Moria Goblins gain +2 Move until the End Phase, and Moria Goblins within 6" of him automatically pass Courage Tests to charge a Terror model this turn.'],
-      ['Composition', 'A Dragon here is a Hero of Valour and may take up to two options. Ashrak and the Warg Marauder are Legacy models.']
+      ['Composition', 'A Dragon here is a Hero of Valour and may take up to two options. Bat Swarms and Mirkwood Hunting Spiders may only join Drúzhag’s warband. Ashrak and the Warg Marauder are Legacy models.']
     ]
   },
   DN: {
