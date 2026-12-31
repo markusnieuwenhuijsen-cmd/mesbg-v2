@@ -67,7 +67,7 @@ function renderHint() {
   else if (NET && G.phase === 'deploy' && G.depReady && G.depReady[NET.side]) t = 'Your deployment is done. Waiting for your opponent…';
   else if (blocked()) t = whoActs() ? `Your opponent (${SIDE[whoActs()].naam}) is playing…` : 'One moment…';
   else if (G.phase === 'deploy' && G.dep) t = depHint();
-  else if (G.phase === 'deploy') t = `Deployment: move your models within ${zoneDepth()}″ of your edge and within 6″ of their Captain. Click a model, then a spot; the Group button places several at once.`;
+  else if (G.phase === 'deploy') t = `Deployment: move your models ${zoneWords()} and within 6″ of their Captain. Click a model, then a spot; the Group button places several at once.`;
   else if (G.lightning) t = 'Conjure Lightning: click a point at least 12″ from your own models.';
   else if (G.compel) t = `${['Compel', 'Eldamar Madrigal', 'Temptation of Sauron', 'Sauron’s Will'][G.compel.full || 0]}: click where ${nm(G.models[G.compel.target])} must go.`;
   else if (G.pick) t = `${G.pick.key === 'lore' ? 'Loremaster' : G.pick.key.startsWith('song_') ? SONGS[G.pick.key.slice(5)][0] : POWERS[G.pick.key].naam}: click the target within ${G.pick.rng}″.`;
@@ -109,7 +109,7 @@ const undoSide = () => ((G.phase === 'move' && undo.length && undo[undo.length -
 const canUndo = () => isGuest() ? NETX.undo === NET.side : !!undoSide() && (!NET || undoSide() === (actor || NET.side));
 function statusText(m) {
   if (m.wait) return 'Still to arrive';
-  if (!m.alive) return m.escaped ? 'Escaped by the enemy’s table edge' : m.leftWith ? 'Left with the treasure' : 'Slain';
+  if (!m.alive) return m.escaped && G.scen === 'seize_prizes' ? 'Left with an Artefact' : m.escaped ? 'Escaped by the enemy’s table edge' : m.leftWith ? 'Left with the treasure' : 'Slain';
   const bits = [];
   if (m.prone) bits.push('Prone – choose Stand up when it activates');
   if (engaged(m)) bits.push(m.st.charged ? 'charged into combat' : 'in combat');
@@ -139,6 +139,7 @@ function statusText(m) {
   if (m.alive && G.phase !== 'deploy' && atDeposit(m)) bits.push('at the long-term deposit: counts as 2');
   if (m.locks != null) bits.push(`Galadriel’s locks: ${m.locks} re-roll${m.locks === 1 ? '' : 's'} left`);
   { const g = (G.props || []).find(o => o.kind === 'gold' && o.carrier === m.id && !o.gone); if (g) bits.push('carries a piece of Smaug’s gold'); }
+  for (const o of artsOf(m)) bits.push(`carries ${ART(o)}`);
   if (flag(m, 'smaug') && G.goldDone) bits.push(`has reclaimed ${G.sides[m.side].goldBack || 0} of 3 Gold Markers`);
   if (hoardGold(m)) bits.push(`hoards ${m.gold} gold`);
   if (m.fx.callous) bits.push('Callous Leadership: +1 to Duel rolls this fight');
@@ -192,8 +193,10 @@ function renderCard() {
     if (canRing(m) && m.ringOn && !m.st.ringStuck) acts.push(`<button data-act="ringOff" title="Needs a Courage Test.">Take off the Ring</button>`);
     if (canDragonFire(m)) acts.push(`<button data-act="dragonfire" title="Spend a Will Point, before he Moves: he causes Terror until the end of the turn.${isCav(m) ? '' : ' On foot, every enemy within 3″ that is not in combat also takes a Courage Test, or flees.'}">Do not talk to me of Dragon fire</button>`);
     if (canChangeForm(m)) acts.push(`<button data-act="form" class="seal" title="Skin-changer: the ${formName(U(m).form)} is placed in base contact; Wounds, Might, Will and Fate stay the same. He then carries on with his Activation.">Change into a ${formName(U(m).form)}</button>`);
-    if (exitSpot(m)) acts.push(`<button data-act="exit" class="seal" title="He reaches the enemy’s table edge with this Move and leaves the battle: no casualty, and he counts as escaped.">Escape off the table</button>`);
-    if (fireOK(m)) acts.push(`<button data-act="fire" class="seal" title="Once per game: while Uglúk lives, friendly models within ${objRange()}″ of this objective count as two (Dominant (2)).">Get a fire going</button>`);
+    if (exitSpot(m)) acts.push(artsOf(m).length ? '<button data-act="exit" class="seal" title="He reaches the enemy’s table edge with this Move and leaves the battle with the Artefact: 4 Victory Points, and he is no casualty.">Carry the Artefact off the table</button>' : `<button data-act="exit" class="seal" title="He reaches the enemy’s table edge with this Move and leaves the battle: no casualty, and he counts as escaped.">Escape off the table</button>`);
+    for (const o of buried(m)) acts.push(`<button data-act="uncover:${o.id}" class="seal" title="An Intelligence Test, without Might: one try for each side in a turn. This ends his Activation.">Free ${ART(o)}</button>`);
+    if (acts.length < 8) for (const o of artMates(m)) acts.push(`<button data-act="passart:${o.id}" title="Once a turn. An Artefact moves only once in a turn: if it has, whoever gets it stays where he is this turn.">Pass the Artefact to the ${esc(nm(o))}</button>`);
+    if (fireOK(m)) acts.push(`<button data-act="fire" class="seal" title="Once per game: while Uglúk lives, friendly models ${rangeWords()} this objective count as two (Dominant (2)).">Get a fire going</button>`);
     if (m.pass && canDismount(m)) acts.push(`<button data-act="passoff" title="The Passenger is placed in base contact. ${m.pass.uid === 'gimli' ? 'He may Activate once Legolas has finished.' : 'He can Move no further this phase.'} ${esc(nm(m).split(',')[0])} may go on.">${esc(UNITS[m.pass.uid].name.split(' ')[0])} gets down</button>`);
     if (G.phase === 'move' && G.cur === m.id) for (const o of horseOffers(m)) acts.push(`<button data-act="gethorse:${o.id}" title="Back on your horses: they change places and he rides on. This ends his Move.">Take the horse of the ${esc(nm(o))}</button>`);
     if (canDismount(m)) acts.push(`<button data-act="dismount" aria-pressed="${G.dismount === m.id}" title="The rider is placed next to his mount and carries on on foot, with his own Move less what he rode. The mount leaves the battle for good.">${G.dismount === m.id ? 'Click where he steps down' : 'Dismount'}</button>`);
@@ -245,6 +248,8 @@ async function cardAct(act, m) {
   if (!m || !m.alive || !mine(m.side) || G.phase !== 'move' || m.side !== G.active) return;
   if (act === 'fire') await getFire(m);
   if (act === 'exit') await exitTable(m);
+  if (act.startsWith('uncover:')) await uncover(m, +act.slice(8));
+  if (act.startsWith('passart:')) await passArt(m, +act.slice(8));
   if (act === 'herbs' || act === 'spirits') return companyCare(m, act);
   if (act === 'coin') return masterCoin(m);
   if (act === 'cast') await castMenu(m);
@@ -435,7 +440,7 @@ function updateRings() {
 }
 function updateSelVis() {
   clearG(selG); if (!G) return;
-  if (G.phase === 'deploy') for (const s of ['good', 'evil']) { const z = edgeSg(s) * (HALF - zoneDepth() + (zoneDepth() >= HALF ? .12 : 0)); selG.add(line3([[-24, z], [24, z]].map(([x, zz]) => new V(x, heightAt(x, zz) + .08, zz)), SIDE[s].hex, .8)); }
+  scenMarks();
   arriveMarks();
   for (const t of twirls()) selG.add(line3(groundLine([[t.x1, t.z1], [t.x2, t.z2]]), 0xffc760, .9), loop3(t.x2, t.z2, .5, 0xffc760, .95));   // The Old Twirly Whirlies
   for (const p of G.powers) if (['dismay', 'blinding'].includes(p.key) && G.models[p.caster].alive) { const c = G.models[p.caster]; selG.add(loop3(c.x, c.z, 6 + c.r, p.key === 'blinding' ? 0xfff6c8 : 0x8a5bd0, .6)); }

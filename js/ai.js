@@ -149,6 +149,8 @@ function goalValue(m, side) {
   if (!m.engine) v += W(side, 'count') * (g.broken ? .8 : g.left <= 4 ? 1.6 : 1);
   if (m.general) v += W(side, 'general') * (scen === 'to_the_death' ? 1 : .6);
   else if (u.hero && scen === 'to_the_death') v += 1;
+  if (scen === 'lords_of_battle') v += .3 * (m.w + (m.F || 0));   // every Wound and Fate point goes on the Wound Tally
+  if (x.artsOf(m).length) v += own ? 2 : 4;
   if (m.gear.banner) v += g.banners > 1 ? 2 : W(side, 'banner');
   return v;
 }
@@ -266,6 +268,9 @@ function chargeValue(m, e, side, spot) {
     if (G.scen === 'reconnoitre' && toExit(e, foe) <= 2.5 * x.S(e).mv) v += 1.6 * w;
     else if (G.scen === 'destroy_supplies' && G.obj.some(o => !o.gone && o.side === side && within(o, e, e.x, e.z, 4))) v += 1.6 * w;
     else if ((G.scen === 'domination' && G.obj.some(o => within(o, e, e.x, e.z, 3))) || (G.scen === 'hold_ground' && within(G.obj[0], e, e.x, e.z, x.objRange()))) v += .6 * w;
+    else if (G.scen === 'seize_prizes') { if (x.artsOf(e).length) v += 3 * w; else if (G.obj.some(o => !o.gone && o.carrier == null && within(o, e, e.x, e.z, .5))) v += 1 * w; }
+    else if (G.scen === 'capture_control' && G.obj.some(o => within(o, e, e.x, e.z, .5))) v += .8 * w;
+    else if (G.scen === 'storm_camp' && x.inCamp(side, e.x, e.z, -e.r)) v += .8 * w;
     else if (G.scen === 'lead_from_the_front' && x.isHero(e) && G.obj.some(o => within(o, e, e.x, e.z, 3))) v += 1 * w;
   }
   if (x.U(m).powers && !battleMage(m)) v -= 1.2 * W(side, 'magic');
@@ -339,15 +344,15 @@ function dawdles(m) {
 /* ---------- scenario objectives ---------- */
 /* Reconnoitre: how far this model still is from the edge by which it escapes; one that can be there in two Moves runs on and starts no fight */
 const toExit = (m, side, z = m.z) => { const x = E(); return Math.max(0, x.HALF - m.r + x.edgeSg(side) * z); };
-const runner = (m, side) => { const t = skill('plan') && plan(side)[m.id]; return !!(t && t.exit && toExit(m, side) <= 3 * E().S(m).mv) || nearExit(m, side); };
-const nearExit = (m, side) => E().G.scen === 'reconnoitre' && !m.engine && toExit(m, side) <= 2 * E().S(m).mv;
+const runner = (m, side) => { const t = skill('plan') && plan(side)[m.id]; return !!(t && t.exit && toExit(m, side) <= 3 * E().S(m).mv) || nearExit(m, side) || E().artsOf(m).length > 0; };
+const nearExit = (m, side) => (E().G.scen === 'reconnoitre' || E().artsOf(m).length > 0) && !m.engine && toExit(m, side) <= 2 * E().S(m).mv;
 const OPTS = (a, b) => !a ? 0 : !b ? 3 : a >= 2 * b ? 2 : a > b ? 1 : 0;
 const within = (o, q, px, pz, d) => Math.hypot(px - o.x, pz - o.z) - q.r - o.r <= d;
 function onEnemySupply(m, side) { const G = E().G; return G.scen === 'destroy_supplies' && (G.obj || []).some(o => !o.gone && o.side !== side && within(o, m, m.x, m.z, .12)); }
 function objValue(m, x0, z0, side) { const h = skill('heed'); return objWorth(m, x0, z0, side) * (h == null ? 1 : h); }   // heed: how much a level cares about the objectives
 function objWorth(m, x0, z0, side) {
   const x = E(), G = x.G; if (G.scen === 'reconnoitre') return (48 - toExit(m, side, z0)) * (x.engaged(m) ? 0 : .13);   // every inch towards the enemy's edge
-  if (!G.obj || !G.obj.length) return 0;
+  const zoned = G.scen === 'command_battlefield' || G.scen === 'storm_camp'; if (!zoned && (!G.obj || !G.obj.length)) return 0;
   const e = x.other(side), fr = x.alive(side).filter(q => q !== m), en = x.alive(e);
   let v = 0;
   if (G.scen === 'domination') {
@@ -377,6 +382,39 @@ function objWorth(m, x0, z0, side) {
       }
     }
     v += pull;
+  } else if (G.scen === 'command_battlefield') {   // each quarter: more, twice as many or alone; within 12″ of the centre nobody counts
+    const f = x.quarterMen(side).slice(), n = x.quarterMen(e), was = x.quarterAt(m.x, m.z, m.r), me = x.dominance(m), q0 = x.quarterAt(x0, z0, m.r); if (was >= 0) f[was] -= me;
+    const gain = q => (OPTS(f[q] + me, n[q]) - OPTS(n[q], f[q] + me)) - (OPTS(f[q], n[q]) - OPTS(n[q], f[q]));
+    if (q0 >= 0) v += gain(q0) * 1.4 + .3;
+    let pull = 0; for (let q = 0; q < 4; q++) if (q !== q0) { const g = gain(q); if (g > 0) pull = Math.max(pull, g * .9 * Math.max(0, 1 - Math.hypot(x0 - (q % 2 ? 11 : -11), z0 - (q > 1 ? 11 : -11)) / 36)); }
+    v += pull;
+  } else if (G.scen === 'storm_camp') {   // the enemy's camp: more men in it than he has, and 1 point for each of the first five
+    const them = x.headCount(x.inCampOf(e, e)), us = x.headCount(x.inCampOf(e, side).filter(q => q !== m)), [cx, cz] = G.camp[e], d = Math.max(0, Math.hypot(x0 - cx * x.HALF, z0 - cz * x.HALF) + m.r - 18);
+    const last = G.turn >= 4 ? 1 : .6;
+    v += d <= 0 ? (us < 5 ? 1 : .3) + (us + x.dominance(m) > them ? 1.6 : .4) * last : .9 * last * Math.max(0, 1 - d / 40);
+    if (x.inCamp(side, x0, z0, m.r)) { const foes = x.headCount(x.inCampOf(side, e)), own = x.headCount(x.inCampOf(side, side).filter(q => q !== m)); if (foes && own <= foes) v += 1.6; }
+  } else if (G.scen === 'capture_control') {
+    let pull = 0; const foot = !m.engine;
+    for (const o of foot ? G.obj : []) {
+      if (o.own === side && !en.some(q => within(o, q, q.x, q.z, 8))) continue;
+      const d = Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r, mate = fr.some(q => within(o, q, q.x, q.z, .1)), foes = en.some(q => within(o, q, q.x, q.z, .1));
+      const w = mate ? .2 : o.own === side ? .8 : foes ? 1.4 : 2.6;
+      if (d <= .1) v += w; else pull = Math.max(pull, w * .6 * Math.max(0, 1 - d / 30));
+    }
+    v += pull;
+  } else if (G.scen === 'seize_prizes') {
+    if (x.artsOf(m).length) return (48 - toExit(m, side, z0)) * (x.engaged(m) ? 0 : .3);   // off the table with it
+    let pull = 0;
+    for (const o of G.obj) {
+      if (o.gone) continue;
+      const d = Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r, holder = o.carrier != null ? G.models[o.carrier] : null;
+      if (holder) { pull = Math.max(pull, (holder.side === side ? .5 : 1.4) * Math.max(0, 1 - d / 30)); continue; }   // guard ours, run theirs down
+      if (d <= 3) v += .25;
+      if (!mayTake(m, o)) { pull = Math.max(pull, .6 * Math.max(0, 1 - d / 30)); continue; }
+      const mate = fr.some(q => within(o, q, q.x, q.z, .1) && mayTake(q, o));
+      if (d <= .1) v += mate ? .3 : 3; else pull = Math.max(pull, (mate ? .4 : 1.6) * Math.max(0, 1 - d / 30));
+    }
+    v += pull;
   } else if (G.scen === 'destroy_supplies') {
     let pull = 0;
     for (const o of G.obj) {
@@ -401,10 +439,19 @@ function objWorth(m, x0, z0, side) {
   return v;
 }
 
+/* Seize the Prizes: who can free a buried Artefact (Infantry), and who can pick up a loose one (not Cavalry) */
+const mayTake = (m, o) => { const x = E(); return !m.engine && m.on == null && !x.isCav(m) && !x.flag(m, 'warBeast') && !x.flag(m, 'chariot') && (o.found || x.kwHas(m, 'Infantry')); };
+/* the lane to the enemy's edge with the fewest enemies in it */
+function laneOf(m, side, en) {
+  const x = E(); let best = null;
+  for (const px of [-20, -15, -10, -5, 0, 5, 10, 15, 20]) { const c = Math.abs(px - m.x) * .09 + en.reduce((t, e) => t + (x.edgeSg(side) * (m.z - e.z) > -1 ? Math.max(0, 1 - Math.abs(e.x - px) / 8) : 0), 0); if (!best || c < best.c) best = { c, px }; }
+  return { o: { x: best.px, z: -x.edgeSg(side) * x.HALF, r: 0 }, r: 0, v: 4, exit: 1 };
+}
 /* ---------- the battle plan: who goes for which objective ----------
    Once a turn the army is divided: some models get a task (a place to be), the others fight. The Victory Points of a scenario are mostly won by
    models that stand in the right place when the battle ends, or that leave the table in time, and a model with a task does not let itself be drawn into a fight. */
 let planMemo = { key: '', to: {} };
+let flank = {};
 function plan(side) {
   const x = E(), G = x.G; if (!skill('plan')) return {};
   const key = G.gid + side + G.turn; if (planMemo.key === key) return planMemo.to;
@@ -440,10 +487,44 @@ function plan(side) {
     const want = Math.max(3, 3 * theirs) + 1 - out, max = Math.round(mine.length * .5), n = Math.min(max, Math.max(0, want) + 2);
     const lane = m => en.filter(e => !x.engaged(e) && x.edgeSg(side) * (m.z - e.z) > 0 && Math.abs(e.x - m.x) < 7).length;
     for (const m of free().map(m => ({ m, s: toExit(m, side) / mv(m) + lane(m) * .4 + (m.gear.banner ? 3 : 0) + (x.isHero(m) ? -.3 : 0) + (m.general && lane(m) > 1 ? 1 : 0) })).sort((a, b) => a.s - b.s).slice(0, n).map(c => c.m)) {
-      let best = null;   // the lane with the fewest enemies in it
-      for (const px of [-20, -15, -10, -5, 0, 5, 10, 15, 20]) { const c = Math.abs(px - m.x) * .09 + en.reduce((t, e) => t + (x.edgeSg(side) * (m.z - e.z) > -1 ? Math.max(0, 1 - Math.abs(e.x - px) / 8) : 0), 0); if (!best || c < best.c) best = { c, px }; }
-      to[m.id] = { o: { x: best.px, z: -x.edgeSg(side) * x.HALF, r: 0 }, r: 0, v: 4, exit: 1 };
+      to[m.id] = laneOf(m, side, en);
     }
+  } else if (G.scen === 'command_battlefield') {
+    // a few men for every quarter that is not lost anyway; the army fights where the enemy is
+    const max = Math.max(2, Math.round(mine.length * .45)); let n = 0;
+    const list = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b], q) => ({ o: { x: a * 13, z: b * 13, r: 0 }, e: x.quarterMen(foe)[q], a, b })).sort((p, q) => p.e - q.e);
+    for (const { o, e, a, b } of list) {
+      if (e > 4 || n >= max) continue;
+      const own = mine.filter(m => to[m.id] == null && x.quarterAt(m.x, m.z, m.r) >= 0 && m.x * a > 0 && m.z * b > 0).length; if (own > Math.max(2, 2 * e)) { const m = pick(o, q => !big(q) && q.x * a > 0 && q.z * b > 0)[0]; if (m) { to[m.id] = { o, r: 5, v: 2 }; n++; } continue; }
+      for (const m of pick(o, q => !big(q)).slice(0, Math.min(max - n, e ? e + 1 : 2))) { to[m.id] = { o, r: 5, v: 3 }; n++; }
+    }
+  } else if (G.scen === 'capture_control') {
+    const max = Math.max(2, Math.round(mine.length * .5)); let n = 0;
+    const list = G.obj.map(o => ({ o, e: near(en, o, 6).length, d: Math.min(...mine.map(m => dist(m, o) / mv(m))) })).sort((a, b) => (a.o.own === side) - (b.o.own === side) || a.e - b.e || a.d - b.d);
+    for (const { o, e } of list) {
+      if (n >= max) break;
+      if (o.own === side && !en.some(q => dist(q, o) <= 1.5 * mv(q))) continue;   // ours, and nobody near: it stays ours
+      if (e > 4) continue;
+      for (const m of pick(o, q => !big(q)).slice(0, e ? Math.min(3, e + 1) : 1)) if (n < max) { to[m.id] = { o, r: .08, v: 4 }; n++; }
+    }
+  } else if (G.scen === 'seize_prizes') {
+    for (const m of mine) if (x.artsOf(m).length) to[m.id] = Object.assign(laneOf(m, side, en), { v: 6 });
+    // one man for every Artefact, and then a second for the buried ones: the first Test often fails
+    for (const second of [0, 1]) for (const o of G.obj) if (!o.gone && o.carrier == null && !(second && o.found)) { const m = pick(o, q => mayTake(q, o) && !q.general && !q.gear.banner, q => (o.found ? 0 : (x.S(q).i - 6) * .25) + pointsValue(q, side) * .15)[0]; if (m) to[m.id] = { o, r: .08, v: 5 }; }
+  } else if (G.scen === 'storm_camp') {
+    // a storming party for the enemy's camp, with a banner once it is likely to be captured; the others fight, and some go home when the enemy comes
+    const [cx, cz] = G.camp[foe], theirs = x.headCount(x.inCampOf(foe, foe)), us = x.headCount(x.inCampOf(foe, side)), o = { x: cx * 15, z: cz * 15, r: 0 };   // 4″ around this spot is wholly inside the camp
+    const [hx, hz] = G.camp[side], raid = x.headCount(x.inCampOf(side, foe)), held = x.headCount(x.inCampOf(side, side));
+    if (raid && held <= raid + 1) for (const m of pick({ x: hx * 15, z: hz * 15, r: 0 }, q => !big(q)).slice(0, raid + 2 - held)) to[m.id] = { o: { x: hx * 15, z: hz * 15, r: 0 }, r: 4, v: 3 };
+    // the armies meet on the line between the camps, so the party goes round the side where the fewest enemies stand
+    const lat = q => (q.z * cx - q.x * cz) / Math.SQRT2, on = q => (q.x * cx + q.z * cz) / Math.SQRT2, crowd = k => en.filter(q => lat(q) * k > 3 && on(q) < 16).length;
+    if (flank.g !== G) flank = { g: G };
+    if (!flank[side]) flank[side] = (crowd(1) - crowd(-1) || (mine.filter(m => lat(m) > 0).length * 2 >= mine.length ? -1 : 1)) > 0 ? -1 : 1;   // once chosen the party keeps to it
+    const hand = flank[side], way = { x: (cx * 3 - cz * hand * 14) / Math.SQRT2, z: (cz * 3 + cx * hand * 14) / Math.SQRT2, r: 0 };
+    const strong = mine.length >= 1.5 * en.length, want = Math.min(Math.round(mine.length * (strong ? .7 : .4)), Math.max(strong ? 8 : 5, theirs + 2)), past = m => on(m) > 1 || dist(m, o) < 16;
+    const party = free().filter(q => !big(q) && !q.general).map(m => ({ m, s: (past(m) ? dist(m, o) : dist(m, way) + 23) / mv(m) + pointsValue(m, side) * .15 })).sort((p, q) => p.s - q.s).slice(0, want);
+    for (const { m } of party) to[m.id] = past(m) ? { o, r: 4, v: 5 } : { o: way, r: 1, v: 4 };
+    if (us > theirs) for (const m of [free().filter(q => q.gear.banner), free().filter(q => x.isHero(q))].map(l => l.sort((a, b) => dist(a, o) - dist(b, o))[0])) if (m) to[m.id] = { o, r: 4, v: 4 };
   } else if (G.scen === 'hold_ground') {
     // the battle can only end once an army is Broken: until that is near, what counts is winning the fights
     const g = goals(); if (Math.min(g.good.left, g.evil.left) <= 3 || g.good.broken || g.evil.broken) for (const m of mine) to[m.id] = { o: G.obj[0], r: x.objRange() - 1, v: 2, soft: 1 };
@@ -484,6 +565,9 @@ function spoilsValue(m, x0, z0, side) {
 }
 /* at the end of his Activation a Warrior searches the terrain he touches */
 async function searchFor(m) { const x = E(); if (x.G.sides[m.side].key !== 'EE' || !m.alive || !mayLeave(m)) return; const p = x.searchable(m)[0]; if (p) await x.searchTerrain(m, p.id); }
+
+/* Seize the Prizes: at the end of his Move an Infantry model tries to free the Artefact he touches */
+async function freeArt(m) { const x = E(), o = m.alive && !m.st.cast && x.buried(m)[0]; if (o) await x.uncover(m, o.id); }
 
 /* ---------- stance: how hard the whole army presses ---------- */
 let stanceCache = { key: '', v: 1 };
@@ -640,7 +724,7 @@ function candidates(m, side) {
   if (G.scen === 'reconnoitre') for (const dx of [0, 8, -8]) targets.push([Math.max(-x.HALF + 1, Math.min(x.HALF - 1, m.x + dx)), -x.edgeSg(side) * (x.HALF - m.r)]);
   for (const o of (G.obj || [])) if (!o.gone && (o.kind === 'obj' || o.side !== side)) targets.push([o.x, o.z]);
   if (G.props) for (const o of G.props) if (!o.gone && !o.carried && (o.owner !== side || m.uid === 'galadriel' || m.uid === 'celeborn')) for (let a = 0; a < 8; a++) { const px = o.x + Math.sin(a * Math.PI / 4) * (o.r + m.r + .05), pz = o.z + Math.cos(a * Math.PI / 4) * (o.r + m.r + .05); if (Math.hypot(px - m.x, pz - m.z) <= budget) out.push([px, pz, 'mirror']); }
-  for (const o of (G.obj || [])) if (!o.gone && o.kind === 'supply') for (let a = 0; a < 8; a++) {
+  for (const o of (G.obj || [])) if (!o.gone && o.carrier == null && (o.kind === 'supply' || G.scen === 'capture_control' || G.scen === 'seize_prizes')) for (let a = 0; a < 8; a++) {
     const px = o.x + Math.sin(a * Math.PI / 4) * (o.r + m.r + .05), pz = o.z + Math.cos(a * Math.PI / 4) * (o.r + m.r + .05);
     if (Math.hypot(px - m.x, pz - m.z) <= budget) out.push([px, pz, 'supply']);
   }
@@ -879,7 +963,7 @@ async function movePhase(side) {
     for (const o of x.alive(side).filter(o => o.st.withMe === h.id)) { await activate(o, side, true); await pause(); }
     return;
   }
-  // Reconnoitre: whoever can walk off by the enemy's edge does so first
+  // Reconnoitre, or with an Artefact: whoever can walk off by the enemy's edge does so first
   for (const m of x.alive(side)) if (x.exitSpot(m)) { await x.exitTable(m, true); await pause(); }
   // Durbûrz's Will, when a mass of Goblins is just out of reach
   for (const m of x.alive(side)) if (x.canWill(m) && window.AI.will(m)) { await x.durburzWill(m); await pause(); }
@@ -1143,7 +1227,7 @@ async function activate(m, side, allowCharge, mayWait) {
   if (m.alive && x.fireOK && x.fireOK(m)) await x.getFire(m);
   // a caster that found nothing worth casting before moving tries again from its new spot
   if (m.alive && x.U(m).powers && !m.st.cast && x.G.cur === m.id) await castFor(m, side);
-  await searchFor(m);
+  await searchFor(m); await freeArt(m);
   x.finishActivation(m);
 }
 
@@ -1363,7 +1447,9 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   /* the point where a Warband enters: near the centre (Reconnoitre: in a lane with few enemies) for our own, the worst of those for one of theirs */
   arriveAt(who, side, wb, pts) {
     const x = E(), G = x.G, foes = x.alive(x.other(side)), pals = x.alive(side), sg = x.edgeSg(side);
-    const val = p => G.scen === 'reconnoitre'
+    // Command the Battlefield: where we have few men yet, and no more of them than it can take on
+    const val = p => G.scen === 'command_battlefield' ? -pals.reduce((t, q) => t + Math.max(0, 1 - Math.hypot(q.x - p.x, q.z - p.z) / 20), 0) * .12 - Math.max(0, foes.filter(e => Math.hypot(e.x - p.x, e.z - p.z) < 14).length - p.plan.length) * .3 - Math.max(0, 8 - Math.max(Math.abs(p.x) < 23 ? Math.abs(p.x) : 0, Math.abs(p.z) < 23 ? Math.abs(p.z) : 0)) * .1
+      : G.scen === 'reconnoitre'
       ? -foes.reduce((t, e) => t + (e.z * sg < p.z * sg ? Math.max(0, 1 - Math.abs(e.x - p.x) / 10) : 0), 0) - pals.reduce((t, q) => t + Math.max(0, 1 - Math.hypot(q.x - p.x, q.z - p.z) / 10), 0) * .15 - Math.abs(p.x) * .01
       : -Math.hypot(p.x, p.z) * .25 - Math.max(0, foes.filter(e => Math.hypot(e.x - p.x, e.z - p.z) < 14).length - p.plan.length) * .3 + Math.min(6, pals.filter(q => Math.hypot(q.x - p.x, q.z - p.z) < 14).length) * .1;
     return pts.map(p => ({ p, v: (who === side ? 1 : -1) * val(p) })).sort((a, b) => b.v - a.v)[0].p;
@@ -1371,7 +1457,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   async hcMove(ids) {
     const x = E();
     for (const id of ids) {
-      const m = x.G.models[id]; if (!m.alive || !x.G.hcMove) continue;
+      const m = x.G.models[id]; if (!m.alive || !x.G.hcMove || x.artsOf(m).some(x.artMoved)) continue;   // an Artefact that has moved this turn would stay behind
       let best = null;
       // an enemy whose fight is already over this turn is no use: it would not be fought again
       const over = new Set(x.G.fights.filter(f => f.done).flatMap(f => f.good.concat(f.evil)));

@@ -181,10 +181,10 @@ async function woundPassenger(t, src, groups, opt) {
   const p = t.pass, who = UNITS[p.uid].name;
   while (passLeft(t, 'F') > 0) {
     if (!(await askFate(t, 'hero'))) break;
-    t.F--; const f = d6(), ok = f >= 4; groups.push({ label: `Fate ${who}`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' });
+    t.F--; hurt(t); const f = d6(), ok = f >= 4; groups.push({ label: `Fate ${who}`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' });
     if (ok) { log(`${who} escapes a Wound thanks to Fate.`, t.side); return; }
   }
-  p.w = opt.slay || opt.morgul ? 0 : p.w - 1;
+  hurt(t, opt.slay || opt.morgul ? p.w : 1); p.w = opt.slay || opt.morgul ? 0 : p.w - 1; if (p.w <= 0 && UNITS[p.uid].hero) hurt(t, passLeft(t, 'F'));
   if (p.w > 0) return log(`${who} is wounded (${p.w} left).`, t.side);
   takePassenger(t); if (p.mid != null) { G.models[p.mid].reserve = 0; G.models[p.mid].w = 0; } else G.sides[t.side].passLost = (G.sides[t.side].passLost || 0) + 1;
   if (src) src.kills++;
@@ -377,6 +377,13 @@ function objMesh(o) {
     const c = o.carrier != null ? G.models[o.carrier] : null, up = c ? c.height + .45 : 0;
     for (let i = 0; i < 7; i++) g.add(part(new THREE.CylinderGeometry(.09, .09, .02, 12), gold, Math.sin(i * 2.1) * .12, up + .02 + (i % 4) * .025, Math.cos(i * 2.1) * .12, (i % 3) * .2, 0, (i % 2) * .3));
     g.add(part(new THREE.CylinderGeometry(.07, .04, .16, 10), gold, .05, up + .12, -.04));
+  } else if (o.art && o.gone) return top;
+  else if (o.art && o.found) {   // the Artefact itself: a jewelled casket, over the head of its bearer or on the ground
+    const c = o.carrier != null ? G.models[o.carrier] : null, up = c ? c.height + .45 : 0, gold = M(0xd6ad52, { metalness: .9, roughness: .28, emissive: 0x3a2a08 }), gem = M(0x4fd0c0, { emissive: 0x1f8f86, emissiveIntensity: .9, roughness: .2 });
+    if (!c) g.add(part(new THREE.CylinderGeometry(OBJR, OBJR, .05, 16), dark, 0, .03, 0));
+    g.add(part(new THREE.BoxGeometry(.44, .2, .28), M(0x5a2f1c, { roughness: .6 }), 0, up + .17, 0), part(new THREE.CylinderGeometry(.14, .14, .44, 12, 1, false, 0, Math.PI), gold, 0, up + .27, 0, 0, 0, Math.PI / 2));
+    for (const x of [-.17, .17]) g.add(part(new THREE.BoxGeometry(.05, .22, .3), gold, x, up + .17, 0));
+    g.add(part(new THREE.OctahedronGeometry(.08, 0), gem, 0, up + .46, 0));
   } else if (o.kind === 'obj') {
     g.add(part(new THREE.CylinderGeometry(OBJR, OBJR * 1.08, .12, 7), dark, 0, .06, 0));
     const st = part(new THREE.CylinderGeometry(.12, .2, 1.1, 5), stone, 0, .62, 0); st.rotation.z = .06; g.add(st);
@@ -393,7 +400,7 @@ function objMesh(o) {
     g.add(part(new THREE.CylinderGeometry(SUPR * .9, SUPR, .05, 12), ash, 0, .03, 0));
     for (let i = 0; i < 6; i++) { const b = part(new THREE.BoxGeometry(.5, .06, .08), i % 2 ? ember : ash, Math.sin(i) * .25, .08 + i * .015, Math.cos(i * 2) * .25); b.rotation.y = i * 1.1; g.add(b); }
   }
-  const ring = loop3(o.x, o.z, o.r + (o.kind === 'obj' ? objRange() : .05), 0xf3e3b5, o.kind === 'obj' ? .35 : .6); top.add(ring); top.userData.ring = ring;
+  const ring = loop3(o.x, o.z, o.r + (o.kind === 'obj' && o.carrier == null ? objRange() : .05), 0xf3e3b5, o.kind === 'obj' ? .35 : .6); top.add(ring); top.userData.ring = ring;
   for (const c of g.children) if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; }
   return top;
 }
@@ -408,7 +415,8 @@ function updateObjVis() {
   const all = (G && G.obj || []).concat(G && G.props || []);
   for (const o of (G && G.props || []).filter(o => o.carried && !o.gone)) syncDrum(o);
   for (const o of (G && G.props || []).filter(o => o.kind === 'gold' && o.carrier != null && !o.gone)) { const c = G.models[o.carrier]; o.x = c.x; o.z = c.z; }
-  const sig = all.map(o => o.id + ':' + (o.gone ? 1 : 0) + (o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' || o.kind === 'greatEye' || o.kind === 'dwarfMirror' ? ':' + o.x.toFixed(2) + o.z.toFixed(2) + (o.carrier != null ? 'c' : '') : '')).join(',') + '|' + (G && G.scen) + '|' + (G && G.powers || []).filter(p => p.key === 'vines').map(p => p.x.toFixed(1) + p.z.toFixed(1)).join(',');
+  for (const o of (G && G.obj || []).filter(o => o.carrier != null)) { const c = G.models[o.carrier]; o.x = c.x; o.z = c.z; }
+  const sig = all.map(o => o.id + ':' + (o.gone ? 1 : 0) + (o.art && o.found ? `a${o.carrier}:${o.x.toFixed(2)}${o.z.toFixed(2)}` : '') + (o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' || o.kind === 'greatEye' || o.kind === 'dwarfMirror' ? ':' + o.x.toFixed(2) + o.z.toFixed(2) + (o.carrier != null ? 'c' : '') : '')).join(',') + '|' + (G && G.scen) + '|' + (G && G.powers || []).filter(p => p.key === 'vines').map(p => p.x.toFixed(1) + p.z.toFixed(1)).join(',');
   if (sig !== objSig) { objSig = sig; while (objG.children.length) objG.remove(objG.children[0]); for (const o of all) { const m = objMesh(o); m.userData.o = o.id; objG.add(m); } for (const p of G.powers.filter(p => p.key === 'vines')) { const v = vineMesh(p); objG.add(v); } }
   for (const g of objG.children) {
     const o = all.find(q => q.id === g.userData.o);
@@ -419,7 +427,10 @@ function updateObjVis() {
   }
 }
 function place(m, x, z) { m.x = x; m.z = z; if (m.cmd != null) syncAboard(m); }
-function inZone(side, x, z, r) { const sg = edgeSg(side); return sg * z - r >= HALF - zoneDepth() - 1e-6 && Math.abs(z) + r <= HALF && Math.abs(x) + r <= HALF; }
+function inZone(side, x, z, r) {
+  if (Math.abs(z) + r > HALF || Math.abs(x) + r > HALF) return false;
+  return (G.camp ? inCamp(side, x, z, r) : edgeSg(side) * z - r >= HALF - zoneDepth() - 1e-6) && !tooFarBack(side, z, r) && !nearFoe(side, x, z, r);
+}
 function buildFigures() { for (const k in objs) { scene.remove(objs[k]); delete objs[k]; } hitMeshes.length = 0; for (const m of G.models) refigure(m); objSig = ''; updateObjVis(); }
 function refigure(m) {
   if (objs[m.id]) { scene.remove(objs[m.id]); const i = hitMeshes.indexOf(objs[m.id].userData.hit); if (i >= 0) hitMeshes.splice(i, 1); }

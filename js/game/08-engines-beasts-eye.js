@@ -10,8 +10,8 @@ function placeGreatEye() {
   for (const side of ['good', 'evil']) {
     if (G.sides[side].key !== 'AGE') continue;
     const sg = edgeSg(side), cz = sg * (HALF - zoneDepth() / 2);
-    let x = 0, z = cz;
-    for (let k = 0; k < 300 && !eyeClear(x, z); k++) { const a = k * 2.39996, rr = .3 * Math.sqrt(k); x = Math.sin(a) * rr; z = cz + Math.cos(a) * rr * .5; }
+    let x = 0, z = cz; const ox = G.camp ? G.camp[side][0] * (HALF - zoneDepth() / 2) : 0; x = ox;
+    for (let k = 0; k < 300 && !eyeClear(x, z); k++) { const a = k * 2.39996, rr = .3 * Math.sqrt(k); x = ox + Math.sin(a) * rr; z = cz + Math.cos(a) * rr * .5; }
     G.props.push({ id: 450 + (side === 'good' ? 0 : 1), kind: 'greatEye', owner: side, x, z, r: .5 });
   }
 }
@@ -464,7 +464,7 @@ async function doLug(c, ms, x, z, forAI) {
     log(ms.length > 1 ? `${nm(m)} carries the Demolition Charge ${fmt(m.st.moved)} together with ${nm(m === mate ? ms[0] : mate)}.` : `${nm(m)} carries the Demolition Charge (${fmt(m.st.moved)}).`, m.side);
   }
   G.ver++; animPath(c, [[at.x, at.z], [x, z]]);
-  for (const s of p.spots) goldPickup(s.m, s.pts);
+  for (const s of p.spots) { goldPickup(s.m, s.pts); artPickup(s.m, s.pts); }
   for (const m of ms) finishActivation(m);
   afterAction(); return true;
 }

@@ -182,6 +182,7 @@ function courageAuto(m, why, vs) {
   if (crownBlocks(m, vs)) return G.passed[m.id + why] ? 'already passed this turn' : '';
   if (why === 'broken' && flag(m, 'chariot')) return 'Chariot';   // Rules Manual p.98
   if (flag(m, 'fearless') || m.fx.enrage) return 'Fearless';
+  if (m.st.campGuard) return 'Defends the camp';   // Storm the Camp
   if (why === 'broken' && onwards(m)) return 'Onwards Men of Esgaroth';
   if (kwHas(m, 'Iron Hills') && alive(side).some(o => flag(o, 'lordIronHills') && !hiddenM(o) && edge(o, m) <= flag(o, 'lordIronHills') + 1e-6)) return 'Lord of the Iron Hills';
   if (m.st.farCharge) return 'Faramir’s Charge';
@@ -414,7 +415,7 @@ async function wound(t, part, src, groups, opt = {}) {
   if (part === 'pass') { if (passOn(t)) await woundPassenger(t, src, groups, opt); return; }
   if (part === 'howdah') {
     if (!t.howdah || t.howdah.w <= 0) return;
-    t.howdah.w--; log(`The Howdah of ${nm(t)} is struck (${t.howdah.w} Wound${t.howdah.w === 1 ? '' : 's'} left).`, t.side); G.ver++;
+    t.howdah.w--; hurt(t); log(`The Howdah of ${nm(t)} is struck (${t.howdah.w} Wound${t.howdah.w === 1 ? '' : 's'} left).`, t.side); G.ver++;
     if (t.howdah.w <= 0) await howdahGone(t, groups);
     return;
   }
@@ -425,11 +426,11 @@ async function wound(t, part, src, groups, opt = {}) {
     for (;;) {
       const pool = t.mount.F > 0 ? 'mount' : flag(t, 'horseLord') && t.F > 0 ? 'rider' : null; if (!pool) break;
       if (!(await askFate(t, pool))) break;
-      if (pool === 'mount') t.mount.F--; else t.F--;
+      if (pool === 'mount') t.mount.F--; else t.F--; hurt(t);
       let f = d6(); if (flag(t, 'narya') && f < 4) f = d6();
       const ok = f >= 4; groups.push({ label: `Fate for ${mk.naam}`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' }); if (ok) return;
     }
-    t.mount.w = opt.morgul ? 0 : t.mount.w - 1;
+    hurt(t, opt.morgul ? t.mount.w : 1); t.mount.w = opt.morgul ? 0 : t.mount.w - 1;
     if (t.mount.w <= 0) { t.mount.alive = 0; log(`${nm(t)}'s ${mk.naam} is slain.`, t.side); await thrown(t, groups); }
     return;
   }
@@ -468,7 +469,7 @@ async function wound(t, part, src, groups, opt = {}) {
   // The Life Guard: a Herald touching the King's Champion of his own group may spend his Fate points for him; they go first, the Champion's own point last
   if (t.uid === 'kings_champion') for (const h of alive(t.side).filter(o => flag(o, 'lifeGuard') && o.wb === t.wb && baseTouch(o, t))) while (h.F > 0) {
     if (!(await askFate(t, 'guard', h))) break;
-    h.F--; const f = d6(), ok = f >= 4;
+    h.F--; hurt(h); const f = d6(), ok = f >= 4;
     groups.push({ label: `The Life Guard: Fate of a ${nm(h)}`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' });
     if (ok) { log(`The Life Guard: a ${nm(h)} spends Fate and saves ${nm(t)} from a Wound.`, t.side); return; }
   }
@@ -480,7 +481,7 @@ async function wound(t, part, src, groups, opt = {}) {
     if (f === 1 && t.gear.mithril) { groups.push({ label: `Mithril Coat: ${nm(t)} re-rolls a Fate roll of 1`, side: t.side, dice: [f] }); f = d6(); }
     if (f < need && armyOf(t) === 'RMW' && kwHas(t, 'Dwarf')) { groups.push({ label: `Dwarven Resilience: ${nm(t)} re-rolls Fate`, side: t.side, dice: [f] }); f = d6(); }   // Rangers of Mirkwood
     if (f < need) f = await askMight(t, f, need, 'Fate roll');
-    const ok = f >= need, free = need === 3 && f >= 4; if (free) t.F++;   // and on a 4 or better the Fate point is not spent
+    const ok = f >= need, free = need === 3 && f >= 4; if (free) { t.F++; hurt(t, -1); }   // and on a 4 or better the Fate point is not spent
     groups.push({ label: `Fate ${nm(t)}${need === 3 ? ' (the Arkenstone, 3+)' : ''}`, side: t.side, dice: [f], ok, res: ok ? free ? 'saved, the Fate point is free' : 'saved' : 'failed' });
     if (ok) { log(`${nm(t)} escapes a Wound thanks to Fate.`, t.side); return; }
   }
@@ -499,11 +500,11 @@ async function wound(t, part, src, groups, opt = {}) {
   if (flag(t, 'oblivious') || angmar) { const n = angmar && t.uid === 'gundabad_berserker' ? 5 : 6; await rollGate(groups, t.side, flag(t, 'oblivious') ? 'Oblivious to Pain' : 'The Banner of Angmar', { text: nm(t), need: n }); const r = d6(), ok = r >= n; groups.push({ label: `${flag(t, 'oblivious') ? 'Oblivious to Pain' : 'The Banner of Angmar'} ${nm(t)}`, side: t.side, dice: [r], ok, res: ok ? 'ignored' : 'wounded' }); if (ok) return; }
   // Plenty of Orcs: the Great Beast's Commander losing his last Wound while riding it costs the Howdah a Wound instead
   if (flag(t, 'plentyOrcs') && t.on != null && t.w <= 1) { const b = G.models[t.on]; if (b && b.alive && b.howdah && b.howdah.w > 0) { log(`Plenty of Orcs: another Orc takes command; the Howdah of ${nm(b)} suffers the Wound.`, t.side); return wound(b, 'howdah', src, groups); } }
-  t.w--; t.lost++;
+  t.w--; t.lost++; hurt(t);
   if (t.uid === 'saruman') for (const o of alive(t.side)) unmask(o, 'is betrayed by the Wound Saruman suffers');
   if (t.gob && t.w > 0) await marauderLoss(t);
-  if (opt.slay && t.w > 0) { log(`${nm(t)} cannot survive the Wound and is slain outright.`, t.side); t.lost += t.w; t.w = 0; }
-  if (opt.morgul && t.w > 0) { log(`The Morgul Blade: ${nm(t)} loses all remaining Wounds.`, t.side); t.lost += t.w; t.w = 0; }
+  if (opt.slay && t.w > 0) { log(`${nm(t)} cannot survive the Wound and is slain outright.`, t.side); t.lost += t.w; hurt(t, t.w); t.w = 0; }
+  if (opt.morgul && t.w > 0) { log(`The Morgul Blade: ${nm(t)} loses all remaining Wounds.`, t.side); t.lost += t.w; hurt(t, t.w); t.w = 0; }
   if (t.w <= 0 && t.foot) return chariotWrecked(t, groups);   // the Hero who rides a Chariot goes on on foot
   if (t.w <= 0) {
     if (src) src.kills++;
@@ -514,7 +515,7 @@ async function wound(t, part, src, groups, opt = {}) {
     if (src && src.alive && src.side !== t.side && G.phase === 'fight' && (flag(src, 'powerDeath') || flag(src, 'essenceLeech')) && src.W < (U(src).mwf || [0, 0])[1]) { src.W++; log(`${flag(src, 'powerDeath') ? 'Power from Death' : 'Essence Leech'}: ${nm(src)} regains a Will point.`, src.side); }
     if (src && src.alive) await chronicler(src, t);
     if (src && src.alive && t.general && flag(src, 'herald')) src.heraldWon = 1;   // Herald of Victory: a 6" banner from now on
-    goldDeath(t, src);
+    goldDeath(t, src); artDeath(t, src);
     livingLore(t, src);
     await timeOfHeroes(t, src);
     if (src) t.slayer = src.id;   // Unbreakable Bond: the model that slew him is noted
@@ -617,7 +618,7 @@ function kill(m, how) {
   if (!m.alive) return;
   if (m.mad) sane(m);   // he falls as a casualty of his own army
   if (m.uid === 'boromir_wt') G.sides[m.side].mindFails = 1;   // Broken Mind: Boromir is slain, so Denethor fails his next test
-  goldDeath(m, null);
+  goldDeath(m, null); artDeath(m, null); hurtRest(m);
   m.alive = 0; G.ver++;
   // The Price of Grief (Éomer): if Théoden or Éowyn is removed as a casualty, a friendly Éomer in the army re-rolls failed To Wound rolls in Strikes for the rest of the game
   if (m.uid === 'theoden' || m.uid === 'eowyn') G.models.forEach(o => { if (o.alive && o.side === m.side && o.uid === 'eomer') o.priceGrief = 1; });

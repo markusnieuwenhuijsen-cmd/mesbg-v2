@@ -178,7 +178,7 @@ function arriveMarks() {
 /* ================= Reconnoitre: leaving by the enemy's edge ================= */
 /* the spot from which this model walks off the table this Move, or null. Only a part of its base has to pass the edge. */
 function exitSpot(m) {
-  if (!G || G.scen !== 'reconnoitre' || G.phase !== 'move' || !m || !m.alive || m.engine || m.on != null || m.prone || m.traitor || m.lent) return null;
+  if (!G || !m || (G.scen !== 'reconnoitre' && !artsOf(m).length) || G.phase !== 'move' || !m || !m.alive || m.engine || m.on != null || m.prone || m.traitor || m.lent || artsOf(m).some(o => o.mt === G.turn)) return null;
   if (m.st.moved || (G.cur !== m.id && canActivate(m, true)) || stoicStand(m)) return null;
   const e = -edgeSg(m.side), budget = moveBudget(m), z = e * (HALF - m.r - .01); if (Math.abs(z - m.z) >= budget) return null;
   for (let k = 0; k < 17; k++) {
@@ -195,14 +195,15 @@ async function exitTable(m, forAI) {
   if (must) { if (!forAI) flash(`${nm(m)} must charge this turn, so he cannot leave.`); return false; }
   if (!await beginActivation(m) || !m.alive || !exitSpot(m)) return false;
   m.st.act = 2; if (G.cur === m.id) G.cur = null;
-  const gone = [m].concat(alive().filter(o => o.on === m.id));
+  const gone = [m].concat(alive().filter(o => o.on === m.id)), arts = artsOf(m);
+  for (const o of arts) { o.gone = 1; o.off = m.side; o.carrier = null; }
   if (m.pass) { const p = m.pass.mid != null ? G.models[m.pass.mid] : null; if (p) { p.escaped = ownDominance(p); p.leftWith = 1; } else m.passOut = m.pass.uid; }
   for (const o of gone) {
     o.escaped = ownDominance(o); o.leftWith = 1; o.alive = 0; o.reserve = 1; o.st.act = 2; if (sel === o.id) sel = null;   // reserve: no casualty, and not on the table
     G.powers = G.powers.filter(q => q.caster !== o.id); visLeave(o);
   }
   clearGroup(); undo.length = 0; G.escTurn = G.turn; G.ver++;
-  log(`${nm(m)} escapes by the ${EDGENAME[ownEdge(other(m.side))]} edge!`, m.side); refresh(); return true;
+  log(arts.length ? `${nm(m)} carries ${arts.map(ART).join(' and ')} off the table by the ${EDGENAME[ownEdge(other(m.side))]} edge!` : `${nm(m)} escapes by the ${EDGENAME[ownEdge(other(m.side))]} edge!`, m.side); refresh(); return true;
 }
 const escapedN = s => G.models.reduce((n, m) => n + (m.side === s ? (m.escaped || 0) + (m.passOut ? 1 : 0) : 0), 0);
 const escapedHeroes = s => G.models.reduce((n, m) => n + (m.side === s ? (m.escaped && isHero(m) ? 1 : 0) + (m.passOut && UNITS[m.passOut].hero ? 1 : 0) : 0), 0);
@@ -243,8 +244,9 @@ async function battleEnds() {
     const r = d6(), end = r <= 2; tray(`End of turn ${G.turn}`, [{ label: 'An army is Broken: 1-2 the battle ends', side: 'n', dice: [r], ok: end, res: end ? 'it ends' : 'it goes on' }]);
     log(`An army is Broken: a ${r}, the battle ${end ? 'ends' : 'goes on'}.`); return end;
   }
-  if (sides.some(s => standing(s) <= G.sides[s].start * .25)) return true;
-  if (G.scen === 'reconnoitre') {   // one army has gone: the other may still leave, but nobody has to wait for a battle in which nothing happens
+  if (G.scen === 'seize_prizes') { if (G.obj.every(o => o.gone) || bothLow()) return true; }
+  else if (sides.some(s => standing(s) <= G.sides[s].start * .25)) return true;
+  if (G.scen === 'reconnoitre' || G.scen === 'seize_prizes') {   // one army has gone: the other may still leave, but nobody has to wait for a battle in which nothing happens
     const left = sides.filter(fielded); if (!left.length) return true;
     if (left.length === 1 && G.turn - (G.escTurn || 0) >= 5) { log('One army has left and the other no longer tries to: the battle ends.'); return true; }
   }
