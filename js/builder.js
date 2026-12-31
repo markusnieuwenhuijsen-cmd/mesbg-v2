@@ -429,6 +429,7 @@ $('youSide').onchange = e => { R.you = e.target.value; save(); drawLists(); };
 const levelOptions = () => window.AI ? Object.keys(AI.LEVELS).map(k => `<option value="${k}">${esc(AI.levelName(k))}</option>`).join('') : '';
 function levelPick() { if (!window.AI) return; const L = AI.LEVELS[AI.brain.level]; $('npcLevel').innerHTML = levelOptions(); $('npcLevel').value = AI.brain.level; $('npcAbout').textContent = `${L.name}: ${L.about}.`; }
 $('npcLevel').onchange = e => { if (window.AI) { AI.setLevel(e.target.value); levelPick(); } };
+levelPick();
 $('toBuild').onclick = () => show('scrBuild');
 
 /* ------- points and checks ------- */

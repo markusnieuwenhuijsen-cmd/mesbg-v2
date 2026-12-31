@@ -1865,6 +1865,6 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   }
 };
 let lastResult = null;
-AI._dbg = { chargeValue, bestCharge, bestMove, posValue, duelWin, pW, spellOptions, lightningPoint, lightningRisk, candidates };
+AI._dbg = { chargeValue, bestCharge, bestMove, posValue, duelWin, pW, spellOptions, lightningPoint, lightningRisk, candidates, plan, goals, value, combatWorth, trapsAt, noise };
 window.AI = AI;
 }

@@ -163,7 +163,15 @@ Two module-level variables sit outside `G`: `busy` (an action is running; input 
 ## The NPC (`js/ai.js`)
 - Scores each option with rule-based odds: `duelWin`, `pW` (wound odds), `courageOdds`, `value`, `posValue`, `bestMove`, `bestCharge`, `combatOptions`.
 - Its "temperament" is `brain.w`, a set of weights (`GENES`). After each game it changes the weights with an evolution step (`gauss`, `sigma`) and keeps what won. Training games (`training`) mirror the variations.
-- The brain is saved in `localStorage` under `wartable-npc-v1` (`BRAIN_V` = 2 format). Levels (`LEVELS`: squire, veteran, warlord) change how much noise the NPC adds to its choices.
+- The brain is saved in `localStorage` under `wartable-npc-v1` (`BRAIN_V` = 2 format).
+- **Levels** (`LEVELS`: `orc` easy, `nazgul` medium, `sauron` hard, `morgoth` nightmare; the older names squire, veteran and warlord still load). A level changes only how well the NPC chooses: `noise` is the size of its mistakes, `cands` how many places it looks at, and the rest are skills that code asks for with `skill('…')`:
+  - `goals`: a model is worth the Victory Points its loss gives in this battle (`goalValue`, `goals`): the general, the last men before the army is Broken, and so on.
+  - `combat`: a Charge is worth what it adds to the whole Combat (`chargeWorth`, `combatWorth`, `strikesWorth`): friends, spears, Trapping, who can still come. `pickCharge` works out the routes only for the pairs that could still win.
+  - `plan`: once a turn `plan(side)` gives some models a task (an objective, a marker, the table edge); `taskValue` and `taskCharge` keep them to it.
+  - `might`: Might and Heroic Actions are weighed against what a point is worth (`duelMightWorth`, `fightHeroic`, `moveFirstWorth`).
+  - `line`: keeps its flanks covered in the battle line. `order`: with Priority it picks the order of the Combats (`AI.nextFight`).
+  - `drill`: starts from `DRILLED`, the weights that came out of hundreds of practice games, and learns only small steps away from them (`temper`).
+- No level looks at hidden information, and dice, profiles and points are the same for all of them. Tests: `tests/npc-levels.spec.js`.
 
 ## Saving and the Book of Battles
 - A battle survives a refresh: `saveBattle` writes `G`, the log, the rolls, the NPC brain and the online seat to `localStorage` under `wartable-battle`. `readSave` and `restoreBattle` load it. It is saved only while the battle is live (`live()`); `saveSoon` queues a save and `saveTry` retries while a save is not possible.
