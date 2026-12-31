@@ -44,6 +44,8 @@ Object.assign(RULE_TEXT, {
   'Spider Webs': ['Shoots webs as throwing weapons with a range of 8″. A model that is hit is not Wounded but Paralysed, rider and Mount together. A Hero may spend a Fate Point to avoid it.', 1],
   'Silent Hunters': ['Within woodland, or partly hidden by woodland, this model cannot be seen by enemies more than 6″ away.', 1]
 });
+/* In Moria only Drúzhag may bring Beast Warriors (unitLegal in js/builder.js) */
+ARMY.MO.warriors.push('bat_swarm', 'hunting_spider');
 Object.assign(OPEN_LISTS, { assault_on_lothlo_rien: 'ASL' });
 Object.assign(ARMY, {
   ASL: {
