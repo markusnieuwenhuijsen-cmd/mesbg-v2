@@ -503,7 +503,7 @@ async function searchTerrain(m, id) {
   G.powers = G.powers.filter(q => q.caster !== m.id); visLeave(m);
   log(`Spoils of War: ${nm(m)} finds the treasure in ${pieceName(p, 1)} and leaves to bring it home!`, m.side); refresh(); return true;
 }
-function visLeave(m) { const g = objs[m.id]; if (g) g.visible = false; m.x = 1000 + m.id * 3; m.z = 1000; }
+function visLeave(m) { artDeath(m, null); const g = objs[m.id]; if (g) g.visible = false; m.x = 1000 + m.id * 3; m.z = 1000; }
 /* Spoils of War: 2 Victory Points more, never above 20 */
 function spoilsVP(vp, rows) {
   for (const s of ['good', 'evil']) if (G.sides[s].spoils) { const n = Math.min(2, 20 - vp[s]); if (n > 0) { vp[s] += n; rows[s].push(['Spoils of War: the treasure was found', n]); } }
@@ -649,7 +649,7 @@ function familyPayer(m, k) {
 const PT = { M: 'Might', W: 'Will', F: 'Fate' };
 const familyLog = (m, p, k) => { if (p !== m) log(`Family Ties: ${nm(m)} spends a ${PT[k]} Point of ${nm(p)}.`, m.side); };
 const fateOf = m => (m.F || 0) + familyPts(m, 'F');
-function spendFate(m) { const p = familyPayer(m, 'F'); p.F--; familyLog(m, p, 'F'); }
+function spendFate(m) { const p = familyPayer(m, 'F'); p.F--; hurt(m); familyLog(m, p, 'F'); }
 /* March to the Lonely Mountain: an army of only Thorin's Company models may pay a Heroic March with Will */
 const marchWill = (m, h) => h === 'Heroic March' && armyOf(m) === 'TC' && kwHas(m, 'Dwarf') && G.models.every(o => o.side !== m.side || isCompany(o)) && will(m) >= heroicCost(m, h);
 async function payMarch(m, h) {
@@ -669,7 +669,7 @@ async function longTermDeposit() {
     let o = mine[0];
     if (!isAI(s)) {
       const where = p => `${fmt(Math.hypot(p.x, p.z))} from the centre, ${p.x < -2 ? 'left' : p.x > 2 ? 'right' : 'middle'}${ds.length ? `, ${fmt(Math.min(...ds.map(m => Math.hypot(m.x - p.x, m.z - p.z) - m.r - p.r)))} from your nearest model` : ''}`;
-      const r = await ask(`<h3>“We’re making a long-term deposit”</h3><p>Choose one Objective Marker. Friendly Dwarves within range of it (${objRange()}″) count as 2 models.</p><div class="btnrow col">${mine.map((p, i) => `<button ${i ? '' : 'class="seal"'} data-v="${p.id}">${p.kind === 'supply' ? 'Supplies' : 'Objective'} · ${where(p)}</button>`).join('')}</div>`, s);
+      const r = await ask(`<h3>“We’re making a long-term deposit”</h3><p>Choose one Objective Marker. Friendly Dwarves ${rangeWords()} it count as 2 models.</p><div class="btnrow col">${mine.map((p, i) => `<button ${i ? '' : 'class="seal"'} data-v="${p.id}">${p.kind === 'supply' ? 'Supplies' : 'Objective'} · ${where(p)}</button>`).join('')}</div>`, s);
       o = mine.find(p => p.id === +r.v) || o;
     }
     sd.deposit = o.id; G.ver++; log('“We’re making a long-term deposit”: the Dwarves bury their gold at one Objective Marker. Those within range of it have Dominant (2).', s);

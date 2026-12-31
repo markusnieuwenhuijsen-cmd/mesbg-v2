@@ -1322,6 +1322,7 @@ async function hcMoveTo(m, x, z, e) {
   if (!p || p.err) return flash('Cannot go there' + (p && p.err ? ': ' + p.err : '.'));
   if (p.cost > moveBudget(m) + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(moveBudget(m))}.`);
   if (e && !canSee(m, e)) return flash('No line of sight to that enemy.');
+  if (!await leaveMoved(m)) return refresh();
   const run = await obstacleTests(m, p.pts, !!e);
   if (run.stop) {
     const last = run.pts[run.pts.length - 1]; m.x = last[0]; m.z = last[1]; G.ver++; animPath(m, run.pts); log(`${nm(m)} moves ${run.why}.`, m.side);
@@ -1332,7 +1333,7 @@ async function hcMoveTo(m, x, z, e) {
   }
   const was = m.st.hcWalked || 0; m.st.hcWalked = 0; m.x = e ? p.x : x; m.z = e ? p.z : z; if (e) linkCharge(m, e, p); G.ver++; if (e) noteCharge(m, e);
   if (e && G.hcMove.what === 'Barge') m.st.charged = 1;
-  animPath(m, p.pts); goldPickup(m, p.pts); log(`${nm(m)} ${e ? 'charges ' + nm(e) : 'moves'} after the ${G.hcMove.what === 'Barge' ? 'Barge' : 'Heroic Combat'}.`, m.side);
+  animPath(m, p.pts); goldPickup(m, p.pts); artPickup(m, p.pts); log(`${nm(m)} ${e ? 'charges ' + nm(e) : 'moves'} after the ${G.hcMove.what === 'Barge' ? 'Barge' : 'Heroic Combat'}.`, m.side);
   if (p.tread && p.tread.length) await relentlessHits(m, p.pts, []);
   if (e) await greedTest(m);
   if (e && await elkCharge(m, e, p.also) && G.hcMove) {   // Majestic Steed: the hit slew the enemy, so he goes on with his Move
@@ -1475,6 +1476,7 @@ async function nextFight() {
 async function endPhase() {
   G.phase = 'end'; for (const m of G.models) if (m.mad) sane(m); refresh();
   await burnSupplies();
+  takeObjectives();
   await burnAblaze();
   await breakDrums();
   disableEngines();
@@ -1503,12 +1505,13 @@ function scoreVP() {
   if (NEWVP[G.scen]) {
     const bnw = x => bn(x) + G.models.filter(m => m.side === x && m.wait && m.gear.banner).length;   // a banner that is still to arrive is not lost
     for (const s of ['good', 'evil']) {
-      const e = other(s), gen = G.models[G.sides[e].general], big = G.scen === 'reconnoitre' ? 2 : 3;
+      const e = other(s), gen = G.models[G.sides[e].general], R = scenOf();
       const add = (n, t) => { if (n) { vp[s] += n; rows[s].push([t, n]); } };
       NEWVP[G.scen](s, e, add);
-      if (gen && !lineOfCommand(e)) { if (!gen.alive && !gen.reserve) add(big, 'enemy General slain'); else if (gen.lost) add(1, 'enemy General wounded'); }
-      if (broken(e)) add(broken(s) ? 1 : 3, broken(s) ? 'enemy Broken' : 'enemy Broken, we are not');
-      if (G.scen !== 'reconnoitre' && !bnw(e)) add(2, 'enemy has no banner left');
+      if (gen && !lineOfCommand(e)) { if (!gen.alive && !gen.reserve) add(R.gen || 3, 'enemy General slain'); else if (gen.lost) add(1, 'enemy General wounded'); }
+      if (broken(e)) add(broken(s) ? 1 : R.brk || 3, broken(s) ? 'enemy Broken' : 'enemy Broken, we are not');
+      if (R.noBanner && !bnw(e)) add(2, 'enemy has no banner left');
+      if (R.banners) { if (bn(s) > bn(e)) add(2, 'more banners than the enemy'); else if (bn(s)) add(1, 'own banner still flying'); }
     }
     goldVP(vp, rows); reclaimVP(vp, rows); spoilsVP(vp, rows);
     return { vp, rows };

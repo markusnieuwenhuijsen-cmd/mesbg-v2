@@ -88,7 +88,8 @@ async function depContinue() {
     if (!D.zoneWin) { if (gateFor('any').length) await askRollOff(D, 'Deployment roll-off'); if (!alive0()) return; const r = rollOff('Deployment roll-off'); D.zoneWin = r.win; D.zoneRoll = [r.g, r.e]; }
     const w = D.zoneWin; D.who = w;
     let swap;
-    if (isAI(w)) swap = window.AI && AI.chooseEdge ? AI.chooseEdge(w) : false;
+    if (G.camp) { if (!await pickCamp(w) || !alive0()) return; }
+    else if (isAI(w)) swap = window.AI && AI.chooseEdge ? AI.chooseEdge(w) : false;
     else {
       D.asking = 1; refresh();
       const near = edgeSg(w) > 0 ? 'south' : 'north', far = near === 'south' ? 'north' : 'south';
@@ -97,7 +98,8 @@ async function depContinue() {
       if (!alive0()) return; D.asking = 0; swap = r.v === 'swap';
     }
     if (swap) swapEdges();
-    if (arrives()) log(`${SIDE[w].naam} arrives from the ${edgeSg(w) > 0 ? 'south' : 'north'} edge, ${SIDE[other(w)].naam} from the opposite one.`, w);
+    if (G.camp) log(`${SIDE[w].naam} sets up its whole army first.`, w);
+    else if (arrives()) log(`${SIDE[w].naam} arrives from the ${edgeSg(w) > 0 ? 'south' : 'north'} edge, ${SIDE[other(w)].naam} from the opposite one.`, w);
     else log(`${SIDE[w].naam} deploys from the ${edgeSg(w) > 0 ? 'south' : 'north'} edge and places the first Warband.`, w);
     if (!NET || NET.role !== 'guest') homeCam(humanSide() || 'good');
     D.stage = 'warbands'; D.who = w;
@@ -124,10 +126,11 @@ async function depContinue() {
       D.asking = 1; refresh(); const keep = await keepAmbush(side, wb); if (!alive0()) return; D.asking = 0;
       if (keep) {   // in reserve: that counts as placing the Warband
         for (const m of G.models.filter(m => m.side === side && m.wb === wb)) { m.undeployed = 0; m.alive = 0; m.reserve = 1; m.x = 1000 + m.id * 3; m.z = 1000; }
-        G.ver++; D.done[side].push(wb); D.who = depLeft(other(side)).length ? other(side) : side; log(`${SIDE[side].naam} keeps the Warband of ${nm(capOf(side, wb))} in reserve (Mercenary Ambush).`, side);
+        G.ver++; D.done[side].push(wb); D.who = depNext(side); log(`${SIDE[side].naam} keeps the Warband of ${nm(capOf(side, wb))} in reserve (Mercenary Ambush).`, side);
         return depContinue();
       }
     }
+    if (scenOf().nearRoll) { await nearRoll(side, wb); if (!alive0()) return; }
     revealWarband(side, wb);
     D.cur = { side, wb };
     log(`${SIDE[side].naam} deploys the Warband of ${nm(capOf(side, wb))}.`, side);
@@ -165,9 +168,10 @@ function revealWarband(side, wb) {
   const ms = G.models.filter(m => m.side === side && m.wb === wb);
   for (const m of ms) m.undeployed = 0;
   const live = ms.filter(m => m.alive), cap = capOf(side, wb);
-  const bad = live.some(m => !inZone(side, m.x, m.z, m.r) || blockedAt(m.x, m.z, m, 1) || (m !== cap && Math.hypot(m.x - cap.x, m.z - cap.z) - cap.r - m.r > 6));
-  if (bad) { for (const m of live) { m.x = 1000 + m.id * 3; m.z = 1000; } deployWarband(side, wb); }
+  const bad = live.some(m => !inZone(side, m.x, m.z, m.r) || blockedAt(m.x, m.z, m, 1) || (!G.camp && m !== cap && Math.hypot(m.x - cap.x, m.z - cap.z) - cap.r - m.r > 6));
+  if (bad) { for (const m of live) { m.x = 1000 + m.id * 3; m.z = 1000; } deployWarband(side, wb); if (G.camp) for (const m of live) if (m.on == null && !inZone(side, m.x, m.z, m.r)) for (const o of [m].concat(ridersOf(m))) campFull(o); }
   fixProps(side, wb);
+  for (const m of live) snap(m);   // another edge or corner may have been picked since the figures were built
   G.ver++;
 }
 /* the Mirror, a Drum or a Nest that belongs to this Warband is set down near it again when its old spot no longer fits */
@@ -191,7 +195,7 @@ const mirrorsDue = () => ['good', 'evil'].find(s => G.sides[s].key === 'KD' && (
 /* why a mirror cannot stand there; '' when it can */
 function mirrorWhy(side, x, z) {
   if (Math.abs(x) > HALF - MIRR || Math.abs(z) > HALF - MIRR) return 'off the table';
-  if (-edgeSg(side) * z + MIRR > HALF - zoneDepth() + 1e-6) return 'in the enemy deployment zone';
+  if (G.camp ? Math.hypot(x + G.camp[side][0] * HALF, z + G.camp[side][1] * HALF) - MIRR < zoneDepth() : -edgeSg(side) * z + MIRR > HALF - zoneDepth() + 1e-6) return 'in the enemy deployment zone';
   if (terrainBlock(x, z, MIRR)) return 'in the way of the terrain';
   if (G.models.some(m => m.alive && m.on == null && !hiddenM(m) && Math.hypot(m.x - x, m.z - z) < m.r + MIRR + .02)) return 'a model stands there';
   if ((G.props || []).some(o => !o.gone && !FLATPROP.includes(o.kind) && Math.hypot(o.x - x, o.z - z) < o.r + MIRR + .02) || (G.obj || []).some(o => o.kind === 'supply' && !o.gone && Math.hypot(o.x - x, o.z - z) < o.r + MIRR + .02)) return 'something else stands there';
@@ -247,20 +251,20 @@ function depHint() {
   if (D.stage === 'mirrors') return `Dwarven Mirrors: ${who} sets down mirror ${(G.sides[D.who].mirrorsUp || 0) + 1} of ${MIRRORS}. Click any spot outside the enemy deployment zone. Friends within 6″ of a mirror are harder to hit.`;
   if (D.stage === 'zone') return `${who} won the deployment roll-off and picks a deployment zone.`;
   if (D.stage === 'warbands' && D.cur && D.tr && D.cur.side !== G.models[D.tr.hero].side && D.cur.wb === D.tr.wb) return `A Traitor Within: place ${nm(G.models[D.tr.id])} within 6″ of ${nm(G.models[D.tr.hero])}, inside the enemy deployment zone. Press the button when he stands where you want him.`;
-  if (D.stage === 'warbands' && D.cur) { const n = depLeft('good').length + depLeft('evil').length - 1; return `${who} deploys the Warband of ${nm(capOf(D.cur.side, D.cur.wb))}: within ${zoneDepth()}″ of the own edge and 6″ of the Captain. Then press Warband placed${n ? ` (${n} more Warband${n > 1 ? 's' : ''} to come)` : ''}.`; }
+  if (D.stage === 'warbands' && D.cur) { const n = depLeft('good').length + depLeft('evil').length - 1; return `${who} deploys the Warband of ${nm(capOf(D.cur.side, D.cur.wb))}: ${zoneWords()}${G.camp ? '' : ' and within 6″ of the Captain'}. Then press Warband placed${n ? ` (${n} more Warband${n > 1 ? 's' : ''} to come)` : ''}.`; }
   return 'Deployment.';
 }
 function depDone(side, anyway) {
   const D = G.dep; if (!D || !D.cur || D.cur.side !== side) return false;
   const { wb } = D.cur, bad = deployProblems(side, wb); if (bad && !anyway) { flash(bad); return false; }
-  D.done[side].push(wb); D.cur = null; undo = []; sel = null; clearGroup(); G.propSel = null;
+  D.done[side].push(wb); D.cur = null; D.lim = null; undo = []; sel = null; clearGroup(); G.propSel = null;
   const T = D.tr;
   if (T && !T.done && G.models[T.hero].side === side && G.models[T.hero].wb === wb) {   // now Gríma joins that Warband
     T.done = 1; D.cur = { side: other(side), wb: T.wb }; revealTraitor(G.models[T.id], G.models[T.hero]);
     log(`${nm(G.models[T.id])} slips in among the Warband of ${nm(G.models[T.hero])}.`, other(side)); refresh(); return true;
   }
   if (T && T.done && side !== G.models[T.hero].side && wb === T.wb) side = other(side);   // the turn goes on as if that Warband had just been placed
-  D.who = depLeft(other(side)).length ? other(side) : side;
+  D.who = depNext(side);
   if (!depLeft('good').length && !depLeft('evil').length) { depFinish(); return true; }
   depContinue();
   return true;
@@ -279,9 +283,11 @@ const scenOf = () => SCENARIOS.find(s => s.id === (G && G.scen)) || SCENARIOS[0]
 const zoneDepth = () => G && G.zone != null ? G.zone : 12;   // 0: nobody has a deployment zone (Maelstrom of Battle)
 /* how near an objective a model has to be in this scenario; rules that work "in range of an objective" use it too (Matched Play Guide p.15) */
 const objRange = () => scenOf().range || 3;
+const rangeWords = () => objRange() < 1 ? 'touching' : `within ${objRange()}″ of`;
 /* which board edge an army deploys from: +1 is the +z edge (Good's by default), -1 the -z edge; the deployment roll-off can swap them */
 const edgeSg = side => (G && G.edge && G.edge[side]) || (side === 'evil' ? -1 : 1);
 function setupObjectives() {
+  G.camp = scenOf().camp ? { good: [1, 1], evil: [-1, -1] } : null;   // Storm the Camp: the corners
   G.obj = []; G.zone = scenOf().zone || 12;   // armies that arrive during the battle lose it again (armiesWait)
   const free = (x, z, r) => !terrainBlock(x, z, r + .3, 1) && Math.abs(x) <= HALF - 6 && Math.abs(z) <= HALF - 6;
   if (G.scen === 'domination' && G.guide) G.obj.push({ id: 0, kind: 'obj', x: 0, z: 0, r: OBJR });
@@ -297,11 +303,12 @@ function setupObjectives() {
     pts.forEach(([x, z], i) => G.obj.push({ id: i, kind: 'obj', x, z, r: OBJR }));
   }
   // Hold Ground: one in the centre. Lead from the Front: the centre and halfway to the middle of the east and west edges
-  const xs = G.scen === 'hold_ground' ? [0] : G.scen === 'lead_from_the_front' ? [0, -12, 12] : [];
-  xs.forEach((bx, i) => {
-    let x = bx, z = 0;
-    for (let k = 1; k < 200 && !free(x, z, OBJR); k++) { const a = k * 2.39996, d = .25 * Math.sqrt(k); x = bx + Math.sin(a) * d; z = Math.cos(a) * d; }
-    G.obj.push({ id: i, kind: 'obj', x, z, r: OBJR });
+  // Seize the Prizes: the same, each with an Artefact under it. Capture & Control: also halfway to the middle of the north and south edges
+  const at = { hold_ground: [[0, 0]], lead_from_the_front: [[0, 0], [-12, 0], [12, 0]], seize_prizes: [[0, 0], [-12, 0], [12, 0]], capture_control: [[0, 0], [0, -12], [12, 0], [0, 12], [-12, 0]] }[G.scen] || [];
+  at.forEach(([bx, bz], i) => {
+    let x = bx, z = bz;
+    for (let k = 1; k < 200 && !free(x, z, OBJR); k++) { const a = k * 2.39996, d = .25 * Math.sqrt(k); x = bx + Math.sin(a) * d; z = bz + Math.cos(a) * d; }
+    G.obj.push(Object.assign({ id: i, kind: 'obj', x, z, r: OBJR }, G.scen === 'seize_prizes' ? { art: 1, x0: x, z0: z } : {}));
   });
   setupSupplies();
 }
@@ -321,7 +328,7 @@ function setupSupplies() {
     }
   }
 }
-const objLive = () => (G.obj || []).filter(o => !o.gone);
+const objLive = () => (G.obj || []).filter(o => !o.gone && o.carrier == null);   // an Artefact that somebody carries is no marker on the table
 function nearObj(o, side, dist) { return alive(side).filter(m => Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= dist + 1e-6); }
 /* the Dominant (X) a model has of its own, wherever it is: this also counts when it leaves the table (Reconnoitre) */
 function ownDominance(m) {
@@ -371,7 +378,7 @@ async function getFire(m) {
   const o = fireOK(m); if (!o) return false;
   if (m.st.act !== 2 && G.cur !== m.id && !await beginActivation(m)) return false;
   G.sides[m.side].fire = o.id; G.ver++;
-  log(`“Get a fire going”: ${nm(m)} claims an objective. While he lives, friendly models within ${objRange()}″ of it count as two (Dominant (2)).`, m.side);
+  log(`“Get a fire going”: ${nm(m)} claims an objective. While he lives, friendly models ${rangeWords()} it count as two (Dominant (2)).`, m.side);
   refresh(); return true;
 }
 /* Sheer Dominance: while Smaug is in range of an objective the enemy counts as having no models there */
@@ -381,7 +388,7 @@ const objCount = (o, side, dist) => sheer(o, other(side), dist) ? 0 : nearObj(o,
 const byObjective = m => objLive().some(o => (o.kind === 'obj' || o.kind === 'supply') && Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= objRange() + 1e-6);
 const onObj = (m, o) => Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= .12;
 function objPoints(f, e) { if (!f) return 0; if (!e) return 3; if (f >= 2 * e) return 2; return f > e ? 1 : 0; }
-function objHolder(o) { const lead = G.scen === 'lead_from_the_front', n = s => lead ? leadPoints(o, s) : objCount(o, s, objRange()), g = n('good'), e = n('evil'); return g > e ? 'good' : e > g ? 'evil' : null; }
+function objHolder(o) { if (G.scen === 'capture_control') return o.own || null; if (o.carrier != null) return armySide(G.models[o.carrier]); const lead = G.scen === 'lead_from_the_front', n = s => lead ? leadPoints(o, s) : objCount(o, s, objRange()), g = n('good'), e = n('evil'); return g > e ? 'good' : e > g ? 'evil' : null; }
 const fightingIds = () => new Set(G.fights.flatMap(f => f.good.concat(f.evil, f.sup.good, f.sup.evil)));
 function canBurn(m, ids) { return m.alive && G.fx.gale !== m.side && G.fx.thunder !== m.side && !m.prone && !m.st.cast && !m.st.shot && !m.st.shots && !m.st.noMove && !m.st.knocked && !m.st.hexed && !m.fx.transfix && !m.st.compelled && !engaged(m) && !(ids || fightingIds()).has(m.id); }
 async function burnSupplies() {
@@ -399,6 +406,7 @@ function objStatus() {
   if (G.scen === 'reconnoitre') return chips('Escaped', escapedN);
   if (G.scen === 'hold_ground') return chips('Centre', s => objCount(G.obj[0], s, objRange()));
   if (G.scen === 'lead_from_the_front') return chips('Objectives', s => G.obj.reduce((n, o) => n + leadPoints(o, s), 0));
+  if (SCENBAR[G.scen]) return chips(...SCENBAR[G.scen]);
   if (!G.obj || !G.obj.length) return '';
   if (G.scen === 'domination') { const p = { good: 0, evil: 0 }; for (const o of G.obj) for (const s of ['good', 'evil']) p[s] += objPoints(objCount(o, s, 3), objCount(o, other(s), 3)); return `Objectives <span class="chip good">${p.good}</span> <span class="chip evil">${p.evil}</span>`; }
   const left = s => G.obj.filter(o => o.side === s && !o.gone).length;
@@ -410,6 +418,8 @@ function objTip(o) {
   if (o.kind === 'shards') return o.gone ? 'Isildur carries the shards of Narsil' : 'The shards of Narsil · Isildur takes them up by moving into contact: +1 To Wound with Strikes';
   if (o.kind === 'obj' && G.scen === 'lead_from_the_front') { const who = s => leadHeroes(o, s).map(m => `${nm(m)} (${TIERS[m.tier || 'minor'].naam})`).join(', ') || 'no Hero'; return `Objective · Heroes within 3″: Good ${who('good')}; Evil ${who('evil')}`; }
   const g = objCount(o, 'good', objRange()), e = objCount(o, 'evil', objRange());
+  if (o.art) return o.gone ? '' : o.carrier != null ? `${ART(o)} · carried by ${nm(G.models[o.carrier])}` : `${ART(o)} · ${o.found ? 'loose: whoever touches it on his way takes it (not Cavalry)' : 'buried: an Infantry model that ends its Move touching it may try to free it (Intelligence Test)'} · within 3″: Good ${g}, Evil ${e}`;
+  if (G.scen === 'capture_control') return `Objective · ${o.own ? `controlled by ${SIDE[o.own].naam}` : 'neutral'} · touching it: Good ${g}, Evil ${e}`;
   if (o.kind === 'obj') return `Objective · within ${objRange()}″: Good ${g}, Evil ${e}`;
   if (o.gone) return `Supplies of ${SIDE[o.side].naam} · burnt`;
   return `Supplies of ${SIDE[o.side].naam} · within 3″: Good ${g}, Evil ${e}`;
