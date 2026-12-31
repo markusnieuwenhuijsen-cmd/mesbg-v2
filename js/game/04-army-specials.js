@@ -370,7 +370,7 @@ async function tremorLine(m, groups) {
     if (Math.hypot(o.x - (ax + (bx - ax) * t), o.z - (az + (bz - az) * t)) <= o.r + .05) under.add(o);
   }
   for (const o of [...under]) for (const q of alive()) if (q !== m && q.side !== o.side && touching(q, o)) under.add(q);
-  for (const o of under) { if (flag(o, 'fly')) continue; await woundRoll({ src: m, str: 4, tgt: o, groups, label: `Tremor S4 → ${nm(o)}` }); if (o.alive) await knockOver(o, groups, m); }
+  for (const o of under) { if (flag(o, 'fly')) continue; await woundRoll({ by: 'magic', src: m, str: 4, tgt: o, groups, label: `Tremor S4 → ${nm(o)}` }); if (o.alive) await knockOver(o, groups, m); }
   log(`The ground splits for ${fmt(n)}: ${under.size} model${under.size === 1 ? '' : 's'} thrown down.`, m.side);
 }
 /* ================= Lothlórien: Enchanting Song (Wood Elf Sentinel) ================= */
@@ -575,8 +575,10 @@ function goldPickup(m, pts) {
   }
 }
 /* Lust for Gold: when Smaug moves he must charge a model carrying gold if he can */
+const lustWhy = (m, l) => flag(m, 'precious') ? `The Precious: ${nm(m)} must charge ${l.map(nm).join(' or ')}, who has the One Ring.` : `Lust for Gold: ${nm(m)} must charge ${l.map(nm).join(' or ')}, who carr${l.length > 1 ? 'y' : 'ies'} his gold.`;
 function lustTargets(m) {
-  if (cried(m) || m.arrived === G.turn) return [];
+  if (cried(m) || justCame(m)) return [];
+  if (flag(m, 'precious')) return m.prone || engaged(m) || m.ringOn && m.st.ringDrag ? [] : alive(other(m.side)).filter(e => e.gear.ring && !touching(m, e) && !e.ringOn && seesToCharge(m, e) && chargeSpot(m, e));   // The Precious (Gollum): the enemy Ringbearer
   if (!flag(m, 'smaug') || G.sides[m.side].key !== 'DS') return [];
   return liveProps().filter(o => o.kind === 'gold' && o.carrier != null).map(o => G.models[o.carrier])
     .filter(e => e && e.alive && e.side !== m.side && !touching(m, e) && !e.ringOn && canSee(m, e) && chargeSpot(m, e));
@@ -648,8 +650,8 @@ function familyPayer(m, k) {
 }
 const PT = { M: 'Might', W: 'Will', F: 'Fate' };
 const familyLog = (m, p, k) => { if (p !== m) log(`Family Ties: ${nm(m)} spends a ${PT[k]} Point of ${nm(p)}.`, m.side); };
-const fateOf = m => (m.F || 0) + familyPts(m, 'F');
-function spendFate(m) { const p = familyPayer(m, 'F'); p.F--; familyLog(m, p, 'F'); }
+const fateOf = m => (m.F || 0) + familyPts(m, 'F') + mountPts(m, 'F');
+function spendFate(m) { if (m.F < 1 && mountPts(m, 'F')) { m.mount.F--; log(`${nm(m)} spends a Fate Point of ${MOUNTS[m.mount.key].naam}.`, m.side); return; } const p = familyPayer(m, 'F'); p.F--; familyLog(m, p, 'F'); }
 /* March to the Lonely Mountain: an army of only Thorin's Company models may pay a Heroic March with Will */
 const marchWill = (m, h) => h === 'Heroic March' && armyOf(m) === 'TC' && kwHas(m, 'Dwarf') && G.models.every(o => o.side !== m.side || isCompany(o)) && will(m) >= heroicCost(m, h);
 async function payMarch(m, h) {

@@ -133,7 +133,7 @@ async function askFate(t, what, by) {
   const onMount = what === 'mount' || what === 'rider', pts = what === 'guard' ? by.F : what === 'mount' ? t.mount.F : what === 'hero' ? fateOf(t) : t.F, wl = onMount ? t.mount.w : t.w;
   const whom = onMount ? `${esc(nm(t))}’s ${esc(MOUNTS[t.mount.key].naam)}` : esc(nm(t));
   const r = await ask(`<h3>Spend Fate?</h3><p>${whom} is about to suffer a Wound (${wl} Wound${wl === 1 ? '' : 's'} left).</p>
-    <p>Spend a Fate point${what === 'guard' ? ` of a ${esc(nm(by))} (The Life Guard)` : what === 'rider' ? ` of ${esc(nm(t))}’s own (Horse Lord)` : ''} and roll a D6: on a ${!onMount && what !== 'guard' && flag(t, 'arkenstone') ? '3+ the Wound is prevented, and on a 4+ the Fate point is not spent' : '4+ the Wound is prevented'}. (${pts} Fate left${what === 'hero' && pts > t.F ? `, ${pts - t.F} of it of his family` : ''})</p>
+    <p>Spend a Fate point${what === 'guard' ? ` of a ${esc(nm(by))} (The Life Guard)` : what === 'rider' ? ` of ${esc(nm(t))}’s own${flag(t, 'horseLord') ? ' (Horse Lord)' : ''}` : ''} and roll a D6: on a ${!onMount && what !== 'guard' && flag(t, 'arkenstone') ? '3+ the Wound is prevented, and on a 4+ the Fate point is not spent' : '4+ the Wound is prevented'}. (${pts} Fate left${what === 'hero' && pts > t.F ? `, ${pts - t.F} of it of ${mountPts(t, 'F') ? 'his Mount' : 'his family'}` : ''})</p>
     <div class="btnrow"><button class="seal" data-v="y">Yes, roll Fate</button><button data-v="n">No, take the Wound</button></div>`, t.side);
   if (r.v !== 'y') log(`${nm(t)} does not spend Fate.`, t.side);
   return r.v === 'y';
@@ -150,6 +150,8 @@ const mightDonor = m => { if (!flag(m, 'forTheShire')) return m; const b = alive
 /* in a question about a roll: the die itself, and the number it must reach */
 const needHTML = (roll, side, need, add) => `<div class="needline">${dieAdd(roll, side, undefined, add)}<span>${add && add.mod ? 'makes' : 'rolled'} <b>${roll}</b></span><i>→</i><span>needs <b class="need">${need}+</b></span></div>`;
 /* add: what is in the roll already, { nat, mod } (To Wound) */
+/* Lethal Aim (Narzug): one free Might Point each turn, for the rolls of his own shots */
+const freeAim = (m, label) => G.phase === 'shoot' && flag(m, 'lethalAim') && !m.st.aimed && ['To Hit roll', 'To Wound roll', 'In The Way Test'].includes(label) ? 1 : 0;
 async function askMight(m, roll, need, label, add) {
   // Legolas cannot use Gimli's Might for To Hit, To Wound or In The Way Tests of a shot: only his own counts
   if (G.phase === 'shoot' && passOn(m) && m.pass.uid === 'gimli' && passLeft(m, 'M') > 0) {
@@ -157,7 +159,12 @@ async function askMight(m, roll, need, label, add) {
     try { return await askMight(m, roll, need, label, add); } finally { m.pass = p; p.own.M -= M - m.M; m.M += his; }
   }
   if (!isHero(m) || roll >= need || need > 6) return roll;
-  const gap = need - roll, pay = mightDonor(m); if (gap > might(pay)) return roll;
+  const gap = need - roll, pay = mightDonor(m), aim = freeAim(m, label); if (gap - aim > might(pay)) return roll;
+  if (aim) {   // Lethal Aim (Narzug): the free Might Point first
+    const own = gap - 1, yes = isAI(m.side) ? !own || !!(window.AI && AI.might(m, roll + 1, need, label, add)) : (await ask(`<h3>Lethal Aim</h3><p>${esc(nm(m))} – ${esc(label)}</p>${needHTML(roll, m.side, need, add)}<p>Use his free Might Point of this turn${own ? ` and ${own} Might of his own (${mightTxt(pay)})` : ''}?</p><div class="btnrow"><button class="seal" data-v="y">Yes</button><button data-v="n">No</button></div>`, m.side)).v === 'y';
+    if (!yes) return roll;
+    m.st.aimed = 1; if (own) spendMight(pay, own); log(`Lethal Aim: ${nm(m)} uses his free Might Point${own ? ` and ${own} of his own` : ''}.`, m.side); return need;
+  }
   if (isAI(m.side)) { if (window.AI && AI.might(m, roll, need, label, add)) { spendMight(pay, gap); log(`${nm(m)} spends ${gap} Might${pay !== m ? ` (Boromir's Might, For the Shire!)` : ''}.`, m.side); return roll + gap; } return roll; }
   const r = await ask(`<h3>Spend Might?</h3><p>${esc(nm(m))} – ${esc(label)}</p>
     ${needHTML(roll, m.side, need, add)}
@@ -229,6 +236,8 @@ function courageBonus(m, why) {
   if (armyOf(m) === 'EAS' && kwHas(m, 'Easterling') && (G.sides[side].broken || brokenNow(side))) bonus++;   // No quarter was asked... (The Easterlings)
   if (armyOf(m) === 'BD' && kwHas(m, 'Orc') && alive(side).some(o => o.uid === 'dark_lord_sauron' && !hiddenM(o))) bonus++;   // Victory is at hand (Barad-dûr)
   if (G.sides[side].key === 'RIV') bonus++; // Protection of Imladris
+  if (why === 'terror' && armyOf(m) === 'GT' && kwHas(m, 'Goblin') && !G.sides[side].broken && !brokenNow(side)) bonus++;   // Strength in Numbers (Goblin-town)
+  if (why === 'terror' && armyOf(m) === 'AH' && kwHas(m, 'Orc') && !isHero(m) && alive(side).some(o => o !== m && isHero(o) && !hiddenM(o) && edge(o, m) <= 6)) bonus++;   // The Pale Orc's Demands (Azog's Hunters)
   if (why === 'terror' && flag(m, 'steely')) bonus += 2;   // Steely Nerve (Watchers of Kârna)
   if (why === 'terror' && flag(m, 'boldest')) bonus += 2;   // Boldest of the Bold (Cirion): +2 to a Courage Test to Charge a Terror model
   // Drums in the Deep (the Depths of Moria army, or a Drum being played) and Harbinger of Evil; penalties of this kind do not stack
@@ -300,6 +309,8 @@ const poisonMastered = m => alive(m.side).some(b => b.fx.poisons && edge(b, m) <
 const defendsDale = m => inZone(m.side, m.x, m.z, -m.r) || alive(m.side).some(o => o.uid === 'dale_windlance' && !hiddenM(o) && edge(o, m) <= 6 + 1e-6);
 /* Bring down the Dragon (Garrison of Dale): a Dale model re-rolls a failed To Hit roll when it shoots at a Monster */
 const dragonBane = (m, t) => armyOf(m) === 'GD' && kwHas(m, 'Dale') && m.side !== t.side && isMonster(t);
+/* Light armour (Rules Manual p.110): +1 Defence against Shooting Attacks, not counted in the profile */
+const lightArmour = m => /light armour/i.test(U(m).gear || '');
 async function woundRoll(o) {
   if (o.strike && o.src && o.src.side !== o.tgt.side && !o.extra) {
     if (armyOf(o.src) === 'KD') o.natReroll = true;   // "The wealth of Moria lay not in gold or jewels, but in Mithril" (Khazad-dûm)
@@ -334,6 +345,7 @@ async function woundRoll(o) {
   if (o.strike && o.src && o.src.side !== tgt.side && armyOf(o.src) === 'RMW' && kwHas(o.src, 'Elf')) o.natReroll = true;   // Knife Mastery (Rangers of Mirkwood)
   if (o.strike && o.src && o.src.side !== tgt.side && standTogether(o.src)) o.natReroll = true;   // We stand together (The Battle of Five Armies)
   if (o.strike && o.src && flag(o.src, 'wallBlades') && o.src.gear.spear && (tgt.st.chargedAt || []).includes(o.src.id)) o.mod = (o.mod || 0) + 1;   // Wall of Blades (Bard II, Knight of Dale)
+  if (o.strike && o.src && o.src.side !== tgt.side && singing(o.src, 'bones')) o.natReroll = true;   // “Bones will be shattered” (the Goblin King)
   if (o.strike && o.src && o.src.st.counsel === 3) o.natReroll = true;   // Dubious Counsel (Alfrid)
   if (o.strike && o.src && flag(o.src, 'hasPrice') && masterNear(o.src)) o.natReroll = true;   // Everyone has a Price (the Lake-town Guard)
   if (o.strike && o.src && flag(o.src, 'puppet') && masterNear(o.src)) o.failReroll = true;   // The Master's Puppet (Braga)
@@ -365,7 +377,7 @@ async function woundRoll(o) {
   const durtuz = !!(o.strike && o.src && flag(o.src, 'durtuz') && isHero(tgt));   // Durtuz: a natural 5+ always wounds a Hero
   const blades = !o.useStr && o.strike && o.src && flag(o.src, 'blades');   // Blades of the Dead: Defence counts as 10 minus Courage
   const D = o.useStr ? (part === 'mount' ? MOUNTS[tgt.mount.key].s : isCav(tgt) ? U(tgt).stats[3] + (tgt.fx.enrage ? 2 : 0) : S(tgt).s)
-    : blades ? Math.max(1, 10 - (part === 'mount' ? MOUNTS[tgt.mount.key].c + (tgt.mount.drained || 0) : flag(tgt, 'steely') ? Math.min(5, S(tgt).c) : bolCourage(tgt))) : partD(tgt, part);   // Steely Nerve: Blades of the Dead treat a Watcher's Courage as 5+
+    : blades ? Math.max(1, 10 - (part === 'mount' ? MOUNTS[tgt.mount.key].c + (tgt.mount.drained || 0) : flag(tgt, 'steely') ? Math.min(5, S(tgt).c) : bolCourage(tgt))) : partD(tgt, part) + (o.shot && part === 'rider' && lightArmour(tgt) ? 1 : 0);   // Light armour: +1 Defence against shooting. Steely Nerve: Blades of the Dead treat a Watcher's Courage as 5+
   let need = woundNeed(o.str, D);
   if (need && o.iAmTheMaster) need = [3];   // I am the Master (Azog): a natural 3+ always wounds a Hero
   if (need && o.anduril) need = need.length > 1 || need[0] > 4 ? [4] : need;
@@ -390,26 +402,37 @@ async function woundRoll(o) {
   o.groups.push({ label: `${o.label}${blades ? ` (Blades of the Dead: D${D})` : ''} (${hd ? 'natural 6 only' : need.join('/') + '+'})`, side: o.src ? o.src.side : 'n', dice, add, ok, res: ok ? 'wound' : 'no wound' });
   if (ok && o.strike && o.src && flag(o.src, 'udun') && !flag(tgt, 'fireImmune')) tgt.st.udun = 1;
   // Grasper & Keeper: a natural 6 that is not prevented deals 2 Wounds
+  const riderW = tgt.w, mountW = tgt.mount ? tgt.mount.w : 0;
   const woundsLeft = () => part === 'mount' ? (isCav(tgt) ? tgt.mount.w : 0) : part === 'pass' ? (tgt.pass ? tgt.pass.w : 0) : part === 'howdah' ? (tgt.howdah ? tgt.howdah.w : 0) : tgt.w, before = woundsLeft();
-  if (ok) await wound(tgt, part, o.src, o.groups, { slay: o.slay, morgul: o.morgul });
-  if (ok && o.grasper && a.nat === 6 && tgt.alive && woundsLeft() > 0 && woundsLeft() < before) { o.groups.push({ label: 'Grasper & Keeper: a natural 6 – a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups); }
+  // where the Wound comes from (Blubbery Mass): a Magical Power, an Elven weapon in combat or an Elven missile weapon
+  const by = o.by || (o.strike && o.src && elvenArms(o.src) ? 'elven' : o.shot && o.src && (MISSILES[o.src.gear.missile] || {}).elven ? 'elfshot' : undefined);
+  if (ok) await wound(tgt, part, o.src, o.groups, { slay: o.slay, morgul: o.morgul, by });
+  if (ok && o.shot && o.src && armyOf(o.src) === 'AH' && o.src.side !== tgt.side && tgt.alive && !tgt.engine && tgt.arrow !== 'rider' && (tgt.w < riderW || isCav(tgt) && tgt.mount.w < mountW)) { tgt.arrow = tgt.w < riderW ? 'rider' : 'mount'; log(`Morgul Arrows: the wound of ${nm(tgt)} festers.`, o.src.side); }
+  if (ok && o.grasper && a.nat === 6 && tgt.alive && woundsLeft() > 0 && woundsLeft() < before) { o.groups.push({ label: 'Grasper & Keeper: a natural 6 – a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups, { by }); }
   // Crown of Morgul: on the turn his blade burns, any model Wounded by the Witch-king's Strikes is Set Ablaze
   if (ok && o.strike && o.src && o.src.crownLit === G.turn && tgt.alive && !tgt.ablaze) {
     if (flag(tgt, 'fireImmune')) o.groups.push({ label: `${nm(tgt)}: immune to fire`, side: tgt.side, dice: [] });
     else { tgt.ablaze = 1; log(`${nm(tgt)} is Set Ablaze by the Witch-king’s burning blade.`, o.src.side); }
   }
-  if (ok && o.mult > 1 && tgt.alive) { o.groups.push({ label: `Missing Scale: ${o.mult} Wounds in all`, side: 'n', dice: [] }); log(`The shot finds the missing scale: ${nm(tgt)} suffers ${o.mult} Wounds.`, o.src ? o.src.side : ''); for (let k = 1; k < o.mult && tgt.alive; k++) await wound(tgt, part, o.src, o.groups); }
+  if (ok && o.mult > 1 && tgt.alive) { o.groups.push({ label: `Missing Scale: ${o.mult} Wounds in all`, side: 'n', dice: [] }); log(`The shot finds the missing scale: ${nm(tgt)} suffers ${o.mult} Wounds.`, o.src ? o.src.side : ''); for (let k = 1; k < o.mult && tgt.alive; k++) await wound(tgt, part, o.src, o.groups, { by }); }
   if (ok && o.src && G.phase === 'fight' && o.src.side !== tgt.side) { if (flag(o.src, 'deathTouch')) await deathTouch(tgt, o.groups); else if (flag(tgt, 'deathTouch')) await deathTouch(o.src, o.groups); }
   if (ok && o.strike && o.src && flag(o.src, 'murderous') && !tgt.alive) o.src.st.murder = (o.src.st.murder || 0) + 1;
-  if (ok && o.strike && o.src && (flag(o.src, 'mightyBlow') || o.mighty) && tgt.alive) { o.groups.push({ label: 'Mighty Blow: a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups); }
+  if (ok && o.strike && o.src && (flag(o.src, 'mightyBlow') || o.mighty) && tgt.alive) { o.groups.push({ label: 'Mighty Blow: a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups, { by }); }
   // Cleaving Blow: a natural 6 To Wound in a Strike does 2 Wounds; Elfbane (and other Banes): D3 Wounds on that race
-  if (ok && o.cleave && a.nat === 6 && tgt.alive) { o.groups.push({ label: 'Cleaving Blow: a natural 6 – a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups); }
-  if (ok && o.bane && part === 'rider' && tgt.alive) { const n = d3(); o.groups.push({ label: `${o.bane === true ? U(o.src).flags.bane : o.bane}bane: ${n} Wound${n > 1 ? 's' : ''} in all`, side: o.src.side, dice: [n] }); for (let k = 1; k < n && tgt.alive; k++) await wound(tgt, part, o.src, o.groups); }
+  if (ok && o.cleave && a.nat === 6 && tgt.alive) { o.groups.push({ label: 'Cleaving Blow: a natural 6 – a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups, { by }); }
+  if (ok && o.bane && part === 'rider' && tgt.alive) { const n = d3(); o.groups.push({ label: `${o.bane === true ? U(o.src).flags.bane : o.bane}bane: ${n} Wound${n > 1 ? 's' : ''} in all`, side: o.src.side, dice: [n] }); for (let k = 1; k < n && tgt.alive; k++) await wound(tgt, part, o.src, o.groups, { by }); }
   if (ok && o.strike && o.src && flag(o.src, 'venom') && tgt.alive) (o.src.st.venom = o.src.st.venom || []).push(tgt.id);
   if (ok && o.strike && o.src && flag(o.src, 'slowVenom') && part === 'rider' && tgt.alive && tgt.w < before && !tgt.slowed) { tgt.slowed = 1; G.ver++; log(`Slow-acting Venom: ${nm(tgt)} has 1 Fight and 1 Attack less for the rest of the battle.`, o.src.side); }
-  if (ok && o.trollSpear && a.nat === 6 && tgt.alive) { o.groups.push({ label: 'Troll spear: a natural 6 – a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups); }
+  if (ok && o.trollSpear && a.nat === 6 && tgt.alive) { o.groups.push({ label: 'Troll spear: a natural 6 – a second Wound', side: 'n', dice: [] }); await wound(tgt, part, o.src, o.groups, { by }); }
+  // Riding Dagger (Sharkû): a Strike against him, not his Warg, that fails To Wound earns its maker a Strength 4 hit
+  if (!ok && o.strike && o.src && o.src.alive && o.src.side !== tgt.side && part === 'rider' && flag(tgt, 'ridingDagger') && tgt.alive && !tgt.fx.transfix && !tgt.paralysed) await woundRoll({ src: tgt, str: 4, tgt: o.src, part: isCav(o.src) ? easier(4, o.src) : 'rider', groups: o.groups, label: `Riding Dagger S4 → ${nm(o.src)}` });
   if (o.guthwine && a.nat === 6 && !o.extra && tgt.alive) await woundRoll(Object.assign({}, o, { extra: 1, part: part === 'mount' && !tgt.mount ? 'rider' : part, label: o.label + ' (Gúthwinë)' }));
   return ok;
+}
+/* “If they won't talk, we'll make them squawk!” (Goblin-town): the Goblin King and Grinnah each keep one Hero they slew in combat as a prisoner (prisonerVP) */
+function takePrisoner(src, t) {
+  if (!src || !src.alive || armyOf(src) !== 'GT' || !['goblin_king', 'grinnah'].includes(src.uid) || src.side === t.side || G.phase !== 'fight' || !isHero(t) || isMonster(t) || src.prisoner != null) return;
+  src.prisoner = t.id; log(`${nm(src)} takes ${nm(t)} prisoner.`, src.side);
 }
 async function wound(t, part, src, groups, opt = {}) {
   if (!t.alive) return;
@@ -426,7 +449,8 @@ async function wound(t, part, src, groups, opt = {}) {
     if (flag(t, 'horseLord')) { const hl = armyOf(t) === 'KR' ? 5 : 6; await rollGate(groups, t.side, 'Horse Lord', { text: nm(t), need: hl }); const r = d6(); groups.push({ label: 'Horse Lord', side: t.side, dice: [r], ok: r >= hl, res: r >= hl ? 'ignored' : '' }); if (r >= hl) return; }
     const mk = MOUNTS[t.mount.key];
     for (;;) {
-      const pool = t.mount.F > 0 ? 'mount' : flag(t, 'horseLord') && t.F > 0 ? 'rider' : null; if (!pool) break;
+      const pool = t.mount.F > 0 ? 'mount' : (flag(t, 'horseLord') || mk.mwf) && t.F > 0 ? 'rider' : null; if (!pool) break;
+      if (pool === 'rider' && !flag(t, 'horseLord') && (isAI(t.side) || window.WT_TEST_FATE === 'auto')) break;   // a Hero Mount: the rider may spend his own Fate on it; the NPC keeps it for the rider
       if (!(await askFate(t, pool))) break;
       if (pool === 'mount') t.mount.F--; else t.F--;
       let f = d6(); if (flag(t, 'narya') && f < 4) f = d6();
@@ -502,6 +526,10 @@ async function wound(t, part, src, groups, opt = {}) {
   if (flag(t, 'oblivious') || angmar) { const n = angmar && t.uid === 'gundabad_berserker' ? 5 : 6; await rollGate(groups, t.side, flag(t, 'oblivious') ? 'Oblivious to Pain' : 'The Banner of Angmar', { text: nm(t), need: n }); const r = d6(), ok = r >= n; groups.push({ label: `${flag(t, 'oblivious') ? 'Oblivious to Pain' : 'The Banner of Angmar'} ${nm(t)}`, side: t.side, dice: [r], ok, res: ok ? 'ignored' : 'wounded' }); if (ok) return; }
   // Plenty of Orcs: the Great Beast's Commander losing his last Wound while riding it costs the Howdah a Wound instead
   if (flag(t, 'plentyOrcs') && t.on != null && t.w <= 1) { const b = G.models[t.on]; if (b && b.alive && b.howdah && b.howdah.w > 0) { log(`Plenty of Orcs: another Orc takes command; the Howdah of ${nm(b)} suffers the Wound.`, t.side); return wound(b, 'howdah', src, groups); } }
+  // “Abominations, mutations, deviations” (the Goblin King): a Wound is ignored on a natural 6
+  if (singing(t, 'mutate')) { await rollGate(groups, t.side, '“Abominations, mutations, deviations”', { text: nm(t), need: 6 }); const r = d6(); groups.push({ label: `“Abominations”: ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'ignored' : 'wounded' }); if (r === 6) { log(`The song of the Goblin King: ${nm(t)} ignores the Wound.`, t.side); return; } }
+  // Blubbery Mass (the Goblin King): prevented on a 3+, 4+ against an Elven missile weapon; Magical Powers and Elven weapons in combat ignore it
+  if (flag(t, 'blubber') && opt.by !== 'magic' && opt.by !== 'elven') { const n = opt.by === 'elfshot' ? 4 : 3; await rollGate(groups, t.side, 'Blubbery Mass', { text: nm(t), need: n }); const r = d6(), ok = r >= n; groups.push({ label: `Blubbery Mass ${nm(t)} (${n}+)`, side: t.side, dice: [r], ok, res: ok ? 'prevented' : 'wounded' }); if (ok) { log(`Blubbery Mass: the Wound does not harm ${nm(t)}.`, t.side); return; } }
   if (flag(t, 'lordRing') && (t.w <= 1 || opt.slay || opt.morgul) && await ringSustains(t, groups)) { t.lost += t.w - 1; t.w = 1; return; }
   t.w--; t.lost++;
   if (t.uid === 'saruman') for (const o of alive(t.side)) unmask(o, 'is betrayed by the Wound Saruman suffers');
@@ -523,6 +551,8 @@ async function wound(t, part, src, groups, opt = {}) {
     await timeOfHeroes(t, src);
     if (src) t.slayer = src.id;   // Unbreakable Bond: the model that slew him is noted
     if (src && src.uid === 'bolg' && src.side !== t.side && G.phase === 'fight') src.deathN = (src.deathN || 0) + 1;   // The Bringer of Death: Bolg counts the enemies he kills in Combat
+    takePrisoner(src, t);
+    if (src && flag(src, 'precious') && t.gear.ring && G.phase === 'fight') { src.gear.ring = 1; log(`The Precious: ${nm(src)} has the One Ring again.`, src.side); }
     kill(t);
     if (t.mount && t.mount.alive && MOUNTS[t.mount.key].unit) await mountLoosesRider(t, groups);   // the rider is slain: his Great Eagle may stay and fight
     for (const n of G.models.filter(o => o.alive && o.st.passDue)) { n.st.passDue = 0; await thrownTest(n, groups); }
@@ -600,6 +630,7 @@ function standAlone(t, mt, mk) {
     at = { x, z }; break;
   }
   if (!at) { G.models.pop(); log(`There is no room for the ${mk.naam}: it leaves the battle.`, t.side); return null; }
+  if (mt.M != null && isHero(n)) { n.M = mt.M; n.W = mt.W; n.F = mt.F; n.tier = U(n).tier; }   // a Hero Mount keeps the Might, Will and Fate it has left
   n.x = at.x; n.z = at.z; n.st = { act: 2, moved: .001, separated: 1 };
   G.sides[t.side].start++; refigure(n); snap(n); G.ver++;
   log(`The ${mk.naam} stays and fights on without ${nm(t).split(',')[0]}.`, t.side);

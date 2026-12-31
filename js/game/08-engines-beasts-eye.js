@@ -389,8 +389,10 @@ function disableEngines() {
    A Heavy Object (Rules Manual p.135) that is a model of its own, built like a Siege Engine (m.engine): it never Activates, never counts as a model and is never
    Engaged. Its team knows it by m.demo. While a player aims a carry, m.st.lug is the id of the Charge and m.st.lugMate that of the second carrier. */
 const isCharge = m => !!(m && m.engine && engOf(m).charge);
+/* what friends can carry as a Heavy Object: the Demolition Charge, and the Goblin Scribe while he is not in combat */
+const isLoad = m => isCharge(m) || !!(m && flag(m, 'immobile') && !engaged(m));
 /* who can carry it: on foot, free to Activate and not Moved yet (Cavalry cannot carry a Heavy Object) */
-const canLug = m => G.phase === 'move' && m.alive && m.on == null && !m.engine && !isCav(m) && !flag(m, 'warBeast') && !flag(m, 'chariot') && !m.prone && !m.st.moved && !m.traitor && !stoicStand(m) && (!canActivate(m, true) || G.cur === m.id);
+const canLug = m => G.phase === 'move' && m.alive && m.on == null && !m.engine && !isCav(m) && !flag(m, 'warBeast') && !flag(m, 'chariot') && !flag(m, 'immobile') && !m.prone && !m.st.moved && !m.traitor && !stoicStand(m) && (!canActivate(m, true) || G.cur === m.id);
 /* fn while these models are off the table: whoever carries the Charge walks through the place it stands on, and beside his mate */
 function withoutThem(ms, fn) { const was = ms.map(o => o.alive); try { for (const o of ms) o.alive = 0; return fn(); } finally { ms.forEach((o, i) => { o.alive = was[i]; }); } }
 /* the way on foot of a carrier, or null. With a Heavy Object in hand nobody Jumps or Climbs */
@@ -407,14 +409,15 @@ function lugReach(m, c) {
   for (let k = 0; k < 12; k++) { const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 6, p = lugPath(m, c.x + Math.sin(a) * d, c.z + Math.cos(a) * d, max); if (p) return p; }
   return null;
 }
-const lugCharges = m => canLug(m) ? alive(m.side).filter(c => isCharge(c) && !c.st.lugged && !!lugReach(m, c)) : [];
+const loadName = c => isCharge(c) ? 'the Demolition Charge' : nm(c).replace(/^The /, 'the ');
+const lugCharges = m => canLug(m) ? alive(m.side).filter(c => isLoad(c) && !c.st.lugged && !!lugReach(m, c)) : [];
 const lugMates = (m, c) => baseTouch(m, c) ? alive(m.side).filter(o => o !== m && baseTouch(o, c) && canLug(o)) : [];
 const lugTeam = m => [m, m.st.lugMate != null ? G.models[m.st.lugMate] : null].filter(Boolean);
 function aimLug(m, c, mate) {
   if (m.st.lug === c && (m.st.lugMate == null ? mate == null : m.st.lugMate === mate)) { delete m.st.lug; delete m.st.lugMate; G.ver++; return; }
   const e = G.models[c]; if (!lugCharges(m).includes(e) || (mate != null && !lugMates(m, e).includes(G.models[mate]))) return;
   m.st.lug = c; if (mate == null) delete m.st.lugMate; else m.st.lugMate = mate;
-  G.ver++; flash('Click where the Demolition Charge must stand; its carriers end touching it.');
+  G.ver++; flash(`Click where ${loadName(e)} must stand; its carriers end touching it.`);
 }
 /* where the carriers end when the Charge goes to (x, z). One alone carries it at half of the Move he has left once he holds it (a Monster or a Burly model at full
    Move); two who touch it already carry it together at full Move. Returns { spots: [{ m, x, z, pts, cost }], budget } or { err } */
@@ -423,7 +426,7 @@ function lugPlan(c, ms, x, z) {
   if (ms.some(m => !canLug(m))) return { err: 'its carriers cannot Activate' };
   if (ms.length > 1 && !ms.every(m => baseTouch(m, c))) return { err: 'both must touch it before they Move' };
   const m0 = ms[0], full = m => ms.length > 1 || flag(m, 'burly') || isMonster(m), first = ms.length > 1 ? null : lugReach(m0, c);
-  if (ms.length < 2 && !first) return { err: 'he cannot reach the Demolition Charge' };
+  if (ms.length < 2 && !first) return { err: `he cannot reach ${loadName(c)}` };
   const left = m => (moveBudget(m) - (first ? first.cost : 0)) / (full(m) ? 1 : 2), budget = Math.min(...ms.map(left));
   if (Math.hypot(x - c.x, z - c.z) > budget + 2 * (c.r + m0.r)) return { err: `too far: ${fmt(budget)} at most` };
   return withoutThem([c, ...ms], () => {
@@ -461,7 +464,7 @@ async function doLug(c, ms, x, z, forAI) {
   const face = Math.hypot(x - at.x, z - at.z) > .05 ? Math.atan2(x - at.x, z - at.z) : ms[0].rot;
   for (const s of p.spots) {
     const m = s.m; m.x = s.x; m.z = s.z; m.rot = face; m.st.moved = (m.st.walked || 0) + s.cost || .001; animPath(m, s.pts);
-    log(ms.length > 1 ? `${nm(m)} carries the Demolition Charge ${fmt(m.st.moved)} together with ${nm(m === mate ? ms[0] : mate)}.` : `${nm(m)} carries the Demolition Charge (${fmt(m.st.moved)}).`, m.side);
+    log(ms.length > 1 ? `${nm(m)} carries ${loadName(c)} ${fmt(m.st.moved)} together with ${nm(m === mate ? ms[0] : mate)}.` : `${nm(m)} carries ${loadName(c)} (${fmt(m.st.moved)}).`, m.side);
   }
   G.ver++; animPath(c, [[at.x, at.z], [x, z]]);
   for (const s of p.spots) goldPickup(s.m, s.pts);

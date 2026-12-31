@@ -614,8 +614,10 @@ function overSpot(m, e) {
   }
   return best;
 }
+/* Cavalry that the ground does not slow: Fimbul (Hunt Master) anywhere, and in Azog's Hunters rider and Mount alike in woods and rocks (Relentless Hunters) */
+const atHome = (m, a) => !!flag(m, 'huntMaster') || armyOf(m) === 'AH' && (a.kind === 'wood' || a.kind === 'rubble');
 /* did it Charge within Difficult Terrain? (no Extra Attack, no lance) A War goat is at home among the rocks: rubble does not count for it */
-const roughCharge = m => { const a = areaAt(m.x, m.z); return !!a && !(a.kind === 'rubble' && isCav(m) && (MOUNTS[m.mount.key].flags || {}).mountain); };
+const roughCharge = m => { const a = areaAt(m.x, m.z); return !!a && !(isCav(m) && atHome(m, a)) && !(a.kind === 'rubble' && isCav(m) && (MOUNTS[m.mount.key].flags || {}).mountain); };
 function costMul(m, x, z) {
   const vine = G && G.powers.some(p => p.key === 'vines' && G.models[p.caster].side !== m.side && Math.hypot(x - p.x, z - p.z) <= 3.5 + m.r);
   if (flag(m, 'fly') || flag(m, 'spectralWalk')) return 1;   // Spectral Walk: never slowed by Difficult Terrain
@@ -625,6 +627,7 @@ function costMul(m, x, z) {
   const found = pts.map(([px, pz]) => areaAt(px, pz)).filter(Boolean);
   const area = found.find(a => a.kind !== 'wood') || found[0];
   if (!area) return vine ? (isCav(m) ? 4 : 2) : 1;
+  if (isCav(m) && atHome(m, area)) return vine && !flag(m, 'huntMaster') ? 4 : 1;
   if (flag(m, 'swift') && area.kind !== 'water') return 1;   // Swift Movement: not slowed, except by water features
   // Woodland Creatures move through woods as open ground, but not through marsh, water or rubble
   if (area.kind === 'wood' && (isCav(m) ? MOUNTS[m.mount.key].woodland : flag(m, 'woodland'))) return vine ? 2 : 1;

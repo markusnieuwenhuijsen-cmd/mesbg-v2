@@ -155,7 +155,7 @@ function goalValue(m, side) {
 function attacksOf(m, charging, foes) {
   const x = E(); let a = x.S(m).a;
   if (x.U(m).melee.type === 'gimli') a = 3;
-  if (charging && x.isCav(m) && foes.every(o => !x.isCav(o))) a++;
+  if (charging && x.isCav(m) && (foes.every(o => !x.isCav(o)) || x.armyOf(m) === 'WI')) a++;
   if (charging && (x.flag(m, 'monstrousCharge') || x.flag(m, 'chariot'))) a++;
   return a;
 }
@@ -290,7 +290,7 @@ function standingThreat(m, side) {
 function pickCharge(men, side, floor = -Infinity) {
   const x = E(), list = []; let best = null;
   for (const m of men) {
-    if (dawdles(m) || runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) continue;
+    if (dawdles(m) || runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || x.justCame(m) || m.noCharge === x.G.turn) continue;
     const bud = x.moveBudget(m) + .2;
     for (const e of x.foesOf(side)) {
       if (e.engine || e.on != null || e.traitor || x.edge(m, e) > bud) continue;
@@ -316,7 +316,7 @@ function pickCharge(men, side, floor = -Infinity) {
 function bestCharge(m, side) {
   if (skill('combat')) return pickCharge([m], side);
   const x = E(); let best = null;
-  if (dawdles(m) || runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
+  if (dawdles(m) || runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || x.justCame(m) || m.noCharge === x.G.turn) return null;
   for (const e of x.foesOf(side)) {
     if (x.edge(m, e) > x.moveBudget(m) + .2) continue;
     if (!x.canSee(m, e)) continue;

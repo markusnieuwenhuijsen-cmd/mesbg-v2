@@ -241,6 +241,23 @@ const PRESETS = {
     { hero: 'amdur', opts: [], f: [['black_dragon', '', 6], ['black_dragon', 'halberd', 4], ['dragon_acolyte', '', 2], ['war_drake', '', 2]] },
     { hero: 'east_priest', opts: [], f: [['east_warrior', 'sh', 5], ['east_warrior', 'halsh', 3], ['east_warrior', 'bow', 3], ['war_drake', '', 1]] }
   ],
+  // Goblin-town: the Goblin King in the middle of his horde
+  GT: [
+    { hero: 'goblin_king', opts: [], f: [['goblin_warrior', '', 12], ['goblin_warrior', '2h', 8]] },
+    { hero: 'grinnah', opts: [], f: [['goblin_warrior', '', 8], ['goblin_warrior', '2h', 8]] },
+    { hero: 'goblin_captain', opts: [], f: [['goblin_warrior', '', 8], ['goblin_warrior', '2h', 4]] }
+  ],
+  // Azog's Hunters: Azog on the White Warg with riders, and bowmen in the woods
+  AH: [
+    { hero: 'azog', opts: ['whitewarg'], f: [['hunter_orc_warg_rider', '', 7], ['fell_warg', '', 2]] },
+    { hero: 'narzug', opts: [], f: [['hunter_orc_warrior', 'bow', 6], ['hunter_orc_warrior', '2h', 2], ['hunter_orc_warrior', '', 3]] }
+  ],
+  // Wolves of Isengard: everyone rides
+  WI: [
+    { hero: 'sharku', opts: [], f: [['warg_rider', 'shts', 7], ['warg_rider', 'sh', 4], ['isengard_warg', '', 3]] },
+    { hero: 'orc_shaman', opts: ['warg'], f: [] },
+    { hero: 'orc_cap', opts: ['warg'], f: [['warg_rider', 'shts', 4], ['warg_rider', 'bow', 4], ['warg_rider', 'sh', 2], ['isengard_warg', '', 1]] }
+  ],
   // Barad-dûr: the Dark Lord himself at the head of a horde of Orcs
   BD: [
     { hero: 'dark_lord_sauron', opts: [], f: [['mordor_orc', 'sh', 9], ['mordor_orc', 'sp', 7]] }
@@ -529,9 +546,9 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   // Harad: up to half of the warriors may carry bows (Tabletop Admiral adjustLimits, bow 50%)
   // Erebor & Dale: up to half of the Dale Warriors may have a bow, and up to half of the Erebor Warriors throwing weapons
   const folk = kw => wbs.reduce((s, w) => s + w.f.reduce((a, f) => a + (!UNITS[f.uid].hero && UNITS[f.uid].kw.includes(kw) ? f.n : 0), 0), 0);
-  const bowLimit = key === 'ED' ? Math.ceil(folk('Dale') / 2) : Math.ceil(warriors * (key === 'HAR' ? 1 / 2 : 1 / 3));
-  const thrLimit = key === 'ED' ? Math.ceil(folk('Erebor') / 2) : Math.ceil(warriors / (key === 'FI' || key === 'AT' ? 2 : 3));   // Fords of Isen and Army of Thrór: up to half may carry throwing weapons
-  if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (${key === 'ED' ? 'half of the Dale Warriors' : (key === 'HAR' ? 'half' : 'a third') + ' of the warriors'}).`);
+  const bowLimit = key === 'ED' ? Math.ceil(folk('Dale') / 2) : Math.ceil(warriors * (['HAR', 'AH'].includes(key) ? 1 / 2 : 1 / 3));
+  const thrLimit = key === 'ED' ? Math.ceil(folk('Erebor') / 2) : Math.ceil(warriors / (['FI', 'AT', 'WI'].includes(key) ? 2 : 3));   // Fords of Isen, Army of Thrór and Wolves of Isengard: up to half may carry throwing weapons
+  if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (${key === 'ED' ? 'half of the Dale Warriors' : (['HAR', 'AH'].includes(key) ? 'half' : 'a third') + ' of the warriors'}).`);
   if (throws > thrLimit) err.push(`Too many throwing weapons: ${throws}, at most ${thrLimit}${key === 'ED' ? ' (half of the Erebor Warriors)' : ''}.`);
   if (pts > limit) err.push(`${pts} points is more than the limit of ${limit}.`);
   if (!wbs.length) err.push('Add at least one warband.');

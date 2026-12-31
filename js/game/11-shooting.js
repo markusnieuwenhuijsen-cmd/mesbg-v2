@@ -56,16 +56,20 @@ function canShoot(m) {
   if (G.phase !== 'shoot' || m.side !== G.active || !m.alive) return 'not their turn';
   if (m.engine) return G.sh && G.sh.sub === 'heroic' && G.sh.hero !== m.id && m.st.loosed !== G.sh.hero ? 'only the Hero and those he called shoot now' : engineCanShoot(m);
   if (G.sh && G.sh.sub === 'heroic' && m.id !== G.sh.hero && m.st.loosed !== G.sh.hero) return 'only the Hero and those he called shoot now';
+  if (G.scouts && !scoutOK(m)) return 'is not one of the Warg Scouts';
   return shootBar(m);
 }
 /* a model with two missile weapons may change to the other before he shoots or, for thrown ones, before he charges */
 const canSwapMissile = m => !!m.gear.missile2 && m.alive && mine(m.side) && m.side === G.active && !m.st.shots && (G.phase === 'shoot' || (G.phase === 'move' && MISSILES[m.gear.missile].thrown && MISSILES[m.gear.missile2].thrown));
 /* why a model cannot shoot in this Shoot Phase, whoever's turn it is */
+/* Goblin Projectile: the friendly Goblins the Goblin King can throw: in base contact with him and not in combat */
+const goblinAmmo = m => alive(m.side).filter(o => o !== m && kwHas(o, 'Goblin') && o.on == null && !flag(o, 'immobile') && !hiddenM(o) && !engaged(o) && baseTouch(o, m)).sort((a, b) => isHero(a) - isHero(b) || (U(a).pts + (a.gear.twoH || 0)) - (U(b).pts + (b.gear.twoH || 0)));
 function shootBar(m) {
   if (m.engine) return 'a Siege Engine';
   if (m.st.looseDone) return 'had his chance with the Heroic Shoot';
   const g = m.gear.missile; if (!g) return 'no missile weapon';
   const W = MISSILES[g];
+  if (W.goblinShot && !goblinAmmo(m).length) return 'no free Goblin in base contact to throw';
   if ((m.st.shots || 0) >= shotsAllowed(m)) return 'has already shot';
   if (m.prone) return 'is Prone';
   if (m.fx.transfix || m.st.knocked) return 'cannot shoot';
@@ -168,9 +172,14 @@ async function doShoot(m, e, opt = {}) {
   const crew = m.engine ? siegeFiring(m) : [], by = m.engine ? vetOf(m, crew) || m : m;
   { const q = shootNeed(m, e); await rollGate(groups, m.side, `${nm(m)} shoots`, { text: `at ${nm(e)}${q.movePen ? ', after moving' : ''}`, need: q.only6 ? 6 : Math.min(6, q.need) }); }
   if ((m.engine || rapidBolt(m)) && !m.st.rapid) rapidShots(m, groups);
-  m.st.shots = (m.st.shots || 0) + 1; m.st.shot = 1; for (const c of crew) c.st.shot = 1;
+  scoutUse(m); m.st.shots = (m.st.shots || 0) + 1; m.st.shot = 1; for (const c of crew) c.st.shot = 1;
   if (!m.engine && !rapidBolt(m)) { m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m); }
   const { need, only6, movePen } = shootNeed(m, e);
+  if (W.goblinShot) {
+    const pool = goblinAmmo(m).filter(o => o !== e); let g = pool[0];
+    if (pool.length > 1 && !isAI(m.side) && pool.some(o => o.uid !== g.uid || !!o.gear.twoH !== !!g.gear.twoH)) g = G.models[+(await ask(`<h3>Goblin Projectile</h3><p>Which Goblin does the Goblin King throw?</p><div class="btnrow col">${whoBtns(pool)}</div>`, m.side)).v] || g;
+    if (g) kill(g, 'is thrown at the enemy by the Goblin King');
+  }
   if (W.breath) fireFx(m, e); else arrowFx(m, e);
   let h = d6();
   if (W.shieldThrow && h < need && h < 6 && !only6) { groups.push({ label: `Shield Throw: ${nm(m)} re-rolls the To Hit roll`, side: m.side, dice: [h] }); h = d6(); }
@@ -250,6 +259,7 @@ async function doShoot(m, e, opt = {}) {
       await woundRoll({ src: by, str: W.s, tgt, part, mod, mult, shot: 1, natReroll: !!(U(m).melee.noldorin && W.thrown), failReroll: pinSpears(m) || !!W.reWound || !!flag(m, 'baneKings'), groups, label: `Wound S${W.s} → ${part === 'pass' && tgt.pass ? UNITS[tgt.pass.uid].name : part === 'mount' ? MOUNTS[tgt.mount.key].naam : nm(tgt)}` });
       if (W.smoke && tgt && tgt.alive) await smokeBombed(tgt);
     }
+    if (W.goblinShot && tgt.alive && !tgt.engine && !tgt.prone) { await knockOver(tgt, groups, m); if (tgt.prone) { groups.push({ label: `${nm(tgt)} is knocked Prone by the Goblin`, side: m.side, dice: [] }); log(`${nm(tgt)} is knocked Prone by the Goblin.`, m.side); } }
     if (W.drag && tgt.alive && !(W.fire && flag(tgt, 'fireImmune'))) dragTo(tgt, m);
     if (W.shieldThrow && tgt.alive && !tgt.prone && !isCav(tgt) && U(tgt).base === 25) { knockDown(tgt); groups.push({ label: `${nm(tgt)} is knocked Prone by the shield`, side: m.side, dice: [] }); log(`${nm(tgt)} is knocked Prone by the shield.`, m.side); }
     // Master Archer: a slain enemy Hero or Monster restores his Might
@@ -293,6 +303,7 @@ function arrowFx(a, b) {
   tween(380, k => { g.position.lerpVectors(p0, p1, k); g.position.y += Math.sin(k * Math.PI) * .8; }, () => { scene.remove(g); g.geometry.dispose(); });
 }
 async function nextShoot() {
+  if (G.scouts) return scoutsDone();
   if (G.sh && G.sh.sub === 'heroic') { endHeroicShoot(); await nextHeroicShooter(); return refresh(); }
   if (G.active === G.priority) { G.active = other(G.priority); return refresh(); }
   await startFightPhase();
