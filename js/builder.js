@@ -365,7 +365,7 @@ function drawLists() {
   $('scenario').value = R.scenario; { const sc = SCENARIOS.find(x => x.id === R.scenario); const a = $('scenAbout'); if (a) a.textContent = sc && sc.about || ''; }
   $('battlefield').innerHTML = mapOptions(); $('battlefield').value = R.map; mapAbout();
   $('npcRow').hidden = R.mode !== 'npc';
-  $('youSide').value = R.you; $('npcLevel').value = (window.AI && AI.brain.level) || 'veteran';
+  $('youSide').value = R.you; levelPick();
   $('armiesTitle').textContent = R.mode === 'npc' ? 'Choose the armies – against the NPC' : 'Choose the armies – two players';
   for (const side of ['good', 'evil']) {
     const open = LISTS.filter(l => l.side === side && OPEN_LISTS[l.id]);
@@ -425,7 +425,10 @@ function mapOptions() { return MAP_ORDER.map(k => `<option value="${esc(k)}">${e
 function mapAbout() { const a = $('mapAbout'); if (a) a.textContent = R.map === 'random' ? 'One of the battlefields, chosen when the battle starts.' : MAPS[R.map].about; }
 $('battlefield').onchange = e => { R.map = e.target.value; save(); mapAbout(); };
 $('youSide').onchange = e => { R.you = e.target.value; save(); drawLists(); };
-$('npcLevel').onchange = e => { window.AI && AI.setLevel(e.target.value); };
+/* the four levels of the NPC (LEVELS in js/ai.js) */
+const levelOptions = () => window.AI ? Object.keys(AI.LEVELS).map(k => `<option value="${k}">${esc(AI.levelName(k))}</option>`).join('') : '';
+function levelPick() { if (!window.AI) return; const L = AI.LEVELS[AI.brain.level]; $('npcLevel').innerHTML = levelOptions(); $('npcLevel').value = AI.brain.level; $('npcAbout').textContent = `${L.name}: ${L.about}.`; }
+$('npcLevel').onchange = e => { if (window.AI) { AI.setLevel(e.target.value); levelPick(); } };
 $('toBuild').onclick = () => show('scrBuild');
 
 /* ------- points and checks ------- */
@@ -832,7 +835,8 @@ function drawRecord() {
   const yourArmies = tally(mine, b => [[b[b.you].key, b.res]]);
   const allArmies = tally(all, b => [[b.good.key, sideRes(b, 'good')], [b.evil.key, sideRes(b, 'evil')]]);
   const scen = tally(all, b => [[b.scen, b.you ? b.res : b.win ? 'won' : 'draw']]);
-  const npc = tally(all.filter(b => b.mode === 'npc'), b => [[b.level || 'veteran', b.res]]);
+  const lvl = l => window.AI ? AI.levelName(l) : l || '';
+  const npc = tally(all.filter(b => b.mode === 'npc'), b => [[lvl(b.level), b.res]]);
   const online = all.filter(b => b.mode === 'online');
   // honours
   let streak = 0, best = 0; for (const b of mine) { if (b.res === 'won') { streak++; best = Math.max(best, streak); } else streak = 0; }
@@ -845,7 +849,7 @@ function drawRecord() {
   const genSlain = mine.filter(b => b[b.you === 'good' ? 'evil' : 'good'].generalSlain).length;
   const when = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   const resChip = b => { const r = b.you ? b.res : b.win ? `${b.win === 'good' ? 'Good' : 'Evil'} won` : 'draw'; const cls = b.you ? b.res : 'neutral'; return `<span class="rchip ${cls}">${esc(r === 'won' ? 'Victory' : r === 'lost' ? 'Defeat' : r === 'draw' ? 'Draw' : r)}</span>`; };
-  const modeTxt = b => b.mode === 'npc' ? `vs NPC${b.level ? ' · ' + b.level : ''}` : b.mode === 'online' ? 'online' : 'one table';
+  const modeTxt = b => b.mode === 'npc' ? `vs NPC${b.level ? ' · ' + lvl(b.level) : ''}` : b.mode === 'online' ? 'online' : 'one table';
   const bar = (w, n) => `<div class="wbar" title="${pct(w, n)}% won"><i style="width:${pct(w, n)}%"></i></div>`;
   const row = (name, e, showRes = true) => `<tr><td class="nm">${esc(name)}</td><td>${e.n}</td>${showRes ? `<td>${e.w}</td><td>${e.l}</td><td>${e.d}</td><td class="pc">${bar(e.w, e.n)}<span>${pct(e.w, e.n)}%</span></td>` : ''}</tr>`;
   const table = (title, rows, label, note) => rows.length ? `<h3>${title}</h3>${note ? `<p class="muted">${note}</p>` : ''}<table class="rtab"><thead><tr><th>${label}</th><th>Fought</th><th>Won</th><th>Lost</th><th>Drawn</th><th>Win rate</th></tr></thead><tbody>${rows.map(([k, e]) => row(label === 'Army' ? ARMY_NAME(k) : label === 'Scenario' ? SCEN_NAME(k) : k[0].toUpperCase() + k.slice(1), e)).join('')}</tbody></table>` : '';
@@ -948,9 +952,9 @@ function drawNpc() {
     <svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Results of recent battles"><line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}"/>${bars}</svg>
     <h3>Train the NPC</h3><p>The NPC fights itself with two slightly different temperaments on both sides of the table and keeps what wins. Each round is two quick battles with the armies from the builder.</p>
     <div class="settings"><label>Rounds <select id="trainN"><option>1</option><option selected>3</option><option>5</option><option>10</option><option>25</option></select></label>
-      <label>Difficulty against you <select id="npcLevel2"><option value="squire">Squire – makes mistakes</option><option value="veteran">Veteran – plays its best, still explores</option><option value="warlord">Warlord – no mercy</option></select></label></div>
+      <label>Difficulty against you <select id="npcLevel2">${levelOptions()}</select></label></div>
     <div class="btnrow"><button class="seal" id="trainGo">Start training</button><button id="npcReset">Forget everything</button></div>`;
-  $('npcLevel2').value = b.level || 'veteran';
+  $('npcLevel2').value = b.level;
   $('npcLevel2').onchange = e => AI.setLevel(e.target.value);
   $('trainGo').onclick = startTraining;
   let armed = 0; $('npcReset').onclick = e => { if (!armed) { armed = 1; e.target.textContent = 'Sure? Click again'; setTimeout(() => { armed = 0; e.target.textContent = 'Forget everything'; }, 3000); return; } AI.reset(); drawNpc(); };
