@@ -89,7 +89,7 @@ They were one file, `js/game.js`. Where a comment or the text below says game.js
 | `js/game/03-deployment-scenarios.js` | Deployment, objectives, supplies and scoring helpers. |
 | `js/game/04-army-specials.js` | The Mirror, Moria, Gundabad, Enchanting Song, Dragons and the Desolator. |
 | `js/game/04b-arrivals.js` | Armies that arrive during the battle (Maelstrom of Battle, Reconnoitre), leaving the table, and the scoring and end of Hold Ground, Reconnoitre and Lead from the Front. |
-| `js/game/04c-scenarios.js` | The rules, scoring and table markings of Capture & Control, Lords of Battle, Command the Battlefield, Seize the Prizes and Storm the Camp. `NEWVP` holds the scoring per scenario, `SCENBAR` the numbers in the top bar. |
+| `js/game/04c-scenarios.js` | The rules, scoring and table markings of Capture & Control, Lords of Battle, Command the Battlefield, Seize the Prizes, Storm the Camp, Stake a Claim, Treasure Hoard and Clash by Moonlight. `NEWVP` holds the scoring per scenario, `SCENBAR` the numbers in the top bar. |
 | `js/game/05-movement.js` | Back Away, Make Way, passengers, line of sight, path finding, defended positions. |
 | `js/game/06-dice-courage-wounds.js` | The log, dialogs, Courage, wounds and animation. |
 | `js/game/07-turn-sequence.js` | The turn, heroic actions and the start of each phase. |
@@ -131,7 +131,7 @@ The battle is one object, `G` (read it with `ENGINE.G` from tests or from the co
 - `G.dep`: deployment state (Matched Play Guide, see `depStart`).
 - `G.mv`, `G.sh`: sub-state of the Move and Shoot phases (`sub`: `normal`, `heroic`…).
 - `G.fights`: the fights of this turn. `G.duel`: the open combat dialog.
-- `G.camp` (Storm the Camp: the corner of each side), `G.sides[side].hurt` (Lords of Battle: Wounds suffered), and on an objective `own` (Capture & Control) or `found`, `carrier`, `gone`, `off` (Seize the Prizes: an Artefact).
+- `G.camp` (Storm the Camp: the corner of each side), `G.sides[side].hurt` (Lords of Battle: Wounds suffered), `G.sides[side].fort` (Stake a Claim: Fortification Points), and on an objective `own` (Capture & Control) or `found`, `carrier`, `gone`, `off` (Seize the Prizes and Treasure Hoard: an Artefact).
 - `G.obj`, `G.props`, `G.links`, `G.chal`, `G.powers`: objectives and supplies, scenario props (Mirror, drums, nests, Great Eye), linked models (riding, doors), Challenges, active powers.
 - `G.log`, `G.over`, `G.scen`, `G.zone`, `G.edge`, `G.obj`.
 - `G.lesson`: the id of the lesson when this is a lesson and not a battle (not saved, not in the Book of Battles). `G.lessonDice`: the dice a lesson has laid ready; `d6` takes them first.

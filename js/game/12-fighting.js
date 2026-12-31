@@ -1568,6 +1568,7 @@ async function morgulArrows() {
 }
 async function endPhase() {
   G.phase = 'end'; for (const m of G.models) if (m.mad) sane(m); refresh();
+  fortify();
   await burnSupplies();
   takeObjectives();
   await burnAblaze();

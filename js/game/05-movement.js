@@ -429,7 +429,7 @@ function updateObjVis() {
 function place(m, x, z) { m.x = x; m.z = z; if (m.cmd != null) syncAboard(m); }
 function inZone(side, x, z, r) {
   if (Math.abs(z) + r > HALF || Math.abs(x) + r > HALF) return false;
-  return (G.camp ? inCamp(side, x, z, r) : edgeSg(side) * z - r >= HALF - zoneDepth() - 1e-6) && !tooFarBack(side, z, r) && !nearFoe(side, x, z, r);
+  return (G.camp ? inCamp(side, x, z, r) : scenOf().middle ? inMiddle(side, x, z, r) : edgeSg(side) * z - r >= HALF - zoneDepth() - 1e-6) && !tooFarBack(side, z, r) && !nearFoe(side, x, z, r);
 }
 function buildFigures() { for (const k in objs) { scene.remove(objs[k]); delete objs[k]; } hitMeshes.length = 0; for (const m of G.models) refigure(m); objSig = ''; updateObjVis(); }
 function refigure(m) {
@@ -486,11 +486,11 @@ function los(a, b) {
   if (stalk) { vis = 0; for (const r of rays) r.ok = false; }
   return { vis, total: pts.length, pieces: [...pieces.values()], rays, stalk, silent };
 }
-/* Fighting at Night (Rules Manual p.137), in every battle with an army whose list says so (Cover of Darkness, Assault on Lothlórien).
+/* Fighting at Night (Rules Manual p.137), in every battle with an army whose list says so (Cover of Darkness, Assault on Lothlórien) and in a scenario with `night`.
    Models see 12" far. Cave Dwellers see as by day (nightEyes: a Warg Marauder's Goblins, whose Warg is no Cave Dweller), and whoever stands within
    6" of a caster of Blinding Light or of a Dwarven Mirror is lit up and can be seen from further away. */
 const NIGHT_SIGHT = 12;
-const night = () => !!G && ['good', 'evil'].some(s => G.sides[s] && (ARMY[G.sides[s].key] || {}).night);
+const night = () => !!G && (!!scenOf().night || ['good', 'evil'].some(s => G.sides[s] && (ARMY[G.sides[s].key] || {}).night));
 const darkEyes = m => !!(flag(m, 'caveDweller') || flag(m, 'nightEyes'));
 const litUp = m => G.powers.some(p => p.key === 'blinding' && G.models[p.caster].alive && edge(G.models[p.caster], m) <= 6 + 1e-6) || ['good', 'evil'].some(s => byDwarfMirror(m, s));
 const tooDark = (a, b) => night() && a !== b && edge(a, b) > NIGHT_SIGHT + 1e-6 && !darkEyes(a) && !litUp(b);
