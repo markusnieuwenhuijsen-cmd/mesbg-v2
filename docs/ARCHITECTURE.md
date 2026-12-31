@@ -41,6 +41,11 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-halls-of-thranduil.js` | Adds Halls of Thranduil (`HT`): only a list. |
 | `js/data-rangers-of-mirkwood.js` | Adds Rangers of Mirkwood (`RMW`): only a list. Legolas and Tauriel are in `js/data-assault-on-ravenhill.js`, the Rangers in `js/data-mirkwood.js`, the Dwarves and Bilbo in `js/data-thorins-company.js`. |
 | `js/data-assault-on-lothlorien.js` | Adds Assault on Lothlórien (`ASL`), which is fought at night (`night` in `js/game/05-movement.js`), with the Wild Warg Chieftain (`wild_warg_chieftain`), the Bat Swarm (`bat_swarm`) and the Mirkwood Spiders (`giant_spider`, `hunting_spider`). Also has the Wargs without a rider (`fell_warg`, `isengard_warg`), and adds the Beasts to Moria (`MO`), for Drúzhag, and to Army of the Great Eye (`AGE`), for Razgush. |
+| `js/data-barad-dur.js` | Adds Barad-dûr (`BD`) with the Dark Lord Sauron (`dark_lord_sauron`) and his Witch-king (`witchking_b`). |
+| `js/data-easterlings.js` | Adds The Easterlings (`EAS`) with the Dragon Cult Acolyte (`dragon_acolyte`) and the War Drake (`war_drake`). |
+| `js/data-azogs-hunters.js` | Adds Azog's Hunters (`AH`): the White Warg (a Mount and `white_warg`), Yazneg, Narzug, Fimbul and the Hunter Orcs (`hunter_orc_*`). |
+| `js/data-goblin-town.js` | Adds Goblin-town (`GT`): the Goblin King, Grinnah, the Goblin Scribe, Gollum and the Goblins of Goblin-town (`goblin_captain`, `goblin_warrior`; the Goblins of Moria are other units). |
+| `js/data-wolves-of-isengard.js` | Adds the Wolves of Isengard (`WI`) with Sharkû. Warg Scouts, who move before the first turn, are in `js/game/04b-arrivals.js`. |
 | `js/data-cirith-ungol.js` | Adds Cirith Ungol (`CU`): only a list. Its units are in `js/data-mordor.js`. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/data-army-of-gothmog.js` | Adds the Army of Gothmog (`AOG`): only a list. Its units are in `js/data-mordor.js`. |
@@ -55,6 +60,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/figs/mirkwood.js` | The sculpted files of the Elves of Mirkwood, with Legolas, Prince of Mirkwood, and Tauriel (`models/mirkwood/`). |
 | `js/figs/survivors-of-lake-town.js` | The sculpted files of the Militia, their Captain, Percy, Hilda-Bianca, and Bard and Gandalf the Grey on horseback (`models/lake-town/`). |
 | `js/figs/assault-on-lothlorien.js` | The sculpted files of the Wild Warg Chieftain, the Bat Swarm and the Mirkwood Spiders (`models/assault-on-lothlorien/`). |
+| `js/figs/evil-hordes.js` | The sculpted files of Barad-dûr, The Easterlings, Azog's Hunters, Goblin-town and the Wolves of Isengard (`models/evil-hordes/`). |
 | `js/figs/lothlorien.js`, `js/figs/rivendell.js` | Declare which sculpted files belong to the Lothlórien/Galadhrim and Rivendell/Lindon units (`SETS`, `BLUE_SETS`). |
 | `js/models-mordor.js`, `js/models-eye.js`, `js/models-harad.js` | Figure builders for the Mordor, Great Eye and Harad units. They share helpers through `window.MORDOR3D`. |
 | `js/game/01-…` to `16-…` | The rules engine and the table, in seventeen parts that share their names (see below). |
