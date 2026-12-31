@@ -38,7 +38,7 @@ const span = k => GENES[k].max - GENES[k].min;
 const LEVELS = {
   orc: { name: 'Orc', tag: 'easy', about: 'charges what it sees and forgets the objectives', noise: 1.5, explore: 1.6, cands: .6, slack: .35, rash: 1, heed: .25 },
   nazgul: { name: 'Nazgûl', tag: 'medium', about: 'picks its fights, but makes mistakes', noise: .12, explore: 1, cands: 1 },
-  sauron: { name: 'Sauron', tag: 'hard', about: 'plans for the objectives and wastes little', noise: .3, explore: .5, cands: 1, combat: 1, goals: 1, plan: 1, might: 1, line: 1, order: 1 },
+  sauron: { name: 'Sauron', tag: 'hard', about: 'plans for the objectives and wastes little', noise: .5, slack: .12, explore: .5, cands: 1, combat: 1, goals: 1, plan: 1, might: 1, line: 1, order: 1 },
   morgoth: { name: 'Morgoth', tag: 'nightmare', about: 'weighs everything and shows no mercy', noise: 0, explore: .3, cands: 1.4, combat: 1, goals: 1, plan: 1, might: 1, line: 1, order: 1, drill: 1 }
 };
 const OLD_LEVELS = { squire: 'orc', veteran: 'nazgul', warlord: 'sauron' };   // the names before there were four

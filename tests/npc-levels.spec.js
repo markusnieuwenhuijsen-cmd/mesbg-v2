@@ -27,6 +27,16 @@ test.describe('the menu', () => {
     expect(n[3]).toBe(0);
     expect(n[0]).toBeGreaterThan(n[1]);
   });
+
+  test('some of the Orc army dawdles each turn, the same men all turn and others the next; under Morgoth nobody does', async ({ app }) => {
+    const { page } = app; await startSmall(page, { map: 'open' });
+    for (let i = 0; i < 4; i++) { await put(page, { side: 'good', uid: 'w_mt', n: i }, -3 + 2 * i, 0); await put(page, { side: 'evil', uid: 'orc_w', n: i }, -3 + 2 * i, 4); }
+    const seen = () => page.evaluate(() => { const G = ENGINE.G, out = []; for (let t = 1; t <= 12; t++) { G.turn = t; G.ver++; const a = () => G.models.filter(m => m.uid === 'w_mt').map(m => AI._dbg.bestCharge(m, 'good') ? 1 : 0).join(''); out.push([a(), a()]); } return out; });
+    await level(page, 'orc'); const orc = await seen();
+    expect(orc.every(([a, b]) => a === b)).toBe(true);
+    expect(orc.some(([a]) => a.includes('0'))).toBe(true); expect(new Set(orc.map(o => o[0])).size).toBeGreaterThan(1);
+    await level(page, 'morgoth'); expect((await seen()).map(o => o[0])).toEqual(Array(12).fill('1111'));
+  });
 });
 
 test.describe('the plan for the objectives', () => {
