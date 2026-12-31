@@ -32,7 +32,7 @@ test('the list: units, tiers, options, profiles and rule texts', async ({ app })
   expect(r).toEqual({
     units: {
       muzgur: '70|valour|', druzhag: '80|valour|', ashrak: '60|valour|', mordor_cap: '45|fortitude|', mordor_shaman: '50|fortitude|', gob_cap: '40|fortitude|bow5', gob_shaman: '45|fortitude|', wild_warg_chieftain: '80|fortitude|',
-      mordor_orc: '5||banner25,bow1,sh1,sp1,2h1', mordor_warg: '11||shts2,bow1,sh1,ts1', orc_tracker: '6||', gob_w: '4||bow1,sh1,sp1', prowler: '7||', warg_marauder: '35||', bat_swarm: '35||', giant_spider: '20||', hunting_spider: '20||venom2'
+      mordor_orc: '5||banner25,bow1,sh1,sp1,2h1', mordor_warg: '11||shts2,bow1,sh1,ts1', orc_tracker: '6||', gob_w: '4||bow1,sh1,sp1', prowler: '7||', warg_marauder: '35||', bat_swarm: '35||', giant_spider: '20||', hunting_spider: '20||venom2', isengard_warg: '7||'
     },
     rules: ['Cover of Darkness', 'Ruthless Savagery', 'Composition'], night: 1,
     fresh: ['80|40|10,5,5,6,5,3,3,6,7|2,2,1|Warg,Angmar,Infantry,Beast|Packlord,Terror|Heroic March,Heroic Strength',

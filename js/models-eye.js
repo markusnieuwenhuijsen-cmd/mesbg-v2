@@ -363,7 +363,8 @@ FIGS.shelob = m => {
   for (let i = 0; i < 3; i++) put(g, part(G3.sph(.08, 8, 6), M(0xd8cfb8, { roughness: .6 }), -.8 + i * .7, .05, 1.0 - i * .3)).scale.set(.9, .8, 1.1);
   return g;
 };
-/* The Spiders of Mirkwood and the Wild Warg Chieftain, drawn while their sculpted files load: Shelob's body and the Warg of the riders at another size */
+/* The Spiders of Mirkwood, the Wild Warg Chieftain and the Wargs without a rider, drawn while their sculpted files load: Shelob's body and the Warg of the riders at another size */
 FIGS.mirkwoodSpider = m => { const g = FIGS.shelob(m); g.scale.setScalar(UNITS[m.uid].base / UNITS.shelob.base); return g; };
 FIGS.wildWarg = () => { const g = warg(); g.scale.setScalar(1.2); return g; };
+FIGS.loneWarg = () => warg();
 }

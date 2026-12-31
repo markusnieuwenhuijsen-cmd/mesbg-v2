@@ -28,6 +28,9 @@
     amdur: { hero: one('lom_amdur'), mounted: one('lom_amdur_horse') },
     gothmog: { hero: ge('gothmog'), mounted: one('lom_gothmog_warg') },
     // heroes of fortitude and minor
+    // the Commander of a War Mûmak: only the Mahud Beastmaster Chieftain has a sculpt, the Haradrim Commander stays code-built
+    war_mumak: { sword: one('lom_mahud_beastmaster'), own: ['horn'] },
+    mumak_leader: { hero: one('lom_mumak_war_leader') },
     great_beast: { hero: ge('orc_commander') },
     zagdush: { hero: ge('zagdush') },
     goroth: { hero: ge('goroth') },
