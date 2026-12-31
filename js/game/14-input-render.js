@@ -117,14 +117,14 @@ async function clickAt(model, pt, shift) {
 }
 function deployMove(m, x, z) {
   if (m.on != null) m = G.models[m.on];
-  if (m.engine && !isCharge(m) && HALF - Math.abs(z) + m.r > 6 + 1e-6) return flash('A Siege Engine is deployed wholly within 6″ of your table edge.');
-  if (!inZone(zoneSide(m), x, z, m.r)) return flash(`Outside your deployment zone (${zoneDepth()}″ from your edge).`);
+  if (!G.camp && m.engine && !isCharge(m) && HALF - Math.abs(z) + m.r > 6 + 1e-6) return flash('A Siege Engine is deployed wholly within 6″ of your table edge.');
+  if (!inZone(zoneSide(m), x, z, m.r)) return flash(zoneWhy(zoneSide(m), x, z, m.r));
   if (blockedAt(x, z, m)) return flash('There is no room there.');
   const cap = G.models.find(o => o.side === m.side && o.wb === m.wb && o.captain);
   // a War Beast's Commander rides it: his warband deploys round the Beast (within 12" of the Royal War Mûmak: High King of the South)
   const ref = cap.on != null && G.models[cap.on] ? G.models[cap.on] : cap, rng = cap.on != null ? U(cap).outside || 6 : 6;
-  if (!m.gun && cap !== m && ref !== m && Math.hypot(x - ref.x, z - ref.z) - ref.r - m.r > rng) return flash(`Must stand within ${rng}″ of ${nm(ref)}.`);
-  if (cap === m) { const far = G.models.find(o => o.side === m.side && o.wb === m.wb && o !== m && !o.gun && Math.hypot(o.x - x, o.z - z) - o.r - m.r > 6); if (far) flash(`Careful: ${nm(far)} would then be more than 6″ from the Captain.`); }
+  if (!G.camp && !m.gun && cap !== m && ref !== m && Math.hypot(x - ref.x, z - ref.z) - ref.r - m.r > rng) return flash(`Must stand within ${rng}″ of ${nm(ref)}.`);
+  if (!G.camp && cap === m) { const far = G.models.find(o => o.side === m.side && o.wb === m.wb && o !== m && !o.gun && Math.hypot(o.x - x, o.z - z) - o.r - m.r > 6); if (far) flash(`Careful: ${nm(far)} would then be more than 6″ from the Captain.`); }
   undo.push({ deploy: 1, id: m.id, x: m.x, z: m.z, clean: 1 });
   m.x = x; m.z = z; G.ver++; snap(m); for (const o of ridersOf(m)) snap(o); afterAction();
 }
@@ -350,8 +350,8 @@ function deployProblems(side, wb) {
     if (wb != null && m.wb !== wb) continue;
     if (hiddenM(m) || m.reserve) continue;
     const cap = leaderOf(m);
-    if (!inZone(zoneSide(m), m.x, m.z, m.r)) return `${nm(m)} stands outside the deployment zone.`;
-    if (cap !== m && Math.hypot(m.x - cap.x, m.z - cap.z) - cap.r - m.r > 6) return `${nm(m)} stands more than 6″ from ${nm(cap)}.`;
+    if (!inZone(zoneSide(m), m.x, m.z, m.r)) return nearFoe(zoneSide(m), m.x, m.z, m.r) ? `${nm(m)} stands within 1″ of the enemy.` : `${nm(m)} stands outside the deployment zone.`;
+    if (!G.camp && cap !== m && Math.hypot(m.x - cap.x, m.z - cap.z) - cap.r - m.r > 6) return `${nm(m)} stands more than 6″ from ${nm(cap)}.`;
   }
   return '';
 }

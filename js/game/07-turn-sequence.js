@@ -58,6 +58,7 @@ async function newTurn() {
   if (G.turn === 1) { await serpentTarget(); await longTermDeposit(); await priceOfGreed(); }
   G.powers = G.powers.filter(p => p.dur === 'e');
   for (const s of ['good', 'evil']) { const sd = G.sides[s]; if (!sd.broken && brokenNow(s)) { sd.broken = 1; log(`${sd.naam} is Broken: models must pass a Courage Test when they Activate.`, s); } }
+  artTurn(); guardCamps();
   G.phase = 'priority'; refresh();
   let auto = null;
   const sar = alive('evil').find(m => flag(m, 'palantir'));

@@ -714,7 +714,7 @@ async function doMove(m, x, z, forAI, quiet) {
   if (carry) undo[undo.length - 1].drum = carryDrum(m);
   animPath(m, pts);
   log(`${nm(m)} moves ${fmt(m.st.moved)}${stop ? ' ' + run.why : ''}.`, m.side);
-  goldPickup(m, pts);
+  goldPickup(m, pts); if (artPickup(m, pts)) undo[undo.length - 1].clean = false;
   if (takeShards(m)) undo[undo.length - 1].clean = false;
   if (flag(m, 'fellLight')) { undo[undo.length - 1].clean = false; await fellLight(m); }
   if (stop) await afterObstacle(m, run);
@@ -955,7 +955,7 @@ async function doCharge(m, e, forAI, pref) {
   m.rot = Math.atan2(e.x - m.x, e.z - m.z); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); linkCharge(m, e, spot); G.ver++; noteCharge(m, e);
   animPath(m, spot.pts);
   log(`${nm(m)} charges ${nm(e)}${spot.also && spot.also.length ? ' and ' + spot.also.map(nm).join(' and ') : ''} (${fmt(spot.cost)})${spot.over || (G.links || []).some(L => L.a === m.id && linkOn(L)) ? ', who defends his position' : ''}.`, m.side);
-  goldPickup(m, spot.pts);
+  goldPickup(m, spot.pts); artPickup(m, spot.pts);
   if (spot.tread && spot.tread.length) { undo[undo.length - 1].clean = false; await relentlessHits(m, spot.pts, groups); }
   if (takeShards(m)) undo[undo.length - 1].clean = false;
   if (flag(m, 'devastating')) await devastatingCharge(m, groups);

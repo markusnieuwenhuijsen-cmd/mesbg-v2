@@ -59,7 +59,7 @@ function groupDeploy(px, pz) {
     return bl === 'another model' && !G.models.some(o => o.alive && !ids.has(o.id) && Math.hypot(x - o.x, z - o.z) < o.r + m.r - .02);
   });
   const k = [1, .9, .8, .7, .6, .5, .4, .3, .2].find(fits);
-  if (!k) return flash(`The group does not fit there: keep it inside your deployment zone (${zoneDepth()}″) and clear of terrain.`);
+  if (!k) return flash(`The group does not fit there: keep it inside your deployment zone (${zoneWords()}) and clear of terrain.`);
   const g = ++grpSeq;
   for (const m of mem) { undo.push({ deploy: 1, id: m.id, x: m.x, z: m.z, clean: 1, grp: g }); m.x += dx * k; m.z += dz * k; snap(m); }
   G.ver++;
@@ -172,6 +172,7 @@ async function nextMove() {
     G.mv.sub = 'normal'; G.active = G.priority; G.cur = null; await lookToTheSun(G.active); await stampedes(G.active); await aiEngines(G.active); return refresh();
   }
   if (await arrivals(G.active)) return refresh();   // a Warband came on: its models may act now, and then the next one is rolled for
+  campLate(G.active);
   await mercenaryAmbush(G.active);
   if (G.active === G.priority) { G.active = other(G.priority); G.cur = null; await lookToTheSun(G.active); await stampedes(G.active); await aiEngines(G.active); return refresh(); }
   await moveGreatEye();
