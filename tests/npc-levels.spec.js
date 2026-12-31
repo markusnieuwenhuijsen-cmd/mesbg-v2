@@ -29,8 +29,8 @@ test.describe('the menu', () => {
   });
 
   test('some of the Orc army dawdles each turn, the same men all turn and others the next; under Morgoth nobody does', async ({ app }) => {
-    const { page } = app; await startSmall(page, { map: 'open' });
-    for (let i = 0; i < 4; i++) { await put(page, { side: 'good', uid: 'w_mt', n: i }, -3 + 2 * i, 0); await put(page, { side: 'evil', uid: 'orc_w', n: i }, -3 + 2 * i, 4); }
+    const { page } = app; await startSmall(page);
+    for (let i = 0; i < 4; i++) { await put(page, { side: 'good', uid: 'w_mt', n: i }, -3 + 2 * i, 14); await put(page, { side: 'evil', uid: 'orc_w', n: i }, -3 + 2 * i, 18); }
     const seen = () => page.evaluate(() => { const G = ENGINE.G, out = []; for (let t = 1; t <= 12; t++) { G.turn = t; G.ver++; const a = () => G.models.filter(m => m.uid === 'w_mt').map(m => AI._dbg.bestCharge(m, 'good') ? 1 : 0).join(''); out.push([a(), a()]); } return out; });
     await level(page, 'orc'); const orc = await seen();
     expect(orc.every(([a, b]) => a === b)).toBe(true);
