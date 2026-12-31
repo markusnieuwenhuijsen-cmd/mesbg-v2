@@ -6,7 +6,7 @@
     durburz: { hero: one('durburz') },
     druzhag: { hero: one('druzhag') },
     groblog: { hero: one('groblog') },
-    // Ashrak: no figure yet (the only file is a heap of rock and bone; see models/SOURCES.md)
+    ashrak: { hero: one('ashrak') },
     gob_cap: { hero: one('gob_cap') },
     bs_cap: { hero: one('bs_cap') },
     gob_shaman: { hero: one('gob_shaman') },

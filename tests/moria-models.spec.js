@@ -4,13 +4,14 @@ const fs = require('fs');
 const path = require('path');
 test.setTimeout(240000);
 
-const UIDS = ['durburz', 'druzhag', 'groblog', 'gob_w', 'bs_w', 'prowler', 'dweller', 'cave_troll'];
+const UIDS = ['durburz', 'druzhag', 'groblog', 'gob_w', 'bs_w', 'prowler', 'dweller', 'cave_troll', 'ashrak'];
 const SIDES = {
   good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', n: 2 }] }] },
   evil: { key: 'MO', gen: 'Durbûrz', warbands: [
     { hero: 'durburz', opts: [], f: [{ uid: 'gob_w', n: 3, opt: 'sh' }] },
     { hero: 'druzhag', opts: [], f: [] },
-    { hero: 'groblog', opts: [], f: [{ uid: 'gob_w', n: 1 }, { uid: 'dweller', n: 1 }] }] }
+    { hero: 'groblog', opts: [], f: [{ uid: 'gob_w', n: 1 }, { uid: 'dweller', n: 1 }] },
+    { hero: 'ashrak', opts: [], f: [] }] }
 };
 
 test('the Moria model files are binary glTF 2.0', async () => {
@@ -28,8 +29,6 @@ test('Moria figures use their sculpted models once loaded', async ({ page }) => 
   await page.waitForFunction(uids => uids.every(u => window.FigModel.ready(u)), UIDS, { timeout: 200000 });
   const keys = await page.evaluate(() => ENGINE.G.models.filter(m => m.side === 'evil').map(m => [m.uid, window.FigModel.applies(m)]));
   for (const [uid, applies] of keys) if (UIDS.includes(uid)) expect(applies, uid).toBe(true);
-  // Ashrak's only model reads as a heap of rock, so he stays code-built (The Beornings change)
-  for (const [uid, applies] of keys) if (uid === 'ashrak') expect(applies, 'ashrak stays code-built').toBe(false);
   expect(errors).toEqual([]);
 });
 
