@@ -236,6 +236,32 @@ const PRESETS = {
     { hero: 'gothmog', opts: ['sh'], f: [['morannon_orc', 'shsp', 8], ['morannon_orc', 'sh', 6], ['mordor_orc', 'sh', 3], ['mordor_troll', null, 1]] },
     { hero: 'enforcer', opts: [], f: [['mordor_orc', 'sh', 6], ['mordor_orc', 'sp', 4], ['mordor_orc', 'bow', 2]] }
   ],
+  // The Easterlings: Amdûr with the Dragon Cult, a War Priest and his line of shields and halberds, and two War Drakes
+  EAS: [
+    { hero: 'amdur', opts: [], f: [['black_dragon', '', 6], ['black_dragon', 'halberd', 4], ['dragon_acolyte', '', 2], ['war_drake', '', 2]] },
+    { hero: 'east_priest', opts: [], f: [['east_warrior', 'sh', 5], ['east_warrior', 'halsh', 3], ['east_warrior', 'bow', 3], ['war_drake', '', 1]] }
+  ],
+  // Goblin-town: the Goblin King in the middle of his horde
+  GT: [
+    { hero: 'goblin_king', opts: [], f: [['goblin_warrior', '', 12], ['goblin_warrior', '2h', 8]] },
+    { hero: 'grinnah', opts: [], f: [['goblin_warrior', '', 8], ['goblin_warrior', '2h', 8]] },
+    { hero: 'goblin_captain', opts: [], f: [['goblin_warrior', '', 8], ['goblin_warrior', '2h', 4]] }
+  ],
+  // Azog's Hunters: Azog on the White Warg with riders, and bowmen in the woods
+  AH: [
+    { hero: 'azog', opts: ['whitewarg'], f: [['hunter_orc_warg_rider', '', 7], ['fell_warg', '', 2]] },
+    { hero: 'narzug', opts: [], f: [['hunter_orc_warrior', 'bow', 6], ['hunter_orc_warrior', '2h', 2], ['hunter_orc_warrior', '', 3]] }
+  ],
+  // Wolves of Isengard: everyone rides
+  WI: [
+    { hero: 'sharku', opts: [], f: [['warg_rider', 'shts', 7], ['warg_rider', 'sh', 4], ['isengard_warg', '', 3]] },
+    { hero: 'orc_shaman', opts: ['warg'], f: [] },
+    { hero: 'orc_cap', opts: ['warg'], f: [['warg_rider', 'shts', 4], ['warg_rider', 'bow', 4], ['warg_rider', 'sh', 2], ['isengard_warg', '', 1]] }
+  ],
+  // Barad-dûr: the Dark Lord himself at the head of a horde of Orcs
+  BD: [
+    { hero: 'dark_lord_sauron', opts: [], f: [['mordor_orc', 'sh', 9], ['mordor_orc', 'sp', 7]] }
+  ],
   // Legions of Mordor: a War Mûmak with eight Haradrim in its Howdah, Suladân and his spearmen, a Taskmaster to whip the Heroes on
   LOM: [
     { hero: 'war_mumak', opts: [], f: [['harad_warrior', 'bow', 4], ['harad_warrior', 'sp', 4]] },
@@ -441,8 +467,8 @@ const hName = uid => UNITS[uid].entry || UNITS[uid].name;
 const beastIn = w => UNITS[w.hero].warBeast || (w.opts.map(id => optOf(w.hero, id)).find(o => o && o.warBeast) || {}).warBeast;   // his entry, or an option of his (Bofur)
 const entryModels = w => { const u = UNITS[w.hero]; return (beastIn(w) ? 1 : 0) + (u.group ? u.group.length : 0) + (u.siege ? u.siege.crew.reduce((s, c) => s + c[1], 0) : 0); };
 /* followers a Hero may lead: none for a Siege Veteran, whose warband holds only the engine and its crew;
-   the others of a group take a place each */
-const maxFol = (uid, tier) => UNITS[uid].siege ? 0 : TIERS[tier].max - (UNITS[uid].group ? UNITS[uid].group.length : 0);
+   the others of a group take a place each; an army may name another maximum (folMax: Teeming with Orcs) or add to it (folPlus: Goblin-town) */
+const maxFol = (uid, tier, key) => UNITS[uid].siege ? 0 : ((ARMY[key] || {}).folMax || {})[uid] || TIERS[tier].max + (((ARMY[key] || {}).folPlus || {})[uid] || 0) - (UNITS[uid].group ? UNITS[uid].group.length : 0);
 const optOf = (uid, id) => UNITS[uid].opts.find(o => o.id === id);
 /* some options are only available in certain army lists (Tabletop Admiral: availableIn) */
 const heroPts = w => UNITS[w.hero].pts + w.opts.reduce((s, id) => s + (optOf(w.hero, id) || { pts: 0 }).pts, 0);
@@ -455,7 +481,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let pts = 0, models = 0, warriors = 0, bows = 0, throws = 0, cav = 0, eagles = 0;
   const seen = {};
   // lists whose General is fixed: Minas Morgul (the Witch-king), The Black Gate (a Mordor Troll Chieftain, a Hero of Valour)
-  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king', GD: 'girion', AOD: 'brand', DUN: 'thrydan', SL: 'bard', AOG: 'gothmog', CU: 'shagrat', MI: 'saruman', AUH: 'uruk_captain', ASL: 'muzgur' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
+  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king', GD: 'girion', AOD: 'brand', DUN: 'thrydan', SL: 'bard', AOG: 'gothmog', CU: 'shagrat', MI: 'saruman', AUH: 'uruk_captain', ASL: 'muzgur', BD: 'dark_lord_sauron', EAS: 'amdur', GT: 'goblin_king', WI: 'sharku' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
   wbs.forEach(w => {
     const u = UNITS[w.hero], tier = (A.genTier && w === fixedGen && A.genTier[w.hero]) || A.heroes[w.hero];
     pts += heroPts(w); models += 1 + entryModels(w);
@@ -469,7 +495,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     for (const id of w.opts) { const o = optOf(w.hero, id); if (o && o.notWith && wbs.some(x => o.notWith.includes(x.hero))) err.push(`${u.name.split(',')[0]} cannot take ${o.naam} if the army includes ${o.notWith.map(h => UNITS[h].name.split(',')[0]).join(' or ')}.`); }
     if (u.with && !wbs.some(x => x.hero === u.with)) err.push(`${hName(w.hero)} may only be taken together with ${hName(u.with)}.`);
     if (u.legacy && !R.legacy) err.push(`${hName(w.hero)} is a Legacy model; switch on Legacy models or remove ${u.siege || u.warBeast ? 'it' : 'him'}.`);
-    const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = maxFol(w.hero, tier);
+    const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = maxFol(w.hero, tier, key);
     if (u.howdahCrew && !u.outside && n > 12) err.push(`The Howdah of ${hName(w.hero)} holds at most 12 Haradrim Warriors.`);
     if (u.siege && n) err.push(`The warband of ${hName(w.hero)} holds only the engine and its crew.`);
     else if (n > max) err.push(`${u.name} (${TIERS[tier].naam}) may lead at most ${max} followers, now ${n}.`);
@@ -485,13 +511,14 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       // Rangers of Mirkwood (TTA Composition): Mirkwood Rangers do not count towards the Bow Limit
       // Kingdom of Rohan, Riders of Éomer and Riders of Théoden (TTA Composition): Riders of Rohan do not count towards the Bow Limit
       if (mis && MISSILES[mis].bow && !fu.hero && !(key === 'RIV' && f.uid === 'riv_knight' && wbs.some(x => x.hero === 'elrond')) && !(['KR', 'RE', 'RT', 'RH', 'RO'].includes(key) && f.uid === 'rider_rohan') && !(key === 'RMW' && f.uid === 'mirkwood_ranger')) bows += f.n;
-      if (!fu.hero && [o && o.missile, o && o.missile2, ['AT', 'ED', 'ASL'].includes(key) && fu.missile].some(k => k && MISSILES[k].thrown && !MISSILES[k].web)) throws += f.n;   // a Grim Hammer and a Moria Goblin Prowler always carry throwing weapons; Spider Webs are a special rule, not wargear
+      if (!fu.hero && [o && o.missile, o && o.missile2, ['AT', 'ED', 'ASL', 'EAS'].includes(key) && fu.missile].some(k => k && MISSILES[k].thrown && !MISSILES[k].web)) throws += f.n;   // a Grim Hammer, a Moria Goblin Prowler and a Dragon Cult Acolyte always carry throwing weapons; Spider Webs are a special rule, not wargear
       if (fu.cavalry) cav += f.n;
       if (fu.flags.eagle) eagles += f.n;
       if (key === 'MOTW' && f.uid === 'great_eagle' && w.hero !== 'gwaihir') err.push('Great Eagles may only join Gwaihir’s warband.');
       if (o && o.onlyWith && !o.onlyWith.includes(w.hero)) err.push(`${o.naam} is only possible in the warband of ${o.onlyWith.map(h => UNITS[h].name.split(',')[0]).join(' or ')}.`);
       if (key === 'MOTW' && w.hero === 'gwaihir' && f.uid !== 'great_eagle') err.push('Gwaihir may only take Great Eagles.');
-      if (u.flags && u.flags.dragonCult && f.uid !== 'black_dragon') err.push(`${hName(w.hero)} may only lead Black Dragon Warriors (Leader of the Dragon Cult).`);
+      if (u.flags && u.flags.dragonCult && !fu.flags.cultWarrior) err.push(`${hName(w.hero)} may only lead Black Dragon Warriors${key === 'EAS' ? ' and Dragon Cult Acolytes' : ''} (Leader of the Dragon Cult).`);
+      if (key === 'EAS' && fu.flags.cultWarrior && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of a Black Dragon Hero.`);
       if (key === 'LA' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of a ${kwOf(f.uid)} Hero.`);
       if ((key === 'US' || key === 'CU') && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of an ${raceOf(f.uid)} Hero.`);
       if (f.uid === 'rohan_guard' && !unitLegal(key, w.hero, f.uid)) err.push(`${fu.name} may only join the warband of a Hero with Leader (Rohan Royal Guard).`);
@@ -519,9 +546,9 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   // Harad: up to half of the warriors may carry bows (Tabletop Admiral adjustLimits, bow 50%)
   // Erebor & Dale: up to half of the Dale Warriors may have a bow, and up to half of the Erebor Warriors throwing weapons
   const folk = kw => wbs.reduce((s, w) => s + w.f.reduce((a, f) => a + (!UNITS[f.uid].hero && UNITS[f.uid].kw.includes(kw) ? f.n : 0), 0), 0);
-  const bowLimit = key === 'ED' ? Math.ceil(folk('Dale') / 2) : Math.ceil(warriors * (key === 'HAR' ? 1 / 2 : 1 / 3));
-  const thrLimit = key === 'ED' ? Math.ceil(folk('Erebor') / 2) : Math.ceil(warriors / (key === 'FI' || key === 'AT' ? 2 : 3));   // Fords of Isen and Army of Thrór: up to half may carry throwing weapons
-  if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (${key === 'ED' ? 'half of the Dale Warriors' : (key === 'HAR' ? 'half' : 'a third') + ' of the warriors'}).`);
+  const bowLimit = key === 'ED' ? Math.ceil(folk('Dale') / 2) : Math.ceil(warriors * (['HAR', 'AH'].includes(key) ? 1 / 2 : 1 / 3));
+  const thrLimit = key === 'ED' ? Math.ceil(folk('Erebor') / 2) : Math.ceil(warriors / (['FI', 'AT', 'WI'].includes(key) ? 2 : 3));   // Fords of Isen, Army of Thrór and Wolves of Isengard: up to half may carry throwing weapons
+  if (bows > bowLimit) err.push(`Too many bows: ${bows}, at most ${bowLimit} (${key === 'ED' ? 'half of the Dale Warriors' : (['HAR', 'AH'].includes(key) ? 'half' : 'a third') + ' of the warriors'}).`);
   if (throws > thrLimit) err.push(`Too many throwing weapons: ${throws}, at most ${thrLimit}${key === 'ED' ? ' (half of the Erebor Warriors)' : ''}.`);
   if (pts > limit) err.push(`${pts} points is more than the limit of ${limit}.`);
   if (!wbs.length) err.push('Add at least one warband.');
@@ -537,6 +564,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     const n = kw => folk(kw) + wbs.filter(w => UNITS[w.hero].kw.includes(kw)).length;
     if (n('Goblin') > n('Orc')) err.push(`Assault on Lothlórien may not include more Goblin models (${n('Goblin')}) than Orc models (${n('Orc')}).`);
   }
+  if (['BD', 'EAS', 'GT', 'WI'].includes(key) && !fixedGen) err.push(`${A.naam} must include ${UNITS[FIXED_GEN[key]].name}, who is always the General.`);
   if (key === 'GD' && !wbs.some(w => w.hero === 'girion')) err.push('Garrison of Dale must include Girion, Lord of Dale, who is always the General.');
   if (key === 'AUH' && !fixedGen) err.push('Assault Upon Helm’s Deep must include an Uruk-hai Captain, who is always the General.');
   if (key === 'ED') {
@@ -683,13 +711,13 @@ const factionOf = uid => LOM_FACTIONS.find(k => UNITS[uid].kw.includes(k)) || ''
 function lomLegal(hero, uid) {
   const h = UNITS[hero], u = UNITS[uid];
   if (h.howdahCrew && !h.outside && !h.howdahCrew.includes(uid)) return false;
-  if (h.flags.dragonCult && uid !== 'black_dragon') return false;
+  if (h.flags.dragonCult && !u.flags.cultWarrior) return false;
   if (u.flags.cultWarrior && !h.kw.includes('Black Dragon')) return false;
   return h.kw.includes(factionOf(uid));
 }
 const lomWhy = (hero, uid) => { const h = UNITS[hero], u = UNITS[uid];
   if (h.howdahCrew && !h.outside && !h.howdahCrew.includes(uid)) return `The Howdah of ${hName(hero)} holds only Haradrim Warriors.`;
-  if (h.flags.dragonCult && uid !== 'black_dragon') return `${h.name} may only lead Black Dragon Warriors.`;
+  if (h.flags.dragonCult && !u.flags.cultWarrior) return `${h.name} may only lead Black Dragon Warriors.`;
   if (u.flags.cultWarrior && !h.kw.includes('Black Dragon')) return `${u.name} may only join the warband of a Black Dragon Hero.`;
   return `${u.name} may only join the warband of a ${factionOf(uid)} Hero.`; };
 /* Minas Tirith: Leader (Citadel Guard) and Leader (Guard of the Fountain Court) heroes may include those Warriors; other Warriors are free */
@@ -707,14 +735,14 @@ const bfaLegal = (hero, uid) => { const [kw, , ...also] = bfaFolk(uid); return !
 /* Assault on Lothlórien: the Heroes who may lead Spiders */
 const SPIDER_LORDS = ['druzhag', 'ashrak'];
 /* Moria: Beast Warriors only with Drúzhag; Army of the Great Eye: only with Razgush. The Isengard Warg always needs Drúzhag there */
-const unitLegal = (key, hero, uid) => key === 'MO' || key === 'AGE' ? !UNITS[uid].kw.includes('Beast') || hero === (key === 'MO' ? 'druzhag' : 'razgush') : key === 'ASL' ? uid === 'isengard_warg' ? hero === 'druzhag' : !UNITS[uid].kw.includes('Spider') || SPIDER_LORDS.includes(hero) : uid === 'palace_guard' ? !!UNITS[hero].flags.leaderPalace : uid === 'dun_huscarl' ? !!UNITS[hero].flags.leaderHuscarl : uid === 'bards_family' ? hero === 'bard' || (key === 'ALT' && hero === 'tauriel') : key === 'BFA' ? bfaLegal(hero, uid) : key === 'ALT' ? (UNITS[uid].hero ? hero === 'tauriel' : UNITS[hero].kw.includes('Lake-town')) : uid === 'khazad_guard' ? key === 'RM' ? hero === 'balin_moria' : hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? uid === 'black_dragon' : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : key === 'TC' ? (uid === 'great_eagle') === (hero === 'gwaihir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'DE' || key === 'ED' ? UNITS[uid].kw.includes('Dale') === UNITS[hero].kw.includes('Dale') : key === 'RMW' ? UNITS[hero].kw.includes('Mirkwood') : key === 'EE' ? UNITS[uid].kw.includes('Dwarf') === UNITS[hero].kw.includes('Dwarf') : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' || key === 'CU' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
+const unitLegal = (key, hero, uid) => key === 'MO' || key === 'AGE' ? !UNITS[uid].kw.includes('Beast') || hero === (key === 'MO' ? 'druzhag' : 'razgush') : key === 'ASL' ? uid === 'isengard_warg' ? hero === 'druzhag' : !UNITS[uid].kw.includes('Spider') || SPIDER_LORDS.includes(hero) : uid === 'palace_guard' ? !!UNITS[hero].flags.leaderPalace : uid === 'dun_huscarl' ? !!UNITS[hero].flags.leaderHuscarl : uid === 'bards_family' ? hero === 'bard' || (key === 'ALT' && hero === 'tauriel') : key === 'BFA' ? bfaLegal(hero, uid) : key === 'ALT' ? (UNITS[uid].hero ? hero === 'tauriel' : UNITS[hero].kw.includes('Lake-town')) : uid === 'khazad_guard' ? key === 'RM' ? hero === 'balin_moria' : hero === 'durin' || hero === 'dwarf_king' : UNITS[hero] && UNITS[hero].flags && UNITS[hero].flags.dragonCult ? !!UNITS[uid].flags.cultWarrior : key === 'EAS' ? !UNITS[uid].flags.cultWarrior || UNITS[hero].kw.includes('Black Dragon') : key === 'LOM' ? lomLegal(hero, uid) : key === 'MT' ? mtLegal(hero, uid) : key === 'FC' || key === 'GE' ? allyLegal(hero, uid) : key === 'BF' ? (uid === 'lor_w') === (hero === 'haldir') : key === 'TC' ? (uid === 'great_eagle') === (hero === 'gwaihir') : uid === 'rohan_guard' ? (ROYAL_GUARD_HEROES[key] || []).includes(hero) : key === 'DE' || key === 'ED' ? UNITS[uid].kw.includes('Dale') === UNITS[hero].kw.includes('Dale') : key === 'RMW' ? UNITS[hero].kw.includes('Mirkwood') : key === 'EE' ? UNITS[uid].kw.includes('Dwarf') === UNITS[hero].kw.includes('Dwarf') : key === 'LA' ? kwOf(uid) === kwOf(hero) : key === 'US' || key === 'CU' ? raceOf(uid) === raceOf(hero) : !(key === 'MOTW' && ((uid === 'great_eagle') !== (hero === 'gwaihir')));
 const meter = (v, max) => `<span class="meter ${v > max ? 'over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i></span>`;
 /* which warband cards are open, by side and position */
 const openWb = { good: new Set(), evil: new Set() };
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 function wbHTML(side, w, i) {
   const key = R.lists[side], A = ARMY[key], u = UNITS[w.hero], tier = A.heroes[w.hero];
-  const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = maxFol(w.hero, tier);
+  const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = maxFol(w.hero, tier, key);
   const pts = heroPts(w) + w.f.reduce((s, f) => s + folPts(f), 0), models = 1 + (u.companion ? 1 : 0) + entryModels(w) + n, open = openWb[side].has(i);
   const options = u.opts.filter(o => optHere(o, key)).map(o => `<label><input type="checkbox" data-act="hopt" data-side="${side}" data-i="${i}" data-o="${o.id}" ${w.opts.includes(o.id) ? 'checked' : ''}> ${esc(o.naam)} (${o.pts})</label>`).join('');
   const units = A.warriors.filter(uid => unitLegal(key, w.hero, uid) && (R.legacy || !UNITS[uid].legacy));

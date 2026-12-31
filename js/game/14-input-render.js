@@ -286,7 +286,7 @@ function doUndo() {
     const all = [u]; while (undo.length && undo[undo.length - 1].grp === u.grp) all.push(undo.pop());
     for (const v of all) { const m = G.models[v.id]; m.x = v.x; m.z = v.z; if (v.drum) { const o = G.props.find(p => p.id === v.drum.id); if (o) { o.x = v.drum.x; o.z = v.drum.z; } } if (v.lug) { const o = G.models[v.lug.id]; o.x = v.lug.x; o.z = v.lug.z; o.st.lugged = 0; snap(o); } if (!v.deploy) { m.rot = v.rot; m.st = JSON.parse(v.prev); if (m.st.act === 1) delete m.st.act; { const e = G.log.shift(), i = logHist.indexOf(e); if (i >= 0) logHist.splice(i, 1); } } snap(m); }
     if (!u.deploy) { G.cur = null; renderLog(); logViewSoon(); }
-    G.ver++; sel = u.id; flash(all.some(v => v.lug) ? 'Put back, with the Demolition Charge.' : `Group of ${all.length} put back.`); return afterAction();
+    G.ver++; sel = u.id; flash(all.some(v => v.lug) ? 'Put back, with what they carried.' : `Group of ${all.length} put back.`); return afterAction();
   }
   const m = G.models[u.id]; m.x = u.x; m.z = u.z;
   if (u.drum) { const o = G.props.find(p => p.id === u.drum.id); if (o) { o.x = u.drum.x; o.z = u.drum.z; } }

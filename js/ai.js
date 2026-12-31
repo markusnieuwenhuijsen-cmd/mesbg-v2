@@ -157,7 +157,7 @@ function goalValue(m, side) {
 function attacksOf(m, charging, foes) {
   const x = E(); let a = x.S(m).a;
   if (x.U(m).melee.type === 'gimli') a = 3;
-  if (charging && x.isCav(m) && foes.every(o => !x.isCav(o))) a++;
+  if (charging && x.isCav(m) && (foes.every(o => !x.isCav(o)) || x.armyOf(m) === 'WI')) a++;
   if (charging && (x.flag(m, 'monstrousCharge') || x.flag(m, 'chariot'))) a++;
   return a;
 }
@@ -295,7 +295,7 @@ function standingThreat(m, side) {
 function pickCharge(men, side, floor = -Infinity) {
   const x = E(), list = []; let best = null;
   for (const m of men) {
-    if (dawdles(m) || runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) continue;
+    if (dawdles(m) || runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || x.justCame(m) || m.noCharge === x.G.turn) continue;
     const bud = x.moveBudget(m) + .2;
     for (const e of x.foesOf(side)) {
       if (e.engine || e.on != null || e.traitor || x.edge(m, e) > bud) continue;
@@ -321,7 +321,7 @@ function pickCharge(men, side, floor = -Infinity) {
 function bestCharge(m, side) {
   if (skill('combat')) return pickCharge([m], side);
   const x = E(); let best = null;
-  if (dawdles(m) || runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
+  if (dawdles(m) || runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || x.justCame(m) || m.noCharge === x.G.turn) return null;
   for (const e of x.foesOf(side)) {
     if (x.edge(m, e) > x.moveBudget(m) + .2) continue;
     if (!x.canSee(m, e)) continue;
@@ -876,7 +876,7 @@ function spellOptions(m, side) {
         case 'wither': v = x.S(t).s <= 1 ? value(t, side) : x.isHero(t) || x.isMonster(t) ? value(t, side) * .08 : 0; break;
         case 'aura': v = !G.powers.some(p => p.key === key && p.caster === m.id) ? fr.filter(o => x.edge(m, o) <= 6).length * (G.sides[side].broken ? .25 : .05) : 0; break;
         case 'panic': v = x.isCav(t) ? value(t, side) * .25 + .8 : 0; break;
-        case 'banish': v = (x.isHero(t) ? value(t, side) / Math.max(1, t.w) : 1) * (t.F ? .6 : 1); break;
+        case 'banish': case 'chill': v = (x.isHero(t) ? value(t, side) / Math.max(1, t.w) : 1) * (t.F ? .6 : 1); break;
         case 'fury_orc': case 'fury_uruk': case 'fury_moria': case 'fury_beast': case 'fury_mordor': {
           if (G.powers.some(p => p.key === key && p.caster === m.id)) break;
           const n = fr.filter(o => x.kwHas(o, POWERS[key].kw) && x.edge(m, o) <= 6).length;
@@ -1573,6 +1573,17 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     if (opts.includes('barge')) { const n = live.length + sups.length; const v = .12 * n + (strikes < .3 ? .35 : 0); if (v > best.v * 1.2) best = { k: 'barge', v }; }
     return best.k ? best : null;
   },
+  /* the Dark Lord Sauron: his Strikes, one hit on everybody, or the Flames on one enemy */
+  darkLord(w, one, foes, friends, trapped) {
+    const x = E(), side = w.side, str = x.S(w).s, kill = (o, s, n) => { const p = pW(s, x.partD(o, x.isCav(o) ? x.easier(s, o) : 'rider')), h = 1 - Math.pow(1 - p, n); return value(o, side) * (o.w <= 1 ? h : Math.min(1, n * p / o.w)); };
+    const left = one.slice().sort((a, b) => kill(b, str, 2) - kill(a, str, 2)); let strikes = 0;
+    if (left.length) for (let i = 0, per = Math.max(1, Math.floor(x.S(w).a / left.length)); i < Math.min(left.length, x.S(w).a); i++) strikes += kill(left[i], str, (i === 0 ? x.S(w).a - per * (Math.min(left.length, x.S(w).a) - 1) : per) * (trapped.has(left[i].id) ? 2 : 1));
+    const all = foes.reduce((s, o) => s + kill(o, 8, 1), 0) - friends.reduce((s, o) => s + pW(8, x.partD(o, 'rider')) * value(o, x.other(side)) * 1.2, 0);
+    let best = { k: null, v: strikes * 1.05 };
+    if (all > best.v) best = { k: 'unstop', v: all };
+    for (const t of one) { const v = kill(t, 10, 1) + (t.w > 1 || x.partD(t, 'rider') >= 9 ? value(t, side) * .2 : 0); if (v > best.v) best = { k: 'flames', t, v }; }
+    return best.k ? best : null;
+  },
   hurlTarget(w, h, cands, mine) {
     const x = E(), score = e => (x.S(e).s <= 5 ? .5 : 0) + pW(6, x.partD(e, 'rider')) * (x.isHero(e) ? 2 : 1) * (e.w <= 1 ? 1.5 : 1) + (x.isCav(e) ? .6 : 0);
     return cands.slice().sort((p, q) => mine ? score(q) - score(p) : score(p) - score(q))[0];
@@ -1594,7 +1605,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     return gap <= 1 && left >= reserve;
   },
   resist(t, caster, key, best, free) {
-    const x = E(), harm = { transfix: 2, compel: 1.5, flameburst: 2, blast: 1.8, curse: 1, staffbroken: 2.6, foil: .6, blackdart: 1.8, wither: 1.5, panic: 1.8, banish: 2 }[key] || 1, w = x.castWill(t) + (t.mount && t.mount.W || 0);
+    const x = E(), harm = { transfix: 2, compel: 1.5, flameburst: 2, blast: 1.8, curse: 1, staffbroken: 2.6, foil: .6, blackdart: 1.8, wither: 1.5, panic: 1.8, banish: 2, chill: 2.2 }[key] || 1, w = x.castWill(t) + (t.mount && t.mount.W || 0);
     if (best >= 6) return harm >= 2 && w >= 2 ? 1 : 0;
     if (harm >= 2) return Math.min(w, best >= 5 ? 2 : 1);
     return w >= 3 ? 1 : 0;

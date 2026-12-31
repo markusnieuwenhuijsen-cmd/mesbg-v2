@@ -139,6 +139,7 @@ async function endSideActivation() {
 }
 async function nextMove() {
   if (G.placeW) return flash('First place the models that are arriving.');
+  if (G.scouts) return scoutsShoot();
   // Mindless Killers: a Reaver that was left standing Activates all the same, and tests
   for (const m of alive(G.active).filter(m => mindlessTest(m) && !m.st.act && !canActivate(m, true))) {
     if (!m.alive || m.st.act) continue;
@@ -211,7 +212,7 @@ async function castMenu(m) {
   G.pick = { caster: m.id, key, rng, cv, nd, friend: !!P.friend };
   refresh();
 }
-const DAMAGE_POWERS = ['blackdart', 'blast', 'flameburst', 'collapse', 'banish'];   // aimed at one model and able to Wound it
+const DAMAGE_POWERS = ['blackdart', 'blast', 'flameburst', 'collapse', 'banish', 'chill'];   // aimed at one model and able to Wound it
 /* Protection of the Valar: the enemies of the protected model cannot choose it as the target of a power or a special rule */
 const warded = (t, side) => t.side !== side && G.powers.some(p => p.key === 'protection' && p.target === t.id);
 function canTarget(c, key, t) {
@@ -342,16 +343,16 @@ async function applyPower(m, key, t, groups) {
       break;
     }
     case 'staffbroken': t.staff = 0; t.freeW = 0; log(`The staff of ${nm(t)} shatters.`, m.side); break;
-    case 'flameburst': { if (flag(t, 'fireImmune')) { groups.push({ label: `${nm(t)}: immune to fire`, side: t.side, dice: [] }); break; } const cav = isCav(t); await woundRoll({ src: m, str: 6, tgt: t, groups, label: 'Flameburst S6' }); if (cav && t.alive && isCav(t)) await woundRoll({ src: m, str: 6, tgt: t, part: 'mount', groups, label: 'Flameburst S6 → mount' }); break; }
+    case 'flameburst': { if (flag(t, 'fireImmune')) { groups.push({ label: `${nm(t)}: immune to fire`, side: t.side, dice: [] }); break; } const cav = isCav(t); await woundRoll({ by: 'magic', src: m, str: 6, tgt: t, groups, label: 'Flameburst S6' }); if (cav && t.alive && isCav(t)) await woundRoll({ src: m, str: 6, tgt: t, part: 'mount', groups, label: 'Flameburst S6 → mount' }); break; }
     case 'blast': {
-      await woundRoll({ src: m, str: 5, tgt: t, groups, label: 'Sorcerous Blast S5' });
+      await woundRoll({ by: 'magic', src: m, str: 5, tgt: t, groups, label: 'Sorcerous Blast S5' });
       if (t.alive) await knockOver(t, groups, m);
       if (engaged(t)) for (const o of G.models.filter(o => o.alive && o !== t && touching(o, t))) if (S(o).s <= 5) knockDown(o);
       break;
     }
     case 'fury_orc': case 'fury_uruk': case 'fury_moria': case 'fury_beast': case 'fury_spider': case 'fury_mordor': case 'fury_east': G.powers.push({ caster: m.id, key, dur: 'e' }); break;
     case 'instill': G.powers.push({ caster: m.id, key, dur: 't' }); log('Enemies within 6″ are Fearful this turn: they must pass a Courage Test to charge.', m.side); break;
-    case 'collapse': await woundRoll({ src: m, str: 7, tgt: t, groups, label: 'Collapse Rocks S7' }); if (t.alive) await knockOver(t, groups, m); break;
+    case 'collapse': await woundRoll({ by: 'magic', src: m, str: 7, tgt: t, groups, label: 'Collapse Rocks S7' }); if (t.alive) await knockOver(t, groups, m); break;
     case 'tremor': await tremorLine(m, groups); break;
     case 'bladewrath': t.fx.bladewrath = 1; break;
     case 'enchant': t.fx.enchant = 1; break;
@@ -388,7 +389,7 @@ async function applyPower(m, key, t, groups) {
       for (const o of hit) {
         if (await steadfast(o, P.naam, groups)) continue;
         const wet = AREAS.some(a => a.kind === 'water' && Math.hypot(o.x - a.x, o.z - a.z) < a.r);   // in a water feature: a Strength 8 hit instead
-        await woundRoll({ src: m, str: wet ? 8 : 2, tgt: o, groups, label: `Wrath of Bruinen S${wet ? 8 : 2} → ${nm(o)}`, noMight: 1 });
+        await woundRoll({ by: 'magic', src: m, str: wet ? 8 : 2, tgt: o, groups, label: `Wrath of Bruinen S${wet ? 8 : 2} → ${nm(o)}`, noMight: 1 });
         if (!o.alive) continue;
         await knockOver(o, groups, m);   // Cavalry count as Knocked Flying: the rider also suffers a Strength 3 hit
       }
@@ -398,7 +399,8 @@ async function applyPower(m, key, t, groups) {
       // a Hero on a Chariot: the power takes hold of the driver, but the Chariot itself is not moved
       if (flag(t, 'chariot')) { t.st.compelled = 1; log(`${nm(t)} cannot steer the Chariot this turn.`, m.side); break; }
       G.compel = { caster: m.id, target: t.id }; if (!isAI(m.side)) flash(`Click where ${nm(t)} must go (max ${fmt(Math.ceil(S(t).mv / 2))}).`); break;
-    case 'banish': { const part = await riderOrMount(m, t, P.naam, () => 'rider'); log(`${nm(t)}${part === 'mount' ? '’s ' + MOUNTS[t.mount.key].naam : ''} is struck by the power of Banishment.`, m.side); await wound(t, part, m, groups); break; }
+    case 'banish': { const part = await riderOrMount(m, t, P.naam, () => 'rider'); log(`${nm(t)}${part === 'mount' ? '’s ' + MOUNTS[t.mount.key].naam : ''} is struck by the power of Banishment.`, m.side); await wound(t, part, m, groups, { by: 'magic' }); break; }
+    case 'chill': { const part = await riderOrMount(m, t, P.naam, () => 'rider'); log(`A deadly cold strikes ${nm(t)}${part === 'mount' ? '’s ' + MOUNTS[t.mount.key].naam : ''}.`, m.side); await wound(t, part, m, groups, { by: 'magic' }); break; }
     case 'drain': {
       // a Cavalry model tests with the rider's Courage, so a drained Mount only matters once it is on its own
       const part = await riderOrMount(m, t, P.naam, () => 'rider');
@@ -406,7 +408,7 @@ async function applyPower(m, key, t, groups) {
       else { t.drained = (t.drained || 0) + 1; log(`${nm(t)}’s Courage is drained: now ${S(t).c}+ for the rest of the battle.`, m.side); }
       break;
     }
-    case 'blackdart': { const part = await riderOrMount(m, t, P.naam, () => easier(6, t)); await woundRoll({ src: m, str: 6, tgt: t, part, groups, label: `Black Dart S6 → ${part === 'mount' ? MOUNTS[t.mount.key].naam : nm(t)}` }); break; }
+    case 'blackdart': { const part = await riderOrMount(m, t, P.naam, () => easier(6, t)); await woundRoll({ by: 'magic', src: m, str: 6, tgt: t, part, groups, label: `Black Dart S6 → ${part === 'mount' ? MOUNTS[t.mount.key].naam : nm(t)}` }); break; }
     case 'wither': {
       const part = await riderOrMount(m, t, P.naam, () => MOUNTS[t.mount.key].s - (t.mount.withered || 0) > U(t).stats[3] - (t.withered || 0) ? 'mount' : 'rider');
       if (part === 'mount') {
@@ -501,7 +503,7 @@ async function doLightning(pt) {
   log(struck.length ? `The lightning strikes ${struck.length} model${struck.length > 1 ? 's' : ''} (Strength 6 hit each): ${struck.map(nm).join(', ')}.` : 'The lightning strikes nobody.', 'evil');
   for (const o of struck) {
     o.st.hexed = 1;
-    await woundRoll({ src: m, str: 6, tgt: o, groups, label: `Lightning → ${nm(o)}`, noMight: 1 });
+    await woundRoll({ by: 'magic', src: m, str: 6, tgt: o, groups, label: `Lightning → ${nm(o)}`, noMight: 1 });
     if (isCav(o) && o.alive) await woundRoll({ str: 6, tgt: o, part: 'mount', groups, label: `Lightning → ${MOUNTS[o.mount.key].naam}` });
   }
   if (struck.length) { const dead = struck.filter(o => !o.alive); log(`Lightning: ${dead.length ? dead.length + ' slain (' + dead.map(nm).join(', ') + ')' : 'nobody slain'}${struck.length - dead.length ? ', ' + (struck.length - dead.length) + ' survive' : ''}.`, 'evil'); }

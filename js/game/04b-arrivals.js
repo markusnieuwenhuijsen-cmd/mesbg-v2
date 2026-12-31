@@ -1,5 +1,55 @@
 /* War Table – rules engine, between parts 4 and 5: armies that arrive during the battle (Hold Ground, Reconnoitre), escaping off the table,
    and the scoring and the end of the scenarios Hold Ground, Reconnoitre and Lead from the Front. The parts share their names. */
+/* ================= Warg Scouts (Wolves of Isengard) =================
+   After deployment and before the first roll for Priority, up to D6 Warriors make a free Move and then shoot. G.scouts = { side, left: how many, used: their ids,
+   todo: the other side that still scouts, bring: in scenarios where Warbands arrive, the Warriors that still have to come on, each as a Warband of its own that rolled a 6 }.
+   The Move and Shoot Phase of the game are used for it, in turn 0; nobody can Charge. True while it goes on: the last step starts turn 1. */
+const scoutOK = m => !G.scouts || m.side === G.scouts.side && !isHero(m) && !m.engine && (G.scouts.used.includes(m.id) || G.scouts.used.length < G.scouts.left);
+const scoutUse = m => { if (G.scouts && !G.scouts.used.includes(m.id)) G.scouts.used.push(m.id); };
+async function wargScouts(todo = ['evil', 'good'].filter(s => G.sides[s] && G.sides[s].key === 'WI')) {
+  const side = todo[0]; if (!side) { G.scouts = null; return false; }
+  const men = G.models.filter(m => m.side === side && !isHero(m) && !m.engine && (m.alive || m.wait) && !m.traitor); if (!men.length) return wargScouts(todo.slice(1));
+  await rollGate(null, side, 'Warg Scouts', { text: 'Up to D6 Warriors make a free Move before the battle' });
+  const n = Math.min(d6(), men.length); tray('Warg Scouts', [{ label: 'Warg Scouts: Warriors that may Move', side, dice: [n], ok: true, res: `${n}` }]);
+  log(`Warg Scouts: up to ${n} Warrior${n > 1 ? 's' : ''} may Move and shoot before the first turn.`, side);
+  G.scouts = { side, left: n, used: [], todo: todo.slice(1) };
+  if (arrives()) {
+    let ids = men.map(m => m.id).slice(-n);
+    if (!isAI(side)) {
+      const kinds = []; for (const m of men) { const t = kitText(m), k = kinds.find(q => q.t === t); if (k) k.ids.push(m.id); else kinds.push({ t, ids: [m.id] }); }
+      const r = await ask(`<h3>Warg Scouts</h3><p>Up to <b>${n}</b> Warriors come on before the first turn. How many of each?</p>${kinds.map((k, i) => `<label>${esc(k.t)} <select name="ws${i}">${Array.from({ length: Math.min(n, k.ids.length) + 1 }, (_, j) => `<option value="${j}">${j}</option>`).join('')}</select></label>`).join('')}<div class="btnrow"><button class="seal" data-v="go">Go on</button></div>`, side);
+      ids = kinds.flatMap((k, i) => k.ids.slice(0, +((r.vals || {})['ws' + i] || 0))).slice(0, n);
+    }
+    G.scouts.bring = ids; return nextScout();
+  }
+  G.phase = 'move'; G.active = side; G.mv = { sub: 'normal', queue: [], hero: null }; G.cur = null; G.ver++; refresh(); return true;
+}
+const kitText = m => `${nm(m)}${m.gear.shield ? ', shield' : ''}${m.gear.missile ? ', ' + MISSILES[m.gear.missile].naam.toLowerCase() : ''}`;
+/* the next scout of an arriving army comes on: its own player picks the edge (Maelstrom of Battle), or its own edge (Reconnoitre) */
+async function nextScout() {
+  const Q = G.scouts, side = Q.side, edges = scenOf().arrive === 'maelstrom' ? 'nsew' : ownEdge(side);
+  while (Q.bring.length) {
+    const m = G.models[Q.bring.shift()], wb = 100 + m.id; m.wb0 = m.wb; m.wb = wb;
+    const pts = arrivePoints(side, wb, edges);
+    if (!pts.length) { m.wb = m.wb0; delete m.wb0; continue; }
+    if (isAI(side)) { const at = AI.arriveAt(side, side, wb, pts); comeOn(side, wb, at, at.plan); scoutIn(m); continue; }
+    G.phase = 'move'; G.active = side; G.placeW = { arrive: 1, id: m.id, side, wb, who: side, edges }; G.ver++; refresh(); return true;
+  }
+  return scoutsDone();
+}
+function scoutIn(m) { m.wb = m.wb0; delete m.wb0; scoutUse(m); m.arrived = 0; }
+/* the free Moves are done: whoever moved may shoot, and those that are still to be chosen */
+async function scoutsShoot() {
+  for (const m of G.models) if (m.st.walked && !m.st.moved) m.st.moved = m.st.walked;
+  G.phase = 'shoot'; G.cur = null; G.sh = { sub: 'normal', queue: [], hero: null }; G.ver++;
+  if (!alive(G.scouts.side).some(m => !canShoot(m) && foesOf(m.side).some(e => !shotInfo(m, e).err))) return scoutsDone();
+  refresh();
+}
+async function scoutsDone() {
+  const todo = G.scouts.todo; for (const m of G.models) m.st = {};
+  if (await wargScouts(todo)) return true;
+  G.phase = 'priority'; await newTurn(); return true;
+}
 /* ================= Reinforcements by Warband =================
    Rules Manual p.37 and Matched Play Guide p.12 (Maelstrom of Battle) and p.20 (Reconnoitre). A Warband that is still to arrive has `wait` and `reserve`:
    it counts as being on the battlefield for Broken and for the 25%. At the end of a side's Activation Phase it rolls for each of them, one at a time:
@@ -8,6 +58,9 @@
    - Reconnoitre: 4+ from the own edge, with +1 for each turn before this one.
    The Captain may add Might. The point lies at least 6" from a corner, the Captain enters there and his Followers within 3" of it. Nobody may Charge.
    The engine sets the Warband down just inside the edge; what that took of its Move is st.walked, so the models can Move on with the rest. */
+/* Ambush (Wolves of Isengard): its models may Charge on the turn they arrive, without a Courage Test for Terror */
+const inAmbush = m => m.arrived === G.turn && armyOf(m) === 'WI';
+const justCame = m => m.arrived === G.turn && !inAmbush(m);
 const arrives = () => !!(G && scenOf().arrive);
 const waitingWbs = side => [...new Set(G.models.filter(m => m.side === side && m.wait && !m.traitor).map(m => m.wb))].sort((a, b) => a - b);
 const waitMen = (side, wb) => G.models.filter(m => m.side === side && m.wb === wb && m.wait && !m.traitor);
@@ -160,7 +213,9 @@ function arriveHint() {
 function clickArrive(pt) {
   const w = G.placeW, at = snapEdge(pt, w.edges); if (at.d > 8) return flash('Click nearer to a gold edge.');
   const plan = arrivePlan(w.side, w.wb, at); if (!plan) return flash('There is no room for the whole Warband at that point: pick another.');
-  comeOn(w.side, w.wb, at, plan); refresh();
+  comeOn(w.side, w.wb, at, plan);
+  if (G.scouts) { scoutIn(G.models[w.id]); return nextScout(); }
+  refresh();
 }
 function hoverArrive(e, pt) {
   const w = G.placeW, at = snapEdge(pt, w.edges); if (at.d > 8) return;
@@ -234,6 +289,13 @@ const NEWVP = {
   },
   lead_from_the_front(s, e, add) { G.obj.forEach((o, i) => { const n = leadPoints(o, s); add(n, `objective ${i ? i + 1 : '1 (centre)'}: ${n === 4 ? 'our Heroes alone' : 'our Hero is of a higher tier'}`); }); }
 };
+/* No quarter was asked... (The Easterlings): once per game, when the dice would end the battle before they wish it, it is re-rolled */
+async function noQuarter(s, r) {
+  const sd = G.sides[s]; if (sd.key !== 'EAS' || sd.noQuarter) return false;
+  const { vp } = scoreVP(), go = isAI(s) ? vp[s] <= vp[other(s)] : (await ask(`<h3>No quarter was asked...</h3><p>The dice shows a <b>${r}</b>, so the battle would end now with ${vp[s]} Victory Points for you and ${vp[other(s)]} for the enemy. Once per game you may have this dice re-rolled.</p><div class="btnrow"><button class="seal" data-v="y">Re-roll the dice</button><button data-v="n">Let the battle end</button></div>`, s)).v === 'y';
+  if (go) { sd.noQuarter = 1; log(`No quarter was asked...: the Easterlings have the ${r} re-rolled.`, s); }
+  return go;
+}
 /* the End Phase: is the battle over? */
 async function battleEnds() {
   const sides = ['good', 'evil'];
@@ -241,7 +303,8 @@ async function battleEnds() {
   if (scenOf().randomEnd) {
     if (!sides.some(s => G.sides[s].broken || brokenNow(s))) return false;
     await rollGate(null, 'any', 'Does the battle end?', { text: 'An army is Broken: on a 1 or 2 the battle ends', shared: 1 });
-    const r = d6(), end = r <= 2; tray(`End of turn ${G.turn}`, [{ label: 'An army is Broken: 1-2 the battle ends', side: 'n', dice: [r], ok: end, res: end ? 'it ends' : 'it goes on' }]);
+    let r = d6(); if (r <= 2) for (const s of sides) if (r <= 2 && await noQuarter(s, r)) r = d6();
+    const end = r <= 2; tray(`End of turn ${G.turn}`, [{ label: 'An army is Broken: 1-2 the battle ends', side: 'n', dice: [r], ok: end, res: end ? 'it ends' : 'it goes on' }]);
     log(`An army is Broken: a ${r}, the battle ${end ? 'ends' : 'goes on'}.`); return end;
   }
   if (G.scen === 'seize_prizes') { if (G.obj.every(o => o.gone) || bothLow()) return true; }

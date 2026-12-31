@@ -39,6 +39,8 @@ const stoicStand = m => G.phase === 'move' && stoic(m.side);
 const STOIC_WHY = 'Stoic Defence: your models cannot Move in this Move Phase.';
 /* The Army of Gundabad: The Horn of Gorgoroth (this turn) and the banner raised on the signal tower (until the End Phase) */
 const gundabadHorn = s => !!(G.sides[s] && G.sides[s].key === 'GUN' && G.sides[s].hornG === G.turn);
+/* the songs of the Goblin King: does song k count for this model? Another friendly Goblin within 6" of him, until the end of the turn */
+const singing = (m, k) => { const sg = G.sides[m.side] && G.sides[m.side].song; return !!(sg && sg.turn === G.turn && sg.k === k && kwHas(m, 'Goblin') && m.uid !== 'goblin_king' && alive(m.side).some(o => o.uid === 'goblin_king' && !hiddenM(o) && edge(o, m) <= 6 + 1e-6)); };
 const raisedBanner = (s, k) => !!(G.sides[s] && G.sides[s].key === 'GUN' && G.sides[s].raised && G.sides[s].raised.turn === G.turn && G.sides[s].raised.k === k && G.phase !== 'end');
 const drumsDeep = s => isDM(s) && G.sides[s].drumsDeep === G.turn;
 const balrogOf = s => G.models.find(m => m.side === s && flag(m, 'goblinMastery'));
@@ -112,6 +114,9 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'burly' && m.gear.burly ? 1   // Hearthguard (Khazad-dûm)
   : f === 'fearless' && m.uid === 'dwarf_king' && factionOf(m) === 'Iron Hills' ? 1   // Dwarven Lords
   : f === 'ancientEnemies' && m.uid === 'dwarf_king' && factionOf(m) === 'Erebor' ? 'Orc'   // Dwarven Lords
+  : f === 'fearless' && armyOf(m) === 'EAS' && isHero(m) && kwHas(m, 'Easterling') && (G.sides[other(m.side)].broken || brokenNow(other(m.side))) ? 1   // Press the advantage (The Easterlings)
+  : f === 'ancientEnemies' && armyOf(m) === 'EAS' ? 'Gondor'   // Raze the White City (The Easterlings)
+  : (f === 'woodland' || f === 'mountain') && armyOf(m) === 'AH' ? 1   // Relentless Hunters (Azog's Hunters)
   : f === 'resistMagic' && m.on != null && G.models[m.on] && sigilsOn(G.models[m.on]) ? 1 : undefined);
 const ROYAL_BLOOD = ['dain_king', 'thorin3', 'brand', 'bard2'];
 const eaglesComing = m => ['EG', 'RA'].includes(armyOf(m));   // the armies with "The Eagles are Coming!"
@@ -172,6 +177,7 @@ const orcTime = w => kwHas(w, 'Mordor Orc') && G.sides[w.side] && G.sides[w.side
 const warCry = w => armyOf(w) === 'DUN' && kwHas(w, 'Dunland') && G.sides[w.side].warCry === G.turn && alive(w.side).some(t => flag(t, 'warCry') && !hiddenM(t) && edge(t, w) <= flag(t, 'warCry')) ? 1 : 0;
 function S(m) {
   const u = U(m); let [mv, f, sh, s, d, a, w, c, i] = u.stats;
+  if (m.slowed) { f = Math.max(1, f - 1); a = Math.min(a, Math.max(1, a - 1)); }   // Slow-acting Venom (War Drake of Rhûn)
   if (armyOf(m) === 'AR') { if (m.uid === 'legolas_mw') { f = 7; a = 3; } if (m.uid === 'kili_ch' || m.uid === 'fili_ch') a = 3; }   // Heroes of Mirkwood, The Line of Durin (Assault on Ravenhill)
   if (kiliLost(m)) { s = 5; d = 4; }   // Vengeful Fury (Tauriel)
   if (m.fx && m.fx.smoked) f = Math.ceil(f / 2);   // Smoke Bombs: Fight halved until the End Phase (rounded up, as for the invisible halving in topF)
@@ -225,6 +231,9 @@ function S(m) {
   if (m.st.reckless) { d -= 1; s += 1; }   // Reckless Fighter
   if (m.fx.mimic) { f = Math.max(f, m.fx.mimic.f); a = Math.max(a, m.fx.mimic.a); s = Math.max(s, m.fx.mimic.s); }   // Combat Mimicry
   if (m.fx.essence) { if (m.fx.essence === 'f') f += 1; if (m.fx.essence === 's') s += 1; if (m.fx.essence === 'a') a += 1; }   // Essence Leech
+  if (u.flags.savageHunters && m.st && m.st.charged) a += 1;   // Savage Hunters (Azog's Hunters)
+  if (u.flags.huntMaster && isCav(m) && m.st && m.st.charged) f += 1;   // Hunt Master (Fimbul)
+  if (u.flags.packFury && isCav(m) && m.st && m.st.charged) { f = Math.max(f, 5); a = Math.max(a, 3); }   // Fury of the Pack (Sharkû)
   if (u.flags.brawler && outnumbered(m)) a = Math.max(a, 3);   // Orcish Brawler
   if (u.flags.axeMastery && outnumbered(m)) a = Math.max(a, 4);   // Axe Mastery (Gloin)
   a += moreBlades(m);   // Blade Mistress (Tauriel), Knife Fighter (Mirkwood Rangers)
@@ -245,8 +254,10 @@ function S(m) {
   if (G.fx.gale === m.side) mv = Math.ceil(mv / 2);
   return { mv, f, sh, s, d, a, w, c, i };
 }
-const might = m => (m.M || 0) + (m.freeM || 0) + familyPts(m, 'M');   // Family Ties (Thorin's Company)
-const mightTxt = m => `${m.M || 0} Might${m.freeM ? ` + ${m.freeM} free this turn` : ''}${familyPts(m, 'M') ? ` + ${familyPts(m, 'M')} of his family` : ''}`;
+/* Hero Mounts (Rules Manual, Might, Will and Fate): the rider spends the Might and Fate of a Mount that has its own, while he rides it */
+const mountPts = (m, k) => isCav(m) ? m.mount[k] || 0 : 0;
+const might = m => (m.M || 0) + (m.freeM || 0) + familyPts(m, 'M') + mountPts(m, 'M');   // Family Ties (Thorin's Company)
+const mightTxt = m => `${m.M || 0} Might${m.freeM ? ` + ${m.freeM} free this turn` : ''}${familyPts(m, 'M') ? ` + ${familyPts(m, 'M')} of his family` : ''}${mountPts(m, 'M') ? ` + ${mountPts(m, 'M')} of his Mount` : ''}`;
 /* The will of men is easily corrupted (Théoden): within 6" of Gríma his Fight is 3, he declares no Heroic Actions and spends no Will */
 const corrupted = m => !!(U(m).flags.corrupted && G && G.models && G.models.some(g => g.alive && !g.undeployed && g.uid === 'grima' && edge(g, m) <= 6));
 const will = m => corrupted(m) ? 0 : (m.W || 0) + (m.freeW || 0) + familyPts(m, 'W');
@@ -254,6 +265,7 @@ function spendMight(m, n) {
   while (n-- > 0) {
     const p = familyPayer(m, 'M'); if (p !== m) { if (p.freeM > 0) p.freeM--; else p.M--; familyLog(m, p, 'M'); continue; }
     if (m.freeM > 0) { m.freeM--; continue; }
+    if (mountPts(m, 'M')) { m.mount.M--; log(`${nm(m)} spends a Might Point of ${MOUNTS[m.mount.key].naam}.`, m.side); continue; }   // the Mount's first: they are lost with it
     // Royal Standard of Rohan (Gamling): a Might Point of a friendly Rohan Hero within 6" is free on a natural 6
     if (isHero(m) && kwHas(m, 'Rohan') && alive(m.side).some(b => b.gear.banner && flag(b, 'standard') && edge(b, m) <= 6)) {
       const r = d6(); log(`Royal Standard of Rohan: ${nm(m)} rolls ${r}${r === 6 ? '; the Might point is free' : ''}.`, m.side); if (r === 6) continue;
@@ -279,7 +291,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   const u = UNITS[uid], gear = {};
   let mount = null;
   for (const o of gearOpts) {
-    if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, W: (MOUNTS[o.mount].mwf || [0, 0, 0])[1], F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
+    if (o.mount) mount = { key: o.mount, w: MOUNTS[o.mount].w, alive: 1, M: (MOUNTS[o.mount].mwf || [0, 0, 0])[0], W: (MOUNTS[o.mount].mwf || [0, 0, 0])[1], F: (MOUNTS[o.mount].mwf || [0, 0, 0])[2] };
     for (const k of ['shield', 'lightShield', 'spear', 'banner', 'horn', 'twoH', 'brand', 'cloak', 'pippin', 'merry', 'redshield', 'drum', 'woodSpear', 'lorienGuard', 'mirror', 'trollSpear', 'hammer', 'lance', 'ring', 'kingsGuard', 'sting', 'mithril', 'morgulBlade', 'pike', 'halberd', 'flail', 'club', 'scythe', 'mattock', 'oakenshield', 'grasper', 'ringDurin', 'orcrist', 'burly', 'glaive']) if (o[k]) gear[k] = 1;
     if (o.pike) gear.spear = 1;   // an Easterling halberd is a pike (it Supports as a spear) or a two-handed weapon
     if (o.armour) gear.armour = o.armour;

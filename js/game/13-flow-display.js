@@ -3,7 +3,7 @@
 async function advance() {
   if (!G) return;
   if (G.compel && G.compel.done) return escape();   // leave the model where it stands
-  if (G.phase === 'deploy') { const bad = deployProblems(); if (bad) return flash(bad); undo = []; placeMirror(); autoTreasure(); autoDwarfMirrors(); await goldSetup(); await ballistaeAssault(); G.phase = 'priority'; return newTurn(); }
+  if (G.phase === 'deploy') { const bad = deployProblems(); if (bad) return flash(bad); undo = []; placeMirror(); autoTreasure(); autoDwarfMirrors(); await goldSetup(); await ballistaeAssault(); if (await wargScouts()) return; G.phase = 'priority'; return newTurn(); }
   if (G.phase === 'move') { G.compel = null; G.pick = null; G.lightning = null; return nextMove(); }
   if (G.phase === 'shoot') return nextShoot();
   if (G.phase === 'fight') return nextFight();
@@ -72,6 +72,7 @@ function renderHint() {
   else if (G.compel) t = `${['Compel', 'Eldamar Madrigal', 'Temptation of Sauron', 'Sauron’s Will'][G.compel.full || 0]}: click where ${nm(G.models[G.compel.target])} must go.`;
   else if (G.pick) t = `${G.pick.key === 'lore' ? 'Loremaster' : G.pick.key.startsWith('song_') ? SONGS[G.pick.key.slice(5)][0] : POWERS[G.pick.key].naam}: click the target within ${G.pick.rng}″.`;
   else if (G.hcMove) t = G.hcMove.what === 'Barge' ? `Barge: ${nm(G.models[G.hcMove.ids[0]])} may move ${G.hcMove.mv}″ – click a spot, or an enemy to charge.` : 'Heroic Combat: click where the Hero goes, or an enemy to charge.';
+  else if (G.scouts) t = `Warg Scouts: ${G.phase === 'move' ? `up to ${G.scouts.left} Warriors may Move now (${G.scouts.left - G.scouts.used.length} still to choose), without charging. Then press the button.` : 'the scouts may shoot now. Then press the button.'}`;
   else if (G.phase === 'move') t = G.mv && G.mv.sub === 'heroic' ? `${nm(G.models[G.mv.hero])} acts first (Heroic Move), then his With Me group.` : (group.size > 1 ? (matchMedia('(pointer: coarse)').matches ? `Group of ${groupList().length}: tap the board to move them together. The Group button clears it.` : `Group of ${groupList().length}: click the board to move them together (Esc clears).`) : `${G.active === G.priority ? side + ' has Priority and activates first.' : side + ' activates.'} ${matchMedia('(pointer: coarse)').matches ? 'Tap a model, then the board to move or an enemy to charge.' : 'Pick a model, then click the board to move or an enemy to charge.'}`);
   else if (G.phase === 'shoot' && G.sh && G.sh.sub === 'heroic') t = `Heroic Shoot: ${nm(G.models[G.sh.hero])} shoots first${alive(G.active).some(m => m.st.loosed === G.sh.hero) ? ', with every friend he called (Loose!)' : ''}. Pick a shooter and a target, then press Heroic Shoot done.`;
   else if (G.phase === 'shoot') t = alive(G.active).some(m => !canShoot(m)) ? `${side} shoots. Pick a shooter and point at an enemy to see the line of sight.` : `${side} has nobody who can shoot.`;
@@ -84,7 +85,7 @@ function renderTop() {
   const order = ['deploy', 'priority', 'move', 'shoot', 'fight', 'end'], i = order.indexOf(G.phase === 'over' ? 'end' : G.phase);
   document.querySelectorAll('#phases li').forEach(li => { const j = order.indexOf(li.dataset.p); li.className = j === i ? 'now' : j < i ? 'done' : ''; if (li.dataset.p === 'priority') li.innerHTML = G.priority && ['move', 'shoot', 'fight', 'end'].includes(G.phase) ? `Priority <span class="pw ${G.priority}" title="${SIDE[G.priority].naam} has Priority">⚑ ${SIDE[G.priority].naam}</span>` : 'Priority'; });
   const br = ['good', 'evil'].filter(s => G.sides[s].broken).map(s => SIDE[s].naam);
-  $('turn').innerHTML = G.phase === 'deploy' ? 'Before the battle' : G.phase === 'over' ? 'Battle over' : `Turn ${G.turn} · <span class="chip ${G.active}">${SIDE[G.active].naam}${isAI(G.active) ? ' · NPC' : NET ? (G.active === NET.side ? ' · you' : ' · opponent') : ''}</span>${br.length ? ' · Broken: ' + br.join(', ') : ''}`;
+  $('turn').innerHTML = G.phase === 'deploy' ? 'Before the battle' : G.phase === 'over' ? 'Battle over' : G.scouts ? 'Warg Scouts' : `Turn ${G.turn} · <span class="chip ${G.active}">${SIDE[G.active].naam}${isAI(G.active) ? ' · NPC' : NET ? (G.active === NET.side ? ' · you' : ' · opponent') : ''}</span>${br.length ? ' · Broken: ' + br.join(', ') : ''}`;
   { if (night()) $('turn').innerHTML += '<span class="tsep"> · </span><span title="Fighting at Night: models see 12″ far, and shots gain +1 To Wound against models in the dark">Night</span>'; const os = objStatus(); if (os || G.phase !== 'deploy') $('turn').innerHTML += `<span class="tsep"> · </span><a id="objBar" title="Show the Victory Points right now">${os || 'Score'}</a>`; }
   const n = $('next'); let lab = 'Done', dis = busy || blocked() || !!(G.placeW && G.placeW.arrive);
   if (G.phase === 'over') { lab = 'To the menu'; dis = false; }
@@ -95,6 +96,7 @@ function renderTop() {
   else if (G.phase === 'deploy') lab = 'Deployment done';
   else if (G.compel && G.compel.done) lab = 'Leave it there';
   else if (G.hcMove) lab = G.hcMove.what === 'Barge' ? 'Done with the Barge' : 'Done with Heroic Combat';
+  else if (G.scouts) lab = G.phase === 'move' ? 'Scouts have moved' : 'Start the battle';
   else if (G.phase === 'move') lab = G.mv && G.mv.sub === 'heroic' ? 'Heroic Move done' : arrivalsLeft(G.active).length ? `${SIDE[G.active].naam}: roll for arrivals` : `${SIDE[G.active].naam}: end activations`;
   else if (G.phase === 'shoot') lab = G.sh && G.sh.sub === 'heroic' ? 'Heroic Shoot done' : `${SIDE[G.active].naam}: end shooting`;
   else if (G.phase === 'fight') { const o = G.fights.filter(f => !f.done).length; lab = o ? `${o} fight${o > 1 ? 's' : ''} left` : 'End turn'; dis = dis || o > 0; }
@@ -120,12 +122,13 @@ function statusText(m) {
   if (m.paralysed) bits.push('Paralysed: does nothing until it recovers (a 6 in the End Phase)');
   else if (m.fx.transfix) bits.push('Transfixed');
   if (m.gob && isCav(m)) bits.push(`${m.gob.bows} Goblin${m.gob.bows === 1 ? '' : 's'} with a bow${m.gob.sh ? ' and the shield Goblin' : ''} on the Warg`);
+  if (m.slowed) bits.push('Slow-acting Venom: 1 Fight and 1 Attack less');
   if (m.ablaze) bits.push('Set Ablaze – a Strength 5 hit each End Phase until it lies down');
   if (isDrummer(m)) { const o = G.props.find(p => p.id === m.drumOf); if (o && !o.gone) bits.push(drumPlaying(o) ? 'the Drum is playing' : 'the Drum is silent'); }
   if (G.sides[m.side].key === 'EE' && !G.sides[m.side].spoils && G.phase === 'move' && (G.sides[m.side].searched || []).some(i => { const p = spoilsPieces()[i]; return p && pieceGap(p, m.x, m.z, m.r) <= TOUCH_T; })) bits.push('stands by terrain that holds no treasure');
   if (stoicStand(m)) bits.push('Stoic Defence: no Move this phase');
   if (cried(m) && G.phase === 'move') bits.push('Piercing Cry: no charge this turn');
-  if (m.arrived === G.turn && G.phase === 'move') bits.push('just arrived: no charge this turn');
+  if (justCame(m) && G.phase === 'move') bits.push('just arrived: no charge this turn');
   if (m.st.knocked) bits.push('cannot act this turn');
   if (m.st.stunned) bits.push(m.st.stunned === 2 ? 'fled: cannot Move again this turn' : 'stunned: cannot Move this turn');
   if (m.shardsHeld) bits.push('wields the shards of Narsil: +1 To Wound');
@@ -183,9 +186,9 @@ function renderCard() {
     if (m.ablaze && !m.st.moved && (!canActivate(m) || G.cur === m.id)) acts.push(`<button data-act="smother" class="seal" title="Lie down (Prone) and give up this move to put out the flames.">Put out the flames</button>`);
     if (isDrummer(m) && !m.st.moved && !canActivate(m) && liveProps().some(o => o.id === m.drumOf && !o.carried && touchProp(m, o))) acts.push(`<button data-act="carry" aria-pressed="${!!m.st.carry}" title="Carry the Drum at half Move; it is set down behind him.">${m.st.carry ? 'Carrying the Drum' : 'Carry the Drum'}</button>`);
     for (const c of lugCharges(m)) {
-      const mates = lugMates(m, c), on = m.st.lug === c.id;
-      acts.push(`<button data-act="lug:${c.id}" aria-pressed="${on && m.st.lugMate == null}" title="He carries it alone, at half Move. Then click where the Charge must stand.">${on && m.st.lugMate == null ? 'Click where the Charge goes' : 'Carry the Charge alone'}</button>`);
-      for (const o of mates) acts.push(`<button data-act="lug:${c.id}:${o.id}" class="seal" aria-pressed="${on && m.st.lugMate === o.id}" title="Both touch it: they Activate together and carry it at their full Move. Neither can Charge this turn. Then click where the Charge must stand.">${on && m.st.lugMate === o.id ? 'Click where the Charge goes' : `Carry the Charge with the ${esc(nm(o))}`}</button>`);
+      const mates = lugMates(m, c), on = m.st.lug === c.id, what = isCharge(c) ? 'Charge' : 'Scribe';
+      acts.push(`<button data-act="lug:${c.id}" aria-pressed="${on && m.st.lugMate == null}" title="He carries it alone, at half Move. Then click where it must stand.">${on && m.st.lugMate == null ? `Click where the ${what} goes` : `Carry the ${what} alone`}</button>`);
+      for (const o of mates) acts.push(`<button data-act="lug:${c.id}:${o.id}" class="seal" aria-pressed="${on && m.st.lugMate === o.id}" title="Both touch it: they Activate together and carry it at their full Move. Neither can Charge this turn. Then click where it must stand.">${on && m.st.lugMate === o.id ? `Click where the ${what} goes` : `Carry the ${what} with the ${esc(nm(o))}`}</button>`);
     }
     if (canWill(m)) acts.push(`<button data-act="will" title="Once per game, instead of moving: every Moria Goblin gains +2 Move this turn, and those within 6″ of him pass Courage Tests to charge a Terror model.">Durbûrz’s Will</button>`);
     if (gifted(m, 'frodo') && !m.st.light && (!canActivate(m) || G.cur === m.id)) acts.push(`<button data-act="light" title="Start his Activation: on a 3+ he counts as having cast Blinding Light. This also happens when he Moves.">Light of Eärendil</button>`);

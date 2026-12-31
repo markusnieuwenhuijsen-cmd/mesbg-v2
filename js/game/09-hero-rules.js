@@ -431,6 +431,13 @@ async function mindlessKillers(m, charging) {
 }
 /* which friendly Heroes benefit from his Stand Fast too: those with this keyword. Tyrannical Rule (Army of Gothmog): the Orc Heroes, from Gothmog's */
 const standFastFor = m => m.uid === 'gothmog' && armyOf(m) === 'AOG' ? 'Orc' : flag(m, 'standFastKw') || false;
+/* The Goblin King's Command: once per turn a Goblin Hero who begins his Activation within 3" of the Scribe may spend a Might Point, and the Goblin King regains one */
+async function scribeCommand(m) {
+  const sd = G.sides[m.side]; if (sd.key !== 'GT' || sd.command === G.turn || !isHero(m) || !kwHas(m, 'Goblin') || m.uid === 'goblin_king' || might(m) < 1) return;
+  const king = alive(m.side).find(o => o.uid === 'goblin_king'); if (!king || king.M >= U(king).mwf[0] || !alive(m.side).some(o => o !== m && flag(o, 'kingsCommand') && !hiddenM(o) && edge(o, m) <= 3 + 1e-6)) return;
+  const yes = isAI(m.side) ? king.M < 2 : (await ask(`<h3>The Goblin King’s Command</h3><p>${esc(nm(m))} is near the Scribe. Shall he spend a Might Point (${mightTxt(m)}), so that the Goblin King regains one (${king.M} left)?</p><div class="btnrow"><button class="seal" data-v="y">Yes</button><button data-v="n">No</button></div>`, m.side)).v === 'y';
+  if (yes) { sd.command = G.turn; spendMight(m, 1); king.M++; log(`The Goblin King’s Command: ${nm(m)} spends a Might Point and the Goblin King regains one.`, m.side); G.ver++; }
+}
 async function beginActivation(m, charging) {
   await flushThrown();
   if (G.cur === m.id) return charging || !mindlessHeld(m);
@@ -457,8 +464,9 @@ async function beginActivation(m, charging) {
   }
   // Heroic Resolve (Rules Manual, Heroic Resolve section): an Engaged Hero of a Broken army may Activate only to call Stand Fast; nothing else
   if (G.sides[m.side].broken && isHero(m) && engaged(m)) { m.st.act = 2; if (G.cur === m.id) G.cur = null; log(`${nm(m)} calls Stand Fast from combat (Heroic Resolve).`, m.side); refresh(); return false; }
-  m.st.act = 1; G.cur = m.id;
+  m.st.act = 1; G.cur = m.id; scoutUse(m);
   if (mindlessTest(m) && !await mindlessKillers(m, charging)) return false;
+  await scribeCommand(m);
   if (flag(m, 'dubiousCounsel') && !m.st.counselled) { m.st.counselled = 1; await dubiousCounsel(m); }
   if (flag(m, 'toArms') && !G.sides[m.side].toArms) await toArms(m);
   if (gifted(m, 'frodo') && !m.st.light) { await rollGate(null, m.side, 'Light of Eärendil', { text: nm(m), need: 3 }); lightOfEarendil(m); }
@@ -466,7 +474,9 @@ async function beginActivation(m, charging) {
   if (G.mv.sub === 'heroic' && G.mv.hero === m.id && !m.st.swiftHunter) {
     // “With Me!” is optional (Rules Manual, Heroic Move section): it binds the friends around him, so the player chooses
     if (await shoutOK(m, 'With Me!', 'Move')) {
-      for (const o of alive(m.side)) if (!m.ringOn && o !== m && heroReach(m, o) <= 6 && (!engaged(o) || flag(o, 'warBeast')) && !o.st.act && heroicFor(m, o) && (!flag(m, 'windlord') || flag(o, 'eagle') || flag(o, 'wizard'))) o.st.withMe = m.id;
+      // The Goblin King's Command: within 6" of the Scribe his With Me! reaches the whole battlefield
+      const scribe = m.uid === 'goblin_king' && alive(m.side).some(o => flag(o, 'kingsCommand') && !hiddenM(o) && edge(o, m) <= 6 + 1e-6);
+      for (const o of alive(m.side)) if (!m.ringOn && o !== m && (scribe || heroReach(m, o) <= 6) && (!engaged(o) || flag(o, 'warBeast')) && !o.st.act && heroicFor(m, o) && (!flag(m, 'windlord') || flag(o, 'eagle') || flag(o, 'wizard'))) { o.st.withMe = m.id; if (scribe) o.st.farMe = 1; }
       log(`${nm(m)} calls: With Me!`, m.side);
     } else log(`${nm(m)} keeps quiet: no With Me!`, m.side);
   }
@@ -554,6 +564,7 @@ const standFastOnly = m => !!(m.fx.hresolve && G.sides[m.side].broken && isHero(
 function canActivate(m, forAI) {
   if (G.phase !== 'move' || !m.alive || m.side !== G.active || (busy && !forAI)) return 'not their turn';
   if (m.st.act === 2) return 'already activated';
+  if (G.scouts && !scoutOK(m)) return isHero(m) ? 'only Warriors scout ahead' : 'all Warg Scouts have been chosen';
   if (m.mad && !m.lent) return 'the enemy controls him this turn (Broken Mind)';
   if (m.st.after != null && G.models[m.st.after].alive && G.models[m.st.after].st.act !== 2) return `may Activate once ${nm(G.models[m.st.after]).split(',')[0]} has finished`;
   if (m.paralysed) return 'is Paralysed';
@@ -573,6 +584,7 @@ function canActivate(m, forAI) {
 }
 const drumBonus = m => !!(m.gear.drum && !m.st.marched && !m.fx.hmarch && m.st.atDouble == null && G.mv && G.mv.sub !== 'heroic');
 function moveBudget(m) {
+  if (flag(m, 'immobile')) return 0;   // the Goblin Scribe
   if (stoicStand(m)) return 0;   // Stoic Defence (Army of Dale)
   if (m.st.stunned) return 0;   // Sam's Frying Pan, Oin's Hearing Trumpet: no Move this turn
   if (G.phase === 'fight' && G.hcMove && G.hcMove.ids.includes(m.id)) return hcMv(m) - (m.st.hcWalked || 0);   // a Heroic Combat or Barge move
@@ -585,7 +597,7 @@ function moveBudget(m) {
 function endTether(m, x, z) {
   if (m.siegeOf != null) { const e = G.models[m.siegeOf]; if (e && e.alive && Math.hypot(x - e.x, z - e.z) - e.r - m.r > 6) return `siege crew must stay within 6″ of the ${nm(e)}`; }
   const hid = m.st.withMe != null && G.mv.sub === 'heroic' ? m.st.withMe : m.st.atDouble != null && m.st.atDouble !== m.id ? m.st.atDouble : null;
-  if (hid == null) return '';
+  if (hid == null || (m.st.farMe && hid === m.st.withMe)) return '';
   const h = G.models[hid]; if (!h.alive) return '';
   const rr = h.gear.drum && !h.fx.hmarch ? 12 : 6, en = rr === 6 ? enforcerOf(h) : null;
   const far = p => Math.hypot(x - p.x, z - p.z) - p.r - m.r > rr;
@@ -684,7 +696,7 @@ async function doMove(m, x, z, forAI, quiet) {
   const mc = mustCharge(m);
   if (mc) { if (forAI || isAI(m.side)) return doCharge(m, mc, forAI); return flash(`${nm(m)} accepted a Heroic Challenge and must charge ${nm(mc)}.`); }
   const lust = lustTargets(m);
-  if (lust.length) { if (forAI || isAI(m.side)) return doCharge(m, lust[0], forAI); return flash(`Lust for Gold: ${nm(m)} must charge ${lust.map(nm).join(' or ')}, who carr${lust.length > 1 ? 'y' : 'ies'} his gold.`); }
+  if (lust.length) { if (forAI || isAI(m.side)) return doCharge(m, lust[0], forAI); return flash(lustWhy(m, lust)); }
   const bz = berserkTarget(m);
   const fc = bz ? [] : forcedCharges(m);
   if (fc.length) { if (forAI || isAI(m.side)) return doCharge(m, fc[0], forAI); return flash(`${flag(m, 'recklessCharge') ? 'Reckless Charge' : hotTemper(m) ? 'Fiery Temper' : vengeful(m) ? 'Vengeful Fury' : m.priceGrief ? 'The Price of Grief' : G.sides[m.side].eorl === G.turn ? 'The Charge of Eorl' : 'Now for wrath, now for ruin'}: ${nm(m)} can charge an enemy, so he must.`); }
@@ -849,13 +861,13 @@ async function doCharge(m, e, forAI, pref) {
   if (m.prone) return flash(`${nm(m)} is Prone and cannot charge.`);
   if (m.on != null && !(await rappelDown(m, e.x, e.z))) return;   // Rappelling Lines: climb down, then charge
   if (cried(m)) return flash(`Piercing Cry: ${nm(m)} cannot charge this turn.`);
-  if (m.arrived === G.turn) return flash(`${nm(m)} has just arrived and cannot charge this turn.`);
+  if (justCame(m)) return flash(`${nm(m)} has just arrived and cannot charge this turn.`);
   if (m.st.atDouble != null && m.st.atDouble !== m.id && flag(m, 'cunningMind') && !m.st.act) { m.st.atDouble = null; log(`Cunning Mind: ${nm(m)} ignores the Heroic March and acts as normal.`, m.side); }
   if (noMarchCharge(m)) return flash('No charging while At the Double.');
   const mc = mustCharge(m);
   if (mc && mc !== e) { if (forAI || isAI(m.side)) e = mc; else return flash(`${nm(m)} accepted a Heroic Challenge and must charge ${nm(mc)}.`); }
   const lust = mc ? [] : lustTargets(m);
-  if (lust.length && !lust.includes(e)) { if (forAI || isAI(m.side)) e = lust[0]; else return flash(`Lust for Gold: ${nm(m)} must charge ${lust.map(nm).join(' or ')}, who carr${lust.length > 1 ? 'y' : 'ies'} his gold.`); }
+  if (lust.length && !lust.includes(e)) { if (forAI || isAI(m.side)) e = lust[0]; else return flash(lustWhy(m, lust)); }
   // the model that slew one of his family comes before every other enemy he can Charge
   const kin0 = !m.st.act || G.cur === m.id ? slainKin(m) : [], first = kin0.length ? berserkTarget(m) : null, slew = o => kin0.some(k => k.slayer === o.id);
   if (first && slew(first) && !slew(e)) { if (forAI || isAI(m.side)) e = first; else return flash(`${nm(m)} can charge ${nm(first)}, who slew his kin, so he must.`); }
@@ -880,7 +892,8 @@ async function doCharge(m, e, forAI, pref) {
     const ok = await courage(m, 'fearful', groups); tray(flag(m, 'fearful') ? 'Fearful' : G.fx.thunder === m.side ? 'Call Thunder' : 'Instill Fear', groups);
     if (!ok) { m.st.noMove = 1; m.st.act = 2; G.cur = null; log(`${nm(m)} dares not charge.`, m.side); return afterAction(); }
   }
-  if (terrorOf(e, m) && !m.st.ringDrag && !courageAuto(m, 'terror', e) && await steadfast(m, `the Terror of ${nm(e)}`, groups)) tray('Terror', groups);
+  if (terrorOf(e, m) && inAmbush(m)) log(`Ambush: ${nm(m)} charges out of nowhere and needs no Courage Test.`, m.side);
+  else if (terrorOf(e, m) && !m.st.ringDrag && !courageAuto(m, 'terror', e) && await steadfast(m, `the Terror of ${nm(e)}`, groups)) tray('Terror', groups);
   else if (terrorOf(e, m) && !m.st.ringDrag) {
     const ok = await courage(m, 'terror', groups, { vs: e }); tray('Terror', groups);
     if (!ok) { m.st.noMove = 1; m.st.act = 2; G.cur = null; if (flag(e, 'visage')) m.st.visage = 1; log(`${nm(m)} freezes in terror before ${nm(e)}${flag(e, 'visage') ? ' (Visage of Terror: no shooting, and no Heroic Combat move, this turn)' : ''}.`, m.side); return afterAction(); }
@@ -889,7 +902,7 @@ async function doCharge(m, e, forAI, pref) {
   // a throwing weapon may be hurled at the model about to be charged (Rules Manual p.107): the thrower halts 1" away, throws
   // without the -1 for moving, then completes the charge, or goes on with the rest of his Move if the target falls
   let threw = false;
-  const tKey = flag(m, 'trollChain') ? 'chain' : shieldReady(m) && !(m.gear.missile && MISSILES[m.gear.missile].thrown) ? 'shieldthrow' : [m.gear.missile, m.gear.missile2].find(k => k && MISSILES[k].thrown), TW = tKey && MISSILES[tKey];
+  const tKey = flag(m, 'trollChain') ? 'chain' : shieldReady(m) && !(m.gear.missile && MISSILES[m.gear.missile].thrown) ? 'shieldthrow' : [m.gear.missile, m.gear.missile2].find(k => k && MISSILES[k].thrown && !MISSILES[k].goblinShot), TW = tKey && MISSILES[tKey];
   if (TW && TW.thrown && !engaged(m) && !m.st.shots && !m.st.threw && !m.st.jumped) {
     const keep = m.gear.missile, x0 = m.x, z0 = m.z, halt = throwStop(m, e, spot.pts);
     m.gear.missile = tKey; if (tKey === 'shieldthrow') m.gear.missileKeep = keep;
@@ -1006,7 +1019,7 @@ async function issueChallenge(m, only) {
 }
 /* an accepted Challenge: when either Hero Activates he must charge the other if he can */
 function mustCharge(m) {
-  if (cried(m) || m.arrived === G.turn) return null;
+  if (cried(m) || justCame(m)) return null;
   if (!G.chal || m.st.ringDrag) return null;
   const c = G.chal.find(c => c.acc && chalLive(c) && (c.by === m.id || c.tgt === m.id)); if (!c) return null;
   const f = G.models[c.by === m.id ? c.tgt : c.by];
@@ -1073,7 +1086,7 @@ function berserkTarget(m) {
   // Unbreakable Bond (Elladan / Elrohir): once the brother is slain, the model must Charge an enemy if it can, and prefers the model that slew him
   // Bard's Family: Bard does the same once one of his children is slain
   const lost = slainKin(m), bond = lost.length > 0;
-  if (!(flag(m, 'berserk') || bond || m.st.mindless || lordsWill(m)) || !m.alive || m.st.formed || m.st.moved || m.prone || noMarchCharge(m) || engaged(m) || m.arrived === G.turn || cried(m) || m.st.noMove) return null;
+  if (!(flag(m, 'berserk') || bond || m.st.mindless || lordsWill(m)) || !m.alive || m.st.formed || m.st.moved || m.prone || noMarchCharge(m) || engaged(m) || justCame(m) || cried(m) || m.st.noMove) return null;
   let best = null, killer = null;
   for (const e of foesOf(m.side)) {
     if (e.ringOn || edge(m, e) > moveBudget(m) + .2 || !seesToCharge(m, e)) continue;
@@ -1174,7 +1187,7 @@ async function whirlOfSteel(m, list) {
   }
   tray('Whirl of Steel', groups); G.ver++;
 }
-function terrorOf(e, m) { return !!(flag(e, 'terror') || (e.gear.orcrist && ORCRIST.some(k => kwHas(m, k))) || (e.gob && isCav(e)) || (flag(e, 'spiderKin') && alive(e.side).some(o => o !== e && kwHas(o, 'Spider') && edge(o, e) <= 3)) || e.fx.lay || G.powers.some(p => p.key === 'terrifying' && p.caster === e.id) || (e.gear.brand && (isCav(m) || flag(m, 'beast')))); }
+function terrorOf(e, m) { return !!(flag(e, 'terror') || singing(e, 'yelp') || (e.gear.orcrist && ORCRIST.some(k => kwHas(m, k))) || (e.gob && isCav(e)) || (flag(e, 'spiderKin') && alive(e.side).some(o => o !== e && kwHas(o, 'Spider') && edge(o, e) <= 3)) || e.fx.lay || G.powers.some(p => p.key === 'terrifying' && p.caster === e.id) || (e.gear.brand && (isCav(m) || flag(m, 'beast')))); }
 const RING = Array.from({ length: 36 }, (_, i) => i / 36 * Math.PI * 2);
 const spotCache = new Map();
 /* Spots in base contact with e. With pref: the reachable spot nearest that point; otherwise the cheapest. */
@@ -1214,6 +1227,7 @@ function contactSpots(m, e, gap, pref, mode, ok) {
   return best;
 }
 function chargeSpot(m, e, pref) {
+  if (G.scouts) return null;   // Warg Scouts do not Charge
   if (e.engine || e.on != null || (e.traitor && e.side !== m.side) || ownFriend(m.side, e)) return null;
   const s = contactSpots(m, e, .005, pref, 'charge'), o = overSpot(m, e); if (!s && !o && flag(m, 'relentless')) return relentSpot(m, e, pref); if (!s || !o) return s || o;
   if (pref) return Math.hypot(pref.x - o.x, pref.z - o.z) < Math.hypot(pref.x - s.x, pref.z - s.z) ? o : s;

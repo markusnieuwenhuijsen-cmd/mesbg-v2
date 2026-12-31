@@ -92,7 +92,7 @@ test.describe('the Army of Gundabad', () => {
   test('Azog: 175 points, Heavy Armour (10) is required, the Stone Flail (15) is a choice, the White Warg is not in this list', async ({ app }) => {
     const r = await app.page.evaluate(() => {
       const a = UNITS.azog, lead = WTB.check('evil', { evil: [{ hero: 'azog', opts: ['harm', 'flail'], f: [] }] }, { evil: 'GUN' }, 500), bare = WTB.check('evil', { evil: [{ hero: 'azog', opts: [], f: [] }] }, { evil: 'GUN' }, 500);
-      return { pts: a.pts, mwf: a.mwf, tier: ARMY.GUN.heroes.azog, unique: a.unique, opts: a.opts.map(o => o.id), err: lead.err, cost: lead.pts, bare: bare.err };
+      return { pts: a.pts, mwf: a.mwf, tier: ARMY.GUN.heroes.azog, unique: a.unique, opts: a.opts.filter(o => !o.onlyIn || o.onlyIn.includes('GUN')).map(o => o.id), err: lead.err, cost: lead.pts, bare: bare.err };
     });
     expect(r.pts).toBe(175);
     expect(r.mwf).toEqual([3, 3, 1]);

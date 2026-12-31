@@ -74,6 +74,8 @@ async function newTurn() {
     if (use) { G.sides[m.side].eyes = 1; auto = auto ? null : m.side; log('“Do you think the eyes of the White Tower are blind?” Denethor looks into the Palantír.', m.side); }
   }
   if (G.turn === 1) for (const s of ['good', 'evil']) { const el = mustered(s).find(m => flag(m, 'foresight')); if (el) { await rollGate(null, s, 'Foresight of the Eldar', { text: `${nm(el)} rolls for his Foresight points` }); G.sides[s].foresight = d6(); log(`Foresight of the Eldar: ${nm(el)} has ${G.sides[s].foresight} Foresight point${G.sides[s].foresight > 1 ? 's' : ''} to spend on Priority rolls.`, s); } }
+  // Ambush (Wolves of Isengard): in Maelstrom of Battle they win the first Priority roll, unless both armies do
+  if (G.turn === 1 && !auto && scenOf().arrive === 'maelstrom' && (G.sides.good.key === 'WI') !== (G.sides.evil.key === 'WI')) { auto = G.sides.good.key === 'WI' ? 'good' : 'evil'; G.ambushWin = 1; log('Ambush: Wolves of Isengard win the first roll for Priority.', auto); }
   let winner, rolled = null;
   if (!auto) await rollGate(null, 'any', `Priority – turn ${G.turn}`, { text: 'Both sides roll a D6; the highest chooses who acts first' });
   for (;;) {
@@ -82,7 +84,7 @@ async function newTurn() {
     if (mb && !auto) log(`The Mirror of Galadriel: ${SIDE[mb].naam} adds 1 to the Priority roll.`, mb);
     if (!auto) ({ g, e } = await rerollPriority(g, e, mb));
     if (!auto) { const add = await foresight(g, e); if (add.good) g += add.good; if (add.evil) e += add.evil; }
-    if (auto) { winner = auto; tray(`Turn ${G.turn} · priority`, [{ label: 'Palantír', side: auto, dice: [], ok: true, res: `${SIDE[auto].naam} chooses` }]); break; }
+    if (auto) { winner = auto; tray(`Turn ${G.turn} · priority`, [{ label: G.turn === 1 && G.ambushWin ? 'Ambush' : 'Palantír', side: auto, dice: [], ok: true, res: `${SIDE[auto].naam} chooses` }]); break; }
     rolled = [{ label: 'Good', side: 'good', dice: [g] }, { label: 'Evil', side: 'evil', dice: [e] }];
     if (g !== e) { winner = g > e ? 'good' : 'evil'; tray(`Turn ${G.turn} · priority`, [{ label: mb === 'good' ? 'Good (+1 Mirror)' : 'Good', side: 'good', dice: [g] }, { label: mb === 'evil' ? 'Evil (+1 Mirror)' : 'Evil', side: 'evil', dice: [e] }, { label: 'Chooses priority', side: 'n', dice: [], ok: true, res: SIDE[winner].naam }]); break; }
     if (G.turn > 1) { winner = other(G.chooser); tray(`Turn ${G.turn} · priority`, [{ label: 'Good', side: 'good', dice: [g] }, { label: 'Evil', side: 'evil', dice: [e] }, { label: 'Tie: the other player chooses', side: 'n', dice: [], ok: true, res: SIDE[winner].naam }]); break; }
@@ -100,6 +102,7 @@ async function newTurn() {
   await brokenMind();
   await hornOfGorgoroth();
   await raiseTheBanners();
+  await goblinSong();
   await fromTheDeep();
   drumStart();
   await startMovePhase();
@@ -144,8 +147,10 @@ async function foresight(g, e) {
   }
   return out;
 }
+const darkLord = s => G.models.find(m => m.side === s && m.uid === 'dark_lord_sauron');
 function brokenNow(s) {
   if (isDM(s)) { const b = balrogOf(s); if (b) { if (!b.alive && !b.reserve) return true; if (b.w >= 6) return false; } }
+  if (G.sides[s].key === 'BD') { const l = darkLord(s); if (l) { if (!l.alive && !l.reserve) return true; if (l.w >= 3) return false; } }   // "The power of the Ring could not be undone" (Barad-dûr)
   if (frodoArmy(s) && frodoLives(s)) return false;   // You have my sword: never Broken while Frodo lives
   // "You do not know pain, you do not know fear" (breakAt in the ARMY entry): the army breaks at 66% instead of 50%
   return casualties(s) > G.sides[s].start * ((ARMY[G.sides[s].key] || {}).breakAt || .5);
@@ -157,6 +162,7 @@ const frodoAlive = s => !!(G && G.models && G.models.some(o => o.alive && o.uid 
 const frodoLives = s => G.models.some(o => (o.alive || o.reserve) && o.uid === 'frodo' && o.side === s);   // also while he is still to arrive, or has escaped
 function unbrokenWhy(s) {
   if (frodoArmy(s) && !G.sides[s].broken && frodoLives(s) && casualties(s) > G.sides[s].start * .5) return 'The Fellowship is not Broken while Frodo lives: "You have my sword".';
+  if (G.sides[s].key === 'BD' && !G.sides[s].broken && !brokenNow(s) && casualties(s) > G.sides[s].start * .5) return `Barad-dûr is not Broken although more than half its models are lost: Sauron still has ${(darkLord(s) || { w: 0 }).w} Wounds (3 or more).`;
   if (G.sides[s].broken || brokenNow(s) || !isDM(s)) return '';
   const b = balrogOf(s); if (!b || !b.alive || b.w < 6) return '';
   if (casualties(s) <= G.sides[s].start * .5) return '';
@@ -180,7 +186,7 @@ const HEROIC_TXT = {
   'Heroic Defence': 'He is only wounded on a natural 6 this Fight phase.',
   'Heroic Challenge': 'Names an enemy Hero of the same or a higher tier within 6″: +1 Attack and +1 To Wound against him while they fight, and 1 Might back for slaying him. If he accepts, he gets the same, and both must charge each other until one falls.'
 };
-const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil') || (m.uid === 'lurtz' && armyOf(m) === 'LS') || (m.uid === 'eomer' && armyOf(m) === 'RE') || (flag(m, 'ancestralFury') && m.st.charged && !isCav(m)) || kingsProtector(m));   // Ancestral Fury: Thorin, King Under the Mountain.   // Riders of Éomer: "To the King!"
+const freeCombat = m => !!(flag(m, 'demon') || flag(m, 'narsil') || (m.uid === 'lurtz' && armyOf(m) === 'LS') || (m.uid === 'eomer' && armyOf(m) === 'RE') || (m.uid === 'sharku' && armyOf(m) === 'WI') || (flag(m, 'ancestralFury') && m.st.charged && !isCav(m)) || kingsProtector(m));   // Ancestral Fury: Thorin, King Under the Mountain.   // Riders of Éomer: "To the King!"
 /* Monstrous Rampage (Harad army bonus): a Hero atop a Mûmak may once per game declare a Heroic Combat for free */
 const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m.rampageUsed && m.on != null && !!G.models[m.on] && G.models[m.on].cmd === m.id && (G.models[m.on].uid === 'mumak' || G.models[m.on].uid === 'royal_mumak');
 /* “For Erebor!” (Army of Erebor): each friendly Hero may once per game declare a Heroic Combat for free */
@@ -357,6 +363,26 @@ async function hornOfGorgoroth() {
 const TOWER = { dolguldur: ['The Banner of Dol Guldur', 'all friendly Gundabad models count as in range of a banner'],
   gundabad: ['The Banner of Gundabad', 'friendly Gundabad Heroes may declare a Heroic March for free'],
   angmar: ['The Banner of Angmar', 'Gundabad models ignore a Wound on a natural 6; Berserkers pass Oblivious to Pain on a natural 5+'] };
+const SONGS_GT = {
+  batter: ['Batter and beat, make them stammer and squeak!', 'other Goblins treat the Goblin King as a banner with a range of 6″'],
+  yelp: ['You can yammer and yelp but there ain’t no help!', 'other Goblins within 6″ of him cause Terror'],
+  mutate: ['Abominations, mutations, deviations', 'other Goblins within 6″ of him ignore a Wound on a natural 6'],
+  bones: ['Bones will be shattered, necks will be wrung', 'other Goblins within 6″ of him re-roll 1s To Wound in Strikes']
+};
+/* “I Feel A Song Coming On” (Goblin-town): one song each turn, never that of the turn before. The NPC sings for the fight when it is near, and for Terror when it is not */
+async function goblinSong() {
+  for (const s of ['good', 'evil']) {
+    const sd = G.sides[s], king = sd.key === 'GT' && alive(s).find(m => m.uid === 'goblin_king' && !hiddenM(m) && !m.paralysed); if (!king) continue;
+    const last = sd.song && sd.song.turn === G.turn - 1 ? sd.song.k : null, may = Object.keys(SONGS_GT).filter(k => k !== last);
+    let k;
+    if (isAI(s)) {
+      const foes = alive(other(s)), boys = alive(s).filter(o => o !== king && kwHas(o, 'Goblin') && edge(o, king) <= 6), near = boys.some(o => foes.some(e => edge(o, e) <= 6));
+      k = (near ? ['bones', 'batter', 'mutate'] : ['mutate', 'yelp']).find(x => may.includes(x));
+    } else k = (await ask(`<h3>“I Feel A Song Coming On”</h3><p>Which song does the Goblin King sing until the end of the turn?${last ? ' He may not repeat that of last turn.' : ''}</p><div class="btnrow col">${may.map(x => `<button data-v="${x}"><b>“${SONGS_GT[x][0]}”</b>: ${SONGS_GT[x][1]}</button>`).join('')}<button data-v="n">He does not sing</button></div>`, s)).v;
+    if (!SONGS_GT[k]) continue;
+    sd.song = { k, turn: G.turn }; log(`The Goblin King sings: “${SONGS_GT[k][0]}” (${SONGS_GT[k][1]}).`, s); G.ver++;
+  }
+}
 async function raiseTheBanners() {
   for (const s of ['good', 'evil']) {
     const sd = G.sides[s]; if (!gundabadGeneral(s)) continue;

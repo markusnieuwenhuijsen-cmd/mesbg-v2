@@ -36,13 +36,13 @@ Object.assign(UNITS, {
     look: { kind: 'wraith', style: 'witchking', height: 1.45 }
   },
   wraith_b: {
-    name: 'Ringwraith (Minas Morgul)', side: 'evil', hero: 1, pts: 90, base: 25,
+    name: 'Ringwraith', side: 'evil', hero: 1, pts: 90, base: 25,
     kw: ['Spirit', 'Ringwraith', 'Mordor', 'Infantry'], stats: [6, 5, 4, 4, 8, 2, 1, 4, 4], mwf: [1, 10, 1],
     melee: { type: 'hand' }, gear: 'Heavy armour, sword',
     heroics: ['Heroic Channelling'], rules: WRAITH_RULES.slice(), flags: Object.assign({}, WRAITH_FLAGS),
     powers: [['compel', 12, 3], ['transfix', 12, 3], ['drain', 12, 4], ['blackdart', 6, 5], ['instill', 0, 6]],
-    opts: [{ id: 'afb', naam: 'Armoured Fell Beast', pts: 70, mount: 'armFellBeast', group: 'a' },
-           { id: 'fb', naam: 'Fell Beast', pts: 50, mount: 'fellBeast', group: 'a' },
+    opts: [{ id: 'afb', naam: 'Armoured Fell Beast', pts: 70, mount: 'armFellBeast', group: 'a', onlyIn: ['MM'] },
+           { id: 'fb', naam: 'Fell Beast', pts: 50, mount: 'fellBeast', group: 'a', onlyIn: ['MM'] },
            { id: 'horse', naam: 'Horse', pts: 20, mount: 'horse', group: 'a' },
            { id: 'mblade', naam: 'Morgul Blade', pts: 10, morgulBlade: 1 }],
     look: { kind: 'wraith', style: 'wraith', height: 1.38 }
@@ -323,8 +323,8 @@ Object.assign(UNITS, {
     kw: ['Man', 'Mordor', 'Infantry'], stats: [6, 5, 4, 4, 7, 2, 2, 5, 6], mwf: [2, 1, 1],
     melee: { type: 'hand' }, gear: 'Heavy armour, shield, hand weapon',
     heroics: ['Heroic March'], rules: ['Terror', 'Visage of Terror'], flags: { terror: 1, visage: 1 },
-    opts: [{ id: 'ahorse', naam: 'Armoured horse', pts: 25, mount: 'armouredHorse', onlyIn: ['AGE', 'LOM'] },
-           { id: 'lance', naam: 'Lance', pts: 5, lance: 1, onlyIn: ['AGE', 'LOM'] }],
+    opts: [{ id: 'ahorse', naam: 'Armoured horse', pts: 25, mount: 'armouredHorse', onlyIn: ['AGE', 'LOM', 'BD'] },
+           { id: 'lance', naam: 'Lance', pts: 5, lance: 1, onlyIn: ['AGE', 'LOM', 'BD'] }],
     look: { kind: 'man', style: 'blackNumenoreanCaptain', height: 1.36, shield: 'blackNumenor', banner: 'mordor' }
   },
   shelob: {
