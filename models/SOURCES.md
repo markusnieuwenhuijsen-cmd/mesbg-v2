@@ -267,7 +267,7 @@ The cavalry that was on a 25 mm base (and so drawn 1.6 times too large) was fixe
 
 Files that serve more than one unit or option: lom_royal_mumak.glb for both Mûmaks (the pack's other Mûmak is the same sculpt with a spoiled texture, removed),
 lom_siege_veteran.glb for both Siege Veterans, age/mordor_warg_archer.glb for every weapon of the Mordor Warg Rider, wh/wildman_sword.glb for every Wild Man except the bowman.
-Still built in code because the pack has no fitting model: The Tainted (on foot and on his horse; the pack has only his Fell Beast), the Isengard Orc Shaman on foot and the Haradrim Commander.
+The pack has no model of their own for three Heroes, so the project owner chose a lookalike: The Tainted (on foot and on his horse; the pack has only his Fell Beast) uses the Ringwraith (mm_ringwraith_foot.glb, mm_ringwraith_horse.glb), the Haradrim Commander uses the Haradrim Chieftain (lom_haradrim_chieftain.glb), and the Isengard Orc Shaman on foot uses the Angmar Orc Shaman (age/mordor_shaman.glb, also used by the Mordor Orc Shaman). Every unit of the open lists now has a sculpt.
 
 The Commanders of the Mûmakil (25 mm): lom_mahud_beastmaster.glb is Mahud_Beastmaster_Chieftain__4e1dcaba (MESBG_Cleaned), turned 180. lom_mumak_war_leader.glb is the rider of Mumak_Warleader__ad95e360 (LOTR_Evil), taken off his Mûmak and given a base of his own, turned -90.
 

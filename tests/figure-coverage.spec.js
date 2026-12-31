@@ -6,10 +6,7 @@ const vm = require('vm');
 const { test, expect, openApp, startSmall, SMALL } = require('./helpers');
 test.setTimeout(600000);
 
-const ALLOWED = [
-  // no fitting model among the sculpts. Take a unit out when it gets its model.
-  'orc_shaman spear', 'tainted sword', 'war_mumak spear'
-];
+const ALLOWED = [];   // 'uid kind' of a unit with no fitting model among the sculpts. Empty: every unit has one
 const ROOT = path.join(__dirname, '..');
 
 test('every unit and option of the open armies has a sculpted GLB (or is allowed)', async ({ page }) => {
