@@ -20,16 +20,35 @@ const GENES = {
   magic:     { def: 1.1, min: 0, max: 2.5, label: 'Use of magic' },
   priority:  { def: .2, min: -1.5, max: 1.5, label: 'Wanting Priority' },
   shield:    { def: .28, min: 0, max: .7, label: 'Shielding when losing' },
-  risk:      { def: .9, min: .3, max: 1.6, label: 'Fear of losses' }
+  risk:      { def: .9, min: .3, max: 1.6, label: 'Fear of losses' },
+  count:     { def: .5, min: 0, max: 2, label: 'Every model counts' },
+  general:   { def: 4, min: 0, max: 14, label: 'Hunting the General' },
+  banner:    { def: 4, min: 1, max: 10, label: 'Taking the banner' },
+  tempo:     { def: 1, min: 0, max: 3, label: 'Taking the initiative' },
+  goal:      { def: 1, min: .3, max: 3, label: 'Going for the objectives' }
 };
 const KEYS = Object.keys(GENES);
 const clampW = (k, v) => Math.max(GENES[k].min, Math.min(GENES[k].max, v));
 const span = k => GENES[k].max - GENES[k].min;
+/* The four levels. They differ only in how well the NPC chooses: dice, rules, profiles and points are the same for all of them.
+   noise: how far a judgement can be off; explore: how much its temperament varies per battle; cands: how many places it looks at for a move;
+   combat: weighs a whole Combat (dice, spears, banner, who is Trapped); goals: what a model means for the Victory Points; plan: divides the army over the
+   objectives; might: weighs Might points and Heroic Actions;
+   line: keeps out of reach or shoulder to shoulder; order: picks the order of the Combats; drill: plays with the temperament found in practice games (DRILLED) */
+const LEVELS = {
+  orc: { name: 'Orc', tag: 'easy', about: 'charges what it sees and forgets the objectives', noise: 1.5, explore: 1.6, cands: .6, slack: .35, rash: 1, heed: .25 },
+  nazgul: { name: 'Nazgûl', tag: 'medium', about: 'picks its fights, but makes mistakes', noise: .12, explore: 1, cands: 1 },
+  sauron: { name: 'Sauron', tag: 'hard', about: 'plans for the objectives and wastes little', noise: .5, slack: .18, explore: .5, cands: 1, combat: 1, goals: 1, plan: 1, might: 1, line: 1, order: 1 },
+  morgoth: { name: 'Morgoth', tag: 'nightmare', about: 'weighs everything and shows no mercy', noise: 0, explore: .3, cands: 1.4, combat: 1, goals: 1, plan: 1, might: 1, line: 1, order: 1, drill: 1 }
+};
+const OLD_LEVELS = { squire: 'orc', veteran: 'nazgul', warlord: 'sauron' };   // the names before there were four
+const levelKey = l => LEVELS[l] ? l : OLD_LEVELS[l] || 'nazgul';
+const level = () => LEVELS[brain.level] || LEVELS.nazgul;
 const LSKEY = 'wartable-npc-v1';
 const BRAIN_V = 2;
-const fresh = () => ({ v: BRAIN_V, gen: 0, sigma: .22, w: Object.fromEntries(KEYS.map(k => [k, GENES[k].def])), vsHuman: { w: 0, l: 0, d: 0 }, selfGames: 0, rating: 1000, history: [], level: 'veteran' });
+const fresh = () => ({ v: BRAIN_V, gen: 0, sigma: .22, w: Object.fromEntries(KEYS.map(k => [k, GENES[k].def])), vsHuman: { w: 0, l: 0, d: 0 }, selfGames: 0, rating: 1000, history: [], level: 'nazgul' });
 let brain = fresh();
-const upgrade = s => { const b = Object.assign(fresh(), JSON.parse(JSON.stringify(s))); if ((s.v || 1) < BRAIN_V) { b.w = fresh().w; b.v = BRAIN_V; b.sigma = .22; } for (const k of KEYS) b.w[k] = clampW(k, b.w[k] != null ? b.w[k] : GENES[k].def); return b; };
+const upgrade = s => { const b = Object.assign(fresh(), JSON.parse(JSON.stringify(s))); if ((s.v || 1) < BRAIN_V) { b.w = fresh().w; b.v = BRAIN_V; b.sigma = .22; } for (const k of KEYS) b.w[k] = clampW(k, b.w[k] != null ? b.w[k] : GENES[k].def); b.level = levelKey(b.level); return b; };
 try { const s = JSON.parse(localStorage.getItem(LSKEY)); if (s && s.w) brain = upgrade(s); } catch (e) { }
 let dbRef = null;
 (async () => {
@@ -54,10 +73,20 @@ async function save() {
   saving = false; if (saveAgain) { saveAgain = false; save(); }
 }
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-const LEVELS = { squire: { noise: .45, explore: 1.6, cands: .6 }, veteran: { noise: .12, explore: 1, cands: 1 }, warlord: { noise: 0, explore: .6, cands: 1.4 } };
+/* the temperament that came out of 614 practice games of the NPC against itself (every weight a little up or down in each pair), checked in 200 fresh ones:
+   52% ±3 against the defaults, 68% ±6 in Reconnoitre */
+const DRILLED = { leader: .65, mightKeep: 1.55, cohesion: 1, advance: 1.15, general: 2.8, chargeMin: -.4, heroTarget: 1.25, banner: 5, magic: 1.3 };
+/* what this level starts a battle with. A drilled level keeps close to what practice taught it; what it learns from its own battles shifts that only a little */
+function temper(k) {
+  if (!level().drill) return brain.w[k];
+  const own = Math.max(-.12, Math.min(.12, (brain.w[k] - GENES[k].def) / span(k))) * span(k);
+  return clampW(k, (DRILLED[k] != null ? DRILLED[k] : GENES[k].def) + own);
+}
 let play = {}; // per side: { w, eps, scale }
 let training = false;
-const W = (side, k) => (play[side] ? play[side].w : brain.w)[k];
+const W = (side, k) => play[side] ? play[side].w[k] : training ? brain.w[k] : temper(k);
+/* a skill of the level the NPC plays at (LEVELS) */
+const skill = k => level()[k];
 
 /* ---------- odds ---------- */
 function pW(s, d, mod = 0) { const n = E().woundNeed(s, d), p = k => Math.min(6, 7 - k + mod) / 6; if (!n) return 0; return n.length > 1 ? p(6) * p(n[1]) : p(n[0]); }
@@ -76,7 +105,8 @@ function blastValue(c, side, px = c.x, pz = c.z) {
   const x = E();
   return x.blastHits(c, px, pz).reduce((s, t) => s + (t.side === side ? -1 : 1) * value(t, side) * Math.max(.08, Math.min(1, (7 - t.w - t.F * .5) / 6)), 0) * .9;
 }
-function value(m, side) {
+function value(m, side) { return skill('goals') ? goalValue(m, side) : pointsValue(m, side); }
+function pointsValue(m, side) {
   const x = E(), u = x.U(m);
   // a War Beast, a Siege Engine and their crew are worth what their entry costs
   let pts = u.pts;
@@ -93,6 +123,35 @@ function value(m, side) {
   if (m.gear.banner) v += 2.5;
   return v;
 }
+/* What slaying (or losing) this model means for winning the battle: its points, the models that are left until an army is Broken, and the Victory Points
+   for the General, the Heroes and the last banner */
+let goalMemo = { key: '' };
+function goals() {
+  const x = E(), G = x.G, key = G.gid + '|' + G.turn + '|' + G.ver; if (goalMemo.key === key) return goalMemo;
+  const g = { key };
+  for (const s of ['good', 'evil']) {
+    const sd = G.sides[s], left = Math.max(1, sd.start * .5 - x.casualties(s));
+    g[s] = { left, broken: sd.broken || x.casualties(s) > sd.start * .5, banners: x.alive(s).filter(m => m.gear.banner).length };
+  }
+  return (goalMemo = g);
+}
+function goalValue(m, side) {
+  const x = E(), u = x.U(m), g = goals()[m.side], own = m.side === side, scen = x.G.scen;
+  let pts = u.pts;
+  if (m.cmd != null && u.val) pts = u.val;
+  else if (m.cmd != null && x.G.models[m.cmd]) pts = x.U(x.G.models[m.cmd]).pts;
+  else if (m.gun) pts = m.gun;
+  else if (m.engine && m.vet != null && x.G.models[m.vet]) pts = x.U(x.G.models[m.vet]).pts;
+  else if (!pts && m.siegeOf != null) pts = 6;
+  else if (!pts && u.val) pts = u.val;
+  let v = pts / 8 + (x.isCav(m) ? 1.4 : 0);
+  if (u.hero && !own) v *= W(side, 'heroTarget') / 1.3;
+  if (!m.engine) v += W(side, 'count') * (g.broken ? .8 : g.left <= 4 ? 1.6 : 1);
+  if (m.general) v += W(side, 'general') * (scen === 'to_the_death' ? 1 : .6);
+  else if (u.hero && scen === 'to_the_death') v += 1;
+  if (m.gear.banner) v += g.banners > 1 ? 2 : W(side, 'banner');
+  return v;
+}
 function attacksOf(m, charging, foes) {
   const x = E(); let a = x.S(m).a;
   if (x.U(m).melee.type === 'gimli') a = 3;
@@ -103,7 +162,77 @@ function attacksOf(m, charging, foes) {
 function strengthOf(m) { const x = E(); if (x.flag(m, 'gauntlets')) return 10; let s = x.S(m).s; if (x.U(m).melee.glamdring) s++; if (m.gear.sting) s++; return x.onElk(m) && (m.st.majestic || x.G.phase === 'move') ? Math.max(5, s) : s; }
 function defOf(m) { const x = E(); return x.S(m).d + (m.fx.shieldwall ? 1 : 0); }
 
+/* ---------- what a Combat is worth ---------- */
+/* chance that lam expected Wounds slay t (Poisson; Fate saves some) */
+function slayP(t, lam) { lam *= t.F > 0 ? .6 : 1; let p = 0, q = Math.exp(-lam); for (let i = 0; i < Math.max(1, t.w); i++) { p += q; q *= lam / (i + 1); } return 1 - p; }
+/* the value that the Strikes of `men` are expected to take from `foes`; twice: ids of foes that would be Trapped or Prone */
+function strikesWorth(men, foes, side, charging, twice, extra = 0) {
+  const x = E(), hits = t => men.reduce((s, o) => s + attacksOf(o, charging(o), foes) * pW(strengthOf(o), x.partD(t, 'rider')), extra * pW(Math.max(3, ...men.map(o => x.S(o).s).slice(0, 1)), x.partD(t, 'rider'))) * (twice.has(t.id) ? 2 : 1);
+  const left = foes.map(t => ({ t, lam: hits(t), v: value(t, side) })); let share = 1, sum = 0;
+  while (left.length && share > .05) {
+    let k = 0, best = -1; left.forEach((l, i) => { const g = slayP(l.t, l.lam * share) * l.v; if (g > best) { best = g; k = i; } });
+    const l = left.splice(k, 1)[0], lam = l.lam * share, p = slayP(l.t, lam), need = l.t.w + (l.t.F > 0 ? .7 : 0);
+    sum += p * l.v + (l.t.w > 1 ? (1 - p) * Math.min(1, lam / l.t.w) * l.v * .4 : 0);
+    share *= Math.max(0, 1 - need / Math.max(need, lam));
+  }
+  return sum;
+}
+const bannerNear = (men, side) => { const x = E(), bs = x.alive(side).filter(b => b.gear.banner && !b.prone); return bs.some(b => men.some(o => o === b || x.edge(b, o) <= 3)); };
+/* dice a side throws in a Duel, in "dice worth": a banner and Might count as part of one */
+function duelDice(men, foes, side, charging, sup) {
+  const x = E(); let a = sup;
+  for (const o of men) a += attacksOf(o, charging(o), foes) * (x.mType(o) === '2h' || o.gear.twoH ? .7 : 1);
+  if (bannerNear(men, side)) a += .6;
+  for (const o of men) if (x.isHero(o) && x.might(o) > 0) { a += .5 * Math.min(2, x.might(o)); break; }
+  return a;
+}
+/* expected gain less expected loss of one Combat, seen from `side`. o: sup, foeSup (Supporting dice), charged(m), trap (Set of foes Trapped when they lose), ourTrap */
+function combatWorth(side, ours, theirs, o = {}) {
+  const x = E(), foe = x.other(side), ch = o.charged || (m => !!m.st.charged), none = new Set();
+  const a = duelDice(ours, theirs, side, ch, o.sup || 0), b = duelDice(theirs, ours, foe, ch, o.foeSup || 0);
+  const p = duelWin(a, fightOf(ours, theirs), b, fightOf(theirs, ours));
+  const gain = strikesWorth(ours, theirs, side, ch, o.trap || none, o.sup || 0), loss = strikesWorth(theirs, ours, side, ch, o.ourTrap || none, o.foeSup || 0);
+  return { p, gain, loss, v: W(side, 'charge') / 1.3 * p * gain - W(side, 'risk') / .9 * (1 - p) * loss };
+}
+/* spears and pikes that stand ready behind these models, or can still come: `now` counts only those that already touch */
+function spearsFor(men, side, now) {
+  const x = E(); let n = 0;
+  for (const m of men) { const s = x.alive(side).filter(o => o !== m && !men.includes(o) && x.canSpear(o) && !x.engaged(o) && !o.prone && o.r >= m.r - .01); if (s.some(o => x.edge(o, m) <= .1)) n += 1; else if (!now && s.some(o => !o.st.moved && o.st.act !== 2 && x.edge(o, m) <= x.S(o).mv * .8)) n += .6; }
+  return n;
+}
+
 /* ---------- charges ---------- */
+/* is e Trapped when it loses against these men, with m standing at the spot? */
+function trapsAt(m, spot, e, ours) {
+  const x = E(), keep = [m.x, m.z]; m.x = spot.x; m.z = spot.z;
+  try { return !!x.wouldBeTrapped(e, { [m.side]: ours.map(o => o.id), [e.side]: [e.id] }); } finally { m.x = keep[0]; m.z = keep[1]; }
+}
+function chargeWorth(m, e, side, spot) {
+  const x = E(), G = x.G, foe = x.other(side);
+  const friends = x.alive(side).filter(o => o !== m && x.touching(o, e)), ours = [m, ...friends];
+  const theirs = [e, ...((!friends.length && spot && spot.also) || []).filter(o => !x.alive(side).some(f => x.touching(f, o)))];
+  const wall = !!(spot && (spot.over || x.doorOf(e, m)));
+  const ch = o => o === m || !!o.st.charged;
+  const trap = new Set(theirs.filter(o => o.prone).map(o => o.id));
+  const knock = !wall && ((x.isCav(m) && ours.every(o => o === m || x.isCav(o)) && theirs.every(o => !x.isCav(o))) || x.flag(m, 'monstrousCharge'));
+  if (knock) for (const o of theirs) if (!x.isMonster(o) && x.S(o).s < (x.isCav(m) && !x.flag(m, 'monstrousCharge') ? 6 : x.S(m).s)) trap.add(o.id);
+  if (spot && spot.best) { if (!wall && friends.length) trap.add(e.id); }
+  else if (!wall && !trap.has(e.id) && spot && (friends.length || x.alive().some(o => o !== e && o !== m && x.edge(o, e) < 1))) if (trapsAt(m, spot, e, ours)) trap.add(e.id);
+  let sup = spearsFor([m], side), foeSup = spearsFor(theirs, foe, G.priority !== side || G.phase !== 'move');
+  // whoever still has to move can join: theirs only when we move first, ours always
+  const reach = (o, t) => !x.engaged(o) && !o.prone && !x.U(o).powers && x.edge(o, t) <= x.S(o).mv * .9, first = G.phase === 'move' && G.priority === side;
+  const pals = G.phase === 'move' ? x.alive(side).filter(o => !ours.includes(o) && !o.st.moved && o.st.act !== 2 && !o.gear.missile && reach(o, e)) : [];
+  const foes = first ? x.alive(foe).filter(o => !theirs.includes(o) && reach(o, m)) : [];
+  const more = l => l.map(o => x.S(o).a * .45).sort((p, q) => q - p).slice(0, 2).reduce((s, a) => s + a, 0);
+  sup += Math.min(more(pals), 1.5) * .7; foeSup += more(foes);
+  const after = combatWorth(side, ours, theirs, { sup, foeSup, charged: ch, trap });
+  let v = after.v; if (wall) v -= after.p * after.gain * .5;
+  if (friends.length) v -= combatWorth(side, friends, [e], { sup: spearsFor(friends, side), foeSup, charged: ch }).v;
+  v += W(side, 'tempo') * .5;   // whoever charges picks the fight, and the enemy it holds charges nobody
+  if (first) for (const o of theirs) if (!x.engaged(o)) v += W(side, 'tempo') * .12 * attacksOf(o, true, [m]) * Math.max(1, x.S(o).f - 2) / 2;
+  v += W(side, 'threat') * Math.max(0, standingThreat(m, side)) * .3;
+  return v;
+}
 /* the best Fight of `men` against `foes`; a Bat Swarm among those halves it (Blinding Swarm). Good enough for a choice: the Duel itself uses topF */
 const fightOf = (men, foes) => { const x = E(), f = Math.max(0, ...men.map(o => x.S(o).f)); return foes.some(b => x.flag(b, 'blindingSwarm')) ? Math.ceil(f / 2) : f; };
 function chargeValue(m, e, side, spot) {
@@ -129,6 +258,16 @@ function chargeValue(m, e, side, spot) {
   v += W(side, 'advance') * .4;
   // charging also takes the initiative away: being charged where we stand would be worse
   v += W(side, 'threat') * Math.max(0, standingThreat(m, side)) * .3;
+  if (skill('combat')) v = chargeWorth(m, e, side, spot);
+  if (skill('plan')) {
+    const t = taskOf(m, side); if (t) v += taskCharge(t, m, e, side, spot);
+    // an enemy that is about to score: one near an objective, at our supplies or on its way to our edge
+    const foe = x.other(side), w = W(side, 'goal');
+    if (G.scen === 'reconnoitre' && toExit(e, foe) <= 2.5 * x.S(e).mv) v += 1.6 * w;
+    else if (G.scen === 'destroy_supplies' && G.obj.some(o => !o.gone && o.side === side && within(o, e, e.x, e.z, 4))) v += 1.6 * w;
+    else if ((G.scen === 'domination' && G.obj.some(o => within(o, e, e.x, e.z, 3))) || (G.scen === 'hold_ground' && within(G.obj[0], e, e.x, e.z, x.objRange()))) v += .6 * w;
+    else if (G.scen === 'lead_from_the_front' && x.isHero(e) && G.obj.some(o => within(o, e, e.x, e.z, 3))) v += 1 * w;
+  }
   if (x.U(m).powers && !battleMage(m)) v -= 1.2 * W(side, 'magic');
   if (spot && !x.skipsTests(m) && x.crossings(m, spot.pts).length) v *= .45;   // a Jump or Climb Test: most rolls leave him short of the enemy
   if (spot && spot.tread) v -= spot.tread.reduce((t, o) => t + pW(3, x.S(o).d) * value(o, side) / Math.max(1, o.w), 0);   // Relentless Advance: friends it would hurt
@@ -146,30 +285,67 @@ function standingThreat(m, side) {
   }
   return t * value(m, side) / Math.max(1, m.w);
 }
+/* The best Charge of each of these models, worked out lazily: the route to an enemy is what takes time, so every pair first gets a value as if nothing
+   stood in the way and the enemy would be Trapped, and only the pairs that could still win are looked at for real. Returns the best one, or null */
+function pickCharge(men, side, floor = -Infinity) {
+  const x = E(), list = []; let best = null;
+  for (const m of men) {
+    if (dawdles(m) || runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) continue;
+    const bud = x.moveBudget(m) + .2;
+    for (const e of x.foesOf(side)) {
+      if (e.engine || e.on != null || e.traitor || x.edge(m, e) > bud) continue;
+      const nz = noise(side) * .3; list.push({ m, e, nz, top: chargeValue(m, e, side, { x: e.x, z: e.z, pts: [[m.x, m.z], [m.x, m.z]], best: 1 }) + nz + .02 });
+    }
+  }
+  list.sort((a, b) => b.top - a.top);
+  for (const c of list) {
+    if (c.top <= (best ? best.v : floor)) break;
+    const { m, e } = c; if (!x.canSee(m, e)) continue;
+    const spot = x.chargeSpot(m, e); if (!spot || x.endTether(m, spot.x, spot.z)) continue;
+    let v = chargeValue(m, e, side, spot) + c.nz, pref = null;
+    const pals = x.alive(side).filter(o => o !== m && x.touching(o, e));
+    if (pals.length) {   // with a friend in the fight already: the far side of the enemy, where it leaves him nowhere to go
+      const cx = pals.reduce((s, o) => s + o.x, 0) / pals.length, cz = pals.reduce((s, o) => s + o.z, 0) / pals.length, L = Math.hypot(e.x - cx, e.z - cz) || 1;
+      const far = { x: e.x + (e.x - cx) / L * (e.r + m.r), z: e.z + (e.z - cz) / L * (e.r + m.r) }, s2 = x.chargeSpot(m, e, far);
+      if (s2 && !x.endTether(m, s2.x, s2.z)) { const v2 = chargeValue(m, e, side, s2) + c.nz + .02; if (v2 > v) { v = v2; pref = far; } }
+    }
+    if (v > floor && (!best || v > best.v)) best = { m, e, v, pref };
+  }
+  return best;
+}
 function bestCharge(m, side) {
+  if (skill('combat')) return pickCharge([m], side);
   const x = E(); let best = null;
-  if (runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
+  if (dawdles(m) || runner(m, side) || x.stoicStand(m) || x.noMarchCharge(m) || m.prone || m.arrived === x.G.turn || m.noCharge === x.G.turn) return null;
   for (const e of x.foesOf(side)) {
     if (x.edge(m, e) > x.moveBudget(m) + .2) continue;
     if (!x.canSee(m, e)) continue;
     const spot = x.chargeSpot(m, e); if (!spot) continue;
     if (x.endTether(m, spot.x, spot.z)) continue;
-    const v = chargeValue(m, e, side, spot) + noise(side) * .3;
+    let v = chargeValue(m, e, side, spot) + noise(side) * .3; if (skill('rash') && v > -4) v = 1.5 + v * .15 - x.edge(m, e) * .1;   // the nearest one, whatever the odds
     if (!best || v > best.v) best = { e, v };
   }
   return best;
 }
-function noise(side) { const lv = LEVELS[brain.level] || LEVELS.veteran; return training ? gauss() * .08 : gauss() * lv.noise; }
+function noise(side) { const lv = level(); return training ? gauss() * .08 : gauss() * lv.noise; }
 
 
+/* a lower level does not keep all its men in hand: each turn some of them (`slack`, a share) see no Charge and stay where they are. The same men for the whole turn */
+function dawdles(m) {
+  const p = skill('slack'); if (!p || training) return false; const G = E().G, key = G.gid + ':' + G.turn + ':' + m.id; let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h ^= h >>> 12; return (h >>> 0) / 4294967296 < p;
+}
 /* ---------- scenario objectives ---------- */
 /* Reconnoitre: how far this model still is from the edge by which it escapes; one that can be there in two Moves runs on and starts no fight */
 const toExit = (m, side, z = m.z) => { const x = E(); return Math.max(0, x.HALF - m.r + x.edgeSg(side) * z); };
-const runner = (m, side) => E().G.scen === 'reconnoitre' && !m.engine && toExit(m, side) <= 2 * E().S(m).mv;
+const runner = (m, side) => { const t = skill('plan') && plan(side)[m.id]; return !!(t && t.exit && toExit(m, side) <= 3 * E().S(m).mv) || nearExit(m, side); };
+const nearExit = (m, side) => E().G.scen === 'reconnoitre' && !m.engine && toExit(m, side) <= 2 * E().S(m).mv;
 const OPTS = (a, b) => !a ? 0 : !b ? 3 : a >= 2 * b ? 2 : a > b ? 1 : 0;
 const within = (o, q, px, pz, d) => Math.hypot(px - o.x, pz - o.z) - q.r - o.r <= d;
 function onEnemySupply(m, side) { const G = E().G; return G.scen === 'destroy_supplies' && (G.obj || []).some(o => !o.gone && o.side !== side && within(o, m, m.x, m.z, .12)); }
-function objValue(m, x0, z0, side) {
+function objValue(m, x0, z0, side) { const h = skill('heed'); return objWorth(m, x0, z0, side) * (h == null ? 1 : h); }   // heed: how much a level cares about the objectives
+function objWorth(m, x0, z0, side) {
   const x = E(), G = x.G; if (G.scen === 'reconnoitre') return (48 - toExit(m, side, z0)) * (x.engaged(m) ? 0 : .13);   // every inch towards the enemy's edge
   if (!G.obj || !G.obj.length) return 0;
   const e = x.other(side), fr = x.alive(side).filter(q => q !== m), en = x.alive(e);
@@ -223,6 +399,68 @@ function objValue(m, x0, z0, side) {
     v += pull;
   }
   return v;
+}
+
+/* ---------- the battle plan: who goes for which objective ----------
+   Once a turn the army is divided: some models get a task (a place to be), the others fight. The Victory Points of a scenario are mostly won by
+   models that stand in the right place when the battle ends, or that leave the table in time, and a model with a task does not let itself be drawn into a fight. */
+let planMemo = { key: '', to: {} };
+function plan(side) {
+  const x = E(), G = x.G; if (!skill('plan')) return {};
+  const key = G.gid + side + G.turn; if (planMemo.key === key) return planMemo.to;
+  const to = {}, foe = x.other(side), mine = x.alive(side).filter(m => !m.engine && m.on == null && !x.flag(m, 'warBeast') && !x.flag(m, 'chariot') && m.siegeOf == null && m.gunOf == null && m.demo == null && !m.traitor && m.drumOf == null), en = x.alive(foe).filter(m => !m.engine);
+  const free = () => mine.filter(m => !to[m.id] && !(x.engaged(m) && en.length)), mv = m => Math.max(1, x.S(m).mv), dist = (m, o) => Math.max(0, Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r);
+  const near = (l, o, d) => l.filter(q => within(o, q, q.x, q.z, d)), big = m => x.isHero(m) || x.isMonster(m) || m.gear.banner;
+  // the cheapest model that is there soonest; an archer can shoot from an objective
+  const pick = (o, ok = () => true, cost = m => pointsValue(m, side) * .5 - (m.gear.missile ? 1 : 0)) => free().filter(ok).map(m => ({ m, s: dist(m, o) / mv(m) + cost(m) })).sort((a, b) => a.s - b.s).map(c => c.m);
+  if (G.scen === 'domination') {
+    const max = Math.max(2, Math.round(mine.length * .4)); let n = 0;
+    const list = G.obj.map(o => { const e = near(en, o, 8).reduce((s, q) => s + x.dominance(q), 0), d = Math.min(...mine.map(m => dist(m, o) / mv(m))), ed = Math.min(99, ...en.map(m => dist(m, o) / mv(m))); return { o, e, d, ed }; }).sort((a, b) => a.e - b.e || a.d - b.d);
+    for (const { o, e } of list) {
+      if (e > 2 || n >= max) continue;   // where the enemy stands in numbers the army goes, not one man
+      for (const m of pick(o, q => !big(q)).slice(0, e ? Math.min(max - n, e + 1) : 1)) { to[m.id] = { o, r: e ? 3 : 1.5, v: 3 }; n++; }
+    }
+  } else if (G.scen === 'destroy_supplies') {
+    const max = Math.max(2, Math.round(mine.length * .35)); let n = 0;
+    const list = G.obj.filter(o => !o.gone && o.side === foe).map(o => ({ o, e: near(en, o, 6).length, d: Math.min(...mine.map(m => dist(m, o) / mv(m))) })).sort((a, b) => a.e * 1.5 + a.d - b.e * 1.5 - b.d);
+    for (const { o, e } of list) { if (n >= max) break; for (const m of pick(o, q => !big(q), q => pointsValue(q, side) * .25).slice(0, e ? 3 : 2)) if (n < max) { to[m.id] = { o, r: .1, v: 4 }; n++; } }
+    // one or two stay near our own markers that a raider could reach
+    for (const o of G.obj.filter(o => !o.gone && o.side === side)) if (en.some(e => dist(e, o) / mv(e) <= 2) && !near(mine, o, 4).some(m => !to[m.id])) { const m = pick(o, q => !big(q))[0]; if (m && dist(m, o) <= 14) to[m.id] = { o, r: 1.5, v: 1.5 }; }
+  } else if (G.scen === 'lead_from_the_front') {
+    const hs = free().filter(m => x.isHero(m) && x.dominance(m) > 0), pairs = [];
+    for (const m of hs) for (const o of G.obj) {
+      const rivals = en.filter(q => x.isHero(q) && x.dominance(q) > 0 && within(o, q, q.x, q.z, 6)), top = Math.max(-1, ...rivals.map(q => x.tierRank(q)));
+      pairs.push({ m, o, s: dist(m, o) / mv(m) + (!rivals.length ? 0 : x.tierRank(m) > top ? 1.5 : 4) + pointsValue(m, side) * .05 });
+    }
+    pairs.sort((a, b) => a.s - b.s); const used = new Set();
+    for (const c of pairs) if (!to[c.m.id] && !used.has(c.o)) { used.add(c.o); to[c.m.id] = { o: c.o, r: 2.8, v: 4, soft: 1 }; }
+  } else if (G.scen === 'reconnoitre') {
+    // points: more, twice (at least two) or three times (at least three) as many gone as the enemy: enough runners to get there, and the rest hold the enemy back
+    const cnt = s => G.models.reduce((n, m) => n + (m.side === s ? m.escaped || 0 : 0), 0), out = cnt(side), theirs = cnt(foe) + en.filter(e => toExit(e, foe) <= 1.5 * mv(e)).length;
+    const want = Math.max(3, 3 * theirs) + 1 - out, max = Math.round(mine.length * .5), n = Math.min(max, Math.max(0, want) + 2);
+    const lane = m => en.filter(e => !x.engaged(e) && x.edgeSg(side) * (m.z - e.z) > 0 && Math.abs(e.x - m.x) < 7).length;
+    for (const m of free().map(m => ({ m, s: toExit(m, side) / mv(m) + lane(m) * .4 + (m.gear.banner ? 3 : 0) + (x.isHero(m) ? -.3 : 0) + (m.general && lane(m) > 1 ? 1 : 0) })).sort((a, b) => a.s - b.s).slice(0, n).map(c => c.m)) {
+      let best = null;   // the lane with the fewest enemies in it
+      for (const px of [-20, -15, -10, -5, 0, 5, 10, 15, 20]) { const c = Math.abs(px - m.x) * .09 + en.reduce((t, e) => t + (x.edgeSg(side) * (m.z - e.z) > -1 ? Math.max(0, 1 - Math.abs(e.x - px) / 8) : 0), 0); if (!best || c < best.c) best = { c, px }; }
+      to[m.id] = { o: { x: best.px, z: -x.edgeSg(side) * x.HALF, r: 0 }, r: 0, v: 4, exit: 1 };
+    }
+  } else if (G.scen === 'hold_ground') {
+    // the battle can only end once an army is Broken: until that is near, what counts is winning the fights
+    const g = goals(); if (Math.min(g.good.left, g.evil.left) <= 3 || g.good.broken || g.evil.broken) for (const m of mine) to[m.id] = { o: G.obj[0], r: x.objRange() - 1, v: 2, soft: 1 };
+  }
+  planMemo = { key, to }; return to;
+}
+const taskOf = (m, side) => plan(side)[m.id];
+/* how well a place suits the task: every inch closer counts, being there counts most */
+function taskValue(t, m, x0, z0) {
+  const d = t.exit ? Math.max(0, E().HALF - m.r + E().edgeSg(m.side) * z0) + Math.abs(x0 - t.o.x) * .25 : Math.max(0, Math.hypot(x0 - t.o.x, z0 - t.o.z) - m.r - t.o.r - t.r);
+  return W(m.side, 'goal') * (t.v * (d <= 0 ? .8 : 0) - d * (t.soft ? .22 : .32));
+}
+/* what a Charge costs a model that has a task: nothing when it stays in place, or when the enemy is in the way */
+function taskCharge(t, m, e, side, spot) {
+  const d = (a, b) => Math.max(0, Math.hypot(a - t.o.x, b - t.o.z) - m.r - t.o.r - Math.max(t.r, 1)), at = spot ? d(spot.x, spot.z) : d(e.x, e.z);
+  if (t.exit) return -t.v * W(side, 'goal') * .8;
+  return at <= .3 && t.r > .5 ? .8 : -W(side, 'goal') * (t.soft ? .4 : .8) * Math.min(t.v, .5 + at * .3);
 }
 
 /* Spoils of War (Expedition to the East): two Warriors a turn walk to the nearest pieces of terrain that nobody has searched. The NPC does not look where
@@ -298,9 +536,10 @@ function posValue(m, x0, z0, side, cost) {
   const ed = o => Math.hypot(o.x - x0, o.z - z0) - o.r - m.r;
   let v = 0;
   const dN = en.length ? Math.min(...en.map(ed)) : 30;
-  const Wm = m.gear.missile ? MISSILES[m.gear.missile] : null;
+  const Wm = m.gear.missile ? MISSILES[m.gear.missile] : null, task = skill('plan') && taskOf(m, side);
   if (!x.isHero(m) && !m.gear.missile && en.some(o => x.isCharge(o) && ed(o) <= .06)) v += 1.4;   // it disables the Demolition Charge by standing there
-  if (x.U(m).powers && !battleMage(m)) {
+  if (task && !(task.soft && x.U(m).powers && !battleMage(m))) v += taskValue(task, m, x0, z0) - (task.soft ? dN * .05 * W(side, 'advance') : 0);
+  else if (x.U(m).powers && !battleMage(m)) {
     // casters want enemies inside their spell ranges, but not inside charge reach
     const heroes = en.filter(e => x.isHero(e) || x.isMonster(e));
     const dH = heroes.length ? Math.min(...heroes.map(ed)) : dN;
@@ -336,9 +575,11 @@ function posValue(m, x0, z0, side, cost) {
   // enemy has already moved and can only come next turn, when we may well move first ourselves.
   // A stronger army fears them less.
   threats.sort((a, b) => b - a);
-  const first = x.G.phase === 'move' && x.G.priority === side;
-  if (first && att.length > 1) {
-    const gang = att.map(e => ({ e, hit: attacksOf(e, true, [m]) * pW(strengthOf(e), defOf(m)) })).sort((a, b) => b.hit - a.hit).slice(0, 3);
+  const first = x.G.phase === 'move' && x.G.priority === side, line = skill('line');
+  // friends shoulder to shoulder cover his flanks: fewer enemies can get at him at once
+  const wings = line ? fr.filter(o => !x.isCav(o) && (o.st.moved || o.st.act === 2 || x.engaged(o)) && Math.hypot(o.x - x0, o.z - z0) - o.r - m.r <= .8).length : 0;
+  if (first && att.length > 1 && wings < 2) {
+    const gang = att.map(e => ({ e, hit: attacksOf(e, true, [m]) * pW(strengthOf(e), defOf(m)) })).sort((a, b) => b.hit - a.hit).slice(0, wings ? 2 : 3);
     const dice = gang.reduce((s2, g) => s2 + attacksOf(g.e, true, [m]), 0), fT = Math.max(...gang.map(g => x.S(g.e).f));
     const pThem = duelWin(dice, fT, Math.round(myA + near * .7), myF), hits = gang.reduce((s2, g) => s2 + g.hit, 0);
     const loss = pThem * hits * (1 + .5 * (gang.length - 1)) * value(m, side) / Math.max(1, m.w);   // ganged models are often Trapped: double Strikes
@@ -369,7 +610,7 @@ function posValue(m, x0, z0, side, cost) {
   else if (m.uid === 'alfrid' && fr.some(o => x.isHero(o) && x.kwHas(o, 'Lake-town') && by(o, 6))) v += .3;
   if (x.isCav(m) && x.inDifficult(x0, z0)) v -= .8;   // cavalry keep out of woods, marsh, water and rubble
   v -= lightningRisk(m, x0, z0, side, dN);
-  v += objValue(m, x0, z0, side) + spoilsValue(m, x0, z0, side);
+  v += objValue(m, x0, z0, side) * (task ? .5 : skill('plan') ? W(side, 'goal') : 1) + spoilsValue(m, x0, z0, side);
   v += lorienValue(m, x0, z0, side);
   return v;
 }
@@ -395,6 +636,7 @@ function candidates(m, side) {
   if (nearest) targets.push([nearest.x, nearest.z]);
   if (en.length) targets.push(cen(en));
   targets.push(cen(fr)); targets.push([0, 0]);
+  { const t = skill('plan') && taskOf(m, side); if (t) { targets.unshift([t.o.x, t.o.z]); const d = Math.hypot(t.o.x - m.x, t.o.z - m.z); for (const k of [1.2, -1.2, 1.6, -1.6]) targets.push([m.x + Math.sin(Math.atan2(t.o.x - m.x, t.o.z - m.z) + k) * d, m.z + Math.cos(Math.atan2(t.o.x - m.x, t.o.z - m.z) + k) * d]); } }
   if (G.scen === 'reconnoitre') for (const dx of [0, 8, -8]) targets.push([Math.max(-x.HALF + 1, Math.min(x.HALF - 1, m.x + dx)), -x.edgeSg(side) * (x.HALF - m.r)]);
   for (const o of (G.obj || [])) if (!o.gone && (o.kind === 'obj' || o.side !== side)) targets.push([o.x, o.z]);
   if (G.props) for (const o of G.props) if (!o.gone && !o.carried && (o.owner !== side || m.uid === 'galadriel' || m.uid === 'celeborn')) for (let a = 0; a < 8; a++) { const px = o.x + Math.sin(a * Math.PI / 4) * (o.r + m.r + .05), pz = o.z + Math.cos(a * Math.PI / 4) * (o.r + m.r + .05); if (Math.hypot(px - m.x, pz - m.z) <= budget) out.push([px, pz, 'mirror']); }
@@ -405,7 +647,7 @@ function candidates(m, side) {
   for (const o of en) if (x.isCharge(o) && x.edge(m, o) <= budget) for (let a = 0; a < 8; a++) out.push([o.x + Math.sin(a * Math.PI / 4) * (o.r + m.r + .03), o.z + Math.cos(a * Math.PI / 4) * (o.r + m.r + .03)]);   // against it, to disable it
   const goal = spoilsTargets(side)[m.id];   // the nearest spots against the terrain he is to search
   if (goal != null) { const near = x.spoilsSpots(x.spoilsPieces()[goal], m.r).map(([a, b]) => [a, b, Math.hypot(a - m.x, b - m.z)]).sort((a, b) => a[2] - b[2]); if (near.length) targets.push([near[0][0], near[0][1]]); for (const [a, b, d] of near.slice(0, 10)) if (d <= budget) out.push([a, b, 'spoils']); }
-  const lv = LEVELS[brain.level] || LEVELS.veteran, dense = training ? .6 : lv.cands;
+  const lv = level(), dense = training ? .6 : lv.cands;
   const scales = dense >= 1 ? [1, .66, .33] : [1, .5];
   const offs = dense >= 1.3 ? [0, .45, -.45, .9, -.9] : dense >= 1 ? [0, .5, -.5] : [0, .6];
   for (const [tx, tz] of targets) {
@@ -415,6 +657,14 @@ function candidates(m, side) {
       const L = Math.min(budget * sc, d - .1);
       out.push([m.x + Math.sin(ang + o) * L, m.z + Math.cos(ang + o) * L]);
     }
+  }
+  if (lv.line && en.length) {
+    // just out of reach of the nearest enemy, so that he has to come to us; and shoulder to shoulder with friends who have taken their place
+    const reach = x.S(nearest).mv + .7, d = x.cdist(nearest, m), ang = Math.atan2(nearest.x - m.x, nearest.z - m.z), L = d - nearest.r - m.r - reach;
+    if (L > .5 && L < budget) for (const o of [0, .3, -.3, .6, -.6]) out.push([m.x + Math.sin(ang + o) * L, m.z + Math.cos(ang + o) * L]);
+    else if (L < -.5) for (const o of [0, .5, -.5]) { const b = Math.min(budget, -L + .1); out.push([m.x - Math.sin(ang + o) * b, m.z - Math.cos(ang + o) * b]); }
+    const placed = fr.filter(f => f !== m && !x.isCav(f) && (f.st.moved || x.engaged(f)) && x.edge(f, m) <= budget).sort((a, b) => x.cdist(a, nearest) - x.cdist(b, nearest)).slice(0, 4);
+    for (const f of placed) { const a = Math.atan2(nearest.x - f.x, nearest.z - f.z), R = f.r + m.r + .08; for (const k of [Math.PI / 2, -Math.PI / 2, 2, -2]) out.push([f.x + Math.sin(a + k) * R, f.z + Math.cos(a + k) * R]); }
   }
   if (x.flag(m, 'lifeGuard') || x.flag(m, 'foeSpear')) for (const f of fr) {   // spots that touch the King's Champion or an Iron Shield
     if (f === m || x.edge(f, m) > budget + 1 || !(x.flag(m, 'lifeGuard') ? f.uid === 'kings_champion' && f.wb === m.wb : x.flag(f, 'ironShield'))) continue;
@@ -436,7 +686,7 @@ function along(pts, frac) {
   return pts[pts.length - 1];
 }
 function bestMove(m, side) {
-  const x = E(); const stay = { x: m.x, z: m.z, v: posValue(m, m.x, m.z, side, 0) + noise(side) * .2, stay: 1 };
+  const x = E(); const stay = { x: m.x, z: m.z, v: posValue(m, m.x, m.z, side, 0) + noise(side) * .2, stay: 1 }; if (dawdles(m)) return stay;
   const budget = x.moveBudget(m);
   // cheap estimate first (straight line), then check routes only for the most promising spots
   // friends that have not moved yet this turn and stand close enough to be in the way
@@ -650,14 +900,14 @@ async function movePhase(side) {
   // then the most valuable charges, one by one
   for (let k = 0; k < 40; k++) {
     let pickM = null, pickC = null;
-    for (const m of x.alive(side)) {
-      if (x.canActivate(m, true) && G.cur !== m.id) continue;
-      if (m.st.moved || m.prone || m.st.aiTried || m.traitor || keepCrew(m)) continue;
+    const may = x.alive(side).filter(m => !((x.canActivate(m, true) && G.cur !== m.id) || m.st.moved || m.prone || m.st.aiTried || m.traitor || keepCrew(m)));
+    if (skill('combat')) { pickC = pickCharge(may, side, W(side, 'chargeMin')); pickM = pickC && pickC.m; }
+    else for (const m of may) {
       const c = bestCharge(m, side); if (c && c.v > W(side, 'chargeMin') && (!pickC || c.v > pickC.v)) { pickM = m; pickC = c; }
     }
     if (!pickM) break;
     pickM.st.aiTried = 1;
-    await x.doCharge(pickM, pickC.e, true); await followUp(pickM, side); await pause();
+    await x.doCharge(pickM, pickC.e, true, pickC.pref || undefined); await followUp(pickM, side); await pause();
     if (!pickM.st.act) pickM.st.act = 2;
   }
   for (const c of x.alive(side).filter(x.isCharge)) { await haulCharge(c, side); await pause(); }
@@ -882,7 +1132,7 @@ async function activate(m, side, allowCharge, mayWait) {
   // Berserk: Beorn the Bear charges whenever he can, the best charge he has
   if (allowCharge && !m.st.moved && x.berserkTarget(m)) { const c = bestCharge(m, side); await x.doCharge(m, c ? c.e : x.berserkTarget(m), true); x.finishActivation(m); return; }
   if (m.ablaze && !m.st.moved && !x.engaged(m)) { const c = allowCharge && bestCharge(m, side); if (!c || c.v < 1.5) { await x.smother(m, true); return; } }
-  if (allowCharge && !m.st.moved) { const c = bestCharge(m, side); if (c && c.v > W(side, 'chargeMin')) { await x.doCharge(m, c.e, true); await followUp(m, side); x.finishActivation(m); return; } }
+  if (allowCharge && !m.st.moved) { const c = bestCharge(m, side); if (c && c.v > W(side, 'chargeMin')) { await x.doCharge(m, c.e, true, c.pref || undefined); await followUp(m, side); x.finishActivation(m); return; } }
   if (!m.st.moved && await fireMove(m, side)) { x.finishActivation(m); return; }
   if (!m.st.moved) {
     const mv = bestMove(m, side);
@@ -1010,7 +1260,30 @@ function combatOptions(side, ours, theirs, f) {
   if (canShield && 2 * (aD - knives) > aD && pWin < W(side, 'shield') && bD >= aD + 2) out['shield_' + side] = true;
   return out;
 }
+/* Might in a Duel: what is won and what is saved by turning the Duel round, against what the Might points are worth */
+function duelMightWorth(side, D) {
+  const x = E(), foe = x.other(side), G = x.G, live = s => D.f[s].map(i => G.models[i]).filter(m => m.alive);
+  const ob = x.best(D, foe), target = ob + (x.topF(D, side) > x.topF(D, foe) ? 0 : 1); if (target > 6) return false;
+  const ours = live(side), theirs = live(foe); if (!ours.length || !theirs.length) return false;
+  const ch = m => !!m.st.charged, sup = s => D.f.sup[s].filter(i => G.models[i].alive).length, shut = s => !!(D.shielding && D.shielding[s]);
+  const trapped = (l) => new Set(l.filter(m => x.wouldBeTrapped(m, D.f) || m.prone).map(m => m.id));
+  const gain = shut(side) ? 0 : strikesWorth(ours, theirs, side, ch, trapped(theirs), sup(side)), loss = shut(foe) ? 0 : strikesWorth(theirs, ours, side, ch, trapped(ours), sup(foe));
+  let best = null;
+  for (const h of ours.concat(D.f.sup[side].map(i => G.models[i])).filter(m => m.alive && x.isHero(m) && x.might(m) > 0)) {
+    const own = D.dice[side].filter(d => d.mid === h.id && !d.seb); if (!own.length) continue;
+    const top = own.reduce((a, b) => a.v >= b.v ? a : b), need = target - top.v; if (need <= 0 || need > x.might(h)) continue;
+    // the last points are worth more: they decide the next Heroic Move or the next Duel
+    const left = x.might(h) - need, price = need * .8 * W(side, 'mightKeep') + (left < 1 ? .5 : 0);
+    const v = gain * W(side, 'charge') / 1.3 + loss * 1.1 - price * (h.w <= 1 && loss > 3 ? .5 : 1);
+    if (v > 0 && (!best || v > best.v)) best = { h, top, need, v };
+  }
+  if (!best) return false;
+  best.top.v += best.need; x.spendMight(best.h, best.need);
+  return true;
+}
 function duelMight(side, D) {
+  if (skill('rash') && Math.random() < .5) return false;
+  if (skill('might')) return duelMightWorth(side, D);
   const x = E(), foe = x.other(side);
   const ob = x.best(D, foe), fOurs = x.topF(D, side), fTheirs = x.topF(D, foe);
   const target = ob + (fOurs > fTheirs ? 0 : 1); if (target > 6) return false;
@@ -1029,13 +1302,59 @@ function duelMight(side, D) {
   return true;
 }
 
+/* ---------- Heroic Actions, weighed ---------- */
+/* what a Might point is worth to this Hero: the last one more than the first */
+const mightPrice = m => W(m.side, 'mightKeep') * .9 + (E().might(m) <= 1 ? .4 : 0);
+/* what a Heroic Action adds to the Combat this Hero is in, in the same measure as combatWorth: { h, v } or null */
+function fightHeroic(m, side, opts, f, taken) {
+  const x = E(), G = x.G, foe = x.other(side), live = s => f[s].map(i => G.models[i]).filter(o => o.alive), ours = live(side), theirs = live(foe); if (!ours.length || !theirs.length) return null;
+  const ch = o => !!o.st.charged, sup = f.sup[side].length, foeSup = f.sup[foe].length, trap = new Set(theirs.filter(t => x.wouldBeTrapped(t, f)).map(t => t.id)), ourTrap = new Set(ours.filter(t => x.wouldBeTrapped(t, f)).map(t => t.id));
+  const base = combatWorth(side, ours, theirs, { sup, foeSup, charged: ch, trap, ourTrap }), a = duelDice(ours, theirs, side, ch, sup), b = duelDice(theirs, ours, foe, ch, foeSup), fa = fightOf(ours, theirs), fb = fightOf(theirs, ours);
+  const k1 = W(side, 'charge') / 1.3, k2 = W(side, 'risk') / .9, worth = (p, g, l) => k1 * p * g - k2 * (1 - p) * l; let best = null;
+  const add = (h, v) => { if (opts.includes(h) && (!best || v > best.v)) best = { h, v }; };
+  if (!taken.has(f)) add('Heroic Strike', worth(duelWin(a, Math.max(fa, x.S(m).f + 2), b, fb + (theirs.some(t => x.isHero(t) && x.might(t) > 0) ? 1 : 0)), base.gain, base.loss) - base.v);
+  const S0 = strengthOf(m), n = attacksOf(m, ch(m), theirs), up = Math.max(...theirs.map(t => (slayP(t, n * pW(Math.min(10, S0 + 2), x.partD(t, 'rider'))) - slayP(t, n * pW(S0, x.partD(t, 'rider')))) * value(t, side)));
+  add('Heroic Strength', base.p * up);
+  add('Heroic Defence', (1 - base.p) * strikesWorth(theirs, [m], side, ch, ourTrap, foeSup) * .75);
+  // all enemies slain: he moves on and fights once more
+  const tough = theirs.reduce((s, t) => s + t.w + (t.F > 0 ? .8 : 0), 0), lam = ours.reduce((s, o) => s + attacksOf(o, ch(o), theirs) * Math.max(...theirs.map(t => pW(strengthOf(o), x.partD(t, 'rider')) * (trap.has(t.id) ? 2 : 1))), 0);
+  const all = base.p * slayP({ w: Math.round(tough), F: 0 }, lam);
+  if (all > .25) { let next = 0; for (const e of x.foesOf(side)) if (!theirs.includes(e) && !e.engine && e.on == null && x.edge(m, e) <= x.S(m).mv) next = Math.max(next, combatWorth(side, [m], [e], { charged: () => true, foeSup: spearsFor([e], foe, true) }).v); add('Heroic Combat', all * next); }
+  return best && Object.assign(best, { f });
+}
+/* what moving first is worth without Priority: the Charges that he and the friends within 6" can make now, and the ones they would suffer */
+function moveFirstWorth(m, side) {
+  const x = E(), g = x.alive(side).filter(o => (o === m || x.edge(o, m) <= 6) && !x.engaged(o) && !o.prone && !o.engine), en = x.foesOf(side); let v = 0;
+  for (const o of g) {
+    const bud = x.moveBudget(o), can = en.filter(e => !e.engine && e.on == null && x.edge(o, e) <= bud); let top = 0;
+    for (const e of can) top = Math.max(top, combatWorth(side, [o], [e], { charged: q => q === o, sup: spearsFor([o], side), foeSup: spearsFor([e], x.other(side)) }).v - combatWorth(side, [o], [e], { charged: q => q === e, foeSup: spearsFor([e], x.other(side)) }).v);
+    v += Math.min(2.5, top) * .3;
+  }
+  return v;
+}
+
 /* ---------- decisions ---------- */
 const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => bestMove(m, s), posValue: (m, x, z, s) => posValue(m, x, z, s, 0), objValue: (m, x, z, s) => objValue(m, x, z, s) },
   get brain() { return brain; },
   GENES, LEVELS,
-  setLevel(l) { if (LEVELS[l]) { brain.level = l; save(); } },
+  setLevel(l) { if (LEVELS[levelKey(l)]) { brain.level = levelKey(l); save(); } },
+  levelName: l => { const L = LEVELS[levelKey(l)]; return `${L.name} (${L.tag})`; },
   reset() { brain = fresh(); save(); },
   movePhase, shootPhase, combatOptions, duelMight,
+  /* with Priority the NPC picks the order of the Combats: first where the enemy has nowhere to go now, last where its own men have nowhere to go, because every
+     Combat that is over makes room */
+  nextFight(open, side) {
+    if (!skill('order')) return null;
+    const x = E(), G = x.G, foe = x.other(side), live = (f, s) => f[s].map(i => G.models[i]).filter(m => m.alive); let best = null;
+    for (const f of open) {
+      const ours = live(f, side), theirs = live(f, foe); if (!ours.length || !theirs.length) return null;
+      const trap = new Set(theirs.filter(t => x.wouldBeTrapped(t, f)).map(t => t.id)), ourTrap = new Set(ours.filter(t => x.wouldBeTrapped(t, f)).map(t => t.id)), ch = m => !!m.st.charged;
+      const o = { sup: f.sup[side].length, foeSup: f.sup[foe].length, charged: ch }, w = (t, u) => combatWorth(side, ours, theirs, Object.assign({}, o, { trap: t, ourTrap: u })).v, none = new Set();
+      const v = w(trap, none) - w(none, none) + (w(none, ourTrap) - w(none, none));
+      if (!best || v > best.v + 1e-9) best = { f, v };
+    }
+    return best && best.f;
+  },
   /* a Warband's arrival roll: the best result a free change gives; Might only when it brings on a Warband that has waited too long */
   arriveValue(side, wb, o) {
     const x = E(), cap = x.waitMen(side, wb).find(m => m.captain), M = cap ? x.might(cap) : 0;
@@ -1173,8 +1492,15 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     return cands.slice().sort((p, q) => mine ? score(q) - score(p) : score(p) - score(q))[0];
   },
   rend(w, losers) { const x = E(); const t = losers.filter(l => l.alive).sort((a, b) => x.S(a).s - x.S(b).s)[0]; if (!t) return false; return pW(x.S(w).s, x.S(t).s) > pW(x.S(w).s, x.partD(t, 'rider')) * 1.6; },
-  might(m, roll, need, label) {
+  /* add.tgt: whom a To Wound roll is against */
+  might(m, roll, need, label, add) {
+    if (skill('rash') && Math.random() < .5) return false;
     const x = E(), gap = need - roll, left = x.might(m) - gap, reserve = Math.round(W(m.side, 'mightKeep'));
+    if (skill('might')) {
+      const t = add && add.tgt != null ? x.G.models[add.tgt] : null, cost = gap * .9 * W(m.side, 'mightKeep') + (left < 1 ? .4 : 0);
+      if (/Wound/.test(label) && t && t.side !== m.side) return value(t, m.side) * (t.w <= 1 ? 1 : .45) * (t.F > 0 ? .5 : 1) > cost;
+      if (/Fate/.test(label)) return value(m, m.side) * (m.w <= 1 ? 1 : .35) > cost * .8;
+    }
     if (/Fate|Courage/.test(label)) return true;
     if (/Wound/.test(label)) return gap <= 1 && left >= reserve * .5;
     if (/Casting|Resist/.test(label)) return gap <= 1 && left >= 0;
@@ -1297,7 +1623,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   },
   lightningPoint,
   heroics(phase, side, list) {
-    const x = E(), G = x.G, dec = {};
+    const x = E(), G = x.G, dec = {}, wise = !!skill('might'), taken = new Set(); let first = null;
     for (const { m, opts: may } of list) {
       const opts = phase === 'move' && x.stoicStand(m) ? may.filter(h => h !== 'Heroic Move' && h !== 'Heroic March') : may;   // Stoic Defence: nobody Moves, so neither is any use
       let pick = null;
@@ -1308,6 +1634,13 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
         continue;
       }
       const score = (h, v) => { if (opts.includes(h) && (!pick || v > pick.v)) pick = { h, v }; };
+      if (wise && phase === 'fight') {
+        const f = G.fights.find(f => f[side].includes(m.id)), ct = x.challengeTargets(m), free = h => x.heroicCost(m, h) === 0;
+        const b = f && fightHeroic(m, side, opts, f, taken);
+        if (ct.length && opts.includes('Heroic Challenge') && x.might(m) >= 2 && ct.some(t => x.S(m).f + m.w > x.S(t).f + t.w) && !(b && b.v > 1.5)) { dec[m.id] = 'Heroic Challenge'; continue; }
+        if (b && b.v > (free(b.h) ? .1 : mightPrice(m))) { dec[m.id] = b.h; if (b.h === 'Heroic Strike') taken.add(f); }
+        continue;
+      }
       const en = x.foesOf(side), dN = en.length ? Math.min(...en.map(e => x.edge(m, e))) : 99;
       if (phase === 'move') {
         if (G.sides[side].broken) score('Heroic Resolve', 2);
@@ -1321,7 +1654,9 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
           const reach = near.filter(o => x.rallies(o) && !x.engaged(o) && (d => d > x.S(o).mv && d <= x.S(o).mv + 3)(Math.min(99, ...en.map(e => x.edge(o, e))))).length;
           if (!marching && x.might(m) >= 2 && (reach >= 2 || (near.length >= 4 && dN > x.S(m).mv * 2 + 2))) score('Heroic March', reach >= 2 ? 1.25 : 1.1);
         } else if (!m.gear.drum && dN > x.S(m).mv * 2 + 2 && (x.might(m) >= 2 || x.heroicCost(m, 'Heroic March') === 0)) score('Heroic March', 1.1);   // a Drummer beats his drum instead: it reaches further
-        if (G.priority !== side && dN <= x.moveBudget(m) + 1) { if (m.st.freeMove && opts.includes('Heroic Move')) { dec[m.id] = 'Heroic Move'; continue; } score('Heroic Move', 1.3); }
+        if (G.priority !== side && dN <= x.moveBudget(m) + 1) { if (m.st.freeMove && opts.includes('Heroic Move')) { dec[m.id] = 'Heroic Move'; continue; }
+          if (!wise) score('Heroic Move', 1.3);
+          else if (opts.includes('Heroic Move')) { const v = moveFirstWorth(m, side) - mightPrice(m); if (v > 0 && (!first || v > first.v)) first = { m, v }; } }
         if (x.U(m).powers && x.will(m) >= 1 && dN <= 14) score('Heroic Channelling', .9 * W(side, 'magic'));
       } else if (phase === 'shoot') {
         const shooters = x.alive(side).filter(o => o.gear.missile && x.edge(o, m) <= 6).length;
@@ -1351,6 +1686,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       const val = pick.v * W(side, 'heroicUse') - cost * (.35 + .25 * W(side, 'mightKeep')) - (after < 1 ? .25 : 0) + noise(side) * .2;
       if (val > .25) dec[m.id] = pick.h;
     }
+    if (first && !dec[first.m.id]) dec[first.m.id] = 'Heroic Move';   // one Hero is enough: his friends go With Him
     // a free Heroic Combat (Lurtz in his own army) is declared whenever nothing better was chosen
     for (const { m, opts } of list) if (phase === 'fight' && !dec[m.id] && opts.includes('Heroic Combat') && x.heroicCost(m, 'Heroic Combat') === 0 && !x.ereborFree(m, 'Heroic Combat')) dec[m.id] = 'Heroic Combat';
     // Balin's Last Stand: a free Heroic Defence too
@@ -1482,11 +1818,11 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     training = isTraining;
     if (isTraining) return;
     play = {};
-    const lv = LEVELS[brain.level] || LEVELS.veteran;
+    const lv = level();
     for (const s of ['good', 'evil']) if (ctrl[s] === 'ai') {
       const eps = Object.fromEntries(KEYS.map(k => [k, gauss()]));
       const scale = brain.sigma * .6 * lv.explore;
-      play[s] = { eps, scale, w: Object.fromEntries(KEYS.map(k => [k, clampW(k, brain.w[k] + eps[k] * scale * span(k))])) };
+      play[s] = { eps, scale, w: Object.fromEntries(KEYS.map(k => [k, clampW(k, temper(k) + eps[k] * scale * span(k))])) };
     }
   },
   /* the style of play the NPC chose for this battle goes along with a saved battle */
@@ -1539,6 +1875,6 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   }
 };
 let lastResult = null;
-AI._dbg = { chargeValue, bestCharge, bestMove, posValue, duelWin, pW, spellOptions, lightningPoint, lightningRisk, candidates };
+AI._dbg = { chargeValue, bestCharge, bestMove, posValue, duelWin, pW, spellOptions, lightningPoint, lightningRisk, candidates, plan, goals, value, combatWorth, trapsAt, noise };
 window.AI = AI;
 }

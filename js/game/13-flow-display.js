@@ -33,7 +33,7 @@ async function aiStep() {
     else if (G.phase === 'fight') {
       if (G.hcMove) { await AI.hcMove(G.hcMove.ids.slice()); if (G.hcMove) await endHcMove(); }
       else {
-        const next = G.fights.filter(f => !f.done).sort((a, b) => (b.hc ? 1 : 0) - (a.hc ? 1 : 0))[0];
+        const open = G.fights.filter(f => !f.done), hc = open.find(f => f.hc), next = hc || (open.length > 1 && AI.nextFight && AI.nextFight(open, G.priority)) || open[0];
         if (next) await openCombat(next); else await advance();
       }
     }
