@@ -703,6 +703,21 @@ async function resolveDuel() {
     groups.push({ label: `Frying Pan: ${nm(t)} (4+)`, side: win, dice: [r], ok, res: ok ? 'stunned' : 'no effect' });
     if (ok) { t.stunT = G.turn + 1; notes.push(`${nm(w)} stuns ${nm(t)} with his Frying Pan: it cannot Move next turn.`); log(`${nm(w)} stuns ${nm(t)} with his Frying Pan.`, win); }
   }
+  // Unstoppable and The Flames of Evil (the Dark Lord Sauron): instead of his Strikes
+  const lordly = [];
+  if (!D.shielding[win]) for (const w of winners) {
+    if (!flag(w, 'darkLord') || !w.alive || w.prone || w.fx.transfix || w.st.knocked || bpa[w.id] || panned.has(w.id)) continue;
+    const foes = sl.concat(f.sup[lose].map(i => G.models[i])).filter(l => l.alive), one = sl.filter(l => l.alive), friends = winners.concat(f.sup[win].map(i => G.models[i])).filter(o => o.alive && o !== w); if (!foes.length) continue;
+    let k = null;
+    if (isAI(win)) k = window.AI && AI.darkLord ? AI.darkLord(w, one, foes, friends, trapped) : null;
+    else {
+      const q = await ask(`<h3>${esc(nm(w))} wins</h3><p>He may make his ${S(w).a} Strikes, or use one of these instead.</p><p class="muted"><b>Unstoppable</b>: one Strength 8 hit on every other model in the Combat and on its supporters: ${foes.length} enem${foes.length === 1 ? 'y' : 'ies'}${friends.length ? ` and ${friends.length} friend${friends.length === 1 ? '' : 's'}` : ''}.</p><p class="muted"><b>The Flames of Evil</b>: one Strength 10 hit on one enemy; if it survives it is Set Ablaze and knocked Prone.</p>
+        <div class="btnrow col"><button class="seal" data-v="n">Make Strikes</button><button data-v="u">Unstoppable</button>${one.map(o => `<button class="who" data-mid="${o.id}" data-v="${o.id}">The Flames of Evil: ${esc(nm(o))}</button>`).join('')}</div>`, win);
+      k = q.v === 'n' ? null : q.v === 'u' ? { k: 'unstop' } : { k: 'flames', t: G.models[+q.v] };
+    }
+    if (!k) continue;
+    panned.add(w.id); lordly.push([w, k, foes.concat(friends)]);
+  }
   // Embedded Axe (Bifur): instead of his Strikes he may headbutt one enemy involved in the Combat
   const butts = [];
   if (!D.shielding[win]) for (const w of winners) {
@@ -808,6 +823,7 @@ async function resolveDuel() {
     groups.strikes = `${SIDE[win].naam} won the Duel. Now roll To Wound for ${hitters.map(w => nm(w).split(',')[0]).join(', ')}`; groups.strikers = hitters.length;
   }
   for (const [w, t] of butts) { if (!t.alive) continue; if (await pastBarrier(w, t)) await headbutt(w, t, groups, notes); }
+  for (const [w, k, all] of lordly) await lordOfBattle(w, k, all, groups, notes);
   for (const w of winners) {
     if (w.prone) { w.prone = 0; setProne(w); notes.push(`${nm(w)} stands up instead of striking.`); continue; }
     if (!w.alive || w.fx.transfix || (D.shielding[win] && dwc[w.id] == null) || w.st.knocked || panned.has(w.id)) continue;
@@ -1001,6 +1017,24 @@ async function doMomentum(w, groups, notes) {
     await woundRoll({ src: w, str: 9, tgt: o, groups, noMight: 1, label: `Unstoppable Momentum S9 → ${nm(o)}` });
     if (cav && o.alive && isCav(o)) await woundRoll({ src: w, str: 9, tgt: o, part: 'mount', groups, noMight: 1, label: `Unstoppable Momentum S9 → ${MOUNTS[o.mount.key].naam}` });
   }
+}
+/* Unstoppable (k: 'unstop') and The Flames of Evil (k: 'flames', t): what the Dark Lord Sauron does instead of his Strikes. These are hits, not Strikes */
+async function lordOfBattle(w, k, all, groups, notes) {
+  if (k.k === 'unstop') {
+    log(`Unstoppable: ${nm(w)} sweeps everyone aside.`, w.side); notes.push(`Unstoppable: a Strength 8 hit on ${all.length} model${all.length === 1 ? '' : 's'}.`);
+    for (const o of all) {
+      if (!o.alive) continue; const cav = isCav(o);
+      await woundRoll({ src: w, str: 8, tgt: o, groups, label: `Unstoppable S8 → ${nm(o)}` });
+      if (cav && o.alive && isCav(o)) await woundRoll({ src: w, str: 8, tgt: o, part: 'mount', groups, label: `Unstoppable S8 → ${MOUNTS[o.mount.key].naam}` });
+    }
+    return;
+  }
+  const t = k.t; if (!t || !t.alive) return;
+  log(`The Flames of Evil: ${nm(w)} engulfs ${nm(t)}.`, w.side); notes.push(`The Flames of Evil: a Strength 10 hit on ${nm(t)}.`);
+  await woundRoll({ src: w, str: 10, tgt: t, part: isCav(t) ? easier(10, t) : 'rider', groups, label: `The Flames of Evil S10 → ${nm(t)}` });
+  if (!t.alive) return;
+  if (flag(t, 'fireImmune')) groups.push({ label: `${nm(t)}: immune to fire`, side: t.side, dice: [] }); else t.ablaze = 1;
+  await knockOver(t, groups, w); G.ver++;
 }
 /* after the Strikes: Callous Leadership takes its toll, a Trapped Cave Drake lashes out, the Dweller in the Dark feeds */
 /* step a model straight away from one it touches, the least that breaks base contact (up to 1″); if nothing clear, it stays */

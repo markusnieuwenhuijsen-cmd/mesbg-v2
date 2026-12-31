@@ -236,6 +236,10 @@ const PRESETS = {
     { hero: 'gothmog', opts: ['sh'], f: [['morannon_orc', 'shsp', 8], ['morannon_orc', 'sh', 6], ['mordor_orc', 'sh', 3], ['mordor_troll', null, 1]] },
     { hero: 'enforcer', opts: [], f: [['mordor_orc', 'sh', 6], ['mordor_orc', 'sp', 4], ['mordor_orc', 'bow', 2]] }
   ],
+  // Barad-dûr: the Dark Lord himself at the head of a horde of Orcs
+  BD: [
+    { hero: 'dark_lord_sauron', opts: [], f: [['mordor_orc', 'sh', 9], ['mordor_orc', 'sp', 7]] }
+  ],
   // Legions of Mordor: a War Mûmak with eight Haradrim in its Howdah, Suladân and his spearmen, a Taskmaster to whip the Heroes on
   LOM: [
     { hero: 'war_mumak', opts: [], f: [['harad_warrior', 'bow', 4], ['harad_warrior', 'sp', 4]] },
@@ -441,8 +445,8 @@ const hName = uid => UNITS[uid].entry || UNITS[uid].name;
 const beastIn = w => UNITS[w.hero].warBeast || (w.opts.map(id => optOf(w.hero, id)).find(o => o && o.warBeast) || {}).warBeast;   // his entry, or an option of his (Bofur)
 const entryModels = w => { const u = UNITS[w.hero]; return (beastIn(w) ? 1 : 0) + (u.group ? u.group.length : 0) + (u.siege ? u.siege.crew.reduce((s, c) => s + c[1], 0) : 0); };
 /* followers a Hero may lead: none for a Siege Veteran, whose warband holds only the engine and its crew;
-   the others of a group take a place each */
-const maxFol = (uid, tier) => UNITS[uid].siege ? 0 : TIERS[tier].max - (UNITS[uid].group ? UNITS[uid].group.length : 0);
+   the others of a group take a place each; an army may name another maximum (folMax: Teeming with Orcs) or add to it (folPlus: Goblin-town) */
+const maxFol = (uid, tier, key) => UNITS[uid].siege ? 0 : ((ARMY[key] || {}).folMax || {})[uid] || TIERS[tier].max + (((ARMY[key] || {}).folPlus || {})[uid] || 0) - (UNITS[uid].group ? UNITS[uid].group.length : 0);
 const optOf = (uid, id) => UNITS[uid].opts.find(o => o.id === id);
 /* some options are only available in certain army lists (Tabletop Admiral: availableIn) */
 const heroPts = w => UNITS[w.hero].pts + w.opts.reduce((s, id) => s + (optOf(w.hero, id) || { pts: 0 }).pts, 0);
@@ -455,7 +459,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let pts = 0, models = 0, warriors = 0, bows = 0, throws = 0, cav = 0, eagles = 0;
   const seen = {};
   // lists whose General is fixed: Minas Morgul (the Witch-king), The Black Gate (a Mordor Troll Chieftain, a Hero of Valour)
-  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king', GD: 'girion', AOD: 'brand', DUN: 'thrydan', SL: 'bard', AOG: 'gothmog', CU: 'shagrat', MI: 'saruman', AUH: 'uruk_captain', ASL: 'muzgur' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
+  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king', GD: 'girion', AOD: 'brand', DUN: 'thrydan', SL: 'bard', AOG: 'gothmog', CU: 'shagrat', MI: 'saruman', AUH: 'uruk_captain', ASL: 'muzgur', BD: 'dark_lord_sauron', EAS: 'amdur', GT: 'goblin_king', WI: 'sharku' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
   wbs.forEach(w => {
     const u = UNITS[w.hero], tier = (A.genTier && w === fixedGen && A.genTier[w.hero]) || A.heroes[w.hero];
     pts += heroPts(w); models += 1 + entryModels(w);
@@ -469,7 +473,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     for (const id of w.opts) { const o = optOf(w.hero, id); if (o && o.notWith && wbs.some(x => o.notWith.includes(x.hero))) err.push(`${u.name.split(',')[0]} cannot take ${o.naam} if the army includes ${o.notWith.map(h => UNITS[h].name.split(',')[0]).join(' or ')}.`); }
     if (u.with && !wbs.some(x => x.hero === u.with)) err.push(`${hName(w.hero)} may only be taken together with ${hName(u.with)}.`);
     if (u.legacy && !R.legacy) err.push(`${hName(w.hero)} is a Legacy model; switch on Legacy models or remove ${u.siege || u.warBeast ? 'it' : 'him'}.`);
-    const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = maxFol(w.hero, tier);
+    const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = maxFol(w.hero, tier, key);
     if (u.howdahCrew && !u.outside && n > 12) err.push(`The Howdah of ${hName(w.hero)} holds at most 12 Haradrim Warriors.`);
     if (u.siege && n) err.push(`The warband of ${hName(w.hero)} holds only the engine and its crew.`);
     else if (n > max) err.push(`${u.name} (${TIERS[tier].naam}) may lead at most ${max} followers, now ${n}.`);
@@ -536,6 +540,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     const n = kw => folk(kw) + wbs.filter(w => UNITS[w.hero].kw.includes(kw)).length;
     if (n('Goblin') > n('Orc')) err.push(`Assault on Lothlórien may not include more Goblin models (${n('Goblin')}) than Orc models (${n('Orc')}).`);
   }
+  if (['BD', 'EAS', 'GT', 'WI'].includes(key) && !fixedGen) err.push(`${A.naam} must include ${UNITS[FIXED_GEN[key]].name}, who is always the General.`);
   if (key === 'GD' && !wbs.some(w => w.hero === 'girion')) err.push('Garrison of Dale must include Girion, Lord of Dale, who is always the General.');
   if (key === 'AUH' && !fixedGen) err.push('Assault Upon Helm’s Deep must include an Uruk-hai Captain, who is always the General.');
   if (key === 'ED') {
@@ -713,7 +718,7 @@ const openWb = { good: new Set(), evil: new Set() };
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 function wbHTML(side, w, i) {
   const key = R.lists[side], A = ARMY[key], u = UNITS[w.hero], tier = A.heroes[w.hero];
-  const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = maxFol(w.hero, tier);
+  const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = maxFol(w.hero, tier, key);
   const pts = heroPts(w) + w.f.reduce((s, f) => s + folPts(f), 0), models = 1 + (u.companion ? 1 : 0) + entryModels(w) + n, open = openWb[side].has(i);
   const options = u.opts.filter(o => optHere(o, key)).map(o => `<label><input type="checkbox" data-act="hopt" data-side="${side}" data-i="${i}" data-o="${o.id}" ${w.opts.includes(o.id) ? 'checked' : ''}> ${esc(o.naam)} (${o.pts})</label>`).join('');
   const units = A.warriors.filter(uid => unitLegal(key, w.hero, uid) && (R.legacy || !UNITS[uid].legacy));

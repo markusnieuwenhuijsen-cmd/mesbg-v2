@@ -226,6 +226,7 @@ function courageBonus(m, why) {
   if (alive(other(side)).some(o => o.hornBlown === G.turn && edge(o, m) <= 24)) bonus--;   // Horn of the Hammerhand (Erkenbrand)
   if (side === 'evil' && G.sides.evil.key === 'WH' && sarumanSees(m)) bonus++;
   if (armyOf(m) === 'GD' && kwHas(m, 'Dale') && alive(side).some(o => o.uid === 'girion' && o !== m && !hiddenM(o) && canSee(m, o))) bonus++;   // Girion's Last Stand (Garrison of Dale)
+  if (armyOf(m) === 'BD' && kwHas(m, 'Orc') && alive(side).some(o => o.uid === 'dark_lord_sauron' && !hiddenM(o))) bonus++;   // Victory is at hand (Barad-dûr)
   if (G.sides[side].key === 'RIV') bonus++; // Protection of Imladris
   if (why === 'terror' && flag(m, 'steely')) bonus += 2;   // Steely Nerve (Watchers of Kârna)
   if (why === 'terror' && flag(m, 'boldest')) bonus += 2;   // Boldest of the Bold (Cirion): +2 to a Courage Test to Charge a Terror model
@@ -499,6 +500,7 @@ async function wound(t, part, src, groups, opt = {}) {
   if (flag(t, 'oblivious') || angmar) { const n = angmar && t.uid === 'gundabad_berserker' ? 5 : 6; await rollGate(groups, t.side, flag(t, 'oblivious') ? 'Oblivious to Pain' : 'The Banner of Angmar', { text: nm(t), need: n }); const r = d6(), ok = r >= n; groups.push({ label: `${flag(t, 'oblivious') ? 'Oblivious to Pain' : 'The Banner of Angmar'} ${nm(t)}`, side: t.side, dice: [r], ok, res: ok ? 'ignored' : 'wounded' }); if (ok) return; }
   // Plenty of Orcs: the Great Beast's Commander losing his last Wound while riding it costs the Howdah a Wound instead
   if (flag(t, 'plentyOrcs') && t.on != null && t.w <= 1) { const b = G.models[t.on]; if (b && b.alive && b.howdah && b.howdah.w > 0) { log(`Plenty of Orcs: another Orc takes command; the Howdah of ${nm(b)} suffers the Wound.`, t.side); return wound(b, 'howdah', src, groups); } }
+  if (flag(t, 'lordRing') && (t.w <= 1 || opt.slay || opt.morgul) && await ringSustains(t, groups)) { t.lost += t.w - 1; t.w = 1; return; }
   t.w--; t.lost++;
   if (t.uid === 'saruman') for (const o of alive(t.side)) unmask(o, 'is betrayed by the Wound Saruman suffers');
   if (t.gob && t.w > 0) await marauderLoss(t);
@@ -528,6 +530,15 @@ async function wound(t, part, src, groups, opt = {}) {
     if (flag(t, 'survival')) await survivalInstinct(t, groups);
     if (flag(t, 'warBeast')) await stampedeTest(t, groups);
   }
+}
+/* The One Ring (the Dark Lord Sauron): each time he would lose his last Wound, on a 2+ he stays with 1 Wound left */
+async function ringSustains(t, groups) {
+  await rollGate(groups, t.side, 'The One Ring', { text: `${nm(t)} would lose his last Wound`, need: 2 });
+  let r = d6(); if (r < 2) r = await askMight(t, r, 2, 'The One Ring (Fate of Sauron)');
+  const ok = r >= 2;
+  groups.push({ label: `The One Ring: ${nm(t)} (2+)`, side: t.side, dice: [r], ok, res: ok ? 'he stays with 1 Wound' : 'the Ring is lost' });
+  if (ok) log(`The One Ring sustains ${nm(t)}: he stays in the battle with 1 Wound.`, t.side);
+  return ok;
 }
 /* Survival Instinct: every Wound that is not prevented calls for a Courage Test; a failure and it flees */
 async function survivalInstinct(t, groups) {

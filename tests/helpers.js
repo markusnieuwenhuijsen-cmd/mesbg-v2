@@ -93,4 +93,57 @@ async function seedNpc(page, seed) {
   await page.addInitScript({ content: src });
   await page.evaluate(src);
 }
-module.exports = { test, expect, openApp, startSmall, dice, diceLeft, put, SMALL, seedOf, seedNpc };
+/* an empty table without terrain, everyone far off it and from each other. In the page: g(uid, n) finds a model, at(uid, x, z, n) puts one down,
+   gap(a, b, d) stands a at d inches (edge to edge) from b, away() clears the table again */
+async function emptyTable(page, sides) {
+  await startSmall(page, { sides });
+  await page.evaluate(() => {
+    for (const k of ['WALLS', 'LOWWALLS', 'TREES', 'ROCKS', 'AREAS', 'LEDGES']) ENGINE[k].length = 0;
+    ENGINE.bucketAreas();
+    window.away = () => ENGINE.G.models.forEach((m, i) => { m.x = 200 + i * 30; m.z = 200; m.st = {}; m.fx = {}; m.prone = 0; m.paralysed = 0; m.ablaze = 0; m.alive = 1; m.slain = 0; m.w = m.wMax; }); away(); ENGINE.G.ver++;
+    window.g = (u, n = 0) => ENGINE.G.models.filter(m => m.uid === u)[n];
+    window.at = (u, x, z, n) => { const m = g(u, n); m.x = x; m.z = z; ENGINE.G.ver++; return m; };
+    window.gap = (a, b, d) => { a.x = b.x; a.z = b.z + a.r + b.r + d; ENGINE.G.ver++; };
+  });
+}
+/* what the builder shows of one army list, for the comparison with Tabletop Admiral: "points|tier|options", the profiles of the units named in fresh, and rules without a text */
+const listOf = (page, key, fresh) => page.evaluate(([key, fresh]) => {
+  const A = ARMY[key], here = o => (!o.onlyIn || o.onlyIn.includes(key)) && !(o.notIn || []).includes(key), all = [...new Set(Object.keys(A.heroes).concat(A.warriors))];
+  const show = k => { const u = UNITS[k]; return [u.pts, u.base, u.stats.join(), (u.mwf || []).join(), u.kw.join(), u.rules.join(), u.heroics.join()].join('|'); };
+  return { heroes: Object.fromEntries(Object.keys(A.heroes).map(k => [k, [UNITS[k].pts, A.heroes[k], UNITS[k].opts.filter(here).map(o => o.id + o.pts).join()].join('|')])),
+    warriors: Object.fromEntries(A.warriors.map(k => [k, [UNITS[k].pts, UNITS[k].opts.filter(here).map(o => o.id + o.pts).join()].join('|')])),
+    rules: A.regels.map(r => r[0]), fresh: Object.fromEntries(fresh.map(k => [k, show(k)])), open: LISTS.filter(l => OPEN_LISTS[l.id] === key).map(l => [l.name, l.side, l.book].join()),
+    untold: all.flatMap(k => (UNITS[k].rules || []).filter(x => !RULE_TEXT[x])) };
+}, [key, fresh]);
+/* one Combat with fixed Duel dice that the side `win` wins; every other dice is a `rest`. good and evil: [uid, n, angle] round the first model of the smaller side.
+   Returns the To Wound rolls that were made: [uid of the striker, uid of the target, Strength, bonus] */
+const fight = (page, o) => page.evaluate(async ({ good, evil, win, rest = 1, hp = 9, ai = 'none' }) => {
+  const G = ENGINE.G, x = ENGINE, keep = AI.combatOptions; AI.combatOptions = () => ({}); away();
+  for (const m of G.models) { m.M = 0; m.F = 0; }
+  const ready = m => { m.alive = 1; if (hp) m.w = m.wMax = hp; return m; }, solo = good.length <= evil.length ? good : evil, many = solo === good ? evil : good, c = ready(at(solo[0][0], 0, 0, solo[0][1]));
+  for (const [u, n, a = 0] of many) { const m = ready(g(u, n)), r = c.r + m.r + .01; m.x = Math.sin(a) * r; m.z = Math.cos(a) * r; }
+  const pre = window.beforeFight; if (pre) { window.beforeFight = null; pre(); }
+  G.phase = 'fight'; G.active = G.priority = 'evil'; G.fights = []; G.ver++; x.pairCombats(); const f = G.fights[0];
+  window.__wounds = []; G.ctrl.good = G.ctrl.evil = 'ai'; window.WT_TEST_DICE = Array(300).fill(rest);
+  const D0 = window.resolveDuel; window.resolveDuel = async (...a) => { for (const s of ['good', 'evil']) for (const d of G.duel.dice[s]) d.v = d.nat = s === win ? 6 : 1; return D0(...a); };
+  try { await x.openCombat(f); } finally { window.resolveDuel = D0; G.ctrl.good = G.ctrl.evil = 'human'; AI.combatOptions = keep; window.WT_TEST_DICE = []; busy = false; }
+  const out = __wounds.map(w => [w.src == null ? null : G.models[w.src].uid, G.models[w.tgt].uid, w.str, w.mod]); window.__wounds = null; return out;
+}, o);
+/* two NPC armies play a whole battle; returns 'over' and whether it lasted more than a turn */
+const npcBattle = (page, good, evil, scenario = 'to_the_death', map = 'forest') => page.evaluate(([good, evil, scenario, map]) => new Promise(res => {
+  const army = (side, a) => typeof a === 'string' ? { key: a, gen: WTB.check(side, { [side]: WTB.preset(a) }, { [side]: a }, 500).gen, warbands: WTB.preset(a) } : a;
+  startGame({ limit: 700, scenario, map, sides: { good: army('good', good), evil: army('evil', evil) }, ctrl: { good: 'ai', evil: 'ai' } }, { fast: true, training: true, onOver: () => res([ENGINE.G.phase, ENGINE.G.turn > 1]) });
+}), [good, evil, scenario, map]);
+/* the maps on which this Evil army finds no legal place for every model */
+async function deployBad(page, good, key, gen, lists) {
+  const bad = [];
+  for (const [name, warbands] of Object.entries(lists)) for (const map of ['classic', 'forest', 'ruins', 'pass', 'marsh']) {
+    const why = await page.evaluate(([map, good, evil]) => {
+      window.startGame({ limit: 500, scenario: 'to_the_death', map, sides: { good, evil }, ctrl: { good: 'human', evil: 'human' } }, { fast: true });
+      ENGINE.G.models.forEach(m => { m.undeployed = 0; }); return ENGINE.deployProblems('evil');
+    }, [map, good, { key, gen, warbands }]);
+    if (why) bad.push(`${name} ${map}: ${why}`);
+  }
+  return bad;
+}
+module.exports = { emptyTable, listOf, fight, npcBattle, deployBad, test, expect, openApp, startSmall, dice, diceLeft, put, SMALL, seedOf, seedNpc };

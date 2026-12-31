@@ -143,8 +143,10 @@ async function foresight(g, e) {
   }
   return out;
 }
+const darkLord = s => G.models.find(m => m.side === s && m.uid === 'dark_lord_sauron');
 function brokenNow(s) {
   if (isDM(s)) { const b = balrogOf(s); if (b) { if (!b.alive && !b.reserve) return true; if (b.w >= 6) return false; } }
+  if (G.sides[s].key === 'BD') { const l = darkLord(s); if (l) { if (!l.alive && !l.reserve) return true; if (l.w >= 3) return false; } }   // "The power of the Ring could not be undone" (Barad-dûr)
   if (frodoArmy(s) && frodoLives(s)) return false;   // You have my sword: never Broken while Frodo lives
   // "You do not know pain, you do not know fear" (breakAt in the ARMY entry): the army breaks at 66% instead of 50%
   return casualties(s) > G.sides[s].start * ((ARMY[G.sides[s].key] || {}).breakAt || .5);
@@ -156,6 +158,7 @@ const frodoAlive = s => !!(G && G.models && G.models.some(o => o.alive && o.uid 
 const frodoLives = s => G.models.some(o => (o.alive || o.reserve) && o.uid === 'frodo' && o.side === s);   // also while he is still to arrive, or has escaped
 function unbrokenWhy(s) {
   if (frodoArmy(s) && !G.sides[s].broken && frodoLives(s) && casualties(s) > G.sides[s].start * .5) return 'The Fellowship is not Broken while Frodo lives: "You have my sword".';
+  if (G.sides[s].key === 'BD' && !G.sides[s].broken && !brokenNow(s) && casualties(s) > G.sides[s].start * .5) return `Barad-dûr is not Broken although more than half its models are lost: Sauron still has ${(darkLord(s) || { w: 0 }).w} Wounds (3 or more).`;
   if (G.sides[s].broken || brokenNow(s) || !isDM(s)) return '';
   const b = balrogOf(s); if (!b || !b.alive || b.w < 6) return '';
   if (casualties(s) <= G.sides[s].start * .5) return '';

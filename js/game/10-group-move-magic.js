@@ -210,7 +210,7 @@ async function castMenu(m) {
   G.pick = { caster: m.id, key, rng, cv, nd, friend: !!P.friend };
   refresh();
 }
-const DAMAGE_POWERS = ['blackdart', 'blast', 'flameburst', 'collapse', 'banish'];   // aimed at one model and able to Wound it
+const DAMAGE_POWERS = ['blackdart', 'blast', 'flameburst', 'collapse', 'banish', 'chill'];   // aimed at one model and able to Wound it
 /* Protection of the Valar: the enemies of the protected model cannot choose it as the target of a power or a special rule */
 const warded = (t, side) => t.side !== side && G.powers.some(p => p.key === 'protection' && p.target === t.id);
 function canTarget(c, key, t) {
@@ -397,7 +397,8 @@ async function applyPower(m, key, t, groups) {
       // a Hero on a Chariot: the power takes hold of the driver, but the Chariot itself is not moved
       if (flag(t, 'chariot')) { t.st.compelled = 1; log(`${nm(t)} cannot steer the Chariot this turn.`, m.side); break; }
       G.compel = { caster: m.id, target: t.id }; if (!isAI(m.side)) flash(`Click where ${nm(t)} must go (max ${fmt(Math.ceil(S(t).mv / 2))}).`); break;
-    case 'banish': { const part = await riderOrMount(m, t, P.naam, () => 'rider'); log(`${nm(t)}${part === 'mount' ? '’s ' + MOUNTS[t.mount.key].naam : ''} is struck by the power of Banishment.`, m.side); await wound(t, part, m, groups); break; }
+    case 'banish': { const part = await riderOrMount(m, t, P.naam, () => 'rider'); log(`${nm(t)}${part === 'mount' ? '’s ' + MOUNTS[t.mount.key].naam : ''} is struck by the power of Banishment.`, m.side); await wound(t, part, m, groups, { by: 'magic' }); break; }
+    case 'chill': { const part = await riderOrMount(m, t, P.naam, () => 'rider'); log(`A deadly cold strikes ${nm(t)}${part === 'mount' ? '’s ' + MOUNTS[t.mount.key].naam : ''}.`, m.side); await wound(t, part, m, groups, { by: 'magic' }); break; }
     case 'drain': {
       // a Cavalry model tests with the rider's Courage, so a drained Mount only matters once it is on its own
       const part = await riderOrMount(m, t, P.naam, () => 'rider');
