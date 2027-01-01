@@ -425,3 +425,13 @@ test('NPC against NPC with a Chariot, a Ballista and a Captain on a Chariot: the
   expect(over.good).toBeGreaterThanOrEqual(0);
   expect(errors).toEqual([]);
 });
+
+test('The Old Twirly Whirlies: the line also guards models within 3" of it, when the shot itself does not cross it', async ({ app }) => {
+  const r = await app.page.evaluate(() => {
+    startGame({ limit: 500, scenario: 'to_the_death', map: 'classic', sides: { good: { key: 'MOTW', gen: 'Captain of Minas Tirith', warbands: [{ hero: 'cap_mt', opts: [], f: [{ uid: 'w_mt', opt: 'bow', n: 1 }] }] }, evil: { key: 'WH', gen: 'Isengard Orc Captain', warbands: [{ hero: 'orc_cap', opts: [], f: [{ uid: 'orc_w', opt: '', n: 1 }] }] } }, ctrl: { good: 'human', evil: 'human' } }, { fast: true });
+    const G = ENGINE.G, m = G.models.find(o => o.uid === 'w_mt'), e = G.models.find(o => o.uid === 'orc_w'); m.x = 15; m.z = 0;
+    G.twirl = [{ turn: G.turn, x1: 0, z1: -10, x2: 0, z2: 10 }]; return [2.9, 3.1, -2].map(d => { e.x = d < 0 ? d : d + e.r; e.z = 0; return ENGINE.twirlCross(m, e); });
+  });
+  expect(r).toEqual([true, false, true]);
+  expect(app.errors).toEqual([]);
+});

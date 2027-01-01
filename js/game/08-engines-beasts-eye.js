@@ -90,10 +90,10 @@ function rapidShots(e, groups) {
 /* The Old Twirly Whirlies (Iron Hills Ballista): until the end of the turn a line runs from the Ballista to the model it hit (G.twirl). A shot of Strength 6 or
    lower may not cross it or aim at a model within 3" of it; one of Strength 7 or higher that hits is cancelled on a 5+ (twirlRoll) */
 const twirls = () => (G.twirl || []).filter(t => t.turn === G.turn);
-function segDist(px, pz, a) { const dx = a.x2 - a.x1, dz = a.z2 - a.z1, k = Math.max(0, Math.min(1, ((px - a.x1) * dx + (pz - a.z1) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(px - a.x1 - dx * k, pz - a.z1 - dz * k); }
+function twirlDist(px, pz, a) { const dx = a.x2 - a.x1, dz = a.z2 - a.z1, k = Math.max(0, Math.min(1, ((px - a.x1) * dx + (pz - a.z1) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(px - a.x1 - dx * k, pz - a.z1 - dz * k); }
 function twirlCross(m, e) {
   const side = (ax, az, bx, bz, px, pz) => (bx - ax) * (pz - az) - (bz - az) * (px - ax);
-  return twirls().some(t => segDist(e.x, e.z, t) - e.r <= 3 + 1e-6 ||
+  return twirls().some(t => twirlDist(e.x, e.z, t) - e.r <= 3 + 1e-6 ||
     (side(t.x1, t.z1, t.x2, t.z2, m.x, m.z) * side(t.x1, t.z1, t.x2, t.z2, e.x, e.z) <= 0 && side(m.x, m.z, e.x, e.z, t.x1, t.z1) * side(m.x, m.z, e.x, e.z, t.x2, t.z2) <= 0));
 }
 async function twirlRoll(m, e, groups) {
