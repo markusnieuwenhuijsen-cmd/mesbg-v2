@@ -252,6 +252,8 @@ function courageBonus(m, why) {
     || eyeNear(m);   // The Great Eye (Army of the Great Eye)
   if ((flag(m, 'caveDweller') || kwHas(m, 'Orc') || kwHas(m, 'Goblin')) && byDwarfMirror(m, other(side))) bonus--;   // Dwarven Mirrors (Khazad-dûm)
   if (gundabadHorn(other(side))) bonus -= 2;   // The Horn of Gorgoroth: -2, not cumulative with the penalties of 1 above
+  // Terror in the Night (The Black Riders): in range of the Harbinger of Evil of more than one Ringwraith it is -2 instead of -1
+  else if (!flag(m, 'harbinger') && G.sides[other(side)] && G.sides[other(side)].key === 'BR' && alive(other(side)).filter(h => kwHas(h, 'Ringwraith') && flag(h, 'harbinger') && edge(h, m) <= flag(h, 'harbinger')).length > 1) bonus -= 2;
   else if (pen) bonus--;
   return bonus;
 }
@@ -334,6 +336,7 @@ async function woundRoll(o) {
   // Piercing Talons (War Bat): +1 To Wound when making Strikes in a turn in which it Charges
   if (o.strike && o.src && flag(o.src, 'piercingTalons') && o.src.st.charged) o.mod = (o.mod || 0) + 1;
   if (o.strike && o.src && o.src.side !== o.tgt.side && !o.extra && elvesOfMirkwood(o.src)) o.mod = (o.mod || 0) + 1;   // The Elves of Mirkwood (Halls of Thranduil)
+  if (o.strike && o.src && !o.extra) o.mod = (o.mod || 0) + hillMod(o.src, o.tgt);   // Barbarous Killers, The Promise of Wealth (the Hill Tribes)
   if (o.shot || o.night) o.mod = (o.mod || 0) + nightMod(o.tgt, o.part || 'rider');   // Fighting at Night: any shot, whoever shoots and whoever is hit (night: that of a Siege Engine or a Dragon's breath, which the rules for shot do not touch)
   if (window.__wounds) window.__wounds.push({ src: o.src ? o.src.id : null, str: o.str, tgt: o.tgt ? o.tgt.id : null, mod: o.mod || 0 });   // read-only test hook
   const { tgt } = o; const part = o.part || 'rider';
@@ -356,6 +359,10 @@ async function woundRoll(o) {
   if ((o.strike || o.shot) && o.src && o.src.side !== tgt.side && stubborn(o.src)) o.failReroll = true;   // Stubborn to a Fault (Army of Lake-town)
   if (o.strike && o.src && o.src.side !== tgt.side && stoic(o.src.side)) o.failReroll = true;   // Stoic Defence (Army of Dale)
   if (o.strike && o.src && o.src.st.outnum && flag(o.src, 'bladelord')) { if (isCav(o.src)) o.natReroll = true; else o.failReroll = true; }   // Bladelord (Thranduil)
+  if (o.strike && o.src) {   // the Hill Tribes (04, 02)
+    if (o.src.st.called) o.failReroll = true;   // Call ‘the Beast’
+    if (o.src.side !== tgt.side && ((flag(o.src, 'usurperKing') && isHero(tgt)) || targgNear(o.src))) o.natReroll = true;   // The Usurper King (Wulf), Dunlending Commander (Targg)
+  }
   if (o.strike && o.src && o.src.st.fury) o.failReroll = true;   // Dwarven Fury (young Dwalin)
   if (o.strike && o.src && flag(o.src, 'recklessCharge') && o.src.st.charged) o.failReroll = true;   // Reckless Charge (Théodred)
   // I shall kill you if you touch him (Éowyn): re-roll 1s near Théoden, and every failed roll against the model that slew him
@@ -535,6 +542,8 @@ async function wound(t, part, src, groups, opt = {}) {
   if (flag(t, 'plentyOrcs') && t.on != null && t.w <= 1) { const b = G.models[t.on]; if (b && b.alive && b.howdah && b.howdah.w > 0) { log(`Plenty of Orcs: another Orc takes command; the Howdah of ${nm(b)} suffers the Wound.`, t.side); return wound(b, 'howdah', src, groups); } }
   // “Abominations, mutations, deviations” (the Goblin King): a Wound is ignored on a natural 6
   if (singing(t, 'mutate')) { await rollGate(groups, t.side, '“Abominations, mutations, deviations”', { text: nm(t), need: 6 }); const r = d6(); groups.push({ label: `“Abominations”: ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'ignored' : 'wounded' }); if (r === 6) { log(`The song of the Goblin King: ${nm(t)} ignores the Wound.`, t.side); return; } }
+  // Whipped into a frenzy (Usurpers of Edoras): a Wound on a Hill Tribesman or Hill Tribes Chieftain is ignored on a natural 6
+  if (armyOf(t) === 'UE' && ['hill_tribesman', 'hill_chieftain'].includes(t.uid)) { await rollGate(groups, t.side, 'Whipped into a frenzy', { text: nm(t), need: 6 }); const r = d6(); groups.push({ label: `Whipped into a frenzy: ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'ignored' : 'wounded' }); if (r === 6) { log(`Whipped into a frenzy: ${nm(t)} ignores the Wound.`, t.side); return; } }
   // Blubbery Mass (the Goblin King): prevented on a 3+, 4+ against an Elven missile weapon; Magical Powers and Elven weapons in combat ignore it
   if (flag(t, 'blubber') && opt.by !== 'magic' && opt.by !== 'elven') { const n = opt.by === 'elfshot' ? 4 : 3; await rollGate(groups, t.side, 'Blubbery Mass', { text: nm(t), need: n }); const r = d6(), ok = r >= n; groups.push({ label: `Blubbery Mass ${nm(t)} (${n}+)`, side: t.side, dice: [r], ok, res: ok ? 'prevented' : 'wounded' }); if (ok) { log(`Blubbery Mass: the Wound does not harm ${nm(t)}.`, t.side); return; } }
   if (flag(t, 'lordRing') && (t.w <= 1 || opt.slay || opt.morgul) && await ringSustains(t, groups)) { t.lost += t.w - 1; hurt(t, t.w - 1); t.w = 1; return; }
@@ -560,6 +569,7 @@ async function wound(t, part, src, groups, opt = {}) {
     if (src) t.slayer = src.id;   // Unbreakable Bond: the model that slew him is noted
     if (src && (src.uid === 'bolg' || flag(src, 'torturer')) && src.side !== t.side && G.phase === 'fight') src.deathN = (src.deathN || 0) + 1;   // The Bringer of Death: Bolg counts the enemies he kills in Combat, and so does the Keeper of the Dungeons (Torturer)
     takePrisoner(src, t);
+    await scavenge(src, t, groups);   // Loot the Bodies, Tasty Fingers
     if (src && flag(src, 'precious') && t.gear.ring && G.phase === 'fight') { src.gear.ring = 1; log(`The Precious: ${nm(src)} has the One Ring again.`, src.side); }
     kill(t);
     if (t.mount && t.mount.alive && MOUNTS[t.mount.key].unit) await mountLoosesRider(t, groups);   // the rider is slain: his Great Eagle may stay and fight
@@ -673,6 +683,8 @@ function kill(m, how) {
   m.alive = 0; G.ver++;
   // The Price of Grief (Éomer): if Théoden or Éowyn is removed as a casualty, a friendly Éomer in the army re-rolls failed To Wound rolls in Strikes for the rest of the game
   if (m.uid === 'theoden' || m.uid === 'eowyn') G.models.forEach(o => { if (o.alive && o.side === m.side && o.uid === 'eomer') o.priceGrief = 1; });
+  // Claim the Throne (Freca): the enemy General falls within 6" of him
+  if (m.general) for (const o of alive(other(m.side))) if (flag(o, 'claimThrone') && !o.throne && !hiddenM(o) && edge(o, m) <= 6 + 1e-6) { o.throne = 1; log(`Claim the Throne: friendly Dunland models treat ${nm(o)} as a banner (6″) from now on.`, o.side); }
   if (!/flees/.test(how || '')) { m.slain = 1; if (flag(m, 'unholy')) leaveMarker(m); }
   if (isHero(m)) for (const o of alive(other(m.side))) if (flag(o, 'moneybags') && edge(o, m) <= 3 + 1e-6) saveTheGold(o, `${nm(m)} is gone`);
   if (sel === m.id) sel = null;

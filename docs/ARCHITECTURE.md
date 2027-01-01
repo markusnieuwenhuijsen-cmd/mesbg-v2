@@ -45,10 +45,12 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-easterlings.js` | Adds The Easterlings (`EAS`) with the Dragon Cult Acolyte (`dragon_acolyte`) and the War Drake (`war_drake`). |
 | `js/data-azogs-hunters.js` | Adds Azog's Hunters (`AH`): the White Warg (a Mount and `white_warg`), Yazneg, Narzug, Fimbul and the Hunter Orcs (`hunter_orc_*`). |
 | `js/data-goblin-town.js` | Adds Goblin-town (`GT`): the Goblin King, Grinnah, the Goblin Scribe, Gollum and the Goblins of Goblin-town (`goblin_captain`, `goblin_warrior`; the Goblins of Moria are other units). |
+| `js/data-nazgul.js` | Adds The Black Riders (`BR`) and Wraiths on Wings (`WOW`): only lists. The Witch-king is in `js/data-barad-dur.js`, the Ringwraiths are in `js/data-mordor.js`. |
 | `js/data-wolves-of-isengard.js` | Adds the Wolves of Isengard (`WI`) with Sharkû. Warg Scouts, who move before the first turn, are in `js/game/04b-arrivals.js`. |
 | `js/data-three-trolls.js` | Adds The Three Trolls (`TT`): Bill, Bert and Tom, and the twelve upgrades of A Troll's Hoard (options on Bill that count for all three). |
 | `js/data-wolf-pack-of-angmar.js` | Adds the Wolf Pack of Angmar (`WPA`) with the Wild Warg and the Werewolf. |
 | `js/data-dol-guldur.js` | Adds Pits of Dol Guldur (`PDG`) and Rise of the Necromancer (`RN`): Thráin the Broken, the Keeper of the Dungeons, the Castellan, the Necromancer and the Nazgûl of Dol Guldur (`dg_*`). |
+| `js/data-hill-tribes.js` | Adds Usurpers of Edoras (`UE`) and Besiegers of the Hornburg (`BH`): Freca, Wulf, General Targg, Lord Thorne, Shank & Wrot with their Snow Troll, the Hill Tribes (`hill_*`) and the Rohirrim Traitor. Their rules are mostly at the end of `js/game/04-army-specials.js`. |
 | `js/data-cirith-ungol.js` | Adds Cirith Ungol (`CU`): only a list. Its units are in `js/data-mordor.js`. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/data-serpent-horde.js` | Adds The Serpent Horde (`SH`) with the Serpent Guard (`serpent_guard`) and the Serpent Rider (`serpent_rider`). |
@@ -69,6 +71,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/figs/evil-hordes.js` | The sculpted files of Barad-dûr, The Easterlings, Azog's Hunters, Goblin-town and the Wolves of Isengard (`models/evil-hordes/`). |
 | `js/figs/trolls-and-wolves.js` | The sculpted files of The Three Trolls, their Campfire and the Werewolf (`models/trolls-and-wolves/`). |
 | `js/figs/dol-guldur.js` | The sculpted files of both Dol Guldur lists (`models/dol-guldur/`). |
+| `js/figs/hill-tribes.js` | The sculpted files of Usurpers of Edoras and Besiegers of the Hornburg (`models/hill-tribes/`). |
 | `js/figs/lothlorien.js`, `js/figs/rivendell.js` | Declare which sculpted files belong to the Lothlórien/Galadhrim and Rivendell/Lindon units (`SETS`, `BLUE_SETS`). |
 | `js/models-mordor.js`, `js/models-eye.js`, `js/models-harad.js` | Figure builders for the Mordor, Great Eye and Harad units. They share helpers through `window.MORDOR3D`. |
 | `js/game/01-…` to `16-…` | The rules engine and the table, in twenty parts that share their names (see below). |

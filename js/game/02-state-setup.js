@@ -114,6 +114,7 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'agility' && trollHas(m, 'cunning') && !m.prone ? 1   // Troll Cunning: never Trapped while he stands
   : f === 'terror' && U(m).flags.dragonFire && m.st && m.st.dragonFire ? 1   // Do not talk to me of Dragon fire (Thranduil)
   : f === 'terror' && U(m).flags.fearsomeCharge && m.st && m.st.charged ? 1   // Fearsome Charge (Dáin)
+  : f === 'fearless' && m.st && m.st.called ? 1   // Call ‘the Beast’ (the Snow Troll of Shank and Wrot)
   : f === 'fearless' && m.st && m.st.counsel === 4 ? 1   // Dubious Counsel (Alfrid)
   : f === 'burly' && m.gear.burly ? 1   // Hearthguard (Khazad-dûm)
   : f === 'fearless' && m.uid === 'dwarf_king' && factionOf(m) === 'Iron Hills' ? 1   // Dwarven Lords
@@ -246,6 +247,8 @@ function S(m) {
   if (m.fx.essence) { if (m.fx.essence === 'f') f += 1; if (m.fx.essence === 's') s += 1; if (m.fx.essence === 'a') a += 1; }   // Essence Leech
   if (u.flags.savageHunters && m.st && m.st.charged) a += 1;   // Savage Hunters (Azog's Hunters)
   if (u.flags.huntMaster && isCav(m) && m.st && m.st.charged) f += 1;   // Hunt Master (Fimbul)
+  if (u.flags.hornedCharge && m.st && m.st.charged) { a += 1; f += 1; }   // Horned Charge (Snow Troll)
+  f += hillFight(m);   // Dunlending Heritage (Freca), Edoras Shall Fall (Lord Thorne)
   if (u.flags.packFury && isCav(m) && m.st && m.st.charged) { f = Math.max(f, 5); a = Math.max(a, 3); }   // Fury of the Pack (Sharkû)
   if (m.st && m.st.charged && trollHas(m, 'momentum')) a = Math.max(a, 4);   // Rumbling Momentum (The Three Trolls)
   if (howling(m.side)) f = Math.min(10, f + 1);   // Howl of the Wolf Pack

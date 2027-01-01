@@ -2,6 +2,7 @@
 // Saruman's once-per-game Conjure Lightning. Official profiles and points are never changed here.
 const { test, expect, startSmall, put } = require('./helpers');
 
+// Wraiths on Wings cannot come closer to 500: two models with every option cost 425 points, and the cheapest three cost 510 (two Ringwraiths and the Witch-king, each 120 + 50).
 // Desolator of the North is Smaug alone, 700 points: it can only be played at 700 points or more.
 test('every sample army is a legal list of 500 points or less (Smaug: 700)', async ({ app }) => {
   const res = await app.page.evaluate(() => Object.keys(WTB.PRESETS).map(key => {
@@ -12,7 +13,8 @@ test('every sample army is a legal list of 500 points or less (Smaug: 700)', asy
   for (const r of res) {
     expect(r.err, r.key).toEqual([]);
     expect(r.pts, r.key).toBeLessThanOrEqual(r.lim);
-    expect(r.pts, r.key).toBeGreaterThanOrEqual(r.lim - 20);
+    if (r.key === 'WOW') expect(r.pts, r.key).toBe(425);
+    else expect(r.pts, r.key).toBeGreaterThanOrEqual(r.lim - 20);
   }
 });
 

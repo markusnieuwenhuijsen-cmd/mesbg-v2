@@ -235,6 +235,14 @@ function handMark(sc = 1, col = 0xefe9dc) {
   g.add(part(G3.box(.012, .04, .012), m, -.042, .012, 0, 0, 0, .7));
   return g;
 }
+// the Hill Tribes: a torn dark hide with a horned skull in bone white (they fight long before the White Hand)
+BANNERS.hillTribes = (x, w, h) => {
+  x.fillStyle = '#4a3424'; x.fillRect(0, 0, w, h); x.fillStyle = '#3a281b'; for (let i = 0; i < 9; i++) x.fillRect((i * 37) % w, (i * 53) % h, 22, 9);
+  x.strokeStyle = '#d8ccb0'; x.lineWidth = 9; x.lineCap = 'round';
+  for (const s of [-1, 1]) { x.beginPath(); x.moveTo(w / 2 + s * 16, h * .4); x.quadraticCurveTo(w / 2 + s * 52, h * .4, w / 2 + s * 46, h * .2); x.stroke(); }
+  x.fillStyle = '#d8ccb0'; x.beginPath(); x.moveTo(w / 2 - 22, h * .36); x.lineTo(w / 2 + 22, h * .36); x.lineTo(w / 2 + 11, h * .68); x.lineTo(w / 2 - 11, h * .68); x.fill();
+  x.fillStyle = '#1c130c'; for (const s of [-1, 1]) { x.beginPath(); x.ellipse(w / 2 + s * 10, h * .45, 5, 7, 0, 0, 7); x.fill(); }
+};
 const BTEX = {};
 function bannerTex(kind) {
   if (BTEX[kind]) return BTEX[kind];
