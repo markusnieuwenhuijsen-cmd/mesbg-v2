@@ -90,6 +90,8 @@ const ARMY_LOOK = {
   LOM: { c: '#a8503a', e: 'axe', g: 'Mordor' },
   CU: { c: '#8a8f5a', e: 'spider', g: 'Mordor' },
   BD: { c: '#d0622c', e: 'eye', g: 'Mordor' },
+  BR: { c: '#6f7f9a', e: 'horse', g: 'Mordor' },
+  WOW: { c: '#8d7aa8', e: 'wing', g: 'Mordor' },
   AOG: { c: '#9a5b4a', e: 'swords', g: 'Mordor' },
   EAS: { c: '#b0892f', e: 'serpent', g: 'Harad and Umbar' },
   HAR: { c: '#c79a3c', e: 'tusks', g: 'Harad and Umbar' },

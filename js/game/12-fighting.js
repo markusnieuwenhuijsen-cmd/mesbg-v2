@@ -42,7 +42,7 @@ async function startFightPhase() {
     if (h === 'Heroic Defence') m.fx.hdefence = 1;
     if (h === 'Heroic Combat') { const fm = m.on != null && G.models[m.on] ? G.models[m.on] : m; /* a rider fights through his War Beast */ const f = G.fights.find(f => !f.done && (f.good.includes(fm.id) || f.evil.includes(fm.id))); if (f) f.hc = (f.hc || []).concat(m.id); }
   }
-  for (const id of Object.keys(dec)) if (dec[id] === 'Heroic Combat' && G.models[id].st.bond != null) { const f = G.fights.find(f => !f.done && f.hc && f.hc.includes(+id)); if (f) joinAfter(f, G.models[id], G.models[id].st.bond, G.models[id].st.bondRule); }
+  for (const id of Object.keys(dec)) if (dec[id] === 'Heroic Combat' && G.models[id].st.bond != null) { const f = G.fights.find(f => !f.done && f.hc && f.hc.includes(+id)); if (f) { joinAfter(f, G.models[id], G.models[id].st.bond, G.models[id].st.bondRule); if (G.models[id].st.hunt) f.hunt = 1; } }
   for (const id of Object.keys(dec)) if (dec[id] === 'Heroic Combat') { const m = G.models[id], t = kingsProtector(m), f = t && G.fights.find(f => !f.done && f.hc && f.hc.includes(+id)); if (f) joinAfter(f, m, t.id, 'The King’s Protector'); }
   await letHimGoDeclare(dec);
   for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Challenge') await issueChallenge(G.models[id]);
@@ -245,6 +245,7 @@ function openCombat(f) {
     if (questionOpen()) { flash(ANSWER_FIRST); return done(); }
     const hcLeft = G.fights.filter(x => !x.done && x.hc && x.hc.length);
     if (hcLeft.length && !(f.hc && f.hc.length)) { flash(`Resolve the Heroic Combat fight${hcLeft.length > 1 ? 's' : ''} first (the red marker${hcLeft.length > 1 ? 's' : ''} with !).`); return done(); }
+    if (!f.hunt && hcLeft.some(x => x.hunt)) { flash('Hunt the Ringbearer: that Heroic Combat is fought before every other.'); return done(); }
     if (!(f.hc && f.hc.length) && await demolitions()) { afterAction(); return done(); }   // the Combats have been paired anew: choose one of them
     // Heroic Strike (Rules Manual, Heroic Strike section): the D3 is rolled at the start of the first Combat the Hero is involved in this Fight Phase
     { const F = fightMembers(f); for (const m of F.good.concat(F.evil)) if (m.fx.hstrikeDue) { await rollGate(null, m.side, 'Heroic Strike', { text: `${nm(m)} adds a D3 to his Fight` }); const r = d3(); m.fx.hstrikeDue = 0; m.fx.hstrike = r; log(`${nm(m)}: Heroic Strike +${r} Fight.`, m.side); } }
@@ -1004,6 +1005,10 @@ async function resolveDuel() {
   if (hcWin && f.letGo != null) for (const h of (f.letGoers || [hcHero.id]).map(id => G.models[id]).filter(h => h.alive && hcWin && hcWin.includes(h.id))) {
     const j = (f.letTo || {})[h.id] || { id: f.letGo, rule: (JOIN_COMBAT.find(J => J.uid === h.uid) || {}).rule }, ward = G.models[j.id];
     if (!ward.alive) continue;   // nobody to go to: he moves as in any Heroic Combat
+    if (ward.side !== h.side) {   // Hunt the Ringbearer: he must Charge him, if he still can
+      if (!await huntCharge(h, ward)) continue;
+      notes.push(`${j.rule}: ${nm(h)} charges ${nm(ward)}.`); hcWin = hcWin.filter(id => id !== h.id); if (!hcWin.length) hcWin = null; continue;
+    }
     if (hcWin.includes(ward.id)) {   // his friend fought beside him and Moves now too: he follows once the others have Moved (endHcMove)
       D.hcJoin = { id: h.id, to: ward.id }; hcWin = hcWin.filter(id => id !== h.id); notes.push(`${j.rule}: ${nm(h)} follows ${nm(ward)} after his Move.`); continue;
     }
@@ -1402,7 +1407,7 @@ async function doHurl(w, h, lose, notes, groups) {
 function startHcMove(ids, mv, what) { G.hcMove = { ids: ids.slice(), all: ids.slice(), mv: mv || 0, what: what || 'Heroic Combat' }; if (G.hcMove.what !== 'Barge') for (const i of ids) G.models[i].st.hcMoves = (G.models[i].st.hcMoves || 0) + 1; if (!isAI(G.models[ids[0]].side)) { setSelFor(G.models[ids[0]].side, ids[0]); log(mv ? `${nm(G.models[ids[0]])} may move ${mv}″ or charge again – or press Done.` : 'Choose where the Heroic Combat winners go, or press Done.'); } refresh(); }
 const hcMv = m => (G.hcMove && G.hcMove.mv) || S(m).mv;
 async function hcMoveTo(m, x, z, e) {
-  let p = e ? chargeSpot(m, e) : findPath(m, x, z, 'move');
+  const from0 = [m.x, m.z]; let p = e ? chargeSpot(m, e) : findPath(m, x, z, 'move');
   if (!p || p.err) return flash('Cannot go there' + (p && p.err ? ': ' + p.err : '.'));
   if (p.cost > moveBudget(m) + 1e-6) return flash(`Too far: ${fmt(p.cost)} of ${fmt(moveBudget(m))}.`);
   if (e && !canSee(m, e)) return flash('No line of sight to that enemy.');
@@ -1425,7 +1430,37 @@ async function hcMoveTo(m, x, z, e) {
     if (moveBudget(m) > .05) { log(`${nm(m)} rides on: he may still move or charge another enemy (${fmt(moveBudget(m))} left).`, m.side); return afterAction(); }
     m.st.hcWalked = 0;
   }
+  if (!e && G.hcMove && G.hcMove.what === 'Heroic Combat') await strafe(m, from0);   // Strafing Attack (Wraiths on Wings)
   await hcMoveDone(m);
+}
+/* Hunt the Ringbearer (The Black Riders): at the start of the Fight Phase, before all other Heroic Actions, one Ringwraith may declare a Heroic Combat for free, if he
+   could Charge the Ringbearer should it succeed. st.bond and st.bondRule carry it on, as for the Royal Bonds: here the one he goes to is an enemy */
+const ringbearerOf = s => alive(s).find(m => m.gear.ring && !hiddenM(m));
+function huntReach(w, rb, f) {   // as it would be with everyone he fights slain
+  const foes = f[other(w.side)].map(i => G.models[i]).filter(o => o.alive), was = G.hcMove; if (foes.includes(rb)) return null;
+  foes.forEach(o => { o.alive = 0; }); G.hcMove = { ids: [w.id], all: [w.id], mv: 0, what: 'Heroic Combat' }; G.ver++;
+  const s = canSee(w, rb) ? chargeSpot(w, rb) : null, ok = !!s && s.cost <= moveBudget(w) + 1e-6;
+  foes.forEach(o => { o.alive = 1; }); G.hcMove = was; G.ver++;
+  return ok;
+}
+async function huntRingbearer(dec) {
+  for (const s of ['good', 'evil']) {
+    const rb = G.sides[s].key === 'BR' && ringbearerOf(other(s)); if (!rb) continue;
+    const at = m => G.fights.find(f => !f.done && f[s].includes(m.id));
+    const list = alive(s).filter(w => kwHas(w, 'Ringwraith') && at(w) && canDeclare(w, 'Heroic Combat', 'fight', true) && huntReach(w, rb, at(w))); if (!list.length) continue;
+    let w;
+    if (isAI(s)) w = list.sort((a, b) => cdist(a, rb) - cdist(b, rb)).find(o => !window.AI || !AI.royalBond || AI.royalBond(o, at(o)));
+    else w = G.models[+(await ask(`<h3>Hunt the Ringbearer</h3><p>One Ringwraith may declare a Heroic Combat for free. It is fought before every other Heroic Combat, and if every enemy in it is slain he must Charge ${esc(nm(rb))}. He then declares no other Heroic Action this phase.</p><div class="btnrow col">${list.map(o => `<button data-v="${o.id}">${esc(nm(o))}, against ${esc(at(o)[other(s)].map(i => nm(G.models[i])).join(', '))}</button>`).join('')}<button class="seal" data-v="-1">No one</button></div>`, s)).v];
+    if (!w) continue;
+    w.st.bond = rb.id; w.st.bondRule = 'Hunt the Ringbearer'; w.st.hunt = 1; dec[w.id] = 'Heroic Combat';
+  }
+}
+async function huntCharge(w, rb) {
+  G.hcMove = { ids: [w.id], all: [w.id], mv: 0, what: 'Heroic Combat' };
+  const s = canSee(w, rb) ? chargeSpot(w, rb) : null;
+  if (!s || s.cost > moveBudget(w) + 1e-6) { G.hcMove = null; log(`${nm(w)} can no longer reach ${nm(rb)}.`, w.side); return false; }
+  w.st.hcMoves = (w.st.hcMoves || 0) + 1; await hcMoveTo(w, 0, 0, rb); if (G.hcMove) await endHcMove();
+  return true;
 }
 /* A free Heroic Combat to reach a friend (TTA): "Let him go or I'll have you, Longshanks!" (Sam, for Frodo) "For Théoden!" (Déorwine), Durin's Protector (Mardin) and In Defence of the King (Dwarf Shieldbearer). If the friend is
    Engaged and within 6", and the Hero is in another Combat, he may declare it in his own Combat. If he wins and kills every enemy in it, his Heroic Combat

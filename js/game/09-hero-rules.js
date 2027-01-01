@@ -742,6 +742,7 @@ async function doMove(m, x, z, forAI, quiet) {
   const run = await obstacleTests(m, p.pts), pts = run.pts, stop = run.stop, was = m.st.walked || 0;
   const last = pts[pts.length - 1], carry = carrying(m);
   undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), clean: !stop && !m.st.jumped && (!m.st.walked || !!m.st.entered), grp: undoGrp });
+  if (!m.st.from) m.st.from = [m.x, m.z];   // Strafing Attack
   m.rot = Math.atan2(last[0] - pts[pts.length - 2][0], last[1] - pts[pts.length - 2][1]);
   m.x = last[0]; m.z = last[1]; m.st.moved = was + pathCost(m, pts) || .001; G.ver++;
   if (carry) undo[undo.length - 1].drum = carryDrum(m);
@@ -752,6 +753,7 @@ async function doMove(m, x, z, forAI, quiet) {
   if (flag(m, 'fellLight')) { undo[undo.length - 1].clean = false; await fellLight(m); }
   if (stop) await afterObstacle(m, run);
   const foe = stop && landedFoe(m, run); if (foe) return landCharge(m, foe);
+  await strafe(m, m.st.from);
   if (!U(m).powers || castDone(m)) finishActivation(m);
   if (!quiet) afterAction();
   return true;
@@ -984,6 +986,7 @@ async function doCharge(m, e, forAI, pref) {
   unmask(m, 'charges');
   const whirl = [e, ...(spot.also || [])].filter(t => t.alive && G.sides[t.side].key === 'LA' && kwHas(t, 'Rivendell') && !isCav(t) && !engaged(t) && !t.st.whirled);
   undo.push({ id: m.id, x: m.x, z: m.z, rot: m.rot, prev: JSON.stringify(m.st), t: { id: e.id, rot: e.rot }, clean: !groups.length && !threw && !whirl.length && !m.st.jumped && !was });
+  if (!m.st.from) m.st.from = [m.x, m.z];
   m.x = spot.x; m.z = spot.z; m.st.moved = was + spot.cost || .001; m.st.charged = 1; m.st.chargeTerrain = roughCharge(m); if (G.mv && G.mv.sub === 'heroic') m.st.hmCharge = 1;
   m.rot = Math.atan2(e.x - m.x, e.z - m.z); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); linkCharge(m, e, spot); G.ver++; noteCharge(m, e);
   animPath(m, spot.pts);
@@ -999,6 +1002,11 @@ async function doCharge(m, e, forAI, pref) {
       m.st.walked = m.st.moved; m.st.moved = 0; m.st.charged = 0; m.st.rode = 1; m.st.overCharge = 0; G.ver++;
       log(`${nm(m)} rides on: he may still move or charge another enemy (${fmt(moveBudget(m))} left).`, m.side); refresh(); afterAction(); return true;
     }
+  }
+  if (await fullForceCharge(m)) {   // Wraiths on Wings: nobody is left in base contact, so it goes on with its Activation
+    m.st.walked = m.st.moved; m.st.moved = 0; m.st.charged = 0; m.st.rode = 1; m.st.overCharge = 0; G.ver++;
+    if (moveBudget(m) < .05) { await stopAndStrafe(m) || (m.st.moved = m.st.walked, (!U(m).powers || m.st.cast) && finishActivation(m), afterAction()); return true; }
+    log(`${nm(m)} flies on: it may still move or charge another enemy (${fmt(moveBudget(m))} left).`, m.side); refresh(); afterAction(); return true;
   }
   if (whirl.length) await whirlOfSteel(m, whirl);
   await greedTest(m);
