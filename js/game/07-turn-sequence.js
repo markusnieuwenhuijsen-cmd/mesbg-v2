@@ -37,7 +37,8 @@ async function brokenMind() {
    Army (Broken Mind; Rules Manual, Friendly and Enemy), so the enemy may still attack him. */
 function madden(m) {
   m.mad = other(m.side); m.kept = { M: m.M, W: m.W, F: m.F };
-  m.M = m.W = m.F = 0; m.freeM = m.freeW = 0; if (m.freeF) m.freeF = 0;
+  if (flag(m, 'shattered')) m.kept = { M: 0, W: 0, F: 0 }; else m.M = m.W = m.F = 0;   // Thráin: nothing in his rule takes his Fate away
+  m.freeM = m.freeW = 0; if (m.freeF) m.freeF = 0;
   G.ver++; refresh();
 }
 function sane(m) {
@@ -60,7 +61,7 @@ async function newTurn() {
   for (const s of ['good', 'evil']) { const sd = G.sides[s]; if (!sd.broken && brokenNow(s)) { sd.broken = 1; log(`${sd.naam} is Broken: models must pass a Courage Test when they Activate.`, s); } }
   artTurn(); guardCamps();
   G.phase = 'priority'; refresh();
-  let auto = null;
+  let auto = null, autoBy = 'Palantír';
   const sar = alive('evil').find(m => flag(m, 'palantir'));
   if (sar && !G.sides.evil.palantir && G.turn > 1) {
     let use;
@@ -73,6 +74,7 @@ async function newTurn() {
     const use = isAI(m.side) ? !!window.AI && AI.palantir() : (await ask(`<h3>The eyes of the White Tower</h3><p>Once per game Denethor may automatically win the roll for Priority.${auto ? ' Saruman has used the Palantír this turn: the dice then decide, and both are spent.' : ''}</p><div class="btnrow"><button class="seal" data-v="y">Use it</button><button data-v="n">Keep it</button></div>`, m.side)).v === 'y';
     if (use) { G.sides[m.side].eyes = 1; auto = auto ? null : m.side; log('“Do you think the eyes of the White Tower are blind?” Denethor looks into the Palantír.', m.side); }
   }
+  { const a = await surpriseAttack(auto); if (a && a !== auto) autoBy = 'Surprise Attack'; auto = a; }   // Pits of Dol Guldur
   if (G.turn === 1) for (const s of ['good', 'evil']) { const el = mustered(s).find(m => flag(m, 'foresight')); if (el) { await rollGate(null, s, 'Foresight of the Eldar', { text: `${nm(el)} rolls for his Foresight points` }); G.sides[s].foresight = d6(); log(`Foresight of the Eldar: ${nm(el)} has ${G.sides[s].foresight} Foresight point${G.sides[s].foresight > 1 ? 's' : ''} to spend on Priority rolls.`, s); } }
   // Ambush (Wolves of Isengard): in Maelstrom of Battle they win the first Priority roll, unless both armies do
   if (G.turn === 1 && !auto && scenOf().arrive === 'maelstrom' && (G.sides.good.key === 'WI') !== (G.sides.evil.key === 'WI')) { auto = G.sides.good.key === 'WI' ? 'good' : 'evil'; G.ambushWin = 1; log('Ambush: Wolves of Isengard win the first roll for Priority.', auto); }
@@ -84,13 +86,14 @@ async function newTurn() {
     if (mb && !auto) log(`The Mirror of Galadriel: ${SIDE[mb].naam} adds 1 to the Priority roll.`, mb);
     if (!auto) ({ g, e } = await rerollPriority(g, e, mb));
     if (!auto) { const add = await foresight(g, e); if (add.good) g += add.good; if (add.evil) e += add.evil; }
-    if (auto) { winner = auto; tray(`Turn ${G.turn} · priority`, [{ label: G.turn === 1 && G.ambushWin ? 'Ambush' : 'Palantír', side: auto, dice: [], ok: true, res: `${SIDE[auto].naam} chooses` }]); break; }
+    if (auto) { winner = auto; tray(`Turn ${G.turn} · priority`, [{ label: G.turn === 1 && G.ambushWin ? 'Ambush' : autoBy, side: auto, dice: [], ok: true, res: `${SIDE[auto].naam} chooses` }]); break; }
     rolled = [{ label: 'Good', side: 'good', dice: [g] }, { label: 'Evil', side: 'evil', dice: [e] }];
     if (g !== e) { winner = g > e ? 'good' : 'evil'; tray(`Turn ${G.turn} · priority`, [{ label: mb === 'good' ? 'Good (+1 Mirror)' : 'Good', side: 'good', dice: [g] }, { label: mb === 'evil' ? 'Evil (+1 Mirror)' : 'Evil', side: 'evil', dice: [e] }, { label: 'Chooses priority', side: 'n', dice: [], ok: true, res: SIDE[winner].naam }]); break; }
     if (G.turn > 1) { winner = other(G.chooser); tray(`Turn ${G.turn} · priority`, [{ label: 'Good', side: 'good', dice: [g] }, { label: 'Evil', side: 'evil', dice: [e] }, { label: 'Tie: the other player chooses', side: 'n', dice: [], ok: true, res: SIDE[winner].naam }]); break; }
   }
   G.chooser = winner; G.prioWho = winner;
   if (G.turn === 1 && G.scen === 'lead_from_the_front') G.priority = winner;   // Matched Play Guide p.38: the highest roll simply has Priority
+  else if (auto && autoBy === 'Surprise Attack') G.priority = winner;   // he must choose to have Priority
   else if (isAI(winner)) { G.priority = window.AI ? AI.choosePriority(winner) : winner; }
   else {
     const r = await ask(`<h3>Priority – turn ${G.turn}</h3>${rolled ? versusHTML(...rolled) : ''}<p><b>${SIDE[winner].naam}</b> chooses who has Priority this turn.</p>
@@ -100,6 +103,7 @@ async function newTurn() {
   if (G.priority !== winner && alive(winner).some(m => m.uid === 'faramir')) G.pupil = { side: winner, turn: G.turn };   // Wizard's Pupil (Faramir)
   if (!auto && G.priority !== winner && alive(winner).some(m => flag(m, 'dunCommander'))) { G.gaveWay = { side: winner, turn: G.turn }; log('Dunlending Commander: Dunland Warriors within 6″ of General Targg re-roll To Wound rolls of 1 in Strikes this turn.', winner); }
   log(`Turn ${G.turn}: ${SIDE[G.priority].naam} has Priority.`, G.priority);
+  await unholyResurrection();
   await brokenMind();
   await hornOfGorgoroth();
   await raiseTheBanners();
@@ -205,6 +209,7 @@ function canDeclare(m, h, phase, free) {
   if (!m.alive || !isHero(m) || m.fx.transfix || m.st.knocked || corrupted(m)) return false;
   if (h === 'Heroic Combat' && flag(m, 'chariot')) return false;   // a Hero who rides a Chariot cannot declare it (Rules Manual p.101)
   if (h === 'Heroic Move' && flag(m, 'lumbering')) return false;   // Lumbering (Bombur)
+  if (h === 'Heroic Move' && surprised(m) && !m.st.unsurprised) return false;   // Surprise Attack (Pits of Dol Guldur)
   const byWill = marchWill(m, h);   // March to the Lonely Mountain (Thorin's Company)
   if (!free && !byWill && !(UNIVERSAL.includes(h) || U(m).heroics.includes(h) || (h === 'Heroic March' && (rallies(m) || unleashed(m))) || (h === 'Heroic Strike' && captainStrike(m)) || (h === 'Heroic Defence' && lastStandDefence(m)))) return false;
   if (!free && !byWill && might(m) < heroicCost(m, h) && !rightHandOK(m, h)) return false;

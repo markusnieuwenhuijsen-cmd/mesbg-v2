@@ -417,6 +417,7 @@ function objStatus() {
 function objTip(o) {
   if (o.kind === 'mirror') return o.gone ? 'The shattered Mirror of Galadriel' : `Mirror of Galadriel · Defence 8 · ${o.w}/3 Wounds · +1 to Priority if Galadriel or Celeborn touches it; in the End Phase one Hero within 6″ regains all Fate${G.phase === 'deploy' && mine(o.owner) ? ' · click it to move it' : ''}`;
   if (o.kind === 'dwarfMirror') return 'Dwarven Mirror · enemies who shoot at a friend within 6″ of it have -1 To Hit; Orcs, Goblins and Cave Dwellers within 6″ have -1 on Courage Tests · an enemy that only moves up to it removes it';
+  if (o.kind === 'unholy') return o.gone ? '' : `Marker of ${nm(G.models[o.mid])} · Unholy Resurrection: on a 3+ in the next Priority Phase he returns within 3″ of it · no model may stand here`;
   if (o.kind === 'shards') return o.gone ? 'Isildur carries the shards of Narsil' : 'The shards of Narsil · Isildur takes them up by moving into contact: +1 To Wound with Strikes';
   if (o.kind === 'obj' && G.scen === 'lead_from_the_front') { const who = s => leadHeroes(o, s).map(m => `${nm(m)} (${TIERS[m.tier || 'minor'].naam})`).join(', ') || 'no Hero'; return `Objective · Heroes within 3″: Good ${who('good')}; Evil ${who('evil')}`; }
   const g = objCount(o, 'good', objRange()), e = objCount(o, 'evil', objRange());

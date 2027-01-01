@@ -121,6 +121,9 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'stalk' && armyOf(m) === 'UMB' ? 1   // Shadows of Umbar (Umbar)
   : f === 'ancientEnemies' && armyOf(m) === 'EAS' ? 'Gondor'   // Raze the White City (The Easterlings)
   : (f === 'woodland' || f === 'mountain') && armyOf(m) === 'AH' ? 1   // Relentless Hunters (Azog's Hunters)
+  : f === 'terror' && U(m).flags.torturer && (m.deathN || 0) >= 3 ? 1   // Torturer (the Keeper of the Dungeons)
+  : f === 'burly' && U(m).flags.slayerOfMen && G.models.some(o => o !== m && o.alive && o.uid === m.uid && o.side === m.side && edge(o, m) <= 1) ? 1   // Angmar Arise (Slayer of Men)
+  : f === 'fearless' && m.st && m.st.spirit ? 1   // Shattered Spirit (Thráin), passed on a double
   : f === 'resistMagic' && m.on != null && G.models[m.on] && sigilsOn(G.models[m.on]) ? 1 : undefined);
 const ROYAL_BLOOD = ['dain_king', 'thorin3', 'brand', 'bard2'];
 const eaglesComing = m => ['EG', 'RA'].includes(armyOf(m));   // the armies with "The Eagles are Coming!"
@@ -139,7 +142,7 @@ const baneVs = (m, t, twoHanded) => { const b = baneOf(m, twoHanded); return b &
 function armyResist(m) {
   const key = armyOf(m), near = (o, r) => o.alive && o !== m && o.side === m.side && edge(o, m) <= r;
   if (key === 'LL' && U(m).kw.includes('Lothlórien')) return true;
-  if (key === 'BE') return true; // Natural Resistance (The Beornings)
+  if (key === 'BE' || key === 'PDG' || key === 'RN') return true; // Natural Resistance (The Beornings), Magical Void (Pits of Dol Guldur), Power of the Necromancer
   if (U(m).kw.includes('Eagle') && G.models.some(o => U(o).flags.masterOfBirds && near(o, 12))) return true;   // Master of Birds (Radagast)
   // Blood of Numenor (Numenor): Numenor models within 6" of a friendly Unique Numenor Hero have Resistant to Magic
   if (key === 'NUM' && kwHas(m, 'Númenor') && alive(m.side).some(o => o !== m && U(o).unique && kwHas(o, 'Númenor') && edge(o, m) <= 6)) return true;
@@ -225,6 +228,7 @@ function S(m) {
   if (isCav(m)) { const mk = MOUNTS[m.mount.key]; mv = mk.mv; f = Math.max(f, mk.f); s = Math.max(s, mk.s - (m.mount.withered || 0) + (mk.eagle && m.st && m.st.charged && eaglesComing(m) ? 1 : 0)); a = Math.max(a, mk.a); }
   if (m.gob && isCav(m)) { if (m.gob.sh) d += 1; if (!m.st.shot) a += Math.max(0, m.gob.sh + m.gob.bows - 1); }
   if (m.fx.forFrodo) f += 1;
+  if (m.st && m.st.spirit) { a = Math.max(a, 3); s = Math.max(s, 4); }   // Shattered Spirit (Thráin), passed on a double
   if (m.gear.kingsGuard) f = Math.max(f, 6);
   if (m.gear.grasper) a += 1;   // Grasper & Keeper (Dwalin); taken off again in a Combat he fights two-handed (grasperOff)
   if (m.gear.scythe) a += 1;   // Scythe Gauntlets (Gundabad Troll): 4 Attacks
@@ -320,7 +324,7 @@ function kitOf(uid, gearOpts, extra = {}) {
   if (u.banner) gear.banner = 1;   // the Golden Throne, the Serpent Banner
   if (u.pike && !gear.noPike) { gear.spear = 1; gear.pike = 1; }
   if (u.cloak) gear.cloak = 1;
-  for (const k of ['oakenshield', 'grasper', 'ringDurin', 'sting', 'mithril', 'glaive']) if (u[k]) gear[k] = 1;   // wargear a Hero always carries
+  for (const k of ['oakenshield', 'grasper', 'ringDurin', 'sting', 'mithril', 'glaive', 'morgulBlade']) if (u[k]) gear[k] = 1;   // wargear a Hero always carries
   if (u.cavalry) mount = { key: u.cavalry, w: 1, alive: 1, F: 0 };
   return { gear, mount };
 }
