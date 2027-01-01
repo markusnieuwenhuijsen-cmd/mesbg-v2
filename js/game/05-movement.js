@@ -257,7 +257,7 @@ async function paralyseRecover() {
       ok = q >= 6; groups.push({ label: `${nm(o)} tries to rouse ${nm(m)} (6)`, side: m.side, dice: [q], ok, res: ok ? 'recovers' : 'no' });
     }
     tray('Paralysis', groups);
-    if (ok) { m.paralysed = 0; m.fx.transfix = 0; log(`${nm(m)} is no longer Paralysed.`, m.side); }
+    if (ok) { m.paralysed = 0; m.bagged = 0; m.fx.transfix = 0; log(`${nm(m)} is no longer Paralysed.`, m.side); }
     else m.fx.transfix = 1;
     G.ver++;
   }
@@ -372,6 +372,29 @@ function objMesh(o) {
     for (const s of [-1, 1]) { g.add(part(new THREE.BoxGeometry(.14, 1.1, .2), carved, s * .62, .75, 0)); g.add(part(new THREE.ConeGeometry(.13, .22, 4), gold, s * .62, 1.41, 0)); }
     const disc = new THREE.Group(); disc.position.y = .92; disc.rotation.x = -.35; g.add(disc);
     disc.add(part(new THREE.CylinderGeometry(.5, .5, .05, 8), silver, 0, 0, 0, Math.PI / 2), part(new THREE.TorusGeometry(.5, .05, 4, 8), gold, 0, 0, 0));
+  } else if (o.kind === 'campfire' && window.FigModel && FigModel.prop('campfire', 'fire', o.r)) {
+    g.add(FigModel.prop('campfire', 'fire', o.r));
+  } else if (o.kind === 'campfire') { // a ring of stones, burning logs, and the pot over them
+    const log0 = M(0x3a2416, { roughness: 1 }), ember = M(0x7a2a08, { emissive: 0xff5a12, emissiveIntensity: 1.1, roughness: 1 }), fl = M(0xffa030, { emissive: 0xff7a18, emissiveIntensity: 1.5 }), iron = M(0x26242a, { metalness: .6, roughness: .5 });
+    g.add(part(new THREE.CylinderGeometry(o.r, o.r, .06, 28), dark, 0, .03, 0), part(new THREE.CylinderGeometry(.8, .85, .05, 16), ember, 0, .08, 0));
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; g.add(part(new THREE.DodecahedronGeometry(.18 + (i % 3) * .03, 0), stone, Math.sin(a) * 1.05, .14, Math.cos(a) * 1.05)); }
+    for (let i = 0; i < 5; i++) g.add(part(new THREE.CylinderGeometry(.08, .1, 1.3, 7), log0, 0, .24, 0, Math.PI / 2 - .25, i * 1.26, 0));
+    for (let i = 0; i < 7; i++) g.add(part(new THREE.ConeGeometry(.14, .6 + (i % 3) * .2, 6), fl, Math.sin(i * 2.4) * .28, .5, Math.cos(i * 2.4) * .28));
+    for (const s of [-1, 1]) g.add(part(new THREE.CylinderGeometry(.05, .06, 1.7, 6), log0, s * 1.15, .88, 0));
+    g.add(part(new THREE.CylinderGeometry(.04, .04, 2.5, 6), log0, 0, 1.68, 0, 0, 0, Math.PI / 2), part(new THREE.SphereGeometry(.36, 14, 10, 0, Math.PI * 2, Math.PI / 2.4), iron, 0, 1.32, 0));
+  } else if (o.kind === 'livestock') { // a sheep on a patch of grass
+    if (o.gone) return top;
+    const wool = M(0xe6e0d0, { roughness: 1, flatShading: true }), face = M(0x3a332c, { roughness: .9 });
+    g.add(part(new THREE.CylinderGeometry(.47, .5, .06, 16), M(0x5a6a34, { roughness: 1 }), 0, .03, 0));
+    const b = part(new THREE.IcosahedronGeometry(.25, 1), wool, 0, .42, -.03); b.scale.set(.85, .85, 1.25); g.add(b);
+    g.add(part(new THREE.SphereGeometry(.1, 8, 6), face, 0, .5, .33), part(new THREE.SphereGeometry(.09, 7, 5), wool, 0, .58, .28));
+    for (const [x, z] of [[-.12, -.18], [.12, -.18], [-.12, .14], [.12, .14]]) g.add(part(new THREE.CylinderGeometry(.03, .025, .26, 5), face, x, .18, z));
+  } else if (o.kind === 'stash') { // stolen goods: a sack, a small chest and a few coins
+    if (o.gone) return top;
+    const sack = M(0xa58f66, { roughness: 1, flatShading: true }), wood = M(0x6a4326, { roughness: .9 }), gold = M(0xd6ad52, { metalness: .9, roughness: .28, emissive: 0x3a2a08 });
+    g.add(part(new THREE.CylinderGeometry(.47, .5, .06, 16), dark, 0, .03, 0), part(new THREE.BoxGeometry(.36, .22, .26), wood, .14, .17, .1), part(new THREE.BoxGeometry(.05, .24, .28), gold, .14, .18, .1));
+    const s = part(new THREE.SphereGeometry(.2, 9, 7), sack, -.16, .2, -.1); s.scale.set(1, 1.2, 1); g.add(s, part(new THREE.ConeGeometry(.07, .14, 7), sack, -.16, .47, -.1, Math.PI));
+    for (let i = 0; i < 5; i++) g.add(part(new THREE.CylinderGeometry(.06, .06, .02, 10), gold, Math.sin(i * 1.9) * .3, .07, .26 + Math.cos(i * 2.3) * .1));
   } else if (o.kind === 'nest') { // a ring of charred bones and stones around three great eggs
     const bone = M(0xd9ceb4, { roughness: .7 }), egg = M(0x6b5a45, { roughness: .5, metalness: .1 });
     g.add(part(new THREE.CylinderGeometry(.48, .5, .06, 14), dark, 0, .03, 0));
@@ -422,13 +445,13 @@ function updateObjVis() {
   for (const o of (G && G.props || []).filter(o => o.carried && !o.gone)) syncDrum(o);
   for (const o of (G && G.props || []).filter(o => o.kind === 'gold' && o.carrier != null && !o.gone)) { const c = G.models[o.carrier]; o.x = c.x; o.z = c.z; }
   for (const o of (G && G.obj || []).filter(o => o.carrier != null)) { const c = G.models[o.carrier]; o.x = c.x; o.z = c.z; }
-  const sig = all.map(o => o.id + ':' + (o.gone ? 1 : 0) + (o.art && o.found ? `a${o.carrier}:${o.x.toFixed(2)}${o.z.toFixed(2)}` : '') + (o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' || o.kind === 'greatEye' || o.kind === 'dwarfMirror' || o.kind === 'unholy' ? ':' + o.x.toFixed(2) + o.z.toFixed(2) + (o.carrier != null ? 'c' : '') : '')).join(',') + '|' + (G && G.scen) + '|' + (G && G.powers || []).filter(p => p.key === 'vines').map(p => p.x.toFixed(1) + p.z.toFixed(1)).join(',');
+  const sig = all.map(o => o.id + ':' + (o.gone ? 1 : 0) + (o.art && o.found ? `a${o.carrier}:${o.x.toFixed(2)}${o.z.toFixed(2)}` : '') + (o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' || o.kind === 'greatEye' || o.kind === 'dwarfMirror' || o.kind === 'campfire' || o.kind === 'unholy' ? ':' + o.x.toFixed(2) + o.z.toFixed(2) + (o.carrier != null ? 'c' : '') : '')).join(',') + '|' + (G && G.scen) + '|' + (G && G.powers || []).filter(p => p.key === 'vines').map(p => p.x.toFixed(1) + p.z.toFixed(1)).join(',');
   if (sig !== objSig) { objSig = sig; while (objG.children.length) objG.remove(objG.children[0]); for (const o of all) { const m = objMesh(o); m.userData.o = o.id; objG.add(m); } for (const p of G.powers.filter(p => p.key === 'vines')) { const v = vineMesh(p); objG.add(v); } }
   for (const g of objG.children) {
     const o = all.find(q => q.id === g.userData.o);
     if (o) g.visible = !((G.props || []).includes(o) && propHidden(o));
     if (!o || !g.userData.ring) continue;
-    const r = g.userData.ring.material, h = o.kind === 'obj' ? objHolder(o) : o.kind === 'mirror' || o.kind === 'dwarfMirror' || o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' || o.kind === 'unholy' ? o.owner : o.gone ? null : o.side;
+    const r = g.userData.ring.material, h = o.kind === 'obj' ? objHolder(o) : o.kind === 'mirror' || o.kind === 'dwarfMirror' || ['campfire', 'livestock', 'stash'].includes(o.kind) || o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' || o.kind === 'unholy' ? o.owner : o.gone ? null : o.side;
     r.color.set(G.propSel === o.id ? 0xffffff : h ? SIDE[h].hex : 0xf3e3b5); r.opacity = o.gone ? 0 : G.propSel === o.id ? 1 : h ? .75 : .35;
   }
 }
@@ -496,7 +519,7 @@ function los(a, b) {
    Models see 12" far. Cave Dwellers see as by day (nightEyes: a Warg Marauder's Goblins, whose Warg is no Cave Dweller), and whoever stands within
    6" of a caster of Blinding Light or of a Dwarven Mirror is lit up and can be seen from further away. */
 const NIGHT_SIGHT = 12;
-const night = () => !!G && (!!scenOf().night || ['good', 'evil'].some(s => G.sides[s] && (ARMY[G.sides[s].key] || {}).night));
+const night = () => !!G && (!!scenOf().night || ['good', 'evil'].some(s => G.sides[s] && ((ARMY[G.sides[s].key] || {}).night || G.sides[s].night)));
 const darkEyes = m => !!(flag(m, 'caveDweller') || flag(m, 'nightEyes'));
 const litUp = m => G.powers.some(p => p.key === 'blinding' && G.models[p.caster].alive && edge(G.models[p.caster], m) <= 6 + 1e-6) || ['good', 'evil'].some(s => byDwarfMirror(m, s));
 const tooDark = (a, b) => night() && a !== b && edge(a, b) > NIGHT_SIGHT + 1e-6 && !darkEyes(a) && !litUp(b);

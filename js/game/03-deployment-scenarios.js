@@ -73,6 +73,7 @@ const askRollOff = async (D, title) => { D.asking = 1; await rollGate(null, 'any
 async function depContinue() {
   const g0 = G; if (!G || G.phase !== 'deploy' || !G.dep || G.dep.asking) return;
   const D = G.dep, alive0 = () => G === g0 && G.phase === 'deploy';
+  if (['good', 'evil'].some(s => hoardHas(s, 'dark') && G.sides[s].night == null)) { D.asking = 1; refresh(); await chooseNight(); if (!alive0()) return; D.asking = 0; }   // Cover of Darkness (The Three Trolls)
   if (D.stage === 'treasure') {   // Spoils of War (Expedition to the East): before anything else
     if (treasureDue()) { D.who = other(treasureDue()); return refresh(); }
     D.stage = D.next; D.who = 'good';
@@ -104,7 +105,7 @@ async function depContinue() {
     if (!NET || NET.role !== 'guest') homeCam(humanSide() || 'good');
     D.stage = 'warbands'; D.who = w;
   }
-  if (D.stage === 'mirrors') return refresh();
+  if (D.stage === 'mirrors' || D.stage === 'markers') return refresh();
   if (D.stage === 'warbands') {
     if (D.cur) return refresh();
     if (!D.trAsked) {
@@ -193,7 +194,7 @@ const dwarfMirrors = side => liveProps().filter(o => o.kind === 'dwarfMirror' &&
 /* the side that still has mirrors to set down; `mirrorsUp` counts them, also those that are gone later */
 const mirrorsDue = () => ['good', 'evil'].find(s => G.sides[s].key === 'KD' && (G.sides[s].mirrorsUp || 0) < MIRRORS) || null;
 /* why a mirror cannot stand there; '' when it can */
-function mirrorWhy(side, x, z) {
+function mirrorWhy(side, x, z, MIRR = .8) {   // the Campfire asks it too, with its own size
   if (Math.abs(x) > HALF - MIRR || Math.abs(z) > HALF - MIRR) return 'off the table';
   if (G.camp ? Math.hypot(x + G.camp[side][0] * HALF, z + G.camp[side][1] * HALF) - MIRR < zoneDepth() : scenOf().middle ? Math.hypot(x, z + edgeSg(side) * HALF) - MIRR < zoneDepth() : -edgeSg(side) * z + MIRR > HALF - zoneDepth() + 1e-6) return 'in the enemy deployment zone';
   if (terrainBlock(x, z, MIRR)) return 'in the way of the terrain';
@@ -249,6 +250,7 @@ function depHint() {
   if (D.stage === 'objectives') return `Domination: ${who} places objective ${G.obj.length + 1} of 5. Click a spot at least 12″ from the other objectives and 6″ from every table edge.`;
   if (D.stage === 'treasure') return `Spoils of War: ${who} secretly hides a treasure. Click the piece of terrain it lies in; the other player should look away.`;
   if (D.stage === 'mirrors') return `Dwarven Mirrors: ${who} sets down mirror ${(G.sides[D.who].mirrorsUp || 0) + 1} of ${MIRRORS}. Click any spot outside the enemy deployment zone. Friends within 6″ of a mirror are harder to hit.`;
+  if (D.stage === 'markers') return markerHint(D);
   if (D.stage === 'zone') return `${who} won the deployment roll-off and picks a deployment zone.`;
   if (D.stage === 'warbands' && D.cur && D.tr && D.cur.side !== G.models[D.tr.hero].side && D.cur.wb === D.tr.wb) return `A Traitor Within: place ${nm(G.models[D.tr.id])} within 6″ of ${nm(G.models[D.tr.hero])}, inside the enemy deployment zone. Press the button when he stands where you want him.`;
   if (D.stage === 'warbands' && D.cur) { const n = depLeft('good').length + depLeft('evil').length - 1; return `${who} deploys the Warband of ${nm(capOf(D.cur.side, D.cur.wb))}: ${zoneWords()}${G.camp ? '' : ' and within 6″ of the Captain'}. Then press Warband placed${n ? ` (${n} more Warband${n > 1 ? 's' : ''} to come)` : ''}.`; }
@@ -271,9 +273,10 @@ function depDone(side, anyway) {
 }
 async function depFinish() {
   const D = G.dep; if (!D || D.stage === 'done') return;
-  if (D.stage !== 'mirrors') { for (const m of G.models) m.undeployed = 0; D.cur = null; log(arrives() ? 'The table is empty: both armies are on their way.' : 'Both armies are deployed.'); }
+  if (D.stage !== 'mirrors' && D.stage !== 'markers') { for (const m of G.models) m.undeployed = 0; D.cur = null; log(arrives() ? 'The table is empty: both armies are on their way.' : 'Both armies are deployed.'); }
   const side = mirrorsDue();
   if (side) { D.stage = 'mirrors'; D.who = side; G.ver++; return refresh(); }
+  if (markerDue()) return nextMarker();   // the Campfire and the Livestock of the Three Trolls
   D.stage = 'done'; D.who = null;
   await advance();
 }
@@ -384,8 +387,9 @@ async function getFire(m) {
   refresh(); return true;
 }
 /* Sheer Dominance: while Smaug is in range of an objective the enemy counts as having no models there */
-const sheer = (o, side, dist) => G.sides[side] && G.sides[side].key === 'DS' && nearObj(o, side, dist).some(m => flag(m, 'smaug'));
-const objCount = (o, side, dist) => sheer(o, other(side), dist) ? 0 : nearObj(o, side, dist).reduce((n, m) => n + dominance(m), 0);
+const holdsAll = (o, side, dist) => !!G.sides[side] && (G.sides[side].key === 'DS' && nearObj(o, side, dist).some(m => flag(m, 'smaug')) || hoardHas(side, 'presence') && nearObj(o, side, 3).some(m => U(m).flags.campTroll));   // Dominant presence (The Three Trolls) is the same, always within 3"
+const sheer = (o, side, dist) => holdsAll(o, side, dist) && !holdsAll(o, other(side), dist);   // with such a model on both sides neither has the effect
+const objCount = (o, side, dist) => sheer(o, other(side), dist) ? 0 : Math.max(nearObj(o, side, dist).reduce((n, m) => n + dominance(m), 0) + stashNear(o, side, dist), sheer(o, side, dist) ? 1 : 0);
 /* within range of an Objective or Supply Marker */
 const byObjective = m => objLive().some(o => (o.kind === 'obj' || o.kind === 'supply') && Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= objRange() + 1e-6);
 const onObj = (m, o) => Math.hypot(m.x - o.x, m.z - o.z) - m.r - o.r <= .12;
@@ -417,6 +421,9 @@ function objStatus() {
 function objTip(o) {
   if (o.kind === 'mirror') return o.gone ? 'The shattered Mirror of Galadriel' : `Mirror of Galadriel · Defence 8 · ${o.w}/3 Wounds · +1 to Priority if Galadriel or Celeborn touches it; in the End Phase one Hero within 6″ regains all Fate${G.phase === 'deploy' && mine(o.owner) ? ' · click it to move it' : ''}`;
   if (o.kind === 'dwarfMirror') return 'Dwarven Mirror · enemies who shoot at a friend within 6″ of it have -1 To Hit; Orcs, Goblins and Cave Dwellers within 6″ have -1 on Courage Tests · an enemy that only moves up to it removes it';
+  if (o.kind === 'campfire') return `The Campfire · Trolls within ${hoardHas(o.owner, 'warmfire') ? 18 : 6}″ treat it as a banner, are Resistant to Magic and have +1 on Courage Tests`;
+  if (o.kind === 'livestock') return 'Tasty Livestock · in his Activation a Troll within 3″ may eat it and regain a Wound';
+  if (o.kind === 'stash') return 'Stash Marker · counts as one friendly Warrior for an objective in range · an enemy that only moves up to it takes it away';
   if (o.kind === 'unholy') return o.gone ? '' : `Marker of ${nm(G.models[o.mid])} · Unholy Resurrection: on a 3+ in the next Priority Phase he returns within 3″ of it · no model may stand here`;
   if (o.kind === 'shards') return o.gone ? 'Isildur carries the shards of Narsil' : 'The shards of Narsil · Isildur takes them up by moving into contact: +1 To Wound with Strikes';
   if (o.kind === 'obj' && G.scen === 'lead_from_the_front') { const who = s => leadHeroes(o, s).map(m => `${nm(m)} (${TIERS[m.tier || 'minor'].naam})`).join(', ') || 'no Hero'; return `Objective · Heroes within 3″: Good ${who('good')}; Evil ${who('evil')}`; }

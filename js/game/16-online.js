@@ -143,7 +143,7 @@ window.WTGAME = {
     tray('Deployment', [{ label: 'Adjust your deployment, then press Deployment done', side: 'n', dice: [] }]);
     refresh();
     // the sculpted models for this battle's units: a guest never runs startGame, so load them here as the host does
-    if (window.FigModel) FigModel.load(G.models.map(m => m.uid)).then(() => { if (!G) return; objSig = null; G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); });
+    if (window.FigModel) FigModel.load(G.models.map(m => m.uid).concat(['good', 'evil'].some(s => G.sides[s].key === 'TT') ? 'campfire' : [])).then(() => { if (!G) return; objSig = null; G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); });
   },
   hostMsg: netHostMsg, guestMsg: netGuestMsg,
   testClick(mid, pt) { const model = mid != null ? G.models[mid] : null; if (isGuest()) { if (blocked()) { sel = mid; NETX.lookSel = mid; return; } NETX.lookSel = null; return NET.send({ t: 'click', mid, pt, shift: false }); } return clickAt(model, pt ? new V(pt.x, 0, pt.z) : null, false); },
@@ -169,6 +169,7 @@ window.ENGINE = {
   downHere, saveAtMarkers, slainKin, dubiousCounsel, moneybags, masterNear, coinTarget, masterCoin, priceOfGreed, snubs, heroicFor, letHimGoDeclare, letHimGo,
   unlikelyAllies, spoilsPieces, spoilsSpots, pieceGap, pieceAt, pieceName, treasureDue, hideTreasure, autoTreasure, depHide, searchable, searchTerrain, spoilsVP, fielded,
   canLore, loreTarget, loremaster, aimLore, loreMod, lastStandDefence,
+  hoardHas, trollHas, campfires, fireFor, fireBanner, fireVP, markerDue, markerWhy, setMarker, autoMarkers, depPlaceMarker, depSkipMarkers, chooseNight, livestockFor, canEat, eatLivestock, canStash, setStash, stashNear, removeStashes, npcStash, npcEat, savvyFighters, lingeringCold, isCold, doTrollMeal, doRoast, doSquash, roastFire, emptyBags, feral, feralCharging, howling, wolfHowl,
   dwarfMirrors, mirrorWhy, setDwarfMirror, depPlaceMirror, autoDwarfMirrors, removeDwarfMirrors, byDwarfMirror,
   canAmbush, ambushPieces, ambushPlans, ambushMen, ambushEdge, mercenaryAmbush, nextMove, clickAt,
   hasMattock, toArms, coolHeaded, ereborFree, fatherSon, obstacleTests, mountainDweller, rerollPriority, hornOfGorgoroth, raiseTheBanners, courageBonus, secondBreakfast, bannerFor, mightDonor,

@@ -31,6 +31,7 @@ async function startFightPhase() {
   await throwOrcrist();
   await moneybags();
   await swapWithMe();
+  await wolfHowl();
   const dec = await declareHeroics('fight');
   // a Hero who declares a Heroic Action in the Fight Phase cannot Support in it (Rules Manual p.104)
   for (const id of Object.keys(dec)) G.models[id].st.fightHeroic = 1;
@@ -48,6 +49,7 @@ async function startFightPhase() {
   for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Challenge') await issueChallenge(G.models[id], G.models[id].st.revenge != null ? G.models[G.models[id].st.revenge] : null);
   for (const m of alive()) { const bk = bondKiller(m); if (bk) await issueChallenge(m, bk); }   // Unbreakable Bond: a free Challenge against the slayer of the brother
   for (const m of alive()) if (flag(m, 'ironskin') && !m.fx.hdefence && G.fights.some(f => f[m.side].includes(m.id) && f[other(m.side)].some(i => isHero(G.models[i])))) { m.fx.hdefence = 1; log(`${nm(m)}: Ironskin – a free Heroic Defence.`, m.side); }
+  await savvyFighters(dec);
   await demolitions();
   if (!G.fights.length) log('No fights this turn.');
   refresh();
@@ -159,6 +161,7 @@ function bannerFor(f, side) {
   for (const b of alive(side).filter(b => flag(b, 'duBekar') && !b.prone)) for (const i of ids) { const o = G.models[i]; if (kwHas(o, 'Dwarf') && edge(b, o) <= 3 && (o === b || canSee(o, b))) out.add(i); }
   // Official Meals (Bill the Pony): friendly Fellowship models treat Bill as a banner (3″, Line of Sight)
   for (const b of alive(side).filter(b => b.uid === 'bill' && !b.prone)) for (const i of ids) { const o = G.models[i]; if (o !== b && armyOf(o) === 'FP' && edge(b, o) <= 3 && canSee(o, b)) out.add(i); }
+  for (const i of ids) if (fireBanner(G.models[i])) out.add(i);   // The Campfire (The Three Trolls)
   if (alive(side).some(b => !b.prone && (b.gear.banner || flag(b, 'bannerRange')) && ids.some(i => { const o = G.models[i], rng = flag(b, 'bannerRange') || (b.gear.banner && flag(b, 'standard')) || 3; return edge(b, o) <= rng && (b === o || canSee(o, b)); }))) all();
   return out.size ? out : null;
 }
@@ -257,6 +260,7 @@ function openCombat(f) {
     for (const i of f.good.concat(f.evil)) { const m = G.models[i]; if (hasBlades(m)) { m.st.blades = null; m.st.blades = moreBlades(m); if (m.st.blades) log(`${flag(m, 'bladeMistress') ? 'Blade Mistress' : 'Knife Fighter'}: ${nm(m)} has ${m.st.blades} more Attack${m.st.blades > 1 ? 's' : ''} in this Combat.`, m.side); } }
     for (const i of f.good.concat(f.evil)) { const m = G.models[i]; if (flag(m, 'bladelord') || flag(m, 'elvenkingFury')) m.st.outnum = outnumbered(m) ? 1 : 0; }   // Thranduil: as it stands when the Combat begins
     for (const i of f.good.concat(f.evil)) await dwarvenFury(G.models[i]);
+    await lingeringCold(f);
     const failure = await priceOfFailure(f);
     const horn = await hornOfGondor(f);
     const ms = side => f[side].map(i => G.models[i]).filter(m => m.alive);
@@ -620,7 +624,7 @@ async function resolveDuel() {
   const B = barrierOf(f), held = !!(B && B.safe);   // a defended position
   const contacts = new Map(winners.map(w => [w.id, losers.filter(l => touching(w, l))]));
   const trapped = new Set(), notes = [];
-  { const add = trapped.add.bind(trapped); trapped.add = id => isSwarm(G.models[id]) ? trapped : add(id); }   // a Swarm can never be Trapped
+  { const add = trapped.add.bind(trapped); trapped.add = id => isSwarm(G.models[id]) || (trollHas(G.models[id], 'cunning') && !G.models[id].prone) ? trapped : add(id); }   // a Swarm can never be Trapped, nor a standing Troll with Troll Cunning
   // Brutal Power Attacks are chosen before anyone Backs Away (Rules Manual p.91)
   const bpa = {}; let ender = null;
   for (const w of winners) {
@@ -629,10 +633,11 @@ async function resolveDuel() {
     const inHc = held || !!(f.hc && f.hc.includes(w.id)), hurlable = losers.filter(l => S(l).s < S(w).s && !flag(l, 'immovable'));
     const tg0 = losers.filter(l => touching(w, l)), rendable = (tg0.length ? tg0 : losers).filter(l => !l.gear.mithril), mawable = flag(w, 'maw') ? losers.filter(l => !isCav(l) && U(l).base === 25) : [];
     const crushable = tg0.length ? tg0 : losers;
-    const opts = (rendable.length ? ['rend'] : []).concat(flag(w, 'crushing') ? ['crush'] : []).concat(inHc ? [] : ['barge']).concat(!inHc && hurlable.length ? ['hurl'] : []).concat(mawable.length ? ['maw'] : []).concat(flag(w, 'momentum') && tg0.length ? ['momentum'] : []).concat(flag(w, 'webBpa') ? ['web'] : []);
+    const opts = (rendable.length ? ['rend'] : []).concat(flag(w, 'crushing') ? ['crush'] : []).concat(inHc ? [] : ['barge']).concat(!inHc && hurlable.length ? ['hurl'] : []).concat(mawable.length ? ['maw'] : []).concat(flag(w, 'momentum') && tg0.length ? ['momentum'] : []).concat(flag(w, 'webBpa') ? ['web'] : []).concat(flag(w, 'roast') && roastFire(w) ? ['roast'] : []).concat(flag(w, 'squash') && tg0.length ? ['squash'] : []);
     if (!opts.length) continue;
-    const ch = isAI(w.side) ? (window.AI && AI.bpa ? AI.bpa(w, rendable, opts, hurlable, f.sup[lose].map(i => G.models[i]).filter(m => m.alive), mawable, losers) : null) : await askBpa(w, rendable, opts, hurlable, mawable, crushable, losers);
+    const ch = isAI(w.side) ? (window.AI && AI.bpa ? AI.bpa(w, rendable, opts, hurlable, f.sup[lose].map(i => G.models[i]).filter(m => m.alive), mawable, losers) : null) : await askBpa(w, rendable, opts, hurlable, mawable, crushable, losers, losers.concat(f.sup[lose].map(i => G.models[i])).filter(l => !flag(l, 'immovable') && !l.engine));
     if (!ch) continue;
+    if (ch.k === 'squash') ch.foes = tg0;   // those he is Engaged with now, before they Back Away
     w.st.bpa = 1; bpa[w.id] = ch;
     if (ch.k === 'barge' || ch.k === 'hurl') ender = w;
   }
@@ -690,7 +695,7 @@ async function resolveDuel() {
   for (const l of pending) {
     const sp = await pickBackAway(l, winners);
     if (sp) doBackAway(l, sp, notes);
-    else if (flag(l, 'agility')) notes.push(`${nm(l)} cannot Back Away, but Preternatural Agility: he never counts as Trapped.`);
+    else if (flag(l, 'agility')) notes.push(`${nm(l)} cannot Back Away, but ${trollHas(l, 'cunning') ? 'Troll Cunning' : 'Preternatural Agility'}: he never counts as Trapped.`);
     else if (isSwarm(l)) notes.push(`${nm(l)} cannot Back Away, but a Swarm is never Trapped.`);
     else if (dropSpot(l, winners)) { falls.push({ l, sp: dropSpot(l, winners) }); notes.push(`${nm(l)} has nowhere to Back Away but over the edge: he will fall once the Strikes are made.`); }
     else { trapped.add(l.id); notes.push(`${nm(l)} cannot Back Away and is Trapped: double Strikes.`); log(`${nm(l)} cannot Back Away and is Trapped.`, l.side); }
@@ -709,7 +714,7 @@ async function resolveDuel() {
   // a Cavalry model that is knocked Prone is Knocked Flying: its rider takes a Strength 3 hit (see below)
   const mounted = losers.filter(l => l.alive && isCav(l) && !l.prone).map(l => l.id);
   // no Knock to the Ground against a model defending a Barrier (Cavalry Charge, Rules Manual)
-  const cav = !held && winners.find(m => cavCharging(m, losers));
+  const cav = !held && winners.find(m => cavCharging(m, losers) || feralCharging(m, losers));
   if (cav) for (const l of losers) if (!isMonster(l) && S(l).s < 6 && !l.prone && kwHas(l, 'Infantry') && !flag(l, 'immovable')) { knockDown(l); if (!l.prone) continue; trapped.add(l.id); notes.push(`${nm(l)} is knocked Prone by ${nm(cav)}'s charge (Knock to the Ground, Rules Manual p.73): Strikes against it are doubled.`); }
   const mc = winners.find(m => flag(m, 'monstrousCharge') && m.st.charged);
   if (mc) for (const l of losers) if (S(l).s < S(mc).s && !l.prone && !flag(l, 'immovable') && !await steadfast(l, 'Monstrous Charge', groups)) { knockDown(l); if (!l.prone) continue; trapped.add(l.id); notes.push(`${nm(l)} is knocked to the ground by ${nm(mc)} (Monstrous Charge).`); }
@@ -777,6 +782,14 @@ async function resolveDuel() {
     }
     if (!k) continue;
     panned.add(w.id); lordly.push([w, k, foes.concat(friends)]);
+  }
+  // Keep 'em for Later and Mince 'em Fine (The Three Trolls): instead of his Strikes
+  const meals = [];
+  if (!D.shielding[win]) for (const w of winners) {
+    if (!flag(w, 'bagEnemy') || !w.alive || w.prone || w.fx.transfix || w.st.knocked || bpa[w.id]) continue;
+    const pot = sl.concat(f.sup[lose].map(i => G.models[i])).filter(l => l.alive && !ownFriend(win, l)), bag = pot.filter(l => sl.includes(l) && !isCav(l) && !l.engine && U(l).base === 25 && !l.bagged && !meals.some(([, k]) => k.t === l));
+    const k = await trollMeal(w, bag, pot, trapped); if (!k || !k.t) continue;
+    panned.add(w.id); meals.push([w, k]);
   }
   // Embedded Axe (Bifur): instead of his Strikes he may headbutt one enemy involved in the Combat
   const butts = [];
@@ -884,6 +897,7 @@ async function resolveDuel() {
     groups.strikes = `${SIDE[win].naam} won the Duel. Now roll To Wound for ${hitters.map(w => nm(w).split(',')[0]).join(', ')}`; groups.strikers = hitters.length;
   }
   for (const [w, t] of butts) { if (!t.alive) continue; if (await pastBarrier(w, t)) await headbutt(w, t, groups, notes); }
+  for (const [w, k] of meals) await doTrollMeal(w, k, groups, notes);
   for (const [w, k, all] of lordly) await lordOfBattle(w, k, all, groups, notes);
   for (const w of winners) {
     if (w.prone) { w.prone = 0; setProne(w); notes.push(`${nm(w)} stands up instead of striking.`); continue; }
@@ -943,7 +957,7 @@ async function resolveDuel() {
         if (w.uid === 'citadel_guard' && alive(w.side).some(o => o.uid === 'irolas' && edge(o, w) <= 3 + 1e-6)) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Captain of the Citadel Guard'))) groups.push({ label: `Captain of the Citadel Guard: Irolas is near, +1 To Wound`, side: w.side, dice: [] }); }
         // Son of Gondor (Boromir, Minas Tirith): +1 To Wound in a turn in which he Charges
         if (flag(w, 'sonOfGondor') && w.st.charged) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Son of Gondor'))) groups.push({ label: `Son of Gondor: ${nm(w)} charged, +1 To Wound`, side: w.side, dice: [] }); }
-        await woundRoll({ src: w, str, tgt: t, part, iAmTheMaster: await chooseMaster(w, t), mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || dolGuldurNat(w) || ruthlessAssault(w, t, trapped) || yanad(w) || hurinGuarded(w) || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || (w.uid === 'tauriel' && armyOf(w) === 'AR') || (w.uid === 'faramir' && (!!G.sides[w.side].broken || brokenNow(w.side))) || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || !!w.st.mindless || orcTime(w) || dolGuldurRe(w, t), strike: 1,
+        await woundRoll({ src: w, str, tgt: t, part, iAmTheMaster: await chooseMaster(w, t), mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || dolGuldurNat(w) || ruthlessAssault(w, t, trapped) || yanad(w) || hurinGuarded(w) || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || (trapped.has(t.id) && trollHas(w, 'cunning')) || (w.uid === 'tauriel' && armyOf(w) === 'AR') || (w.uid === 'faramir' && (!!G.sides[w.side].broken || brokenNow(w.side))) || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || !!w.st.mindless || orcTime(w) || dolGuldurRe(w, t), strike: 1,
           cleave: !!flag(w, 'cleave'), grasper: !!w.gear.grasper && !D.use2h[w.id], bane: baneVs(w, t, D.use2h[w.id]), anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, mighty: !!(w.gear.club || ((w.gear.flail || flag(w, 'whiteSword')) && D.use2h[w.id])) || executioner(D, w, win), morgul: mb ? 1 : flag(w, 'drainSoul') ? 'soul' : 0, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
         // Crushing Club and Stone Flail: remember whom they struck, for the end of the Combat (afterStrikes)
         if (t.alive && (w.gear.club || (w.gear.flail && D.use2h[w.id]))) (w.st.struck = w.st.struck || []).push(t.id);
@@ -1052,6 +1066,8 @@ async function doBpaStrike(w, ch, groups, notes) {
   if (ch.k === 'maw') return doMaw(w, ch.t, groups, notes);
   if (ch.k === 'momentum') return doMomentum(w, groups, notes);
   if (ch.k === 'web') return doWeb(w, ch.t, groups, notes);
+  if (ch.k === 'roast') return doRoast(w, ch.t, groups, notes);
+  if (ch.k === 'squash') return doSquash(w, ch.foes, groups, notes);
 }
 /* Caught in a Web (Shelob): instead of Strikes, one enemy of the Combat suffers a Strength 8 hit and, if it survives, is Paralysed
    (it does not recover just because Shelob is gone) */
@@ -1266,6 +1282,8 @@ const BPA_TXT = {
   maw: () => `<b>Gaping Maw</b> – instead of Strikes, one enemy on a 25mm base suffers a Wound on a 2+; if it is not prevented the enemy is swallowed whole and the Drake regains a Wound.`,
   momentum: () => `<b>Unstoppable Momentum</b> – instead of Strikes, a Strength 9 hit on every enemy he is Engaged with.`,
   web: () => `<b>Caught in a Web</b> – instead of Strikes, one enemy of the fight suffers a Strength 8 hit and, if it survives, is Paralysed.`,
+  roast: () => `<b>Roast ’em Slowly</b> – instead of Strikes, one enemy of the fight is placed beside the Campfire and Set Ablaze.`,
+  squash: () => `<b>Squash ’em to Jelly</b> – instead of Strikes, every enemy he is Engaged with suffers a Strength 6 hit and, if it survives, is knocked Prone.`,
   crush: m => `<b>Crushing Strength</b> – one enemy in the fight suffers a Strength 10 hit, and another each time the To Wound roll succeeds, until one fails or it is slain.`,
   hurl: m => `<b>Hurl</b> – throw one weaker enemy D3″ + the Strength difference at another enemy (Intelligence ${S(m).i}+ to choose the target). Two S6 hits on the thrown model, one on the one it lands on. The fight ends.`
 };
@@ -1293,14 +1311,14 @@ async function askStrikes(list, trapped, autoPick, side) {
   for (const { m } of list) if (r.vals && r.vals['s' + m.id] != null && r.vals['s' + m.id] !== '') out[m.id] = +r.vals['s' + m.id];
   return out;
 }
-async function askBpa(w, rendable, opts, hurlable, mawable = [], crushable = rendable, webable = []) {
+async function askBpa(w, rendable, opts, hurlable, mawable = [], crushable = rendable, webable = [], roastable = webable) {
   const r = await ask(`<h3>${esc(nm(w))} wins</h3><p>Strike as normal, or use a Brutal Power Attack (one per turn)?</p>${opts.map(k => `<p class="muted">${BPA_TXT[k](w)}</p>`).join('')}
-    ${f_hcNote(w, opts)}<div class="btnrow"><button class="seal" data-v="s">Strikes</button>${opts.map(k => `<button data-v="${k}">${{ maw: 'Gaping Maw', momentum: 'Unstoppable Momentum', crush: 'Crushing Strength', web: 'Caught in a Web' }[k] || k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`, w.side);
+    ${f_hcNote(w, opts)}<div class="btnrow"><button class="seal" data-v="s">Strikes</button>${opts.map(k => `<button data-v="${k}">${{ maw: 'Gaping Maw', momentum: 'Unstoppable Momentum', crush: 'Crushing Strength', web: 'Caught in a Web', roast: 'Roast ’em Slowly', squash: 'Squash ’em to Jelly' }[k] || k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`, w.side);
   if (r.v === 's') return null;
-  if (r.v === 'barge' || r.v === 'momentum') return { k: r.v };
-  const pool = (r.v === 'rend' ? rendable : r.v === 'crush' ? crushable : r.v === 'maw' ? mawable : r.v === 'web' ? webable : hurlable).filter(m => m.alive);
+  if (r.v === 'barge' || r.v === 'momentum' || r.v === 'squash') return { k: r.v };
+  const pool = (r.v === 'rend' ? rendable : r.v === 'crush' ? crushable : r.v === 'maw' ? mawable : r.v === 'web' ? webable : r.v === 'roast' ? roastable : hurlable).filter(m => m.alive);
   if (pool.length === 1) return { k: r.v, t: pool[0] };
-  const q = await ask(`<h3>${{ rend: 'Rend', crush: 'Crushing Strength', maw: 'Gaping Maw', hurl: 'Hurl', web: 'Caught in a Web' }[r.v]}: which enemy?</h3><p class="muted">${r.v === 'rend' ? 'The To Wound rolls use its Strength.' : r.v === 'crush' ? 'Strength 10 hits until a To Wound roll fails.' : r.v === 'maw' ? 'Only models on a 25mm base can be swallowed.' : 'Only models with a lower Strength than ' + esc(nm(w)) + ' can be thrown.'}</p><div class="btnrow col">${whoBtns(pool, m => 'S' + S(m).s + ' · ' + m.w + 'W')}</div>`, w.side);
+  const q = await ask(`<h3>${{ rend: 'Rend', crush: 'Crushing Strength', maw: 'Gaping Maw', hurl: 'Hurl', web: 'Caught in a Web', roast: 'Roast ’em Slowly' }[r.v]}: which enemy?</h3><p class="muted">${r.v === 'rend' ? 'The To Wound rolls use its Strength.' : r.v === 'crush' ? 'Strength 10 hits until a To Wound roll fails.' : r.v === 'maw' ? 'Only models on a 25mm base can be swallowed.' : r.v === 'roast' ? 'It is placed in base contact with the Campfire and Set Ablaze.' : 'Only models with a lower Strength than ' + esc(nm(w)) + ' can be thrown.'}</p><div class="btnrow col">${whoBtns(pool, m => 'S' + S(m).s + ' · ' + m.w + 'W')}</div>`, w.side);
   return { k: r.v, t: G.models[+q.v] };
 }
 function f_hcNote(w, opts) { return opts.includes('barge') ? '' : `<p class="muted">${esc(nm(w))} fought a Heroic Combat this turn, so it cannot Barge or Hurl.</p>`; }
@@ -1357,7 +1375,8 @@ async function doBarge(w, movers, notes) {
 async function doHurl(w, h, lose, notes, groups) {
   await rollGate(groups, w.side, 'Hurl', { text: `${nm(w)} hurls ${nm(h)}` });
   let r = d3();
-  if (flag(w, 'gauntlets') && r === 1) { groups.push({ label: 'Metal Gauntlets: re-roll the Hurl distance', side: w.side, dice: [r] }); r = d3(); }
+  const bowl = trollHas(w, 'bowl');   // Bowl them over (The Three Trolls)
+  if ((flag(w, 'gauntlets') || bowl) && r === 1) { groups.push({ label: `${bowl ? 'Bowl them over' : 'Metal Gauntlets'}: re-roll the Hurl distance`, side: w.side, dice: [r] }); r = d3(); }
   const dist = r + S(w).s - S(h).s;
   groups.push({ label: `Hurl distance: D3 + ${S(w).s - S(h).s} (Strength difference)`, side: w.side, dice: [r], ok: true, res: fmt(dist) });
   const sup = flag(w, 'intellect'), t2 = sup ? [] : [d6(), d6()], need = S(w).i, pass = sup || t2[0] + t2[1] >= need;
@@ -1621,7 +1640,7 @@ async function endPhase() {
   await morgulArrows();
   await breakDrums();
   disableEngines();
-  removeDwarfMirrors();
+  removeDwarfMirrors(); removeStashes();
   await mirrorFate();
   willOfEvilEnd();
   saveAtMarkers();
@@ -1649,7 +1668,7 @@ function scoreVP() { return asIfOver(scoreNow); }   // the Markers of slain Nazg
 function scoreNow() {
   const vp = { good: 0, evil: 0 }, rows = { good: [], evil: [] };
   const broken = s => G.sides[s].broken || brokenNow(s);
-  const bn = x => alive(x).filter(m => m.gear.banner).length + thorinBanner(x) + liveProps().filter(o => o.kind === 'drum' && o.owner === x && drumPlaying(o)).length;
+  const bn = x => alive(x).filter(m => m.gear.banner).length + thorinBanner(x) + fireVP(x) + liveProps().filter(o => o.kind === 'drum' && o.owner === x && drumPlaying(o)).length;
   if (NEWVP[G.scen]) {
     const bnw = x => bn(x) + G.models.filter(m => m.side === x && m.wait && m.gear.banner).length;   // a banner that is still to arrive is not lost
     for (const s of ['good', 'evil']) {
@@ -1716,6 +1735,7 @@ function recordBattle() {
     level: mode === 'npc' && window.AI && AI.brain ? AI.brain.level || '' : '', vp: G.over.vp, good: side('good'), evil: side('evil') });
 }
 function finishGame() {
+  emptyBags();
   unholyEnd();
   const { vp, rows } = scoreVP();
   let win = vp.good === vp.evil ? null : vp.good > vp.evil ? 'good' : 'evil';

@@ -216,8 +216,8 @@ function chargeWorth(m, e, side, spot) {
   const wall = !!(spot && (spot.over || x.doorOf(e, m)));
   const ch = o => o === m || !!o.st.charged;
   const trap = new Set(theirs.filter(o => o.prone).map(o => o.id));
-  const knock = !wall && ((x.isCav(m) && ours.every(o => o === m || x.isCav(o)) && theirs.every(o => !x.isCav(o))) || x.flag(m, 'monstrousCharge'));
-  if (knock) for (const o of theirs) if (!x.isMonster(o) && x.S(o).s < (x.isCav(m) && !x.flag(m, 'monstrousCharge') ? 6 : x.S(m).s)) trap.add(o.id);
+  const knock = !wall && ((x.isCav(m) && ours.every(o => o === m || x.isCav(o)) && theirs.every(o => !x.isCav(o))) || (x.feral(m) && theirs.every(o => !x.isCav(o))) || x.flag(m, 'monstrousCharge'));
+  if (knock) for (const o of theirs) if (!x.isMonster(o) && x.S(o).s < ((x.isCav(m) || x.feral(m)) && !x.flag(m, 'monstrousCharge') ? 6 : x.S(m).s)) trap.add(o.id);
   if (spot && spot.best) { if (!wall && friends.length) trap.add(e.id); }
   else if (!wall && !trap.has(e.id) && spot && (friends.length || x.alive().some(o => o !== e && o !== m && x.edge(o, e) < 1))) if (trapsAt(m, spot, e, ours)) trap.add(e.id);
   let sup = spearsFor([m], side), foeSup = spearsFor(theirs, foe, G.priority !== side || G.phase !== 'move');
@@ -253,7 +253,7 @@ function chargeValue(m, e, side, spot) {
   const fa = fightOf(ours, theirs), fb = fightOf(theirs, ours);
   const pWin = duelWin(aDice, fa, Math.round(bDice), fb);
   const wall = !!(spot && (spot.over || x.doorOf(e, m)));   // a defended position: every Strike needs a 4+ first, and no bonus for the charge
-  const knocked = !wall && (x.isCav(m) && !x.isCav(e) && x.S(e).s < 6) || (x.flag(m, 'monstrousCharge') && x.S(e).s < x.S(m).s);
+  const knocked = !wall && ((x.isCav(m) || x.feral(m)) && !x.isCav(e) && x.S(e).s < 6) || (x.flag(m, 'monstrousCharge') && x.S(e).s < x.S(m).s);
   const strikes = ours.reduce((s, o) => s + attacksOf(o, o === m, theirs) * pW(strengthOf(o), x.partD(e, 'rider')), 0) * (knocked ? 2 : 1);
   const kill = Math.min(1, strikes * (wall ? .5 : 1) / Math.max(1, e.w + e.F * .5));
   const loss = (1 - pWin) * x.S(e).a * pW(strengthOf(e), defOf(m));
@@ -616,7 +616,9 @@ function lorienValue(m, x0, z0, side) {
   // Galadriel or Celeborn touching the Mirror adds 1 to the Priority roll
   if ((m.uid === 'galadriel' || m.uid === 'celeborn') && G.props) for (const o of G.props) if (!o.gone && o.owner === side && Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r <= .12) v += .7;
   // the enemy's Mirror is worth breaking
-  if (G.props) for (const o of G.props) if (!o.gone && o.kind === 'dwarfMirror') { if (o.owner !== side && Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r <= .12) v += .3; }   // a Dwarven Mirror goes when he only walks up to it
+  if (G.props) for (const o of G.props) if (!o.gone && (o.kind === 'dwarfMirror' || o.kind === 'stash')) { if (o.owner !== side && Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r <= .12) v += .3; }   // a Dwarven Mirror goes when he only walks up to it
+    else if (!o.gone && o.kind === 'campfire') { const d = Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r; if (o.owner === side && x.U(m).flags.campTroll) v += d <= (x.hoardHas(side, 'warmfire') ? 18 : 6) ? .35 : 0; else if (o.owner !== side && d <= .12 && x.hoardHas(o.owner, 'warmfire')) v += .1; }   // the Trolls fight best near their fire
+    else if (!o.gone && o.kind === 'livestock') { if (o.owner === side && m.w < m.wMax && x.U(m).flags.campTroll && Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r <= 3) v += .9; }   // a wounded Troll wants his supper
     else if (!o.gone && !o.carried && o.owner !== side) { const d = Math.hypot(x0 - o.x, z0 - o.z) - m.r - o.r; if (d <= .12) v += .25 + .15 * x.S(m).a * Math.max(0, x.S(m).s - 3); }
   // a Drummer stays with his Drum; a Blackshield Drummer and his Bearer keep touching
   if (m.drumOf != null && G.props) {
@@ -1244,6 +1246,7 @@ async function activate(m, side, allowCharge, mayWait) {
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
   if (x.flag(m, 'song') && !m.st.sang && x.canSing(m)) await singFor(m, side);
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
+  await x.npcStash(m); await x.npcEat(m);   // the Three Trolls
   if (x.canDragonFire(m) && AI.dragonFire(m)) await x.dragonFire(m);
   if (wantForm(m) && x.canChangeForm(m)) { await x.changeForm(m); if (!m.alive) return; }
   if (m.prone && !x.stoicStand(m)) { await x.standUp(m, true); if (!m.alive) return; }
@@ -1266,6 +1269,7 @@ async function activate(m, side, allowCharge, mayWait) {
   // a caster that found nothing worth casting before moving tries again from its new spot
   if (m.alive && x.U(m).powers && !x.castDone(m) && x.G.cur === m.id) await castFor(m, side);
   await searchFor(m); await freeArt(m);
+  if (m.alive && x.G.cur === m.id) await x.npcEat(m);
   x.finishActivation(m);
 }
 
@@ -1585,6 +1589,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     const rt = live.slice().sort((p, q) => (value(q, w.side) * pW(sw, x.S(q).s)) - (value(p, w.side) * pW(sw, x.S(p).s)))[0];
     const rend = a * pW(sw, x.S(rt).s) * (x.isHero(rt) ? 1.25 : 1);
     let best = { k: null, v: strikes };
+    if (x.flag(w, 'bagEnemy')) { const k = AI.trollMeal(w, webable.filter(l => l.alive && !x.isCav(l) && !l.engine && x.U(l).base === 25 && !l.bagged), x.flag(w, 'mince') ? live : [], live, new Set()); if (k && k.v > k.strikes * 1.4) return null; }   // the bag or the pot is better: trollMeal asks again after the enemy has Backed Away
     if (rend > best.v * 1.15) best = { k: 'rend', t: rt, v: rend };
     if (opts.includes('crush')) { // Crushing Strength: S10 hits until one fails, on average p/(1-p) Wounds
       const cw = t => { const p = pW(10, x.partD(t, 'rider')); return Math.min(p / Math.max(.05, 1 - p), t.w + t.F * .5) * (x.isHero(t) ? 1.25 : 1); };
@@ -1608,8 +1613,37 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
       const wt = webable.filter(l => l.alive).sort((p, q) => value(q, w.side) - value(p, w.side))[0];
       if (wt) { const p = pW(8, x.partD(wt, 'rider')), v = (p * Math.min(1, 1 / wt.w) + (1 - p * Math.min(1, 1 / wt.w)) * .7) * (x.isHero(wt) ? 1.4 : 1); if (v > best.v * 1.05) best = { k: 'web', t: wt, v }; }
     }
+    if (opts.includes('squash')) {   // Squash 'em to Jelly (Tom): an S6 hit on everybody he touches, and they fall over
+      const v = webable.filter(l => l.alive && x.touching(l, w)).reduce((s, o) => s + pW(6, x.partD(o, 'rider')) / Math.max(1, o.w) + .12, 0); if (v > best.v * 1.05) best = { k: 'squash', v };
+    }
+    if (opts.includes('roast')) {   // Roast 'em Slowly (Bert): a Strength 5 hit in this End Phase and maybe the next, and he is out of the line
+      const rt2 = webable.filter(l => l.alive && !l.ablaze && !l.engine && !x.flag(l, 'immovable') && !x.flag(l, 'fireImmune')).sort((p, q) => value(q, w.side) - value(p, w.side))[0];
+      if (rt2) { const v = (1.3 * pW(5, x.partD(rt2, 'rider')) + .25) * (x.isHero(rt2) ? 1.3 : 1); if (v > best.v * 1.1) best = { k: 'roast', t: rt2, v }; }
+    }
     if (opts.includes('barge')) { const n = live.length + sups.length; const v = .12 * n + (strikes < .3 ? .35 : 0); if (v > best.v * 1.2) best = { k: 'barge', v }; }
     return best.k ? best : null;
+  },
+  /* a Troll who won: his Strikes, the bag (out of the battle unless he is roused: harder when nobody stands by him) or Bill's mincing (the two totals against each other) */
+  trollMeal(w, bag, mince, pot, trapped) {
+    const x = E(), side = w.side, str = x.S(w).s, a = x.S(w).a;
+    const kill = (o, n) => { const p = pW(str, x.partD(o, x.isCav(o) ? x.easier(str, o) : 'rider')), h = 1 - Math.pow(1 - p, n); return value(o, side) * (o.w + (o.F || 0) * .5 <= 1 ? h : Math.min(1, n * p / (o.w + (o.F || 0) * .5))); };
+    const on = pot.filter(o => o.alive).sort((p, q) => kill(q, trapped.has(q.id) ? 2 : 1) - kill(p, trapped.has(p.id) ? 2 : 1)); let strikes = 0;
+    for (let i = 0; i < Math.min(a, on.length); i++) { const n = i === 0 ? a - Math.min(a, on.length) + 1 : 1; strikes += kill(on[i], n * (trapped.has(on[i].id) ? 2 : 1)); }
+    let best = null;
+    for (const t of bag) { const pals = x.alive(t.side).filter(o => o !== t && !o.paralysed && x.edge(o, t) <= 2).length, v = value(t, side) * (pals > 2 ? .45 : pals ? .55 : .7); if (!best || v > best.v) best = { k: 'bag', t, v }; }
+    for (const t of mince) { let p = 0; for (let i = 1; i <= 6; i++) for (let j = 1; j <= 6; j++) p += Math.min(1, Math.abs(i + str - j - x.S(t).s) / (t.w + (t.F || 0) * .5)) / 36; const v = value(t, side) * p; if (!best || v > best.v) best = { k: 'mince', t, v }; }
+    return best && best.v > strikes * 1.05 ? Object.assign(best, { strikes }) : null;
+  },
+  /* Lingering Cold (Tom): worth a Will Point when it takes the higher Fight Value away from his enemies, or from a Hero he has to beat */
+  lingeringCold(t, pool, f) {
+    const x = E(), top = ids => Math.max(0, ...ids.map(i => x.G.models[i]).filter(m => m.alive).map(m => x.S(m).f)), mine = top(f[t.side]), foes = f[x.other(t.side)], o = pool.slice().sort((a, b) => x.S(b).f - x.S(a).f)[0];
+    const rest = top(foes.filter(i => i !== o.id)), was = Math.max(rest, x.S(o).f), now = Math.max(rest, Math.ceil(x.S(o).f / 2));
+    return was >= mine && now < was && (now < mine || was > mine) ? o : null;
+  },
+  /* Howl of the Wolf Pack: in the turn in which most of the pack is in combat, or when the General may not live to howl later */
+  wolfHowl(side, gen) {
+    const x = E(), ms = x.alive(side).filter(m => !x.hiddenM(m)), n = ms.filter(m => x.engaged(m)).length, last = x.G.maxTurns && x.G.turn >= x.G.maxTurns - 1;
+    return n >= Math.max(3, ms.length * .5) || (x.engaged(gen) && gen.w <= 1 && n >= 2) || (last && n >= 2);
   },
   /* the Dark Lord Sauron: his Strikes, one hit on everybody, or the Flames on one enemy */
   darkLord(w, one, foes, friends, trapped) {

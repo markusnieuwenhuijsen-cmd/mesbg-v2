@@ -4,7 +4,7 @@
 function loadFigures() {
   if (!window.FigModel) return;
   const gid0 = G.gid;
-  FigModel.load(G.models.map(m => m.uid)).then(() => { if (!G || G.gid !== gid0) return; objSig = null; G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); });
+  FigModel.load(G.models.map(m => m.uid).concat(['good', 'evil'].some(s => G.sides[s].key === 'TT') ? 'campfire' : [])).then(() => { if (!G || G.gid !== gid0) return; objSig = null; G.models.forEach(m => { const o = objs[m.id]; if (o && FigModel.stale(m, o)) refigure(m); }); });
 }
 /* A battle that is left for good while it waits for the player (a question, a Duel, a click on the table) never gets its answer: the step that waits
    is dropped, or the next battle would think that it is still going on. */

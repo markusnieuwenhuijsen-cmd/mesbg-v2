@@ -79,6 +79,8 @@ const ARMY_LOOK = {
   DM: { c: '#c0583a', e: 'flame', g: 'Moria and the North' },
   MO: { c: '#a8644a', e: 'claw', g: 'Moria and the North' },
   ASL: { c: '#6f7fb8', e: 'moon', g: 'Moria and the North' },
+  TT: { c: '#c98a4a', e: 'flame', g: 'Moria and the North' },
+  WPA: { c: '#7d93b0', e: 'paw', g: 'Moria and the North' },
   AH: { c: '#9aa3a0', e: 'paw', g: 'Moria and the North' },
   PDG: { c: '#7f8f6a', e: 'tower', g: 'Moria and the North' },
   RN: { c: '#6fa892', e: 'eye', g: 'Moria and the North' },
