@@ -54,8 +54,10 @@ test('hemmed in: a tap towards a blocked side says so, a tap on the band moves h
   const { page } = app;
   const b = await lose(page, true);
   await page.waitForTimeout(1500); await page.screenshot({ path: 'test-results/backaway-band.png' });
+  // the message goes away by itself, and a slow machine that draws the table may look too late: keep every text of the hint
+  await page.evaluate(() => { window.__hints = []; new MutationObserver(() => window.__hints.push(document.getElementById('hint').textContent)).observe(document.getElementById('hint'), { childList: true, characterData: true, subtree: true }); });
   await tap(page, -1.6, .5);   // towards the Orc and the Knights
-  await expect(page.locator('#hint')).toContainText('cannot Back Away in that direction');
+  await expect.poll(() => page.evaluate(() => window.__hints.join('\n'))).toContain('cannot Back Away in that direction');
   expect(await page.evaluate(() => window.__r)).toBe('wait');
   const [x, z] = b.all[0], a = Math.atan2(x, z);
   await tap(page, Math.sin(a) * (b.r + .3), Math.cos(a) * (b.r + .3));
