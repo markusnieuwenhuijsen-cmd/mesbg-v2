@@ -375,6 +375,7 @@ async function startMovePhase() {
   await kardushRites();
   await temptationOfSauron();
   await wraithWills('move');
+  await shatteredSpirit(); await wraithSteps(); await surpriseSteadfast();   // part 4d
   await freedAxe(); await combatSynergy('move');
   const dec = await declareHeroics('move'); G.dec = dec;
   for (const [id, h] of Object.entries(dec)) { const m = G.models[id];
@@ -492,7 +493,7 @@ async function beginActivation(m, charging) {
     }
     tray('Broken army', groups, true);
     if (!pass) { m.st.act = 2; kill(m, 'flees the battle'); refresh(); return false; }
-    if (isHero(m) && !m.ringOn && !flag(m, 'onlyAPony')) { G.standFast.push({ id: m.id, pend: m.id, r: flag(m, 'curunir') || m.st.headTaker ? 12 : flag(m, 'standFast') || 6, heroes: flag(m, 'curunir') || m.st.headTaker ? true : standFastFor(m), windlord: !!flag(m, 'windlord') }); log(`${nm(m)} calls: Stand Fast!${m.st.headTaker ? ' (12″, Heroes and Warriors alike)' : ''}`, m.side); }
+    if (isHero(m) && !m.ringOn && !flag(m, 'onlyAPony') && !flag(m, 'automatons')) { G.standFast.push({ id: m.id, pend: m.id, r: flag(m, 'curunir') || m.st.headTaker ? 12 : flag(m, 'standFast') || 6, heroes: flag(m, 'curunir') || m.st.headTaker ? true : standFastFor(m), windlord: !!flag(m, 'windlord') }); log(`${nm(m)} calls: Stand Fast!${m.st.headTaker ? ' (12″, Heroes and Warriors alike)' : ''}`, m.side); }
   }
   // Heroic Resolve (Rules Manual, Heroic Resolve section): an Engaged Hero of a Broken army may Activate only to call Stand Fast; nothing else
   if (G.sides[m.side].broken && isHero(m) && engaged(m)) { m.st.act = 2; if (G.cur === m.id) G.cur = null; log(`${nm(m)} calls Stand Fast from combat (Heroic Resolve).`, m.side); refresh(); return false; }
@@ -597,7 +598,7 @@ function canActivate(m, forAI) {
   if (G.phase !== 'move' || !m.alive || m.side !== G.active || (busy && !forAI)) return 'not their turn';
   if (m.st.act === 2) return 'already activated';
   if (G.scouts && !scoutOK(m)) return isHero(m) ? 'only Warriors scout ahead' : 'all Warg Scouts have been chosen';
-  if (m.mad && !m.lent) return 'the enemy controls him this turn (Broken Mind)';
+  if (m.mad && !m.lent) return `the enemy controls him this turn (${madName(m)})`;
   if (m.st.after != null && G.models[m.st.after].alive && G.models[m.st.after].st.act !== 2) return `may Activate once ${nm(G.models[m.st.after]).split(',')[0]} has finished`;
   if (m.paralysed) return 'is Paralysed';
   if (m.fx.transfix) return 'is Transfixed';
@@ -753,7 +754,7 @@ async function doMove(m, x, z, forAI, quiet) {
   if (stop) await afterObstacle(m, run);
   const foe = stop && landedFoe(m, run); if (foe) return landCharge(m, foe);
   await strafe(m, m.st.from);
-  if (!U(m).powers || m.st.cast) finishActivation(m);
+  if (!U(m).powers || castDone(m)) finishActivation(m);
   if (!quiet) afterAction();
   return true;
 }
@@ -885,7 +886,7 @@ async function doCharge(m, e, forAI, pref) {
   if (flag(m, 'chariot')) return chariotCharge(m, e.x, e.z, { forAI, through: true });
   if (flag(m, 'warBeast')) return doTrample(m, e.x, e.z, { forAI });
   if (e.on != null) return flash(`${nm(e)} rides a War Beast and cannot be charged.`);
-  if (ownFriend(m.side, e)) return flash(`Broken Mind: ${nm(e)} is still a friend of ${SIDE[m.side].naam}, who cannot charge him.`);
+  if (sparedBy(m.side, e)) return flash(`Broken Mind: ${nm(e)} is still a friend of ${SIDE[m.side].naam}, who cannot charge him.`);
   if (e.traitor && e.side !== m.side) return flash(`A Traitor Within: ${SIDE[m.side].naam} takes ${nm(e)} for a friend and cannot charge him.`);
   if (e.engine) return flash(`A Siege Engine cannot be charged: move a model into base contact and, if it does nothing else this turn, it disables the engine in the End Phase.`);
   const reason = canActivate(m, forAI); if (reason) return flash(`${nm(m)}: ${reason}.`);
@@ -905,7 +906,7 @@ async function doCharge(m, e, forAI, pref) {
   // the model that slew one of his family comes before every other enemy he can Charge
   const kin0 = !m.st.act || G.cur === m.id ? slainKin(m) : [], first = kin0.length ? berserkTarget(m) : null, slew = o => kin0.some(k => k.slayer === o.id);
   if (first && slew(first) && !slew(e)) { if (forAI || isAI(m.side)) e = first; else return flash(`${nm(m)} can charge ${nm(first)}, who slew his kin, so he must.`); }
-  const ghost = e.ringOn && e.side !== m.side && !flag(m, 'willOfEvil');
+  const ghost = e.ringOn && e.side !== m.side && !seesRing(m);
   if (!ghost && !seesToCharge(m, e)) return flash(`${nm(m)} cannot see ${nm(e)} at the start of its move.`);
   if (ghost && m.st.ghostFail === e.id) return flash(`${nm(m)} has lost sight of ${nm(e)} this turn.`);
   let spot = chargeSpot(m, e, pref); if (!spot) return flash(`${nm(e)} is out of reach.`);
@@ -965,7 +966,7 @@ async function doCharge(m, e, forAI, pref) {
       m.rot = Math.atan2(e.x - m.x, e.z - m.z); snapRot(m); e.rot = Math.atan2(m.x - e.x, m.z - e.z); snapRot(e); G.ver++; noteCharge(m, e);
       log(`${nm(e)} is dragged into base contact: the charge is made without ${nm(m)} taking a step.`, m.side);
       await greedTest(m);
-      if (!U(m).powers || m.st.cast) finishActivation(m);
+      if (!U(m).powers || castDone(m)) finishActivation(m);
       afterAction(); return true;
     }
     if (threw) { spot = chargeSpot(m, e, pref); if (!spot) { log(`${nm(e)} is no longer within reach.`, m.side); finishActivation(m); refresh(); return afterAction(); } }
@@ -979,7 +980,7 @@ async function doCharge(m, e, forAI, pref) {
     await relentlessHits(m, pts, groups);
     await afterObstacle(m, run);
     const foe = landedFoe(m, run); if (foe) return landCharge(m, foe);
-    if (!U(m).powers || m.st.cast) finishActivation(m);
+    if (!U(m).powers || castDone(m)) finishActivation(m);
     afterAction(); return true;
   }
   unmask(m, 'charges');
@@ -1010,7 +1011,7 @@ async function doCharge(m, e, forAI, pref) {
   if (whirl.length) await whirlOfSteel(m, whirl);
   await greedTest(m);
   if (flag(m, 'fellLight')) { undo[undo.length - 1].clean = false; await fellLight(m); }
-  if (!U(m).powers || m.st.cast) finishActivation(m);
+  if (!U(m).powers || castDone(m)) finishActivation(m);
   afterAction();
   return true;
 }
@@ -1063,7 +1064,7 @@ function mustCharge(m) {
   if (!G.chal || m.st.ringDrag) return null;
   const c = G.chal.find(c => c.acc && chalLive(c) && (c.by === m.id || c.tgt === m.id)); if (!c) return null;
   const f = G.models[c.by === m.id ? c.tgt : c.by];
-  if (touching(m, f) || (f.ringOn && !flag(m, 'willOfEvil')) || !seesToCharge(m, f)) return null;
+  if (touching(m, f) || (f.ringOn && !seesRing(m)) || !seesToCharge(m, f)) return null;
   return chargeSpot(m, f) ? f : null;
 }
 /* ---------- Skin-changer (Beorn and Grimbeorn, Tabletop Admiral) ----------
@@ -1367,7 +1368,7 @@ async function doSupport(m, f, forAI, pref) {
   m.rot = foe ? Math.atan2(foe.x - m.x, foe.z - m.z) : Math.atan2(f.x - m.x, f.z - m.z); G.ver++;
   animPath(m, spot.pts);
   log(`${nm(m)} moves ${fmt(spot.cost)} to support ${nm(f)} with its spear.`, m.side);
-  if (!U(m).powers || m.st.cast) finishActivation(m);
+  if (!U(m).powers || castDone(m)) finishActivation(m);
   afterAction();
   return true;
 }

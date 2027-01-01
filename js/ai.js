@@ -890,6 +890,7 @@ function spellOptions(m, side) {
         case 'strengthen': v = x.isHero(t) && t.W < (x.U(t).mwf || [0, 0])[1] ? .35 : 0; break;
         case 'blinding': v = en.filter(e => e.gear.missile && MISSILES[e.gear.missile].bow).length >= 3 ? .8 : 0; break;
         case 'staffbroken': v = t.staff ? 2.4 : 0; break;
+        case 'fog': v = !G.powers.some(p => p.key === key && p.caster === m.id) ? Math.min(.8, near12 * .08) : 0; break;
         case 'instill': v = !G.powers.some(p => p.key === key && p.caster === m.id) && G.priority !== side ? en.filter(e => x.edge(m, e) <= 6 && !x.engaged(e)).length * .3 : 0; break;
         case 'collapse': v = pW(7, x.partD(t, 'rider')) * value(t, side) / Math.max(1, t.w) * (t.F ? .6 : 1) + .25; break;
         case 'tremor': {
@@ -932,6 +933,11 @@ function spellOptions(m, side) {
   return out;
 }
 async function castFor(m, side, noVoice) {
+  const x = E(), n = m.st.cast || 0;
+  await castOnce(m, side, noVoice);
+  if (m.alive && (m.st.cast || 0) > n && x.castable(m, true) === 'ok') await castOnce(m, side, noVoice);   // the Necromancer may cast two powers
+}
+async function castOnce(m, side, noVoice) {
   const x = E();
   if (x.castable(m, true) !== 'ok' && !x.canScreech(m)) return;
   if (onEnemySupply(m, side)) return;
@@ -940,12 +946,12 @@ async function castFor(m, side, noVoice) {
   if (x.canScreech(m)) { const t = opts.filter(o => o.key === 'transfix').sort((a, b) => b.v - a.v)[0]; if (t && t.v > .5) return void await x.screech(m, t.t); }
   if (x.castable(m, true) !== 'ok') return;
   const willNow = x.castWill(m);   // a Ringwraith never spends its last Will point
-  const dear = .25 * Math.min(1, 5 / Math.max(1, willNow)), most = willNow >= 12 ? 3 : willNow >= 8 ? 2 : 0;   // with Will to spare a dice costs little
+  const dear = .25 * Math.min(1, 5 / Math.max(1, willNow)), free = x.potency(m), most = free ? (willNow >= 14 ? 2 : 0) : willNow >= 12 ? 3 : willNow >= 8 ? 2 : 0;   // with Will to spare a dice costs little
   let best = null;
   for (const o of opts) {
     if (o.voice) { const sc = o.v * W(side, 'magic'); if (!best || sc > best.sc) best = Object.assign({ sc }, o); continue; }
     if (willNow < 1) continue;
-    const nd = m.fx.hchannel ? 1 : Math.min(willNow, Math.max(most, o.cv >= 5 ? 2 : 1)), p = m.fx.hchannel ? 1 : 1 - (1 - (7 - o.cv) / 6) ** nd;
+    const nd = m.fx.hchannel ? 1 : Math.min(willNow, Math.max(most, o.cv >= 5 ? 2 : 1)), p = m.fx.hchannel ? 1 : 1 - (1 - (7 - o.cv) / 6) ** (nd + free);
     const sc = o.v * p * W(side, 'magic') - nd * dear;
     if (!best || sc > best.sc) best = Object.assign({ sc, nd }, o);
   }
@@ -1232,7 +1238,7 @@ async function activate(m, side, allowCharge, mayWait) {
     x.finishActivation(m); return;
   }
   if (x.flag(m, 'warBeast')) { const p = !m.st.moved && steerBeast(m, side); if (p) await x.doMove(m, p.x, p.z, true); return; }
-  if (x.U(m).powers && !m.st.cast) await castFor(m, side, true);
+  if (x.U(m).powers && !x.castDone(m)) await castFor(m, side, true);
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
   if (x.flag(m, 'song') && !m.st.sang && x.canSing(m)) await singFor(m, side);
   if (!m.alive || (x.canActivate(m, true) && G.cur !== m.id)) return;
@@ -1256,7 +1262,7 @@ async function activate(m, side, allowCharge, mayWait) {
   }
   if (m.alive && x.fireOK && x.fireOK(m)) await x.getFire(m);
   // a caster that found nothing worth casting before moving tries again from its new spot
-  if (m.alive && x.U(m).powers && !m.st.cast && x.G.cur === m.id) await castFor(m, side);
+  if (m.alive && x.U(m).powers && !x.castDone(m) && x.G.cur === m.id) await castFor(m, side);
   await searchFor(m); await freeArt(m);
   x.finishActivation(m);
 }
@@ -1941,6 +1947,11 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     return close >= 4 || (gob.length >= 6 && close >= 2 && x.G.turn >= 3);
   },
   palantir() { const x = E(); const close = x.alive('evil').some(m => x.alive('good').some(e => x.edge(m, e) <= 8)); return close || Math.random() < .15; },
+  /* Surprise Attack (Azog): when acting first lets several of his models charge, or the enemy has a Hero who might act before him */
+  surpriseAttack(side) {
+    const x = E(), en = x.foesOf(side), mine = x.alive(side).filter(m => !x.engaged(m) && en.some(e => x.edge(m, e) <= x.moveBudget(m))).length;
+    return mine >= 3 || (mine >= 1 && x.G.turn >= 5);
+  },
   deceit(foes) { const x = E(); return foes.slice().sort((a, b) => (b.general ? 10 : 0) + x.will(b) - ((a.general ? 10 : 0) + x.will(a)))[0].id; },
   choosePriority(side) {
     const x = E(), mine = x.alive(side), theirs = x.foesOf(side);

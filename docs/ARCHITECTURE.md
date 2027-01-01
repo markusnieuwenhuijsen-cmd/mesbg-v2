@@ -47,6 +47,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-goblin-town.js` | Adds Goblin-town (`GT`): the Goblin King, Grinnah, the Goblin Scribe, Gollum and the Goblins of Goblin-town (`goblin_captain`, `goblin_warrior`; the Goblins of Moria are other units). |
 | `js/data-nazgul.js` | Adds The Black Riders (`BR`) and Wraiths on Wings (`WOW`): only lists. The Witch-king is in `js/data-barad-dur.js`, the Ringwraiths are in `js/data-mordor.js`. |
 | `js/data-wolves-of-isengard.js` | Adds the Wolves of Isengard (`WI`) with Sharkû. Warg Scouts, who move before the first turn, are in `js/game/04b-arrivals.js`. |
+| `js/data-dol-guldur.js` | Adds Pits of Dol Guldur (`PDG`) and Rise of the Necromancer (`RN`): Thráin the Broken, the Keeper of the Dungeons, the Castellan, the Necromancer and the Nazgûl of Dol Guldur (`dg_*`). |
 | `js/data-cirith-ungol.js` | Adds Cirith Ungol (`CU`): only a list. Its units are in `js/data-mordor.js`. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/data-serpent-horde.js` | Adds The Serpent Horde (`SH`) with the Serpent Guard (`serpent_guard`) and the Serpent Rider (`serpent_rider`). |
@@ -65,9 +66,10 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/figs/survivors-of-lake-town.js` | The sculpted files of the Militia, their Captain, Percy, Hilda-Bianca, and Bard and Gandalf the Grey on horseback (`models/lake-town/`). |
 | `js/figs/assault-on-lothlorien.js` | The sculpted files of the Wild Warg Chieftain, the Bat Swarm and the Mirkwood Spiders (`models/assault-on-lothlorien/`). |
 | `js/figs/evil-hordes.js` | The sculpted files of Barad-dûr, The Easterlings, Azog's Hunters, Goblin-town and the Wolves of Isengard (`models/evil-hordes/`). |
+| `js/figs/dol-guldur.js` | The sculpted files of both Dol Guldur lists (`models/dol-guldur/`). |
 | `js/figs/lothlorien.js`, `js/figs/rivendell.js` | Declare which sculpted files belong to the Lothlórien/Galadhrim and Rivendell/Lindon units (`SETS`, `BLUE_SETS`). |
 | `js/models-mordor.js`, `js/models-eye.js`, `js/models-harad.js` | Figure builders for the Mordor, Great Eye and Harad units. They share helpers through `window.MORDOR3D`. |
-| `js/game/01-…` to `16-…` | The rules engine and the table, in eighteen parts that share their names (see below). |
+| `js/game/01-…` to `16-…` | The rules engine and the table, in nineteen parts that share their names (see below). |
 | `js/ai.js` | The NPC. `window.AI`: scores moves, shots, charges, priority and heroics with the real rule odds, weighted by a "temperament" (`GENES`) that it learns (see below). |
 | `js/builder.js` | Menus and the army builder: `PRESETS` (a starting army per list), army and option choice, the NPC journal, training games. Exposes `window.WTB`. |
 | `js/tutorial.js` | Learn to play: `LESSONS`, five guided lessons on the real table. Each step has a text, what to light up and a `done()` that looks at `G`; a check every 150 ms moves the lesson on. Adds `MAPS.lesson` (the practice field, not in `MAP_ORDER`). Finished lessons are kept in `localStorage` (`wartable-lessons`). |
@@ -94,6 +96,7 @@ They were one file, `js/game.js`. Where a comment or the text below says game.js
 | `js/game/04-army-specials.js` | The Mirror, Moria, Gundabad, Enchanting Song, Dragons and the Desolator. |
 | `js/game/04b-arrivals.js` | Armies that arrive during the battle (Maelstrom of Battle, Reconnoitre), leaving the table, and the scoring and end of Hold Ground, Reconnoitre and Lead from the Front. |
 | `js/game/04c-scenarios.js` | The rules, scoring and table markings of Capture & Control, Lords of Battle, Command the Battlefield, Seize the Prizes, Storm the Camp, Stake a Claim, Treasure Hoard and Clash by Moonlight. `NEWVP` holds the scoring per scenario, `SCENBAR` the numbers in the top bar. |
+| `js/game/04d-dol-guldur.js` | The rules of both Dol Guldur lists: two Magical Powers a turn, Unholy Resurrection with its Markers, placing a model near a spot (`pickSpot`, `spotsNear`), Shattered Spirit and Surprise Attack. |
 | `js/game/05-movement.js` | Back Away, Make Way, passengers, line of sight, path finding, defended positions. |
 | `js/game/06-dice-courage-wounds.js` | The log, dialogs, Courage, wounds and animation. |
 | `js/game/07-turn-sequence.js` | The turn, heroic actions and the start of each phase. |

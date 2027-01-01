@@ -171,6 +171,7 @@ window.ENGINE = {
   dwarfMirrors, mirrorWhy, setDwarfMirror, depPlaceMirror, autoDwarfMirrors, removeDwarfMirrors, byDwarfMirror,
   canAmbush, ambushPieces, ambushPlans, ambushMen, ambushEdge, mercenaryAmbush, nextMove, clickAt,
   hasMattock, toArms, coolHeaded, ereborFree, fatherSon, obstacleTests, mountainDweller, rerollPriority, hornOfGorgoroth, raiseTheBanners, courageBonus, secondBreakfast, bannerFor, mightDonor,
+  unholyResurrection, unholyMarks, unholyEnd, spotWhy, spotsNear, clickWatcher, wraithSteps, shatteredSpirit, surpriseAttack, surprised, surpriseSteadfast, castDone, maxCasts, potency, masterRange, seesRing, ringOfPower, executioner, canDeclare, scoreVP, finishGame, newTurn,
   brokenMind, madden, sane, canTake, lend, giveBack, armySide, standing, bondKiller, issueChallenge, allianceMod, mType, doomOn, doomStop,
  poisonNow, richesBeyond, sigilsOn, rappelOK, rappelDown, serpentTarget, imposingPresence, lordOfBlades, newCommander, courage,
  courageAuto, thrown, canSpear,
