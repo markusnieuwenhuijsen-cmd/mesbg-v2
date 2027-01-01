@@ -30,13 +30,17 @@ try {
   const r = (await run(`(${inPage})()`)).result.value;
   // signing in: the address that the browser sends back must reach the page
   await run('window.WTACC = { finish: u => { window.cameBack = u; } }; 0');
-  adb('shell', 'am start -a android.intent.action.VIEW -d "wartable://auth?code=abc"');
+  adb('shell', 'am start -a android.intent.action.VIEW -d "wartable://auth/?code=abc"');
   await wait(3000);
   r.back = (await run('window.cameBack || ""')).result.value;
   r.shell = (await run('window.WT_SHELL && WT_SHELL.redirect')).result.value;
   r.screen = (await run('innerWidth + "x" + innerHeight + " " + navigator.userAgent')).result.value;
+  // a link to another page of the site leaves the app, and the game stays where it was
+  await run(`const a = document.createElement('a'); a.href = 'privacy.html'; a.target = '_blank'; document.body.append(a); a.click(); 0`);
+  await wait(3000);
+  r.stays = (await run('location.href')).result.value === SITE;
   console.log(JSON.stringify(r));
-  const good = r.fonts && r.libs && r.battle && r.model > 1000 && r.back === 'wartable://auth?code=abc' && r.shell === 'wartable://auth';
+  const good = r.stays && r.fonts && r.libs && r.battle && r.model > 1000 && r.back === 'wartable://auth/?code=abc' && r.shell === 'wartable://auth';
   console.log(good ? 'OK' : 'FAILED'); code = good ? 0 : 1;
   ws.close();
 } catch (e) { console.log('FAILED: ' + e.message); }

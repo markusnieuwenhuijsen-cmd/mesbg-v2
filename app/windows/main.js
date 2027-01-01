@@ -58,10 +58,10 @@ function start() {
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
   });
   if (!TEST) { win.maximize(); win.show(); }
-  // only the game itself opens in this window; another address opens in the browser
+  // only the game itself opens in this window; another page, of our own site too (privacy.html), opens in the browser
   const away = url => { if (/^https:\/\//.test(url)) shell.openExternal(url); };
   win.webContents.setWindowOpenHandler(({ url }) => { away(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(SITE)) { e.preventDefault(); away(url); } });
+  win.webContents.on('will-navigate', (e, url) => { if (url.split(/[?#]/)[0] !== SITE) { e.preventDefault(); away(url); } });
   win.webContents.on('before-input-event', (e, k) => {
     if (k.type !== 'keyDown') return;
     if (k.key === 'F11') { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
