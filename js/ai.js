@@ -1466,6 +1466,7 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   setLevel(l) { if (LEVELS[levelKey(l)]) { brain.level = levelKey(l); save(); } },
   levelName: l => { const L = LEVELS[levelKey(l)]; return `${L.name} (${L.tag})`; },
   reset() { brain = fresh(); save(); },
+  take(s) { if (s && s.w) { brain = upgrade(s); window.dispatchEvent(new Event('npc-brain')); } },   // what the account holds (js/account.js)
   movePhase, shootPhase, combatOptions, duelMight,
   /* with Priority the NPC picks the order of the Combats: first where the enemy has nowhere to go now, last where its own men have nowhere to go, because every
      Combat that is over makes room */

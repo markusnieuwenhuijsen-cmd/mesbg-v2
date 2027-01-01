@@ -5,7 +5,7 @@ Read this first, then `docs/ARCHITECTURE.md` (which file does what) and `docs/HO
 ## What this is
 War Table is a 3D table for the Middle-earth Strategy Battle Game. It is plain HTML, CSS and JavaScript:
 no bundler, no build step, no framework. GitHub Pages serves the files of `main` as they are.
-The only npm packages (`package.json`) are the test tools: Playwright and three.js (for the tests).
+The only npm packages (`package.json`) are for the tests: Playwright, three.js and the Supabase library.
 
 ## Run it
 - Open `index.html` in a browser, or serve the folder over HTTP. Both work.
@@ -50,6 +50,7 @@ These come from the project owner. They override anything else in this file.
 - **NPC tests.** In a test, setting `G.ctrl.<side> = 'ai'` while that side is active in the Move Phase lets the NPC act and take the queued dice. Keep both sides human and click the prompt instead.
 - **GitHub runners have no GPU.** Drawing the 3D table is slow there. Only the "3D table drawn" smoke tests draw it; the others stub `WT_RENDERER.render`.
 - **Saved battles.** A battle is kept in `localStorage` under `wartable-battle`. If you change the shape of `G`, the save format changes too (see `saveBattle` and `readSave` in js/game/15-session.js).
+- **Accounts are off until `CLOUD` is filled in.** `js/account.js` works on copies of `localStorage`: if you change a key or a format there, check `DOCS`, `syncBattle` and `tests/account.spec.js`. Only the public Supabase key may be in this repository.
 - **The lessons lean on the interface.** `js/tutorial.js` names buttons and dialogs by their selectors and says in words what the player must press. If you rename a button or change the order of a phase, check the steps there and `tests/lessons.spec.js`. A lesson is a real battle with `G.lesson` set: it is never saved, recorded or learned from.
 
 ## Conventions

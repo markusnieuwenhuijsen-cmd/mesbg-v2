@@ -46,6 +46,7 @@ function freshFile(f) {
       <button id="mHow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14"/></svg>How to play</button>
       <button id="mJournal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM9 3v18M12 8h4M12 12h4"/></svg>NPC’s journal</button>
       <button id="mRecord"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>Book of Battles</button>
+      <button id="mAccount" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/></svg><span id="mAccountTxt">Account</span></button>
       <button id="mRules"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>What the table knows</button>
     </nav>
     <p class="npcline" id="menuNpc"></p>
@@ -137,6 +138,14 @@ function freshFile(f) {
   </div>
 </section>
 
+<!-- Account (js/account.js) -->
+<section id="scrAccount" class="screen" hidden>
+  <div class="page">
+    <header class="pagehead"><button class="back" data-go="scrMenu">Back</button><h2>Your account</h2><span></span></header>
+    <div id="accBody" class="prose acc"></div>
+  </div>
+</section>
+
 <!-- How to play -->
 <section id="scrHow" class="screen" hidden>
   <div class="page">
@@ -221,6 +230,7 @@ function freshFile(f) {
 
 <div id="trainBar" hidden><span id="trainText"></span><div class="track"><i id="trainProg"></i></div><button id="trainStop" class="small">Stop</button></div>
 <div id="modal" hidden><div class="box" id="box" role="dialog" aria-modal="true"></div></div>
+<div id="accAsk" hidden></div>
 <div id="loading">The table is being laid…</div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
@@ -368,5 +378,6 @@ function freshFile(f) {
 <script>freshFile('js/builder.js')</script>
 <script>freshFile('js/tutorial.js')</script>
 <script>freshFile('js/net.js')</script>
+<script>freshFile('js/account.js')</script>
 </body>
 </html>
