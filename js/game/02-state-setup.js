@@ -108,6 +108,10 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'knifeShield' && armyOf(m) === 'RMW' && kwHas(m, 'Elf') ? 1   // Knife Mastery (Rangers of Mirkwood): Elves may use Shielding
   : f === 'standard' && armyOf(m) === 'DUN' && m.gear.banner ? 6   // Dunlending Pride (Army of Dunland): banners reach 6"
   : f === 'bannerRange' && armyOf(m) === 'AR' && m.uid === 'thorin_king' ? 6   // The Line of Durin (Assault on Ravenhill)
+  : f === 'bannerRange' && armyOf(m) === 'WPA' && m.general && m.lost > 0 ? 6   // Protect the Alpha (Wolf Pack of Angmar)
+  : f === 'resistMagic' && U(m).flags.campTroll && fireFor(m) ? 1   // The Campfire (The Three Trolls)
+  : f === 'caveDweller' && trollHas(m, 'dark') ? 1   // Cover of Darkness (A Troll's Hoard)
+  : f === 'agility' && trollHas(m, 'cunning') && !m.prone ? 1   // Troll Cunning: never Trapped while he stands
   : f === 'terror' && U(m).flags.dragonFire && m.st && m.st.dragonFire ? 1   // Do not talk to me of Dragon fire (Thranduil)
   : f === 'terror' && U(m).flags.fearsomeCharge && m.st && m.st.charged ? 1   // Fearsome Charge (Dáin)
   : f === 'fearless' && m.st && m.st.counsel === 4 ? 1   // Dubious Counsel (Alfrid)
@@ -181,6 +185,7 @@ function S(m) {
   if (armyOf(m) === 'AR') { if (m.uid === 'legolas_mw') { f = 7; a = 3; } if (m.uid === 'kili_ch' || m.uid === 'fili_ch') a = 3; }   // Heroes of Mirkwood, The Line of Durin (Assault on Ravenhill)
   if (kiliLost(m)) { s = 5; d = 4; }   // Vengeful Fury (Tauriel)
   if (m.fx && m.fx.smoked) f = Math.ceil(f / 2);   // Smoke Bombs: Fight halved until the End Phase (rounded up, as for the invisible halving in topF)
+  if (isCold(m)) f = Math.ceil(f / 2);   // Lingering Cold (Tom the Troll), rounded up too
   if (armyOf(m) === 'COR' && m.general && m.uid === 'corsair_captain') { a = 3; w = 3; }   // The Fleetmaster (Corsair Fleets): Attacks and Wounds 3
   if (armyOf(m) === 'AUH' && m.general && m.uid === 'uruk_captain') { a = 3; w = 3; }   // Commander of the Uruk-hai (Assault Upon Helm's Deep)
   if (passOn(m) && m.pass.uid !== 'pippin') a = 3;   // Éowyn while Merry rides with her, Legolas while Gimli rides with him
@@ -234,6 +239,8 @@ function S(m) {
   if (u.flags.savageHunters && m.st && m.st.charged) a += 1;   // Savage Hunters (Azog's Hunters)
   if (u.flags.huntMaster && isCav(m) && m.st && m.st.charged) f += 1;   // Hunt Master (Fimbul)
   if (u.flags.packFury && isCav(m) && m.st && m.st.charged) { f = Math.max(f, 5); a = Math.max(a, 3); }   // Fury of the Pack (Sharkû)
+  if (m.st && m.st.charged && trollHas(m, 'momentum')) a = Math.max(a, 4);   // Rumbling Momentum (The Three Trolls)
+  if (howling(m.side)) f = Math.min(10, f + 1);   // Howl of the Wolf Pack
   if (u.flags.brawler && outnumbered(m)) a = Math.max(a, 3);   // Orcish Brawler
   if (u.flags.axeMastery && outnumbered(m)) a = Math.max(a, 4);   // Axe Mastery (Gloin)
   a += moreBlades(m);   // Blade Mistress (Tauriel), Knife Fighter (Mirkwood Rangers)
@@ -396,9 +403,18 @@ function buildArmies(roster) {
         if (r.key === 'COR' && w.hero === 'corsair_captain') cap.w = cap.wMax = 3;
         if (r.key === 'AUH' && w.hero === 'uruk_captain') cap.w = cap.wMax = 3;   // Commander of the Uruk-hai: the same
         // Greatest of the Trolls (The Black Gate): a Mordor Troll Chieftain General is a Hero of Valour, Fearless, +1 Might, Will and Fate
+        if (r.key === 'WPA') { cap.M++; cap.W++; cap.F++; cap.F0 = cap.F; }   // Leader of the Pack (Wolf Pack of Angmar)
         if (r.key === 'BG' && w.hero === 'troll_chief') { cap.greatTroll = 1; cap.tier = 'valour'; cap.M++; cap.W++; cap.F++; cap.F0 = cap.F; }
       }
     });
+    // A Troll's Hoard (The Three Trolls): what was bought on Bill counts for all three, and outlives him
+    if (r.key === 'TT') {
+      sd.hoard = r.warbands.flatMap(w => w.hero === 'bill_troll' ? w.opts : []);
+      for (const m of G.models.filter(m => m.side === side && U(m).flags.campTroll)) {
+        if (sd.hoard.includes('bellies')) { m.M = m.W = m.F = m.F0 = 3; }   // Full Bellies
+        if (sd.hoard.includes('bowl')) m.gear.missile = 'trollthrow';   // Bowl them over
+      }
+    }
     // "The Fellowship is always deployed as a single Warband" (TTA): everyone joins the General's warband and he is its only Captain
     if (r.key === 'FP') {
       const own = G.models.filter(m => m.side === side), cap = G.models[sd.general] || own.find(m => m.captain);

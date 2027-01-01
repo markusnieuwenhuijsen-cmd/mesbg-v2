@@ -233,6 +233,7 @@ function courageBonus(m, why) {
   if (alive(side).some(o => o.gear.horn && edge(o, m) <= 24)) bonus++;
   if (alive(other(side)).some(o => o.hornBlown === G.turn && edge(o, m) <= 24)) bonus--;   // Horn of the Hammerhand (Erkenbrand)
   if (side === 'evil' && G.sides.evil.key === 'WH' && sarumanSees(m)) bonus++;
+  if (fireFor(m)) bonus++;   // The Campfire (The Three Trolls)
   if (armyOf(m) === 'GD' && kwHas(m, 'Dale') && alive(side).some(o => o.uid === 'girion' && o !== m && !hiddenM(o) && canSee(m, o))) bonus++;   // Girion's Last Stand (Garrison of Dale)
   if (armyOf(m) === 'EAS' && kwHas(m, 'Easterling') && (G.sides[side].broken || brokenNow(side))) bonus++;   // No quarter was asked... (The Easterlings)
   if (armyOf(m) === 'BD' && kwHas(m, 'Orc') && alive(side).some(o => o.uid === 'dark_lord_sauron' && !hiddenM(o))) bonus++;   // Victory is at hand (Barad-dûr)
@@ -347,6 +348,7 @@ async function woundRoll(o) {
   if (o.strike && o.src && o.src.side !== tgt.side && standTogether(o.src)) o.natReroll = true;   // We stand together (The Battle of Five Armies)
   if (o.strike && o.src && flag(o.src, 'wallBlades') && o.src.gear.spear && (tgt.st.chargedAt || []).includes(o.src.id)) o.mod = (o.mod || 0) + 1;   // Wall of Blades (Bard II, Knight of Dale)
   if (o.strike && o.src && o.src.side !== tgt.side && singing(o.src, 'bones')) o.natReroll = true;   // “Bones will be shattered” (the Goblin King)
+  if (o.strike && o.src && o.src.side !== tgt.side && (howling(o.src.side) || trollHas(o.src, 'utensils'))) o.natReroll = true;   // Howl of the Wolf Pack; Kitchen Utensils (The Three Trolls)
   if (o.strike && o.src && o.src.st.counsel === 3) o.natReroll = true;   // Dubious Counsel (Alfrid)
   if (o.strike && o.src && flag(o.src, 'hasPrice') && masterNear(o.src)) o.natReroll = true;   // Everyone has a Price (the Lake-town Guard)
   if (o.strike && o.src && flag(o.src, 'puppet') && masterNear(o.src)) o.failReroll = true;   // The Master's Puppet (Braga)
@@ -522,6 +524,8 @@ async function wound(t, part, src, groups, opt = {}) {
   if (sigilsOn(t) || (t.on != null && sigilsOn(G.models[t.on]))) { await rollGate(groups, t.side, 'Sigils of Defiance', { text: nm(t), need: 6 }); const r = d6(); groups.push({ label: `Sigils of Defiance ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'prevented' : 'wounded' }); if (r === 6) { log(`Sigils of Defiance: the Wound on ${nm(t)} is prevented.`, t.side); return; } }
   // The Crown of Kings (Durin): a Wound is prevented on a natural 6
   if (flag(t, 'crownKings')) { await rollGate(groups, t.side, 'The Crown of Kings', { text: nm(t), need: 6 }); const r = d6(); groups.push({ label: `The Crown of Kings ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'prevented' : 'wounded' }); if (r === 6) { log(`The Crown of Kings: the Wound on ${nm(t)} is prevented.`, t.side); return; } }
+  // Stone Troll Endurance (The Three Trolls)
+  if (trollHas(t, 'endurance')) { await rollGate(groups, t.side, 'Stone Troll Endurance', { text: nm(t), need: 6 }); const r = d6(); groups.push({ label: `Stone Troll Endurance ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'ignored' : 'wounded' }); if (r === 6) { log(`Stone Troll Endurance: ${nm(t)} ignores a Wound.`, t.side); return; } }
   // Raise the Banners, the Banner of Angmar: Gundabad models ignore a Wound on a natural 6; Berserkers pass Oblivious to Pain on a 5+ instead
   const angmar = raisedBanner(t.side, 'angmar') && kwHas(t, 'Gundabad');
   if (flag(t, 'oblivious') || angmar) { const n = angmar && t.uid === 'gundabad_berserker' ? 5 : 6; await rollGate(groups, t.side, flag(t, 'oblivious') ? 'Oblivious to Pain' : 'The Banner of Angmar', { text: nm(t), need: n }); const r = d6(), ok = r >= n; groups.push({ label: `${flag(t, 'oblivious') ? 'Oblivious to Pain' : 'The Banner of Angmar'} ${nm(t)}`, side: t.side, dice: [r], ok, res: ok ? 'ignored' : 'wounded' }); if (ok) return; }

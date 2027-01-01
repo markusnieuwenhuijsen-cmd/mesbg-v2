@@ -3,7 +3,7 @@
 async function advance() {
   if (!G) return;
   if (G.compel && G.compel.done) return escape();   // leave the model where it stands
-  if (G.phase === 'deploy') { const bad = deployProblems(); if (bad) return flash(bad); undo = []; placeMirror(); autoTreasure(); autoDwarfMirrors(); await goldSetup(); await ballistaeAssault(); if (await wargScouts()) return; G.phase = 'priority'; return newTurn(); }
+  if (G.phase === 'deploy') { const bad = deployProblems(); if (bad) return flash(bad); undo = []; placeMirror(); autoTreasure(); autoDwarfMirrors(); await chooseNight(); autoMarkers(); await goldSetup(); await ballistaeAssault(); if (await wargScouts()) return; G.phase = 'priority'; return newTurn(); }
   if (G.phase === 'move') { G.compel = null; G.pick = null; G.lightning = null; return nextMove(); }
   if (G.phase === 'shoot') return nextShoot();
   if (G.phase === 'fight') return nextFight();
@@ -24,6 +24,7 @@ async function aiStep() {
       if (D.stage === 'objectives' && isAI(D.who)) { const sp = aiObjSpot(D.who); if (sp) depPlaceObj(D.who, sp[0], sp[1]); }
       else if (D.stage === 'treasure' && isAI(D.who)) { autoTreasure(); await depContinue(); }
       else if (D.stage === 'mirrors' && isAI(D.who)) { autoDwarfMirrors(); await depFinish(); }
+      else if (D.stage === 'markers' && isAI(D.who)) { autoMarkers(false); await nextMarker(); }
       else if (D.stage === 'warbands' && D.cur && isAI(D.cur.side)) depDone(D.cur.side, true);   // its warband stands where the engine put it: a spot the terrain leaves no room for must not stop the battle
     }
     else if (G.phase === 'deploy') await advance();
@@ -92,7 +93,7 @@ function renderTop() {
   else if (aiTurn()) lab = 'NPC is playing…';
   else if (NET && G.phase === 'deploy' && G.depReady && G.depReady[NET.side]) lab = 'Waiting for opponent…';
   else if (blocked()) lab = 'Opponent is playing…';
-  else if (G.phase === 'deploy' && G.dep) lab = G.dep.stage === 'warbands' && G.dep.cur ? 'Warband placed' : G.dep.stage === 'objectives' ? 'Place an objective' : G.dep.stage === 'mirrors' ? 'Place a mirror' : G.dep.stage === 'treasure' ? 'Hide the treasure' : 'Deployment';
+  else if (G.phase === 'deploy' && G.dep) lab = G.dep.stage === 'warbands' && G.dep.cur ? 'Warband placed' : G.dep.stage === 'objectives' ? 'Place an objective' : G.dep.stage === 'mirrors' ? 'Place a mirror' : G.dep.stage === 'markers' ? (G.dep.mk === 'campfire' ? 'Place the Campfire' : 'No more Livestock') : G.dep.stage === 'treasure' ? 'Hide the treasure' : 'Deployment';
   else if (G.phase === 'deploy') lab = 'Deployment done';
   else if (G.compel && G.compel.done) lab = 'Leave it there';
   else if (G.hcMove) lab = G.hcMove.what === 'Barge' ? 'Done with the Barge' : 'Done with Heroic Combat';
@@ -205,6 +206,8 @@ function renderCard() {
     if (canDismount(m)) acts.push(`<button data-act="dismount" aria-pressed="${G.dismount === m.id}" title="The rider is placed next to his mount and carries on on foot, with his own Move less what he rode. The mount leaves the battle for good.">${G.dismount === m.id ? 'Click where he steps down' : 'Dismount'}</button>`);
     if (crewFor(m)) acts.push(`<button data-act="crew" class="seal" title="Dwarven Crew: he ends his Activation here and leaves the table as a casualty; the Chariot regains one Wound.">Join the crew of the Chariot</button>`);
     for (const p of searchable(m)) acts.push(`<button data-act="search:${p.id}" class="seal" title="Spoils of War: he ends his Activation here and looks for the treasure. If he finds it he leaves the battle with it (no casualty) and you score 2 more Victory Points.">Search ${pieceName(p)}</button>`);
+    if (canStash(m)) acts.push(`<button data-act="stash" title="Before he Moves: a Stash Marker in base contact, the nearest spot to an objective. It counts as one Warrior for an objective in range. One for each Troll at a time.">That’s Mine That Is!</button>`);
+    if (canEat(m)) acts.push(`<button data-act="eat" class="seal" title="Tasty Livestock within 3″: he regains a Wound, and the marker is gone.">Eat the Livestock</button>`);
     if (herbTargets(m).length) acts.push(`<button data-act="herbs" title="Once per turn: a friendly Hero of his people in base contact regains a Wound on a 4+.">Healing Herbs</button>`);
     if (spiritTargets(m).length) acts.push(`<button data-act="spirits" title="Once per turn: a friendly Hero of his people within 3″ regains a Will Point on a 4+.">Raising Spirits</button>`);
     if (coinTarget(m)) acts.push(`<button data-act="coin" title="The Master’s Coin: he ends his Activation and spends a Will Point; Braga, within 3″, regains one.">The Master’s Coin</button>`);
@@ -254,6 +257,8 @@ async function cardAct(act, m) {
   if (act.startsWith('uncover:')) await uncover(m, +act.slice(8));
   if (act.startsWith('passart:')) await passArt(m, +act.slice(8));
   if (act === 'herbs' || act === 'spirits') return companyCare(m, act);
+  if (act === 'stash') { await setStash(m); return refresh(); }
+  if (act === 'eat') { await eatLivestock(m); return refresh(); }
   if (act === 'coin') return masterCoin(m);
   if (act === 'cast') await castMenu(m);
   if (act === 'lore') await aimLore(m);

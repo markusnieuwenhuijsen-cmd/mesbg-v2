@@ -539,7 +539,7 @@ function heroicFor(h, o, standFast) {
   if (h.on != null) return o.on === h.on;
   if (flag(o, 'loneHunter')) return false;   // Lone Hunter (Shelob): never benefits from other models' Heroic Actions
   if (miasma(o)) return false;               // Miasmatic Presence: Warriors near the Tainted take no part in Heroic Actions
-  if (flag(h, 'packlord') && !kwHas(o, 'Warg')) return false;   // Packlord (Wild Warg Chieftain), Stand Fast! included
+  if (flag(h, 'packlord') && !kwHas(o, 'Warg') && !(armyOf(h) === 'WPA' && o.uid === 'werewolf')) return false;   // Packlord (Wild Warg Chieftain), Stand Fast! included
   if (flag(h, 'spiderKin') && !kwHas(o, 'Spider')) return false;
   if (flag(h, 'berserk') && !kwHas(o, 'Beorning')) return false;
   if (flag(h, 'beorningLeader') && !kwHas(o, 'Beorning') && !kwHas(o, 'Bear')) return false;
