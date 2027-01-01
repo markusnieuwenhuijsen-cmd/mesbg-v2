@@ -62,6 +62,7 @@ function tray(title, groups, keep, at) {
   at = at || stamp();
   if (isHost()) NET.send({ t: 'tray', title, groups, keep: !!keep, at });
   if (G && !G.training) { rollHist.push({ at, turn: G.turn, ph: G.phase, title, groups: compact(groups) }); if (rollHist.length > 800) rollHist.splice(0, rollHist.length - 800); logViewSoon(); }
+  WTSND.tray(title, groups);
   trayGroups = keep ? trayGroups.concat(groups) : groups;
   $('diceTitle').textContent = title; $('diceBody').innerHTML = `<div class="fresh">${traysHTML(trayGroups)}</div>`;
   $('dice').scrollTop = 0;
@@ -676,7 +677,7 @@ async function thrownTest(t, groups) {
   else groups.push({ label: `Thrown Rider ${nm(t)}`, side: t.side, dice: [r], ok: true, res: 'leaps into action' });
   G.ver++;
 }
-function visKill(m) { const g = objs[m.id]; if (g) tween(700, k => { g.rotation.z = 1.4 * ease(k); g.position.y = baseY(m) - k * .3; }, () => { g.visible = false; g.rotation.z = 0; }); }
+function visKill(m) { WTSND.fall(m); const g = objs[m.id]; if (g) tween(700, k => { g.rotation.z = 1.4 * ease(k); g.position.y = baseY(m) - k * .3; }, () => { g.visible = false; g.rotation.z = 0; }); }
 function kill(m, how) {
   if (!m.alive) return;
   if (m.mad) sane(m);   // he falls as a casualty of his own army
@@ -734,6 +735,7 @@ const tween = (dur, fn, done) => tweens.push({ t0: performance.now(), dur: reduc
 const ease = k => k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
 function animPath(m, pts) {
   const g = objs[m.id]; if (!g) return;
+  WTSND.ride(m);
   const segs = []; let L = 0; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); segs.push(d); L += d; }
   g.rotation.y = m.rot;
   tween(Math.min(1300, 250 + L * 90), k => {

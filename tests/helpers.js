@@ -32,7 +32,7 @@ async function openApp(page, opts = {}) {
     route.fulfill({ status: 200, contentType: { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css' }[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file) });
   });
   // Fate is optional: by default the tests spend it without the prompt; tests of the prompt switch this off
-  await page.addInitScript(() => { try { if (!sessionStorage.getItem('WT_KEEP')) localStorage.clear(); } catch (e) { } window.WT_TEST_FATE = 'auto'; window.WT_TEST_BACKAWAY = 'auto'; window.WT_TEST_SHOUT = 'auto'; window.WT_TEST_ORDER = 'auto'; window.WT_TEST_AIMCAV = 'auto'; window.WT_TEST_ROLL = 'auto'; });
+  await page.addInitScript(() => { try { if (!sessionStorage.getItem('WT_KEEP')) localStorage.clear(); } catch (e) { } window.WT_TEST_FATE = 'auto'; window.WT_TEST_BACKAWAY = 'auto'; window.WT_TEST_SHOUT = 'auto'; window.WT_TEST_ORDER = 'auto'; window.WT_TEST_AIMCAV = 'auto'; window.WT_TEST_ROLL = 'auto'; window.WT_TEST_SOUND = 'off'; });
   // The rules do not need the 3D picture. Without a GPU (as on GitHub's test machines) drawing
   // it is slow, so the tests skip drawing unless they ask for it: from the very first picture, the moment the app makes its renderer.
   if (!opts.render) await page.addInitScript(() => {

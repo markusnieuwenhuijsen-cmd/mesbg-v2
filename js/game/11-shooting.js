@@ -291,6 +291,7 @@ async function breathFire(m, t, part, W, groups) {
 }
 function fireFx(a, b) {
   if (FAST) return;
+  WTSND.fire();
   const p0 = eyeOf(a), p1 = new V(b.x, heightAt(b.x, b.z) + b.height * .5, b.z), mat = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: .85, depthWrite: false, blending: THREE.AdditiveBlending });
   const balls = Array.from({ length: 9 }, (_, i) => { const g = new THREE.Mesh(new THREE.SphereGeometry(.18 + i * .05, 8, 6), mat); scene.add(g); return g; });
   tween(520, k => balls.forEach((g, i) => { const t = Math.max(0, Math.min(1, k * 1.6 - i * .07)); g.position.lerpVectors(p0, p1, t); g.scale.setScalar(.4 + t); }), () => { for (const g of balls) { scene.remove(g); g.geometry.dispose(); } mat.dispose(); });
@@ -298,6 +299,7 @@ function fireFx(a, b) {
 function easier(str, t) { const a = woundNeed(str, partD(t, 'rider')), b = woundNeed(str, MOUNTS[t.mount.key].d); const sc = n => n ? n[0] * 10 + (n[1] || 0) : 99; const c = passOn(t) ? sc(woundNeed(str, partD(t, 'pass'))) : 99; return c < sc(a) && c < sc(b) ? 'pass' : sc(b) < sc(a) ? 'mount' : 'rider'; }
 function arrowFx(a, b) {
   if (FAST) return;
+  WTSND.shot(a);
   const p0 = eyeOf(a), p1 = new V(b.x, heightAt(b.x, b.z) + b.height * .6, b.z);
   const g = new THREE.Mesh(new THREE.CylinderGeometry(.015, .015, .6, 4), new THREE.MeshBasicMaterial({ color: 0x3b2a1a }));
   g.quaternion.setFromUnitVectors(new V(0, 1, 0), p1.clone().sub(p0).normalize()); scene.add(g);
