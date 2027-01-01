@@ -81,7 +81,7 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : (f === 'masterBattle' && armyOf(m) === 'GUN' && m.general && (m.uid === 'azog' || m.uid === 'bolg')) ? 5   // Commander of Legions (Army of Gundabad): a General who is Azog or Bolg has Master of Battle (5+)
   : (f === 'terror' && m.uid === 'bolg' && (m.deathN || 0) >= 2) ? 1   // The Bringer of Death: Terror after two kills in Combat
   : (f === 'harbinger' && m.uid === 'bolg' && (m.deathN || 0) >= 5) ? 12   // The Bringer of Death: Harbinger of Evil (12") after five kills
-  : f === 'poisoned' && armyOf(m) === 'HAR' && U(m).flags.poisoned === 'bow' ? 'all'   // The Scorpion's Sting (Harad): Poisoned Attacks (bow) become Poisoned Attacks on all weapons
+  : f === 'poisoned' && ['HAR', 'SH'].includes(armyOf(m)) && U(m).flags.poisoned === 'bow' ? 'all'   // The Scorpion's Sting (Harad, The Serpent Horde): Poisoned Attacks (bow) become Poisoned Attacks on all weapons
   : f === 'harbinger' && armyOf(m) === 'HAR' && (m.uid === 'mumak' || m.uid === 'royal_mumak') ? 12   // War Beasts from the South (Harad): friendly Mûmakil are Harbingers of Evil (12")  : U(m).flags[f] || (isCav(m) && MOUNTS[m.mount.key].flags && MOUNTS[m.mount.key].flags[f]) || (f === 'resistMagic' && armyOf(m) && armyResist(m) ? 1
   : U(m).flags[f] || (isCav(m) && MOUNTS[m.mount.key].flags && MOUNTS[m.mount.key].flags[f]) || (f === 'resistMagic' && armyOf(m) && armyResist(m) ? 1
   : f === 'blades' && armyOf(m) === 'MM' && (m.uid === 'mordor_cap' || m.uid === 'mordor_orc') ? 1   // The Dead City (Minas Morgul)
@@ -119,6 +119,9 @@ const flag = (m, f) => (f === 'mightyHero' && m.uid === 'bolg' && (m.deathN || 0
   : f === 'fearless' && m.uid === 'dwarf_king' && factionOf(m) === 'Iron Hills' ? 1   // Dwarven Lords
   : f === 'ancientEnemies' && m.uid === 'dwarf_king' && factionOf(m) === 'Erebor' ? 'Orc'   // Dwarven Lords
   : f === 'fearless' && armyOf(m) === 'EAS' && isHero(m) && kwHas(m, 'Easterling') && (G.sides[other(m.side)].broken || brokenNow(other(m.side))) ? 1   // Press the advantage (The Easterlings)
+  : f === 'sworn' && armyOf(m) === 'SH' && kwHas(m, 'Elite') && alive(armySide(m)).some(o => o.uid === 'suladan' && will(o) > 0) ? 'suladan'   // Suladân's Bodyguard (The Serpent Horde)
+  : f === 'baneKings' && armyOf(m) === 'SH' && kwHas(m, 'Harad') && G.sides[armySide(m)].toxins === G.turn ? 1   // Lethal Toxins (The Serpent Horde)
+  : f === 'stalk' && armyOf(m) === 'UMB' ? 1   // Shadows of Umbar (Umbar)
   : f === 'ancientEnemies' && armyOf(m) === 'EAS' ? 'Gondor'   // Raze the White City (The Easterlings)
   : (f === 'woodland' || f === 'mountain') && armyOf(m) === 'AH' ? 1   // Relentless Hunters (Azog's Hunters)
   : f === 'resistMagic' && m.on != null && G.models[m.on] && sigilsOn(G.models[m.on]) ? 1 : undefined);
@@ -168,6 +171,7 @@ function outnumbered(m) {
 const ageOfMenRange = g => armyOf(g) === 'AOG' ? 12 : 3, orcTimeRange = g => armyOf(g) === 'AOG' ? Infinity : 12;
 function hatredOf(w, t) {
   if (U(w).flags.hatred && [].concat(U(w).flags.hatred).some(k => kwHas(t, k))) return 1;   // one people or several (Kalazâl, Múrin's blade)
+  if (armyOf(w) === 'UMB' && kwHas(t, 'Gondor')) return 1;   // Death to Gondor (Umbar)
   if (armyOf(w) === 'RMW' && kwHas(t, 'Spider')) return 1;   // Clear the Nests (Rangers of Mirkwood)
   if (armyOf(w) === 'MI' && kwHas(w, 'Uruk-hai') && kwHas(t, 'Man')) return 1;   // “There will be no dawn for Men” (Muster of Isengard)
   if (armyOf(w) === 'EE' && kwHas(t, 'Easterling')) return 1;   // Campaign in Rhûn (Expedition to the East)
