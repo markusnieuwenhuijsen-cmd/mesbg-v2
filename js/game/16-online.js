@@ -161,6 +161,7 @@ window.ENGINE = {
   night, tooDark, nightMod, darkEyes, litUp, NIGHT_SIGHT, isSwarm, ruthlessSavagery, webHit,
   inCamp, setCamp, campLate, campFull, guardCamps, inCampOf, headCount, quarterAt, quarterMen, takeObjectives, ownedObjs, fortify, fortOf, leadsObjs, atEnemyEdge, artsHeld, clashPoints, hurt, tallyOf, artsOf, artMoved, artTurn, buried, uncover, artPickup, artMates, passArt, artDeath, artPoints, scenOf, depDone, deployMove, tooFarBack, nearFoe, zoneWords,
   tierRank, arrives, waitMen, snapEdge, clickArrive, arriveRoll, comeOn, armiesWait, escapedHeroes, arrivalsLeft, arrivals, arrivePlan, arrivePoints, exitSpot, exitTable, escapedN, battleEnds, leadPoints, objRange, mustered, timeOfHeroes, wipedOut,
+  lethalToxins, seizeHeirs, seizeCommand,
   dunlendingWarCry, warCry, warChiefFavour, guardedHero,
   timeOfTheOrc, orcTime, ruthlessAssault,
   kingNear, elvesOfMirkwood, glaiveFree, onElk, elkCharge, canDragonFire, dragonFire, dragonFireFoes,

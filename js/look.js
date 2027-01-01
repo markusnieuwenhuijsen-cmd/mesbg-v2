@@ -91,7 +91,9 @@ const ARMY_LOOK = {
   AOG: { c: '#9a5b4a', e: 'swords', g: 'Mordor' },
   EAS: { c: '#b0892f', e: 'serpent', g: 'Harad and Umbar' },
   HAR: { c: '#c79a3c', e: 'tusks', g: 'Harad and Umbar' },
-  COR: { c: '#7a6a9a', e: 'serpent', g: 'Harad and Umbar' }
+  COR: { c: '#7a6a9a', e: 'serpent', g: 'Harad and Umbar' },
+  SH: { c: '#b5483c', e: 'serpent', g: 'Harad and Umbar' },
+  UMB: { c: '#5f7f8c', e: 'swords', g: 'Harad and Umbar' }
 };
 function armyLook(key) {
   const A = ARMY[key], l = ARMY_LOOK[key] || { c: A && A.side === 'evil' ? '#b0453a' : '#5b84c4', e: A && A.side === 'evil' ? 'eye' : 'swords' };
