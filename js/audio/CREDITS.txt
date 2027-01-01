@@ -1,0 +1,33 @@
+Sound and music of War Table
+============================
+
+The music, and every sound effect except the dice, come from The Battle for Wesnoth
+(https://www.wesnoth.org), version 1.16. They are free to use, copy and change under the
+GNU General Public License, version 2 or (at your option) any later version: GPL-2.txt in
+this folder. That licence covers these files, not the rest of War Table. They come without
+any warranty.
+
+The original files are in the folders data/core/music and data/core/sounds of
+https://github.com/wesnoth/wesnoth/tree/1.16. For War Table they were made equally loud,
+trimmed (effects only) and saved as MP3, in January 2027.
+
+Music (music/)
+  wanderer.mp3              Still Another Wanderer    (C) 2006 Timothy Pinkham
+  traveling-minstrels.mp3   Traveling Minstrels       (C) 2008 Mattias Westlund
+  silvan-sanctuary.mp3      Silvan Sanctuary          (C) 2010 Mattias Westlund
+  breaking-the-chains.mp3   Breaking the Chains       (C) 2007 Mattias Westlund
+  heroes-rite.mp3           Heroes Rite               (C) 2008 Doug Kaufman
+  siege-of-laurelmor.mp3    Siege of Laurelmor        (C) 2009 Doug Kaufman
+  dangerous-symphony.mp3    The Dangerous Symphony    (C) 2008 Gianmarco Leone
+  casualties-of-war.mp3     Casualties of War         (C) 2009 Tyler Johnson
+  into-the-shadows.mp3      Into the Shadows          (C) 2009 Tyler Johnson
+  victory.mp3, defeat.mp3   Victory, Defeat           (C) 2007 Ryan Reilly
+
+Sound effects (fx/), (C) the Battle for Wesnoth project and its contributors
+  sword1 sword-1, sword2 axe, sword3 mace, bow bow, fire flame-big, blast explosion,
+  horse horse-canter, man1 man2 human-die-1 and -2, woman human-female-die-1,
+  orc1 orc2 orc-die-1 and -2, troll troll-die-1, wolf wolf-die-1, magicgood magic-holy-1,
+  magicevil magic-dark, drums ambient/wardrums, horngood horn-2, heroicgood horn-3,
+  hornevil horn-8, heroicevil horn-1 (horn-signals/)
+
+The dice (fx/dice1 to dice3) were made for War Table with a small script.

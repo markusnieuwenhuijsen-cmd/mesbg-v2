@@ -57,6 +57,8 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-umbar.js` | Adds Umbar (`UMB`): only a list. Its units are in `js/data-corsair.js`, `js/data-harad.js` and `js/data-mordor.js`. |
 | `js/data-army-of-gothmog.js` | Adds the Army of Gothmog (`AOG`): only a list. Its units are in `js/data-mordor.js`. |
 | `js/maps.js` | The five battlefields: `MAPS`, `MAP_ORDER` (`classic`, `forest`, `ruins`, `pass`, `marsh`). Plain data: `name`, `theme`, `hills`, `walls`, `lowWalls`, `areas` (woods, water, marsh, rubble), `trees`, `rocks`, `doors`. |
+| `js/sound.js` | Sound and music (`window.WTSND`): the music per side (`TRACKS`), the effects (`FX`), the switch and the volume (kept in `localStorage`, `wartable-sound`). The engine calls `tray`, `shot`, `fire`, `ride` and `fall`; `look`, at every `refresh`, hears horns, magic and the end of the battle in the log and in `G`. Silent in fast and training games; the tests set `WT_TEST_SOUND = 'off'`. |
+| `js/audio/` | The MP3 files of `js/sound.js`. `CREDITS.txt` names the makers and the licence (GPL 2 or later); add every new file there. Under `js/` so that the installed apps fetch it. |
 | `js/scenery.js` | How the scenery looks: leaves, stones, logs, rocks, grass, water, and the sky and hills round the table (`LANDS`, picked by `theme.cover`). Only dressing: sight and movement use the plain shapes in `js/game/01-terrain-scene.js`, which are in the scene but not drawn. `window.SCENERY`. |
 | `js/look.js` | Emblem, colour and heading for each army card in the menus (`ARMY_LOOK`); the emblem is also on the 6 of the army's dice. |
 | `js/models.js` | Builds the code-made 3D figures: bodies, helmets, shields, banners, horses, and `STYLES` per unit look. `buildFigure(m)` draws one model. Also sets `MATS`/textures. |
@@ -137,6 +139,7 @@ They were one file, `js/game.js`. Where a comment or the text below says game.js
 | `window.WT_SHELL` | the installed app, before the page loads: `{ redirect, open(url) }` | account.js (signs in through the real browser; the app calls `WTACC.finish(url)`) |
 | `window.MAPS`, `window.MAP_ORDER` | maps.js | builder.js |
 | `window.SCENERY` | scenery.js | game.js |
+| `window.WTSND` | sound.js | js/game/ |
 | `window.FigModel`, `window.FigFiles` | figmodel.js | game.js, figs/*.js |
 | `window.WT_RENDERER`, `window.WT_U`, `window.WT_PORTRAIT`, `window.showScreen` | game.js, builder.js | tests, models.js, menus |
 | `window.WT_TEST_DICE`, `WT_TEST_FATE`, `WT_TEST_BACKAWAY`, `WT_TEST_MAXMSG`, `WT_TEST_TRANSPORT` | set by tests | game.js, net.js |

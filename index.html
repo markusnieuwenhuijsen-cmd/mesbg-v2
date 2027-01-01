@@ -48,6 +48,7 @@ function freshFile(f) {
       <button id="mRecord"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>Book of Battles</button>
       <button id="mAccount" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/></svg><span id="mAccountTxt">Account</span></button>
       <button id="mRules"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>What the table knows</button>
+      <button id="mSound" aria-haspopup="true" aria-expanded="false" aria-controls="soundMenu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="waves" d="M16 9c1.5 1.7 1.5 4.3 0 6M18.5 6.5c3 3 3 8 0 11"/><path class="cross" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg><span>Sound</span></button>
       <button id="mApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg>Download the app</button>
     </nav>
     <p class="npcline" id="menuNpc"></p>
@@ -227,6 +228,7 @@ function freshFile(f) {
     <button id="tUndo" title="Undo the last move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>Undo</span></button>
     <button id="tCam" title="Back to the overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5M21 9V4h-5M3 15v5h5M21 15v5h-5"/><circle cx="12" cy="12" r="3"/></svg><span>Camera</span></button>
     <button id="tLog" aria-expanded="false" aria-controls="logView" title="The whole battle, turn by turn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h4"/></svg><span>Log</span></button>
+    <button id="tSound" aria-haspopup="true" aria-expanded="false" aria-controls="soundMenu" title="Sound and music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="waves" d="M16 9c1.5 1.7 1.5 4.3 0 6M18.5 6.5c3 3 3 8 0 11"/><path class="cross" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg><span>Sound</span></button>
     <button id="tView" aria-haspopup="true" aria-expanded="false" title="Panels and labels"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>View</span><span id="viewDot" class="dot" hidden></span></button>
   </div>
   <section id="logView" hidden aria-label="Log of the battle"><div class="phead"><h4>Log</h4><label class="lvd"><input type="checkbox" id="lvDice" checked> Dice rolls</label><button class="x" id="lvClose" aria-label="Close the log">×</button></div><div id="lvBody"></div></section>
@@ -246,6 +248,12 @@ function freshFile(f) {
   <div id="markers"></div>
 </div>
 
+<div id="soundMenu" role="group" aria-label="Sound" hidden>
+  <label><input type="checkbox" id="sndOn" checked> Sound and music on</label>
+  <label>Music <input type="range" id="sndMusic" min="0" max="100" step="5"></label>
+  <label>Effects <input type="range" id="sndFx" min="0" max="100" step="5"></label>
+  <p class="fine">Music from The Battle for Wesnoth · <a href="js/audio/CREDITS.txt" target="_blank" rel="noopener">who made it</a></p>
+</div>
 <div id="trainBar" hidden><span id="trainText"></span><div class="track"><i id="trainProg"></i></div><button id="trainStop" class="small">Stop</button></div>
 <div id="modal" hidden><div class="box" id="box" role="dialog" aria-modal="true"></div></div>
 <div id="accAsk" hidden></div>
@@ -369,6 +377,7 @@ function freshFile(f) {
   <script>freshFile('js/models-harad.js')</script>
 <script>freshFile('js/maps.js')</script>
 <script>freshFile('js/scenery.js')</script>
+<script>freshFile('js/sound.js')</script>
 <script>freshFile('js/game/01-terrain-scene.js')</script>
 <script>freshFile('js/game/02-state-setup.js')</script>
 <script>freshFile('js/game/03-deployment-scenarios.js')</script>
