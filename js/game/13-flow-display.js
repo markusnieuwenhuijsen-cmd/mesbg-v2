@@ -54,11 +54,15 @@ const aiTurn = () => G && isAI(whoActs()) && G.phase !== 'over';
 /* input is closed on this screen: the NPC or the online opponent is acting */
 const blocked = () => !!G && G.phase !== 'over' && (aiTurn() || (!!NET && !G.backPick && (G.phase === 'priority' || G.phase === 'end' || (!!whoActs() && !mine(whoActs())) || (G.phase === 'deploy' && G.depReady && G.depReady[actor || NET.side]))));
 
+/* a Back Away waits for the player at this screen */
+const myBack = () => !!G && !!G.backPick && !!G.models[G.backPick.id] && mine(G.models[G.backPick.id].side);
+
 /* ================= Display ================= */
 function renderHint() {
   const h = $('hint'); if (h.classList.contains('bad') || !G) return;
   const side = SIDE[G.active] && SIDE[G.active].naam; let t = '';
-  if (G.backPick) t = `${G.backPick.name || 'The model'} loses: tap on the gold band where it backs away (1″ in a straight line).`;
+  if (G.backPick && !myBack()) t = `Your opponent chooses where ${G.backPick.name || 'the model'} backs away.`;
+  else if (G.backPick) t = `${G.backPick.name || 'The model'} loses: tap on the gold band where it backs away (1″ in a straight line).`;
   else if (G.placeW && G.placeW.arrive && mine(G.placeW.who)) t = arriveHint();
   else if (G.placeW && G.placeW.spot && mine(G.placeW.who)) t = G.placeW.text;
   else if (tool === 'measure') t = 'Measuring tape: click a start point and an end point. Esc stops.';
@@ -91,6 +95,7 @@ function renderTop() {
   { if (night()) $('turn').innerHTML += '<span class="tsep"> · </span><span title="Fighting at Night: models see 12″ far, and shots gain +1 To Wound against models in the dark">Night</span>'; const os = objStatus(); if (os || G.phase !== 'deploy') $('turn').innerHTML += `<span class="tsep"> · </span><a id="objBar" title="Show the Victory Points right now">${os || 'Score'}</a>`; }
   const n = $('next'); let lab = 'Done', dis = busy || blocked() || !!(G.placeW && (G.placeW.arrive || G.placeW.spot));
   if (G.phase === 'over') { lab = 'To the menu'; dis = false; }
+  else if (myBack()) { lab = 'Your turn: tap the gold band'; dis = true; }   // also when the NPC or the opponent holds the Priority
   else if (aiTurn()) lab = 'NPC is playing…';
   else if (NET && G.phase === 'deploy' && G.depReady && G.depReady[NET.side]) lab = 'Waiting for opponent…';
   else if (blocked()) lab = 'Opponent is playing…';
@@ -103,7 +108,7 @@ function renderTop() {
   else if (G.phase === 'shoot') lab = G.sh && G.sh.sub === 'heroic' ? 'Heroic Shoot done' : `${SIDE[G.active].naam}: end shooting`;
   else if (G.phase === 'fight') { const o = G.fights.filter(f => !f.done).length; lab = o ? `${o} fight${o > 1 ? 's' : ''} left` : 'End turn'; dis = dis || o > 0; }
   else if (G.phase === 'priority' || G.phase === 'end') { lab = 'One moment'; dis = true; }
-  n.textContent = lab; n.disabled = dis;
+  n.textContent = lab; n.disabled = dis; n.classList.toggle('yours', myBack());
   $('tUndo').disabled = !canUndo() || blocked();
   { const tb = Math.round($('top').getBoundingClientRect().bottom); if (tb > 0 && tb !== lastTopB) { lastTopB = tb; $('hint').style.top = (tb + 6) + 'px'; $('logView').style.top = (tb + 6) + 'px'; } }
   $('tMeasure').classList.toggle('on', tool === 'measure'); $('tEye').classList.toggle('on', tool === 'eye');
@@ -397,37 +402,52 @@ function heroIcon(m) {
   const what = m.general ? 'General' : 'Hero';
   return `<span class="hk ${m.side}${m.general ? ' gen' : ''}" title="${what}: ${esc(nm(m))}"><svg viewBox="0 0 24 24" aria-label="${what}">${CROWN}</svg></span>`;
 }
+/* on a phone the whole table is only a few hundred pixels wide: the labels shrink with the models, or they would hide them. Zoomed in they have their full size */
+function badgeScale(m) {
+  const d = camera.position.distanceTo(tmp2.set(m.x, baseY(m), m.z)), px = innerHeight / (2 * Math.tan(camera.fov * Math.PI / 360) * d);   // pixels per inch on the table, there
+  return Math.max(.42, Math.min(1, px / 20));
+}
+const tmp2 = new V();
 function placeBadges() {
   const box = $('badges'); if (!box || !G) return;
+  const small = narrow();
   for (const el of box.children) {
     const m = G.models[+el.dataset.id]; if (!m) continue;
     tmp.set(m.x, baseY(m) + (m.prone ? .7 : m.height + .55), m.z); tmp.project(camera);
     const vis = tmp.z < 1 && Math.abs(tmp.x) < 1.05 && Math.abs(tmp.y) < 1.05;
     el.style.display = vis ? '' : 'none';
-    if (vis) el.style.transform = `translate(${((tmp.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - tmp.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
+    if (!vis) continue;
+    const sx = (tmp.x + 1) / 2 * innerWidth, sy = (1 - tmp.y) / 2 * innerHeight, k = small ? badgeScale(m) : 1;
+    el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-100%)${k < 1 ? ` scale(${k.toFixed(2)})` : ''}`;
   }
 }
 function afterAction() { letGoMad(); clearPrev(); refresh(); }
 
-const selG = new THREE.Group(), prevG = new THREE.Group(), measG = new THREE.Group(), backG = new THREE.Group(); scene.add(selG, prevG, measG, backG);
+const selG = new THREE.Group(), prevG = new THREE.Group(), measG = new THREE.Group(), backG = new THREE.Group(), backRimG = new THREE.Group(); scene.add(selG, prevG, measG, backRimG, backG);
 /* the legal Back Away directions for a model that the losing player moves by hand: a gold band just outside its base,
    one 10° piece for each legal line, so no direction goes unmarked and a wide base never hides the marks */
 const BACKTAP = Math.PI / 3;   // a tap up to 60° beside a legal line still picks it
 function syncBackPick() {
-  clearG(backG);
+  clearG(backG); clearG(backRimG);
   if (!G || !G.backPick || !G.models[G.backPick.id]) return;
-  const m = G.models[G.backPick.id], half = Math.PI / 36, r0 = m.r + .1, r1 = m.r + .5;
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: .85, side: THREE.DoubleSide, depthWrite: false });
+  const m = G.models[G.backPick.id], half = Math.PI / 36, r0 = m.r + .12, r1 = m.r + .6;
   for (const c of G.backPick.all) {
-    const a = Math.atan2(c.x - m.x, c.z - m.z), v = [];
-    const at = (t, r) => { const x = m.x + Math.sin(t) * r, z = m.z + Math.cos(t) * r; return [x, heightAt(x, z) + .08, z]; };
-    for (let i = 0; i < 4; i++) {
-      const t0 = a - half + i * half / 2, t1 = t0 + half / 2;
-      v.push(...at(t0, r0), ...at(t0, r1), ...at(t1, r1), ...at(t0, r0), ...at(t1, r1), ...at(t1, r0));
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-    const piece = new THREE.Mesh(g, mat); piece.renderOrder = 2; backG.add(piece);
+    const a = Math.atan2(c.x - m.x, c.z - m.z);
+    // a dark rim below the gold, so that the band stands out on grass, snow and stone alike
+    backPiece(backRimG, m, a, half * 1.35, r0 - .09, r1 + .09, .06, RIMMAT); backPiece(backG, m, a, half, r0, r1, .08, BANDMAT);
   }
+}
+const RIMMAT = new THREE.MeshBasicMaterial({ color: 0x1c0f02, side: THREE.DoubleSide, depthWrite: false, fog: false, toneMapped: false, transparent: true });
+const BANDMAT = new THREE.MeshBasicMaterial({ color: 0xffae00, side: THREE.DoubleSide, depthWrite: false, fog: false, toneMapped: false, transparent: true });
+function backPiece(into, m, a, half, r0, r1, up, mat) {
+  const v = [];
+  const at = (t, r) => { const x = m.x + Math.sin(t) * r, z = m.z + Math.cos(t) * r; return [x, heightAt(x, z) + up, z]; };
+  for (let i = 0; i < 4; i++) {
+    const t0 = a - half + i * half / 2, t1 = t0 + half / 2;
+    v.push(...at(t0, r0), ...at(t0, r1), ...at(t1, r1), ...at(t0, r0), ...at(t1, r1), ...at(t1, r0));
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  const piece = new THREE.Mesh(g, mat); piece.renderOrder = into === backG ? 3 : 2; into.add(piece);
 }
 const clearG = g => { while (g.children.length) { const c = g.children.pop(); c.traverse && c.traverse(o => { o.geometry && o.geometry.dispose(); }); } };
 function loop3(cx, cz, r, color, op) { const pts = []; for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r; pts.push(new V(x, heightAt(x, z) + .07, z)); } return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op })); }

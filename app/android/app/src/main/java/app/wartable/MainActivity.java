@@ -142,7 +142,12 @@ public class MainActivity extends Activity {
     if (has) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
         | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
   }
+  /** One screen back in the game; on the main menu the second press leaves. */
   @Override public void onBackPressed() {
+    if (!ready) { leave(); return; }
+    web.evaluateJavascript("!!(window.WTBACK && WTBACK.press())", went -> { if (!"true".equals(went)) leave(); });
+  }
+  private void leave() {
     if (SystemClock.elapsedRealtime() - lastBack < 2500) { moveTaskToBack(true); return; }
     lastBack = SystemClock.elapsedRealtime(); say("Press back again to leave");
   }

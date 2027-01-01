@@ -450,6 +450,7 @@ const save = () => { try { localStorage.setItem('wartable-roster', JSON.stringif
 
 function show(id) {
   document.querySelectorAll('.screen').forEach(s => s.hidden = s.id !== id);
+  if (window.WTBACK) WTBACK.at(id || 'table');
   if (id === 'scrArmies') drawLists(); if (id === 'scrBuild') drawBuild(); if (id === 'scrOnline' && window.WTNET) WTNET.open(); if (id === 'scrRules') drawRules(); if (id === 'scrNpc') drawNpc(); if (id === 'scrRecord') drawRecord(); if (id === 'scrMenu') drawMenu(); if (id === 'scrLearn') WTLEARN.draw();
 }
 window.showScreen = show;

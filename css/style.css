@@ -385,6 +385,8 @@ table.rtab td.pc span{font-size:14px;color:var(--muted);min-width:36px;text-alig
 #objBar{margin-left:2px;cursor:pointer;color:var(--goldHi);text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(226,195,127,.4)}
 #objBar .chip{font-variant-numeric:tabular-nums}
 #next{margin-left:auto;min-height:40px;padding:6px 18px;font-size:15px;white-space:nowrap}
+/* not a button to press now, but a call to act on the table */
+#next.yours:disabled{opacity:1;background:var(--panel2);color:var(--goldHi);border:1px solid var(--gold);cursor:default}
 #hint{position:absolute;top:66px;left:50%;transform:translateX(-50%);margin:0;padding:7px 16px;width:max-content;max-width:min(680px,calc(100% - 16px));text-align:center;font-size:15px;color:var(--text2);
   border-radius:999px;background:rgba(20,21,23,.78);border:1px solid var(--line);backdrop-filter:blur(8px)}
 #hint.bad{color:#ffd9cf;border-color:rgba(224,122,98,.6);background:rgba(90,30,22,.85)}
@@ -563,7 +565,7 @@ button.fold svg{width:16px;height:16px;transition:transform .2s}
 
 /* floating labels above the models */
 #badges{position:fixed;inset:0;pointer-events:none!important;z-index:1;overflow:hidden}
-.bdg{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:2px;will-change:transform}
+.bdg{position:absolute;left:0;top:0;transform-origin:50% 100%;display:flex;flex-direction:column;align-items:center;gap:2px;will-change:transform}
 .bdg .st{font:700 11px/1 var(--ui);letter-spacing:.03em;padding:4px 7px 3px;border-radius:999px;color:#f6ead0;background:rgba(30,31,34,.9);box-shadow:0 1px 3px rgba(0,0,0,.5);white-space:nowrap}
 .bdg .st.chg{background:#9a5b12}.bdg .st.sup{background:#3f6a35}.bdg .st.reach{background:rgba(63,106,53,.8)}
 .bdg .st.noshot{background:#8e2417}.bdg .st.prone{background:#b9771e}.bdg .st.tfx{background:#5b3d8a}
