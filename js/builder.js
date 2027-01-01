@@ -416,6 +416,9 @@ $('mLearn').onclick = $('howLearn').onclick = () => show('scrLearn');
 $('mTrain').onclick = () => show('scrNpc');
 $('mJournal').onclick = () => show('scrNpc');
 $('mRules').onclick = () => show('scrRules');
+$('mApp').onclick = () => show('scrApp');
+$('mApp').hidden = !!window.WT_SHELL;   // this is the app already
+if (/Android/.test(navigator.userAgent)) $('appWin').before($('appAnd'));   // your own device first
 $('mRecord').onclick = () => show('scrRecord');
 for (const ev of ['wt-record', 'wt-record-state']) window.addEventListener(ev, () => { if (!$('scrRecord').hidden && recTab === 'mine') drawRecord(); });
 $('mResume').onclick = () => {
