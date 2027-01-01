@@ -3,7 +3,7 @@
    and what the NPC learned are also kept with the account. The database and its access rules are in docs/supabase.sql.
    The key below is the public one: it only opens what the access rules allow, which is a player's own rows. Never put a secret key here. */
 {
-const CLOUD = window.WT_TEST_CLOUD || { url: '', key: '' };   // empty: no accounts, and no button in the menu
+const CLOUD = window.WT_TEST_CLOUD || { url: 'https://nzxeivoiguapvnrxjyoq.supabase.co', key: 'sb_publishable_4U92JDjLrj-Kno55lpSZ0Q_DGkOLSYh' };   // empty: no accounts, and no button in the menu
 const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js', LIB_SUM = 'sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p';
 const AUTH = 'wartable-auth', GOING = 'wartable-signin', MARK = 'wartable-sync';
 const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);

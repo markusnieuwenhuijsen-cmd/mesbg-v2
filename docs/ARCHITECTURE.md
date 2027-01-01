@@ -187,7 +187,7 @@ Two module-level variables sit outside `G`: `busy` (an action is running; input 
 - `NET.role` is `host` or `guest`; `NET.side` is the army that screen plays. `mine(side)` decides what a screen may click.
 
 ## Accounts
-- Signing in is a choice. `CLOUD` at the top of `js/account.js` holds the address and the public key of the Supabase project; while it is empty there is no Account button. Secret keys never go in this repository: the access rules in `docs/supabase.sql` protect the data, and every player reaches only his own rows.
+- Signing in is a choice. `CLOUD` at the top of `js/account.js` holds the address and the public key of the Supabase project; without them there is no Account button. Secret keys never go in this repository: the access rules in `docs/supabase.sql` protect the data, and every player reaches only his own rows.
 - The Supabase library is loaded only when a player signs in or is signed in. When the service cannot be reached the game goes on in `localStorage`, and the next `sync` takes along what happened.
 - `localStorage` stays the place the game works from. `sync` compares both sides with what they were when they were last the same (`wartable-sync`), not by the clock. A row is written only if nobody else wrote it first (`put`). When both sides changed, the player chooses between two battles (`choose`); the Book of Battles is joined.
 - A battle from the account replaces the one in the browser only in the menu, or after the player chose it (`WTSAVE.take`).
