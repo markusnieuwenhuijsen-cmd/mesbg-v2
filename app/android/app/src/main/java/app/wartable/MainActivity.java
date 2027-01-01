@@ -59,8 +59,8 @@ public class MainActivity extends Activity {
     web.setWebViewClient(new WebViewClient() {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return answer(r.getUrl()); }
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-        if (r.getUrl().toString().startsWith(SITE)) return false;
-        // only the game itself opens here; another address opens in the browser
+        // only the game itself opens here; another page, of our own site too (privacy.html), opens in the browser
+        if (HOST.equals(r.getUrl().getHost()) && ROOT.equals(r.getUrl().getPath())) return false;
         if ("https".equals(r.getUrl().getScheme())) try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception e) { say("No browser found"); }
         return true;
       }
