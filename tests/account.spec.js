@@ -162,6 +162,25 @@ test('the army setup, the lessons and the NPC come along', async ({ device, clou
   await menu(a); await sync(a); expect(await a.evaluate(() => WTB.R.limit)).toBe(400);
 });
 
+test('saved armies are on both devices, the last change counts, and a deleted one stays away', async ({ device, cloud }) => {
+  const add = (page, name) => page.evaluate(name => WTARMIES.save({ name, key: 'MT', side: 'good', wbs: [{ hero: 'cap_mt', opts: [], f: [] }] }).id, name);
+  const names = page => page.evaluate(() => WTARMIES.all().map(a => a.name).sort());
+  const a = await open(device); await signIn(a); await synced(a); const one = await add(a, 'One'); await sync(a);
+  const b = await open(device); await add(b, 'Two'); await signIn(b); await synced(b); expect(await names(b)).toEqual(['One', 'Two']);
+  await sync(a); expect(await names(a)).toEqual(['One', 'Two']);
+  // nothing changed: nothing is written again
+  const at = cloud.doc('armies').at; await sync(b); await sync(a); await sync(b); expect(cloud.doc('armies').at).toBe(at);
+  // both change something before they meet
+  await a.evaluate(id => WTARMIES.save({ ...WTARMIES.get(id), name: 'Uno' }), one); await add(b, 'Three'); await sync(a); await sync(b); await sync(a);
+  expect(await names(a)).toEqual(['Three', 'Two', 'Uno']); expect(await names(b)).toEqual(['Three', 'Two', 'Uno']);
+  await b.evaluate(id => WTARMIES.drop(id), one); await sync(b); await sync(a); expect(await names(a)).toEqual(['Three', 'Two']);
+  // another player on the same device gets only what was never in the account of the first
+  await menu(a); await a.locator('#mAccount').click(); await a.locator('#accOut').click(); await expect(a.locator('.accnote')).toContainText('stays here'); expect(await names(a)).toEqual(['Three', 'Two']);
+  await add(a, 'Loose'); cloud.who = 'bob'; await a.locator('#accGoogle').click(); await synced(a); expect(await names(a)).toEqual(['Loose']);
+  cloud.who = 'ann'; expect(cloud.doc('armies').data.filter(x => !x.gone).length).toBe(2);
+  expect([...a.wtErrors, ...b.wtErrors]).toEqual([]);
+});
+
 test('with the service away the game goes on, and what happened goes along later', async ({ device, cloud }) => {
   const a = await open(device); await signIn(a); await synced(a);
   cloud.away = true; await a.reload(); await ready(a);

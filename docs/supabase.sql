@@ -1,7 +1,7 @@
 -- War Table: the database for accounts (Supabase). Paste the whole file in the SQL Editor of the project and press Run.
 -- It can be run again without losing anything.
 
--- One row per thing that is kept: kind 'doc' (the saved battle, the army setup, the lessons, the NPC) or 'battle' (a page of the Book of Battles).
+-- One row per thing that is kept: kind 'doc' (the saved battle, the saved armies, the army setup, the lessons, the NPC) or 'battle' (a page of the Book of Battles).
 create table if not exists public.saves (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   kind text not null check (kind in ('doc', 'battle')),
