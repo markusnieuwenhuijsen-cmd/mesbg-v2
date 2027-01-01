@@ -160,7 +160,7 @@ function statusText(m) {
   if (m.fx.hstrike) fx.push(`Heroic Strike +${m.fx.hstrike}`); if (m.fx.hstrength) fx.push('Heroic Strength'); if (m.fx.hdefence) fx.push('Heroic Defence');
   if (flag(m, 'toArms') && G.sides[m.side].toArms === G.turn) fx.push('To Arms!: Erebor models within 3″ have +1 Strength');
   if (m.st.lore != null) fx.push(`Loremaster: +1 To Wound against ${nm(G.models[m.st.lore])}`);
-  if (m.fx.hresolve) fx.push('Heroic Resolve'); if (m.fx.hchannel) fx.push('Channelling'); if (m.fx.hmarch) fx.push('Heroic March'); if (m.fx.haccuracy) fx.push('Heroic Accuracy');
+  if (m.fx.hresolve) fx.push('Heroic Resolve'); if (m.fx.hchannel) fx.push('Channelling'); if (m.fx.hmarch) fx.push(m.st.drum ? 'War Drum' : 'Heroic March'); if (m.fx.haccuracy) fx.push('Heroic Accuracy');
   if (gundabadHorn(m.side) && kwHas(m, 'Gundabad')) fx.push('Horn of Gorgoroth: +2 Courage'); if (gundabadHorn(other(m.side))) fx.push('Horn of Gorgoroth: -2 Courage');
   if (kwHas(m, 'Gundabad')) for (const k of Object.keys(TOWER)) if (raisedBanner(m.side, k)) fx.push(TOWER[k][0]);
   if (m.fx.forFrodo) fx.push('For Frodo!'); if (m.fx.shieldwall && G.phase === 'fight') fx.push('Shieldwall +1 D');
