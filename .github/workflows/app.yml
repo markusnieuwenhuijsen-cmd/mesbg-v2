@@ -79,6 +79,10 @@ jobs:
           script: |
             adb install app/android/app/build/outputs/apk/debug/app-debug.apk
             node app/test/android.mjs
+            adb shell am force-stop app.wartable
+            node app/test/android.mjs
+            adb shell am force-stop app.wartable
+            node app/test/android.mjs
       # the screen as the app left it, in the log: a small picture, to look at without downloading anything
       - if: always()
         run: if [ -s app/out/android.png ]; then echo "PICTURE $(base64 -w0 app/out/android.png)"; fi

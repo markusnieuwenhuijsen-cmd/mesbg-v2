@@ -21,7 +21,10 @@ try {
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r, no) => { ws.onopen = r; ws.onerror = no; });
   let n = 0;
-  const run = code => new Promise(r => { const id = ++n; const on = e => { const m = JSON.parse(e.data); if (m.id === id) { ws.removeEventListener('message', on); r(m.result); } }; ws.addEventListener('message', on); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: code, awaitPromise: true, returnByValue: true } })); });
+  // the connection ends when the app or its page is stopped by Android
+  let lost; const gone = new Promise((_, no) => { lost = no; }); gone.catch(() => { });
+  ws.onclose = () => lost(new Error('the page was gone'));
+  const run = code => Promise.race([gone, new Promise(r => { const id = ++n; const on = e => { const m = JSON.parse(e.data); if (m.id === id) { ws.removeEventListener('message', on); r(m.result); } }; ws.addEventListener('message', on); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: code, awaitPromise: true, returnByValue: true } })); })]);
   const r = (await run(`(${inPage})()`)).result.value;
   // signing in: the address that the browser sends back must reach the page
   await run('window.WTACC = { finish: u => { window.cameBack = u; } }; 0');
@@ -36,5 +39,5 @@ try {
   ws.close();
 } catch (e) { console.log('FAILED: ' + e.message); }
 fs.writeFileSync('app/out/android.png', execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
-if (code) console.log(adb('logcat', '-d', '-t', '400').split('\n').filter(l => /wartable|AndroidRuntime|chromium/i.test(l)).slice(-60).join('\n'));
+if (code) console.log(adb('logcat', '-d').split('\n').filter(l => /wartable|AndroidRuntime|chromium|lowmemorykiller|lmkd|DEBUG|libc |webview|am_kill|has died/i.test(l)).slice(-150).join('\n'));
 process.exit(code);
