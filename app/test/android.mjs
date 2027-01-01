@@ -28,9 +28,10 @@ try {
   let lost; const gone = new Promise((_, no) => { lost = no; }); gone.catch(() => { });
   ws.onclose = () => lost(new Error('the page was gone'));
   const run = code => Promise.race([gone, new Promise(r => { const id = ++n; const on = e => { const m = JSON.parse(e.data); if (m.id === id) { ws.removeEventListener('message', on); r(m.result); } }; ws.addEventListener('message', on); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: code, awaitPromise: true, returnByValue: true } })); })]);
+  await until('the scripts', async () => (await run('document.readyState === "complete" && !!window.WTLEARN')).result.value);
   const r = (await run(`(${inPage})()`)).result.value;
   // signing in: the address that the browser sends back must reach the page
-  await run('window.WTACC = { finish: u => { window.cameBack = u; } }; 0');
+  await run('WTACC.finish = u => { window.cameBack = u; }; 0');
   adb('shell', 'am start -a android.intent.action.VIEW -d "wartable://auth/?code=abc"');
   await wait(3000);
   r.back = (await run('window.cameBack || ""')).result.value;
