@@ -20,7 +20,7 @@ function cloud() {
     if (S.away) return route.abort();
     if (m === 'OPTIONS') return send(200);
     S.calls++;
-    if (u.pathname === '/auth/v1/health') return send(200, {});
+    if (u.pathname === '/auth/v1/settings') return send(200, { external: { google: !S.noGoogle, discord: true, email: false } });
     if (u.pathname === '/auth/v1/authorize') { S.asked = Object.fromEntries(u.searchParams); return route.fulfill({ status: 200, contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(S.asked.redirect_to + '?' + (S.refuse ? 'error=access_denied&error_description=no' : 'code=c-' + S.who))})</script>` }); }
     if (u.pathname === '/auth/v1/token') { const b = req.postDataJSON(); expect(b.auth_code ? !!b.code_verifier : !!b.refresh_token).toBe(true); return send(200, session((b.auth_code || b.refresh_token).slice(2))); }
     if (u.pathname === '/auth/v1/logout') return send(204);
@@ -172,8 +172,17 @@ test('with the service away the game goes on, and what happened goes along later
   cloud.away = false; await sync(a);
   expect(cloud.doc('battle').data.g.gid).toBe(gid); expect(cloud.rows.some(r => r.id === 'away')).toBe(true);
   // signing in while it is away: a clear word, and no trip to a page that does not answer
-  const b = await open(device); cloud.away = true; await b.locator('#mAccount').click(); await b.locator('#accGoogle').click();
+  const b = await open(device); cloud.away = true; await b.locator('#mAccount').click();
   await expect(b.locator('.accnote')).toContainText('does not work right now'); expect(b.url()).toContain('index.html');
+  await expect(b.locator('.accin button')).toHaveCount(0);
+  // it goes away between opening the screen and the click
+  cloud.away = false; await b.evaluate(() => showScreen('scrMenu')); await b.locator('#mAccount').click(); await expect(b.locator('#accGoogle')).toBeVisible();
+  cloud.away = true; await b.locator('#accGoogle').click(); await expect(b.locator('.accnote').first()).toContainText('does not work right now'); expect(b.url()).toContain('index.html');
+});
+
+test('only the ways to sign in that are switched on are shown', async ({ device, cloud }) => {
+  cloud.noGoogle = true; const a = await open(device); await a.locator('#mAccount').click();
+  await expect(a.locator('#accDiscord')).toBeVisible(); await expect(a.locator('#accGoogle')).toHaveCount(0);
 });
 
 test('cancelling, signing out, another player on the same device, and deleting the account', async ({ device, cloud }) => {

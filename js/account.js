@@ -27,19 +27,23 @@ function client() {
       auth: { flowType: 'pkce', detectSessionInUrl: false, storageKey: AUTH },
       global: { fetch: (u, o = {}) => fetch(u, { ...o, signal: o.signal || AbortSignal.timeout(20000) }) }
     });
-    sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_OUT' && user) { user = null; tell('out', 'You are signed out.'); } else if (s && user) user = s.user; });
+    sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_OUT' && user) { user = null; askWays().then(draw, draw); tell('out', 'You are signed out.'); } else if (s && user) user = s.user; });
     return sb;
   }).catch(e => { lib = null; throw e; }));
 }
 
 /* ---------- signing in and out ---------- */
+/* which ways to sign in are switched on in the Supabase project, so that the screen never shows a button that leads to an error. Also tells whether the service answers */
+let ways = null, asking = null;
+const askWays = () => asking || (asking = fetch(CLOUD.url + '/auth/v1/settings', { headers: { apikey: CLOUD.key }, signal: AbortSignal.timeout(10000) })
+  .then(r => { if (!r.ok) throw new Error('away'); return r.json(); }).then(j => { ways = ['google', 'discord'].filter(w => j.external && j.external[w]); })
+  .catch(e => { ways = []; throw e; }).finally(() => { asking = null; }));
 async function signIn(provider) {
   tell('busy');
   try {
     if (window.WTSAVE) WTSAVE.now();   // the page is left for a moment
     await client();
-    const up = await fetch(CLOUD.url + '/auth/v1/health', { headers: { apikey: CLOUD.key }, signal: AbortSignal.timeout(10000) });   // never send a player to a page that does not answer
-    if (!up.ok) throw new Error('away');
+    await askWays(); if (!ways.includes(provider)) throw new Error('off');   // never send a player to a page that does not answer
     const { data, error } = await sb.auth.signInWithOAuth({ provider, options: { skipBrowserRedirect: true, redirectTo: shell() ? shell().redirect : location.origin + location.pathname.replace(/index\.html$/, ''),
       queryParams: provider === 'google' ? { prompt: 'select_account' } : {} } });
     if (error) throw error;
@@ -52,6 +56,7 @@ async function finish(url) {
   if (!get(GOING) || !code && !err) return false;
   set(GOING, null);
   if (window.showScreen) showScreen('scrAccount');
+  askWays().then(draw, draw);
   if (!code) { tell('out', /denied/i.test(q.get('error') || h.get('error') || '') ? 'Signing in was cancelled.' : 'Signing in did not work: ' + err); return true; }
   tell('busy');
   try {
@@ -63,7 +68,7 @@ async function finish(url) {
 }
 async function signOut() {
   await sync();   // the last moves go along first
-  user = null; tell('busy');
+  user = null; askWays().then(draw, draw); tell('busy');
   try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { }
   set(AUTH, null); tell('out', 'You are signed out. What is on this device stays here.');
 }
@@ -71,7 +76,7 @@ async function removeAccount() {
   tell('busy');
   const { error } = await sb.rpc('delete_my_account').then(r => r, e => ({ error: e }));
   if (error) return tell('away', 'Your account could not be deleted right now. Please try again later.');
-  user = null; set(MARK, null); try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { }
+  user = null; askWays().then(draw, draw); set(MARK, null); try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { }
   set(AUTH, null); tell('out', 'Your account and everything kept with it are deleted. What is on this device stays here.');
 }
 
@@ -211,13 +216,13 @@ function draw() {
   const btn = $('mAccount'); btn.hidden = !available; btn.classList.toggle('in', !!user); $('mAccountTxt').textContent = user ? 'Account: signed in' : 'Account';
   if ($('scrAccount').hidden || !available) return;
   const line = note ? `<p class="accnote" role="status">${esc(note)}</p>` : '', wait = state === 'busy' ? 'disabled' : '';
-  const box = $('accBody');
+  const box = $('accBody'), has = w => !!ways && ways.includes(w);
   if (!user) {
     box.innerHTML = `<p class="lead">Sign in, and your battles follow you to every device.</p>${line}
-      <div class="accin"><button id="accGoogle" class="google" ${wait}>${G_LOGO}Sign in with Google</button><button id="accDiscord" class="discord" ${wait}>${D_LOGO}Sign in with Discord</button></div>
+      <div class="accin">${ways ? '' : '<p class="muted">One moment…</p>'}${has('google') ? `<button id="accGoogle" class="google" ${wait}>${G_LOGO}Sign in with Google</button>` : ''}${has('discord') ? `<button id="accDiscord" class="discord" ${wait}>${D_LOGO}Sign in with Discord</button>` : ''}${ways && !ways.length ? '<p class="accnote" role="status">Signing in does not work right now. The game itself works as always; try again later.</p>' : ''}</div>
       <h3>What is kept with your account</h3><ul><li>The battle you are in, so that you can go on with it elsewhere</li><li>Your Book of Battles</li><li>Your army setup, your finished lessons and what the NPC has learned</li></ul>
       <p>An account is not needed. Without one everything works the same, and is kept in this browser only.</p>${privacy()}`;
-    $('accGoogle').onclick = () => signIn('google'); $('accDiscord').onclick = () => signIn('discord');
+    if (has('google')) $('accGoogle').onclick = () => signIn('google'); if (has('discord')) $('accDiscord').onclick = () => signIn('discord');
     return;
   }
   const say = state === 'synced' ? 'Everything is kept with your account.' : state === 'busy' ? 'Keeping your account up to date…' : 'Your account cannot be reached right now. You can play on: everything is kept on this device and goes along later.';
@@ -235,7 +240,7 @@ window.WTACC = { available, get user() { return user; }, get state() { return st
 
 (async () => {
   draw(); if (!available) return;
-  $('mAccount').onclick = () => { showScreen('scrAccount'); draw(); };
+  $('mAccount').onclick = () => { if (!user) { ways = null; askWays().then(draw, draw); } showScreen('scrAccount'); draw(); };
   const here = location.href, q = new URL(here).searchParams;
   if (get(GOING) && (q.has('code') || q.has('error') || /[#&]error=/.test(location.hash))) { history.replaceState(null, '', location.pathname); await finish(here); }
   else if (get(AUTH)) {
