@@ -204,7 +204,7 @@ async function doSiegeShot(e, t) {
   if (vet && !blind && h < need && h < 6) h = await askMight(vet, h, Math.min(6, need), 'To Hit roll');
   const hit = nat === 6 || !blind && h >= need;
   const crewTxt = own ? (only6 && !blind ? 'moved: natural 6 only' : 'no crew needed') : crew.map(o => trained(o) ? nm(o) : nm(o) + ' (untrained, 6+)').join(', ');
-  groups.push({ label: `${nm(e)} shoots (${Math.min(6, need)}+${turned && !only6 ? ', turned this turn' : ''}${blind ? ', a natural 6 only: too dark to aim' : ''}) · ${crewTxt}`, side: e.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
+  groups.push({ label: `${nm(e)} shoots (${Math.min(6, need)}+${turned && !only6 ? ', turned this turn' : ''}${blind ? ', a natural 6 only: too dark to aim' : ''}) · ${crewTxt}`, side: e.side, dice: [h], ...raised(nat, h), ok: hit, res: hit ? 'hit' : 'miss' });
   if (own && nat === 1 && engaged(e)) { groups.push({ label: `The Catapult malfunctions: ${nm(e)} suffers a Wound`, side: e.side, dice: [] }); log(`The Catapult malfunctions in the press of the fight: ${nm(e)} suffers a Wound.`, e.side); await wound(e, 'rider', null, groups); }
   if (!hit) { log(`${nm(e)}'s shot goes wide.`, e.side); tray('Siege Engine', groups); busy = false; afterAction(); return true; }
   if (await twirlRoll(e, t, groups)) { tray('Siege Engine', groups); busy = false; afterAction(); return true; }
@@ -215,7 +215,7 @@ async function doSiegeShot(e, t) {
     let sc = d6();
     if (walls && sc === 1) { groups.push({ label: 'Break the Walls: re-roll the Scatter roll of a 1', side: e.side, dice: [sc] }); sc = d6(); }
     if (sc < 6 && isMonster(t) && ownGunner(e, crew)) { sc++; groups.push({ label: `Windlance Trained: +1 on the Scatter Table against a Monster`, side: e.side, dice: [] }); }
-    if (vet && sc < 6) sc = await askMight(vet, sc, 6, 'Scatter roll (6 = Dead On)');
+    const scWas = sc; if (vet && sc < 6) sc = await askMight(vet, sc, 6, 'Scatter roll (6 = Dead On)');
     const rad = E.accurate ? 3 : 6;
     const near = side => G.models.filter(o => o.alive && o !== t && !hiddenM(o) && o.on == null && !siegeTarget(o) && (!side || o.side === side) && edge(o, t) <= rad && (E.arcing || clearView(e, o)));
     if (sc === 1) {
@@ -225,9 +225,9 @@ async function doSiegeShot(e, t) {
       act = pick;
     } else if (sc <= 5) {
       const list = near(foe), pick = list.length ? await pickModel(foe, 'Slight Deviation', `${esc(SIDE[foe].naam)} chooses which of its own models within ${rad}″ of ${esc(nm(t))} is hit instead.`, list, false) : null;
-      groups.push({ label: 'Scatter: Slight Deviation', side: e.side, dice: [sc], ok: true, res: pick ? nm(pick) : 'Dead On' });
+      groups.push({ label: 'Scatter: Slight Deviation', side: e.side, dice: [sc], ...raised(scWas, sc), ok: true, res: pick ? nm(pick) : 'Dead On' });
       if (pick) act = pick;
-    } else groups.push({ label: 'Scatter: Dead On', side: e.side, dice: [sc], ok: true, res: nm(t) });
+    } else groups.push({ label: 'Scatter: Dead On', side: e.side, dice: [sc], ...raised(scWas, sc), ok: true, res: nm(t) });
   }
   // In The Way: a Direct Shot makes the usual tests; an Arcing Shot only the Howdah above a War Beast
   let part = act === t && aim === 'howdah' ? 'howdah' : 'rider';
@@ -742,8 +742,8 @@ async function chariotCharge(c, tx, tz, opt = {}) {
   log(`${nm(c)} drives ${fmt(polyLen(pts))}${stopBy ? `, stopped by ${nm(stopBy)}` : path.why ? ` and stops (${path.why === 'edge' ? 'the board edge' : path.why})` : ''}.`, c.side);
   if (rough) {
     await rollGate(groups, c.side, 'Difficult Terrain', { text: `${nm(c)} suffers a Wound on a 1` });
-    let r = d6(); if (r === 1 && isHero(c)) r = await askMight(c, r, 2, 'Difficult Terrain roll');
-    groups.push({ label: `Difficult Terrain: ${nm(c)} (a Wound on a 1)`, side: c.side, dice: [r], ok: r > 1, res: r > 1 ? 'drives through' : 'a Wound' });
+    let r = d6(); const was = r; if (r === 1 && isHero(c)) r = await askMight(c, r, 2, 'Difficult Terrain roll');
+    groups.push({ label: `Difficult Terrain: ${nm(c)} (a Wound on a 1)`, side: c.side, dice: [r], ...raised(was, r), ok: r > 1, res: r > 1 ? 'drives through' : 'a Wound' });
     if (r === 1) await wound(c, 'rider', null, groups);
   }
   if (!stopBy && OBSTACLES.includes(path.why)) for (let i = 0; i < 3 && c.alive && flag(c, 'chariot'); i++) await woundRoll({ str: 6, tgt: c, noMight: 1, groups, label: `Crashes into the ${path.why} S6 → ${nm(c)}` });

@@ -82,6 +82,7 @@ test('Maelstrom of Battle: a 1 keeps the Warband away, the Captain’s Might can
   await page.click('#box [data-v="3"]');                        // the first Captain spends his two Might
   await page.waitForFunction(() => ENGINE.G.placeW);
   expect(await page.evaluate(() => ENGINE.G.models.filter(m => m.captain && m.side === 'good').map(m => m.M))).toEqual([0, 2]);
+  await expect(page.locator('#diceBody .da')).toHaveText('(+2 Might)');
   await click(page, 24, 0);
   expect(await page.evaluate(() => ENGINE.arrivalsLeft('good'))).toEqual([1]);
   await next(page);

@@ -249,11 +249,11 @@ async function castResolve(m, key, cv, nd, tgt) {
   else {
     dice = Array.from({ length: roll }, d6);
     if (Math.max(...dice) < cv && flag(m, 'whiteWizard') && armyOf(m) === 'MOTW') { const i = dice.indexOf(Math.min(...dice)); dice[i] = d6(); groups.push({ label: 'The White Wizard: one dice re-rolled', side: m.side, dice: [dice[i]] }); }
-    let best = Math.max(...dice);
+    let best = Math.max(...dice); const add = [];
     if (best === 6 && flag(m, 'powersOfNature')) m.st.nature = nd;
-    if (best < cv) { const nb = await askMight(m, best, cv, 'Casting Test'); if (nb !== best) { dice[dice.indexOf(best)] = nb; best = nb; } }
+    if (best < cv) { const nb = await askMight(m, best, cv, 'Casting Test'); if (nb !== best) { const i = dice.indexOf(best); add[i] = raised(best, nb).add[0]; dice[i] = nb; best = nb; } }
     ok = best >= cv;
-    groups.push({ label: `${P.naam} (${cv}+${roll > nd ? ', one dice free' : ''})`, side: m.side, dice, ok, res: ok ? 'cast' : 'failed' });
+    groups.push({ label: `${P.naam} (${cv}+${roll > nd ? ', one dice free' : ''})`, side: m.side, dice, add, ok, res: ok ? 'cast' : 'failed' });
   }
   m.st.cast = (m.st.cast || 0) + 1; m.st.spell = { key, t: tgt ? tgt.id : null };
   if (ok) for (const u of alive().filter(u => u !== m && u.fx.arcana && edge(u, m) <= 6 && u.W < (U(u).mwf || [0, 0])[1])) { u.W++; log(`Arcana Leech: ${nm(u)} feeds on the magic and regains a Will point.`, u.side); }
@@ -312,9 +312,10 @@ async function resist(caster, t, best, groups, key) {
   const mod = dice.map(v => v === 6 ? 6 : Math.max(1, v - dec));
   let top = Math.max(...mod);
   dice.forEach((v, i) => { if (v === 6 && payers[i]) payers[i].W++; });
-  if (top < best) top = await askMight(t, top, best, 'Resist Test');
+  const add = [];
+  if (top < best) { const i = mod.indexOf(top), was = top; top = await askMight(t, top, best, 'Resist Test'); if (top > was) { add[i] = raised(was, top).add[0]; mod[i] = top; } }
   const ok = top >= best;
-  groups.push({ label: `Resist ${nm(t)}${dec ? ' (Saruman’s Deceit -1)' : ''}`, side: t.side, dice: mod, ok, res: ok ? 'resisted' : 'failed' });
+  groups.push({ label: `Resist ${nm(t)}${dec ? ' (Saruman’s Deceit -1)' : ''}`, side: t.side, dice: mod, add, ok, res: ok ? 'resisted' : 'failed' });
   if (!ok && flag(t, 'barahir')) { await barahirGate(t, groups); return barahir(t, groups); }
   return ok;
 }

@@ -196,7 +196,7 @@ async function doShoot(m, e, opt = {}) {
   if (rapidBow(m)) { if (m.st.rapidAt == null) m.st.rapidAt = e.id; m.st.rapidOn = hit ? 1 : 0; if (hit && m.st.shots < 3) log(`Rapid Fire: ${nm(m)} hits and may shoot again, within 3″ of ${nm(G.models[m.st.rapidAt])}.`, m.side); }
   // Smoke Bombs: a natural 1 To Hit means Dalamyr's supply has run out for the rest of the game
   if (W.smoke && nat === 1) { m.gear.missile = m.gear.missile2 || null; delete m.gear.missile2; m.smokeOut = 1; log(`${nm(m)} rolls a 1 with the Smoke Bombs: his supply has run out.`, m.side); }
-  groups.push({ label: `${nm(m)} shoots (${only6 ? '6 only' : need + '+'})${movePen ? ' after moving' : m.engine && m.st.rotated ? ' after turning' : ''}${m.engine || rapidBolt(m) ? `, shot ${m.st.shots} of ${m.st.rapid}` : ''}`, side: m.side, dice: [h], ok: hit, res: hit ? 'hit' : 'miss' });
+  groups.push({ label: `${nm(m)} shoots (${only6 ? '6 only' : need + '+'})${movePen ? ' after moving' : m.engine && m.st.rotated ? ' after turning' : ''}${m.engine || rapidBolt(m) ? `, shot ${m.st.shots} of ${m.st.rapid}` : ''}`, side: m.side, dice: [h], ...raised(nat, h), ok: hit, res: hit ? 'hit' : 'miss' });
   let tgt = hit && !(W.s > 6 && await twirlRoll(m, e, groups)) ? e : null;
   const wayNeed = flag(m, 'masterArcher') ? 2 : 4;   // Master Archer (King's Huntsman): only a natural 1 fails an In The Way Test
   const accurate = m.fx.haccuracy || pinSpears(m) || !m.engine && alive(m.side).some(o => o.fx.haccuracy && edge(o, m) <= 6 && !snubs(o, m));
@@ -205,27 +205,28 @@ async function doShoot(m, e, opt = {}) {
   const dead = hit && nat === 6 && !!flag(m, 'deadeye');   // Deadeye (Ori): no In The Way Tests, no To Wound roll, a single Wound
   if (dead) groups.push({ label: 'Deadeye: a natural 6, no In The Way Tests', side: m.side, dice: [] });
   const noWay = W.tentacles || dead;
+  const wayRoll = async () => { let r = d6(); if (r < wayNeed && accurate) r = d6(); const was = r; if (r < wayNeed) r = await askMight(m, r, wayNeed, 'In The Way Test'); return { r, was, txt: `rolled ${was}${r > was ? `, +${r - was} Might` : ''}` }; };
   // the obstructions are tested one at a time, closest to the shooter first; the first one the shot hits ends it
   if (tgt && !pin && !noWay) for (const s of info.order) {
     if (s.o) {
       const o = s.o;
       if (pointBlank) continue;
-      let r = d6(); if (r < wayNeed && accurate) r = d6(); if (r < wayNeed) r = await askMight(m, r, wayNeed, 'In The Way Test');
-      const ok = r >= wayNeed; groups.push({ label: `In The Way: ${nm(o)}`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'hit' });
-      log(`In The Way: the shot ${ok ? 'passes' : 'hits'} ${nm(o)} (rolled ${r}).`, m.side);
+      const { r, was, txt } = await wayRoll();
+      const ok = r >= wayNeed; groups.push({ label: `In The Way: ${nm(o)}`, side: m.side, dice: [r], ...raised(was, r), ok, res: ok ? 'past it' : 'hit' });
+      log(`In The Way: the shot ${ok ? 'passes' : 'hits'} ${nm(o)} (${txt}).`, m.side);
       if (!ok) { tgt = o; break; }
     } else {
       const p = s.p;
-      let r = d6(); if (r < wayNeed && accurate) r = d6(); if (r < wayNeed) r = await askMight(m, r, wayNeed, 'In The Way Test');
-      const ok = r >= wayNeed; groups.push({ label: `In The Way: ${p.label}`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'blocked' });
-      if (!ok) { tgt = null; log(`In The Way: ${nm(m)}'s shot strikes the ${p.label} (rolled ${r}).`, m.side); break; }
-      log(`In The Way: the shot passes the ${p.label} (rolled ${r}).`, m.side);
+      const { r, was, txt } = await wayRoll();
+      const ok = r >= wayNeed; groups.push({ label: `In The Way: ${p.label}`, side: m.side, dice: [r], ...raised(was, r), ok, res: ok ? 'past it' : 'blocked' });
+      if (!ok) { tgt = null; log(`In The Way: ${nm(m)}'s shot strikes the ${p.label} (${txt}).`, m.side); break; }
+      log(`In The Way: the shot passes the ${p.label} (${txt}).`, m.side);
     }
   }
   if (tgt && !pin && !dead && e.on != null) { const b = G.models[e.on]; if (b && b.alive && b.howdah && b.howdah.w > 0) {
-    let r = d6(); if (r < wayNeed && accurate) r = d6(); if (r < wayNeed) r = await askMight(m, r, wayNeed, 'In The Way Test');
-    const ok = r >= wayNeed; groups.push({ label: `In The Way: the Howdah`, side: m.side, dice: [r], ok, res: ok ? 'past it' : 'the Howdah' });
-    if (!ok) { tgt = b; opt = Object.assign({}, opt, { howdah: 1 }); log(`In The Way: the shot strikes the Howdah of ${nm(b)} (rolled ${r}).`, m.side); }
+    const { r, was, txt } = await wayRoll();
+    const ok = r >= wayNeed; groups.push({ label: `In The Way: the Howdah`, side: m.side, dice: [r], ...raised(was, r), ok, res: ok ? 'past it' : 'the Howdah' });
+    if (!ok) { tgt = b; opt = Object.assign({}, opt, { howdah: 1 }); log(`In The Way: the shot strikes the Howdah of ${nm(b)} (${txt}).`, m.side); }
   } }
   if (tgt && tgt === e && info.eng && !pin && flag(e, 'colossal')) groups.push({ label: `Colossal Frame: no roll for the models fighting ${nm(e)}`, side: m.side, dice: [] });
   if (tgt && tgt === e && info.eng && !pin && !flag(e, 'colossal')) {

@@ -487,6 +487,7 @@ button.fold svg{width:16px;height:16px;transition:transform .2s}
 /* a To Wound bonus beside the die that got it: "(+2)" */
 .da{display:inline-flex;align-items:center;white-space:nowrap}
 .da .plus{margin:0 8px 0 2px;font:700 17px/1 var(--ui);color:var(--goldHi)!important}
+.col .da .plus{margin:0 0 4px 5px}
 .lr .plus{margin-right:4px;font-size:13px;color:var(--goldHi)}
 /* nothing gives the result away before the dice lie still */
 @keyframes settle{from{filter:none}to{}}

@@ -678,9 +678,10 @@ async function obstacleTests(m, pts, charging) {
     if (r === 6 && flag(m, 'lumbering')) { groups.push({ label: `Lumbering: ${nm(m)} re-rolls the 6`, side: m.side, dice: [6] }); r = roll(); }
     if (r === 1 && mtn) { groups.push({ label: `Mountain Dweller: ${nm(m)} re-rolls the ${T}`, side: m.side, dice: [1] }); r = roll(); }
     if (r === 1 && c.kind === 'jump' && isCav(m) && flag(m, 'expertRider')) { const r2 = roll(); groups.push({ label: `Expert Rider re-rolls the ${T}: ${nm(m)}`, side: m.side, dice: [r2], ok: r2 > 1, res: 'the new roll stands' }); r = r2; }   // Expert Rider (Rules Manual p.125): re-roll any Jump Test
+    const was = r;
     if (r === 1 && isHero(m)) r = await askMight(m, r, 2, T);
     else if (r === 5 && charging && isHero(m)) r = await askMight(m, r, 6, T);
-    groups.push({ label: `${T}: ${nm(m)} ${over}${why.length ? ` (${why.join(', ')})` : ''}`, side: m.side, dice: [r], ok: r > 1, res: r === 1 ? (c.kind === 'climb' ? 'falls' : 'stumbles') : r < 6 ? 'across, stops' : 'carries on' });
+    groups.push({ label: `${T}: ${nm(m)} ${over}${why.length ? ` (${why.join(', ')})` : ''}`, side: m.side, dice: [r], ...raised(was, r), ok: r > 1, res: r === 1 ? (c.kind === 'climb' ? 'falls' : 'stumbles') : r < 6 ? 'across, stops' : 'carries on' });
     if (r === 6) continue;
     let j = c.j;
     const bad = q => onEdge(m, q.x, q.z);
@@ -1173,8 +1174,8 @@ async function sauronsWill(m) {
   let r = d6(); const groups = [];
   // Call of Morgul (Minas Morgul): -1 on the roll, so the Ring-bearer needs a 4+
   const need = ringNeed(m);
-  if (r < need) r = await askMight(m, r, need, 'Sauron’s Will');
-  groups.push({ label: `Sauron’s Will: ${nm(m)} (${need}+${need > 3 ? ', Call of Morgul' : ''})`, side: m.side, dice: [r], ok: r >= need, res: r >= need ? 'keeps control' : 'the Ring pulls him' });
+  const was = r; if (r < need) r = await askMight(m, r, need, 'Sauron’s Will');
+  groups.push({ label: `Sauron’s Will: ${nm(m)} (${need}+${need > 3 ? ', Call of Morgul' : ''})`, side: m.side, dice: [r], ...raised(was, r), ok: r >= need, res: r >= need ? 'keeps control' : 'the Ring pulls him' });
   tray('The One Ring', groups);
   if (r >= need) return true;
   m.st.ringDrag = 1;

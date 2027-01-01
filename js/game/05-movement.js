@@ -249,12 +249,12 @@ async function paralyseRecover() {
   for (const m of alive().filter(m => m.paralysed)) {
     const groups = [];
     await rollGate(groups, m.side, 'Recover from Paralysis', { text: nm(m), need: 6 });
-    let r = d6(); if (r < 6 && isHero(m) && might(m) >= 6 - r) r = await askMight(m, r, 6, 'Recover from Paralysis');
-    let ok = r >= 6; groups.push({ label: `Paralysed: ${nm(m)} (6)`, side: m.side, dice: [r], ok, res: ok ? 'recovers' : 'still Paralysed' });
+    let r = d6(); const was = r; if (r < 6 && isHero(m) && might(m) >= 6 - r) r = await askMight(m, r, 6, 'Recover from Paralysis');
+    let ok = r >= 6; groups.push({ label: `Paralysed: ${nm(m)} (6)`, side: m.side, dice: [r], ...raised(was, r), ok, res: ok ? 'recovers' : 'still Paralysed' });
     for (const o of alive(m.side).filter(o => o !== m && touching(o, m) && !o.paralysed)) {
       if (ok) break;
-      let q = d6(); if (q < 6 && isHero(o) && might(o) >= 6 - q) q = await askMight(o, q, 6, `Rouse ${nm(m)}`);
-      ok = q >= 6; groups.push({ label: `${nm(o)} tries to rouse ${nm(m)} (6)`, side: m.side, dice: [q], ok, res: ok ? 'recovers' : 'no' });
+      let q = d6(); const qWas = q; if (q < 6 && isHero(o) && might(o) >= 6 - q) q = await askMight(o, q, 6, `Rouse ${nm(m)}`);
+      ok = q >= 6; groups.push({ label: `${nm(o)} tries to rouse ${nm(m)} (6)`, side: m.side, dice: [q], ...raised(qWas, q), ok, res: ok ? 'recovers' : 'no' });
     }
     tray('Paralysis', groups);
     if (ok) { m.paralysed = 0; m.bagged = 0; m.fx.transfix = 0; log(`${nm(m)} is no longer Paralysed.`, m.side); }
