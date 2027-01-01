@@ -25,10 +25,12 @@ function die(value, side, ok) {
 }
 /* the number to roll, "(4+)" at the end of a label, stands out as a gold tag */
 const labelHTML = t => esc(t).replace(/\((\d(?:\/\d)?\+)\)/g, '<b class="need">$1</b>').replace(/\((\d(?:\/\d)?\+),/g, '(<b class="need">$1</b>,');
-/* What was added to a To Wound roll. g.dice holds the result; g.add[i] = { nat, mod, might } says how it came about: the die shows the number rolled and the bonus stands beside it, "(+2)" */
+/* What was added to a roll. g.dice holds the result; g.add[i] = { nat, mod, might } says how it came about: the die shows the number rolled and the bonus stands beside it, "(+2)" */
 const addOf = (g, i) => (g.add && g.add[i]) || null;
 const signed = n => (n > 0 ? '+' : '−') + Math.abs(n);
 const addTxt = a => !a ? '' : (a.mod ? ` (${signed(a.mod)})` : '') + (a.might ? ` (+${a.might} Might)` : '');
+/* for a roll that Might may have raised: `was` is the roll before askMight, `now` after it. Spread it into the group: { dice: [now], ...raised(was, now) } */
+const raised = (was, now) => now > was ? { add: [{ nat: was, mod: 0, might: now - was }] } : {};
 const dieAdd = (v, side, ok, a) => a ? `<span class="da">${die(a.nat, side, ok)}${addTxt(a) ? `<b class="plus">${addTxt(a).trim()}</b>` : ''}</span>` : die(v, side, ok);
 const diceHTML = g => g.dice.map((v, i) => dieAdd(v, g.side, g.oks ? g.oks[i] : g.ok, addOf(g, i))).join('');
 const rollGood = g => g.oks ? g.oks.some(Boolean) : g.ok;
@@ -517,16 +519,16 @@ async function wound(t, part, src, groups, opt = {}) {
     if (f < 4 && (flag(t, 'nenya') || flag(t, 'vilya'))) { groups.push({ label: `${flag(t, 'vilya') ? 'Vilya' : 'Nenya'}: ${nm(t)} re-rolls Fate`, side: t.side, dice: [f] }); f = d6(); }
     if (f === 1 && t.gear.mithril) { groups.push({ label: `Mithril Coat: ${nm(t)} re-rolls a Fate roll of 1`, side: t.side, dice: [f] }); f = d6(); }
     if (f < need && armyOf(t) === 'RMW' && kwHas(t, 'Dwarf')) { groups.push({ label: `Dwarven Resilience: ${nm(t)} re-rolls Fate`, side: t.side, dice: [f] }); f = d6(); }   // Rangers of Mirkwood
-    if (f < need) f = await askMight(t, f, need, 'Fate roll');
+    const was = f; if (f < need) f = await askMight(t, f, need, 'Fate roll');
     const ok = f >= need, free = need === 3 && f >= 4; if (free) { t.F++; hurt(t, -1); }   // and on a 4 or better the Fate point is not spent
-    groups.push({ label: `Fate ${nm(t)}${need === 3 ? ' (the Arkenstone, 3+)' : ''}`, side: t.side, dice: [f], ok, res: ok ? free ? 'saved, the Fate point is free' : 'saved' : 'failed' });
+    groups.push({ label: `Fate ${nm(t)}${need === 3 ? ' (the Arkenstone, 3+)' : ''}`, side: t.side, dice: [f], ...raised(was, f), ok, res: ok ? free ? 'saved, the Fate point is free' : 'saved' : 'failed' });
     if (ok) { log(`${nm(t)} escapes a Wound thanks to Fate.`, t.side); return; }
   }
   // Eternal Willpower (the Undying): his Will points can be spent as Fate points (never the last one: Will of Evil). The flag may hold another name (the Necromancer, the Castellan)
   const willFate = typeof flag(t, 'eternalWill') === 'string' ? flag(t, 'eternalWill') : 'Eternal Willpower';
   while (flag(t, 'eternalWill') && t.W > 1 && t.w <= 1 && (isAI(t.side) || window.WT_TEST_FATE === 'auto' || (await ask(`<h3>${willFate}</h3><p>${esc(nm(t))} is about to suffer a Wound. Spend a Will point as a Fate point (${t.W} Will left)?</p><div class="btnrow"><button class="seal" data-v="y">Spend Will (4+ saves)</button><button data-v="n">No</button></div>`, t.side)).v === 'y')) {
-    t.W--; let f = d6(); if (f < 4) f = await askMight(t, f, 4, 'Fate roll'); const ok = f >= 4;
-    groups.push({ label: `${willFate}: ${nm(t)} (Will as Fate)`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' });
+    t.W--; let f = d6(); const was = f; if (f < 4) f = await askMight(t, f, 4, 'Fate roll'); const ok = f >= 4;
+    groups.push({ label: `${willFate}: ${nm(t)} (Will as Fate)`, side: t.side, dice: [f], ...raised(was, f), ok, res: ok ? 'saved' : 'failed' });
     if (ok) { log(`${nm(t)} spends Will as Fate and escapes a Wound (${willFate}).`, t.side); return; }
   }
   // Sigils of Defiance: the Mûmak and the models in its Howdah prevent a Wound on a natural 6
@@ -584,9 +586,9 @@ async function wound(t, part, src, groups, opt = {}) {
 /* The One Ring (the Dark Lord Sauron): each time he would lose his last Wound, on a 2+ he stays with 1 Wound left */
 async function ringSustains(t, groups) {
   await rollGate(groups, t.side, 'The One Ring', { text: `${nm(t)} would lose his last Wound`, need: 2 });
-  let r = d6(); if (r < 2) r = await askMight(t, r, 2, 'The One Ring (Fate of Sauron)');
+  let r = d6(); const was = r; if (r < 2) r = await askMight(t, r, 2, 'The One Ring (Fate of Sauron)');
   const ok = r >= 2;
-  groups.push({ label: `The One Ring: ${nm(t)} (2+)`, side: t.side, dice: [r], ok, res: ok ? 'he stays with 1 Wound' : 'the Ring is lost' });
+  groups.push({ label: `The One Ring: ${nm(t)} (2+)`, side: t.side, dice: [r], ...raised(was, r), ok, res: ok ? 'he stays with 1 Wound' : 'the Ring is lost' });
   if (ok) log(`The One Ring sustains ${nm(t)}: he stays in the battle with 1 Wound.`, t.side);
   return ok;
 }
@@ -618,8 +620,8 @@ async function flushThrown(groups = []) {
     // Sure-footed Steed (Brego): before he is parted from a living Brego, a 6 (Might may help) keeps the rider mounted and on his feet
     if (m.mount.alive && isCav(m) && flag(m, 'sureFooted')) {
       await rollGate(groups, m.side, 'Sure-footed Steed', { text: nm(m), need: 6 });
-      let r = d6(); if (r < 6) r = await askMight(m, r, 6, 'Sure-footed Steed');
-      groups.push({ label: `Sure-footed Steed: ${nm(m)} (6)`, side: m.side, dice: [r], ok: r >= 6, res: r >= 6 ? 'stays mounted' : 'thrown' });
+      let r = d6(); const was = r; if (r < 6) r = await askMight(m, r, 6, 'Sure-footed Steed');
+      groups.push({ label: `Sure-footed Steed: ${nm(m)} (6)`, side: m.side, dice: [r], ...raised(was, r), ok: r >= 6, res: r >= 6 ? 'stays mounted' : 'thrown' });
       if (r >= 6) { m.prone = 0; setProne(m); G.ver++; log(`Sure-footed Steed: ${nm(m)} stays mounted.`, m.side); continue; }
     }
     await thrown(m, groups);

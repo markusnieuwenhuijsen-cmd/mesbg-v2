@@ -538,7 +538,7 @@ function renderDuel(result) {
     const list = f[side].map(i => G.models[i]).concat(f.sup[side].map(i => G.models[i])), mx = best(D, side);
     const heroes = !isAI(side) ? list.filter(m => m.alive && isHero(m) && might(m) > 0) : [];
     return `<div class="col ${side}"><h4>${SIDE[side].naam}${D.shielding[side] ? ' <small>shielding</small>' : ''}${D.dice[side].length ? `<b class="score ${lead === side ? 'won' : ''}" title="Highest dice">${mx}</b>` : ''}</h4>
-      <div class="big">${D.dice[side].map(d => die(d.v, side, d.v === mx)).join('')}</div>
+      <div class="big">${D.dice[side].map(d => dieAdd(d.v, side, d.v === mx, d.might ? raised(d.v - d.might, d.v).add[0] : null)).join('')}</div>
       <ul class="fighters">${list.map(m => `<li${m.alive ? '' : ' class="dead"'}><span class="who" data-mid="${m.id}">${esc(names[m.id])}</span>${f.sup[side].includes(m.id) ? ' <small>support</small>' : ''}</li>`).join('')}</ul>
       ${result ? '' : heroes.map(m => { const own = D.dice[side].filter(d => d.mid === m.id && !d.seb), top = own.length ? Math.max(...own.map(d => d.v)) : 6;
         return `<button data-might="${m.id}" ${top >= 6 ? 'disabled' : ''} title="${esc(nm(m))}: ${esc(mightTxt(m))}">+1 Might${heroes.length > 1 ? ' · ' + esc(names[m.id]) : ''} <small>(${might(m)} left)</small></button>`; }).join('')}</div>`;
@@ -562,7 +562,7 @@ $('box').addEventListener('click', async e => {
     const m = G.models[+t.dataset.might], own = G.duel.dice[m.side].filter(d => d.mid === m.id && !d.seb);
     if (!own.length || might(m) < 1) return;
     const top = own.reduce((a, b) => a.v >= b.v ? a : b); if (top.v >= 6) return;
-    top.v++; spendMight(m, 1); log(`${nm(m)} spends Might in the Duel.`, m.side); renderDuel();
+    top.v++; top.might = (top.might || 0) + 1; spendMight(m, 1); log(`${nm(m)} spends Might in the Duel.`, m.side); renderDuel();
   } else if (t.id === 'duelGo') {
     const before = G.duel.notes.length; aiDuelMight();
     if (G.duel.notes.length > before) return renderDuel();
@@ -875,8 +875,8 @@ async function resolveDuel() {
     if (!held || w.side !== B.a.side) return true;
     if (flag(w, 'supremeAgility')) return true;
     await rollGate(groups, w.side, 'Strikes', { text: 'Over the Barrier: each Strike must first get past it', need: 4 });
-    let r = d6(); if (r < 4) r = await askMight(w, r, 4, 'In The Way Test');
-    groups.push({ label: `In The Way: ${nm(w)} → ${nm(t)} (4+)`, side: w.side, dice: [r], ok: r >= 4, res: r >= 4 ? 'past the barrier' : 'hits the barrier' });
+    let r = d6(); const was = r; if (r < 4) r = await askMight(w, r, 4, 'In The Way Test');
+    groups.push({ label: `In The Way: ${nm(w)} → ${nm(t)} (4+)`, side: w.side, dice: [r], ...raised(was, r), ok: r >= 4, res: r >= 4 ? 'past the barrier' : 'hits the barrier' });
     return r >= 4;
   };
   // the winning player chooses whom each model strikes

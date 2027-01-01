@@ -80,6 +80,63 @@ test('the Might question shows the roll and its bonus', async ({ app }) => {
   expect(await page.evaluate(async () => { await window.__p; return window.__w[0].add; })).toEqual([{ nat: 2, mod: 1, might: 1 }]);
 });
 
+/* the dice of the last roll in the tray: the number on each die, what stands beside it, and the outcome */
+const lastRoll = page => page.evaluate(() => {
+  const r = [...document.querySelectorAll('#diceBody .roll')].pop();
+  return { dice: [...r.querySelectorAll('.dw')].map(d => { const p = d.nextElementSibling; return [+d.getAttribute('aria-label'), p && p.classList.contains('plus') ? p.textContent : '']; }), res: r.querySelector('em') ? r.querySelector('em').textContent : '' };
+});
+
+test('Might spent on a Resist Test stands beside the die it raised', async ({ app }) => {
+  const { page, errors } = app;
+  await startSmall(page);
+  const resist = async (rolls, M) => {
+    await page.evaluate(({ rolls, M }) => {
+      const t = ENGINE.G.models.find(m => m.uid === 'cap_mt'), c = ENGINE.G.models.find(m => m.uid === 'orc_cap'), groups = [];
+      Object.assign(t, { W: 2, M }); window.WT_TEST_DICE = rolls; window.__p = ENGINE.resist(c, t, 5, groups, 'transfix').then(ok => { tray('Magic', groups); return ok; });
+    }, { rolls, M });
+    await page.locator('#box [data-v="2"]').click();   // two dice
+    if (M) await page.locator('#box [data-v="y"]').click();
+    return page.evaluate(() => window.__p);
+  };
+  expect(await resist([1, 4], 2)).toBe(true);
+  expect(await lastRoll(page)).toEqual({ dice: [[1, ''], [4, '(+1 Might)']], res: 'resisted' });
+  expect(await resist([1, 4], 0)).toBe(false);
+  expect(await lastRoll(page)).toEqual({ dice: [[1, ''], [4, '']], res: 'failed' });
+  expect(errors).toEqual([]);
+});
+
+test('Might spent on a Casting Test, a Fate roll and a shot stands beside the number rolled', async ({ app }) => {
+  const { page, errors } = app;
+  await startSmall(page);
+  const roll = async (rolls, go) => {
+    await page.evaluate(({ rolls, go }) => {
+      const M = ENGINE.G.models, h = M.find(m => m.uid === 'cap_mt'), o = M.find(m => m.uid === 'orc_w'); Object.assign(h, { M: 3, W: 2, F: 1, w: 2, x: 0, z: 0, alive: 1 }); Object.assign(o, { x: 0, z: 8 }); ENGINE.G.ver++;
+      window.WT_TEST_DICE = rolls; const g = [];
+      if (go === 'cast') window.__p = ENGINE.castResolve(h, 'renew', 5, 2, h);
+      if (go === 'fate') window.__p = ENGINE.wound(h, 'rider', null, g).then(() => tray('Test', g));
+      if (go === 'shot') { ENGINE.G.phase = 'shoot'; h.gear.missile = 'bow'; window.__p = ENGINE.doShoot(h, o); }
+    }, { rolls, go });
+    await page.locator('#box [data-v="y"]').click(); await page.evaluate(() => window.__p);
+  };
+  await roll([3, 2], 'cast'); expect(await lastRoll(page)).toEqual({ dice: [[3, '(+2 Might)'], [2, '']], res: 'cast' });
+  await roll([3], 'fate'); expect(await lastRoll(page)).toEqual({ dice: [[3, '(+1 Might)']], res: 'saved' });
+  await roll([2, 1], 'shot'); await expect(page.locator('#diceBody .roll').first().locator('.da')).toContainText('Might)');
+  expect(errors).toEqual([]);
+});
+
+test('Might spent in the Duel stands beside the die, and the score counts it', async ({ app }) => {
+  const { page, errors } = app;
+  await startSmall(page);
+  await page.evaluate(() => { const G = ENGINE.G, M = G.models, e = M.find(m => m.uid === 'orc_w'); Object.assign(M[0], { x: 21, z: 10, M: 2 }); Object.assign(e, { x: 21, z: 9 }); G.phase = 'fight'; ENGINE.pairCombats(); window.WT_TEST_DICE = [3, 2, 4]; window.__fight = ENGINE.openCombat(G.fights[0]); });
+  await page.locator('#box [data-v="go"]').click();
+  await page.locator('#box [data-might="0"]').click(); await page.locator('#box [data-might="0"]').click();
+  await expect(page.locator('.duel .good .score')).toHaveText('5');
+  await expect(page.locator('.duel .good .plus')).toHaveText('(+2 Might)');
+  expect(await page.locator('.duel .good .dw').first().getAttribute('aria-label')).toBe('3');
+  await expect(page.locator('.duel .evil .plus')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 393, height: 852 } });
   test('the Duel shows the dice of both sides and its button at once', async ({ app }) => {

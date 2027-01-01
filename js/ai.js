@@ -1405,7 +1405,7 @@ function duelMightWorth(side, D) {
     if (v > 0 && (!best || v > best.v)) best = { h, top, need, v };
   }
   if (!best) return false;
-  best.top.v += best.need; x.spendMight(best.h, best.need);
+  best.top.v += best.need; best.top.might = (best.top.might || 0) + best.need; x.spendMight(best.h, best.need);
   return true;
 }
 function duelMight(side, D) {
@@ -1425,7 +1425,7 @@ function duelMight(side, D) {
     if (worth && (!best || need < best.need)) best = { h, top, need };
   }
   if (!best) return false;
-  best.top.v += best.need; x.spendMight(best.h, best.need);
+  best.top.v += best.need; best.top.might = (best.top.might || 0) + best.need; x.spendMight(best.h, best.need);
   return true;
 }
 

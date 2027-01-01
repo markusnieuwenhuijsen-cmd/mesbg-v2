@@ -182,8 +182,9 @@ async function arriveRoll(side, wb) {
     v = +a.v;
   }
   if (v > free) { spendMight(cap, v - free); log(`${nm(cap)} spends ${v - free} Might on the arrival of his Warband.`, side); }
-  const ok = v >= need;
-  if (!picks) { groups.push({ label: `Warband of ${name}`, side, dice: [r], ok, res: !ok ? 'not yet' : mael ? `${v}: ${edgeWords(MAELSTROM[v][1])}` : 'arrives' }); tray(title, groups); }
+  const ok = v >= need, unpaid = Math.min(v, free);   // the result without Might: the roll, the bonus of the turn and a choice of 1 up or down
+  const add = [{ nat: r, mod: unpaid === Math.min(6, r + plus) ? plus : unpaid - r, might: v - unpaid }];
+  if (!picks) { groups.push({ label: `Warband of ${name}`, side, dice: [v], add, ok, res: !ok ? 'not yet' : mael ? `${v}: ${edgeWords(MAELSTROM[v][1])}` : 'arrives' }); tray(title, groups); }
   if (sd.arrPlus) delete sd.arrPlus[wb];
   if (!ok) { log(`The Warband of ${name} does not arrive this turn (${v}).`, side); return null; }
   if (mael) log(`The Warband of ${name}: ${maelWords(side, v)} (${v}).`, side);
