@@ -22,13 +22,14 @@ test("Conjure Lightning: Saruman's side rolls To Wound against a Mount too", asy
     good: { key: 'MOTW', gen: 'Éomer', warbands: [{ hero: 'eomer', opts: ['ffa'], f: [] }] },
     evil: { key: 'WH', gen: 'Saruman', warbands: [{ hero: 'saruman', opts: [], f: [] }] }
   });
-  const r = await page.evaluate(async () => {
+  // both rolls fail: a Wound would ask the player whether Éomer uses his Might on a failed Fate roll, and wait for the answer
+  const r = await page.evaluate(async D => {
     const G = ENGINE.G, e = G.models.find(m => m.side === 'good'), s = G.models.find(m => m.uid === 'saruman');
     if (!e.mount) return 'no mount';
-    e.x = 0; e.z = 0; s.x = 0; s.z = 20; s.w = s.wMax; G.ver++; window.__wounds = []; G.lightning = { caster: s.id };
+    e.x = 0; e.z = 0; s.x = 0; s.z = 20; s.w = s.wMax; G.ver++; window.__wounds = []; window.WT_TEST_DICE = D; G.lightning = { caster: s.id };
     await ENGINE.clickAt(null, new THREE.Vector3(0, 0, 0), false);
     return { by: window.__wounds.map(w => w.src === s.id), n: window.__wounds.length };
-  });
+  }, [1, 1]);
   expect(r).toEqual({ by: [true, true], n: 2 });
   expect(app.errors).toEqual([]);
 });
