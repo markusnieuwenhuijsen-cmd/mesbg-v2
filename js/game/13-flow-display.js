@@ -146,6 +146,9 @@ function statusText(m) {
   for (const o of artsOf(m)) bits.push(`carries ${ART(o)}`);
   if (flag(m, 'smaug') && G.goldDone) bits.push(`has reclaimed ${G.sides[m.side].goldBack || 0} of 3 Gold Markers`);
   if (hoardGold(m)) bits.push(`hoards ${m.gold} gold`);
+  if (flag(m, 'loot') && G.sides[m.side].trinkets) bits.push(`${G.sides[m.side].trinkets} trinket${G.sides[m.side].trinkets > 1 ? 's' : ''} looted`);
+  if (m.st.called) bits.push('the Beast is called: must Charge if it can, Fearless, re-rolls failed To Wound rolls');
+  if (m.throne) bits.push('has claimed the throne: a banner (6″) for Dunland models');
   if (m.fx.callous) bits.push('Callous Leadership: +1 to Duel rolls this fight');
   if (G.fx && G.fx.durburz === m.side && mGoblin(m)) bits.push('Durbûrz’s Will: +2 Move');
   if (G.chal) for (const c of G.chal) if (chalLive(c) && (c.by === m.id || c.tgt === m.id)) { const o = G.models[c.by === m.id ? c.tgt : c.by]; bits.push(c.by === m.id ? `has challenged ${nm(o)}${c.acc ? '' : ' (declined)'}` : `${c.acc ? 'accepted' : 'declined'} the challenge of ${nm(o)}`); }

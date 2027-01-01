@@ -1042,7 +1042,8 @@ const masterNear = m => alive(m.side).find(o => flag(o, 'moneybags') && !hiddenM
 const GUARDS = ['braga', 'guard_captain', 'laketown_guard'];
 const guardOfBraga = m => flag(m, 'hasPrice') && alive(m.side).some(o => flag(o, 'guardCaptain') && will(o) > 0 && edge(o, m) <= 3 + 1e-6);
 /* "If you think I'm giving you a weapon Dwarf, you are sorely mistaken" (Rangers of Mirkwood): Elves and Dwarves gain nothing from each other's Heroic Actions, nor (heroicFor) Stand Fast! */
-const mistrust = (h, o) => armyOf(o) === 'RMW' && h.side === o.side && ((kwHas(h, 'Elf') && kwHas(o, 'Dwarf')) || (kwHas(h, 'Dwarf') && kwHas(o, 'Elf')));
+/* Shank & Wrot (Besiegers of the Hornburg): the same between friendly Mordor and Dunland models */
+const mistrust = (h, o) => h.side === o.side && (armyOf(o) === 'BH' && ((kwHas(h, 'Mordor') && kwHas(o, 'Dunland')) || (kwHas(h, 'Dunland') && kwHas(o, 'Mordor'))) || armyOf(o) === 'RMW' && ((kwHas(h, 'Elf') && kwHas(o, 'Dwarf')) || (kwHas(h, 'Dwarf') && kwHas(o, 'Elf'))));
 /* Air of Self-importance (Army of Lake-town): these three take no part in a Heroic Action of Bard or his Family */
 const snubs = (h, o) => mistrust(h, o) || armyOf(o) === 'ALT' && ['master_laketown', 'alfrid', 'braga'].includes(o.uid) && ['bard', 'bain', 'sigrid', 'tilda'].includes(h.uid);
 /* Stubborn to a Fault and "I Shall Protect You" (Army of Lake-town) */
@@ -1117,3 +1118,58 @@ const protectedYoung = m => isHero(m) && alive(m.side).some(o => o !== m && flag
 const freeTwoHanded = m => !!flag(m, 'burly') || protectedYoung(m);
 /* The King's Axemen (Dwalin): only within 3" of Thorin, chosen at the beginning of a Combat */
 const axemenNear = m => !!flag(m, 'kingsAxemen') && !m.fx.transfix && alive(m.side).some(o => o.uid === flag(m, 'kingsAxemen') && !hiddenM(o) && edge(o, m) <= 3 + 1e-6);
+/* ---------- the Hill Tribes: Usurpers of Edoras (UE) and Besiegers of the Hornburg (BH) ---------- */
+/* Dunlending Heritage (Freca): friendly Dunland Warriors within 6" have +1 Fight. Edoras Shall Fall (Lord Thorne): in the Fight Phase the same for Rohirrim Traitors */
+function hillFight(m) {
+  if (!G || !G.models || armyOf(m) !== 'UE' || isHero(m)) return 0;   // the only list with Freca and Lord Thorne
+  const near = k => G.models.some(o => o.alive && !hiddenM(o) && o.side === m.side && U(o).flags[k] && edge(o, m) <= 6 + 1e-6);
+  return (kwHas(m, 'Dunland') && near('heritage') ? 1 : 0) + (m.uid === 'rohirrim_traitor' && G.phase === 'fight' && near('edorasFall') ? 1 : 0);
+}
+/* +1 To Wound in Strikes. Barbarous Killers (UE): Dunland models against a Hero. The Promise of Wealth (BH): Dunland Warriors within range of an Objective Marker */
+const hillMod = (w, t) => w.side === t.side || !kwHas(w, 'Dunland') ? 0 : (armyOf(w) === 'UE' && isHero(t)) || (armyOf(w) === 'BH' && !isHero(w) && byObjective(w)) ? 1 : 0;
+/* Dunlending Commander (Targg): his side won the roll for Priority this turn and gave it away (G.gaveWay, set in 07) */
+const targgNear = m => !!G.gaveWay && G.gaveWay.side === m.side && G.gaveWay.turn === G.turn && !isHero(m) && kwHas(m, 'Dunland') && alive(m.side).some(o => flag(o, 'dunCommander') && !hiddenM(o) && edge(o, m) <= 6 + 1e-6);
+/* Wulf's Revenge (BH): once per game a free Heroic Challenge at the enemy General, whatever his Heroic Tier. Returns that General if he can be challenged now */
+function revengeFoe(m) {
+  if (m.uid !== 'wulf' || armyOf(m) !== 'BH' || m.revengeUsed || m.ringOn) return null;
+  const e = G.models[G.sides[other(m.side)].general], L = chalList();
+  if (!e || !e.alive || e.ringOn || hiddenM(e) || edge(m, e) > 6 + 1e-6) return null;
+  if (L.some(c => chalLive(c) && (c.by === m.id || (c.acc && (c.tgt === m.id || c.by === e.id || c.tgt === e.id)))) || L.some(c => !c.acc && c.by === e.id && c.tgt === m.id)) return null;
+  return e;
+}
+/* he declared a Heroic Challenge: is it the free one? Only asked when he could challenge somebody else for Might */
+async function wulfsRevenge(m) {
+  const e = revengeFoe(m); if (!e) return false;
+  if (!isAI(m.side) && might(m) > 0 && challengeTargets(m).some(t => t !== e)
+    && (await ask(`<h3>Wulf’s Revenge</h3><p>Once per game Wulf may challenge the enemy General, ${esc(nm(e))}, for free. Another Hero costs Might as usual.</p><div class="btnrow"><button class="seal" data-v="y">Challenge the General for free</button><button data-v="n">Another Hero, for Might</button></div>`, m.side)).v !== 'y') return false;
+  m.revengeUsed = 1; m.st.revenge = e.id; log(`Wulf’s Revenge: ${nm(m)} challenges the enemy General for free (once per game).`, m.side);
+  return true;
+}
+/* Call ‘the Beast’ (Shank): at the start of his Activation, for a Will Point. The Snow Troll must then Charge if it can, is Fearless and re-rolls failed To Wound rolls in Strikes, all this turn */
+const calledBeast = m => alive(m.side).find(o => flag(o, 'hornedCharge') && !hiddenM(o) && !engaged(o) && !o.st.act && !o.st.called && edge(o, m) <= 6 + 1e-6) || null;
+async function callBeast(m) {
+  const t = will(m) > 0 && calledBeast(m); if (!t || m.st.beastAsked) return;
+  const near = chargeable(t); if (!near.length) return;   // nothing it can reach: do not ask
+  m.st.beastAsked = 1;
+  const yes = isAI(m.side) || (await ask(`<h3>Call ‘the Beast’</h3><p>Shall ${esc(nm(m))} spend a Will Point (${will(m)} left)? This turn the Snow Troll must then Charge if it can (${near.length} ${near.length === 1 ? 'enemy' : 'enemies'} within reach now), is Fearless and re-rolls failed To Wound rolls in Strikes.</p><div class="btnrow"><button class="seal" data-v="y">Call the Beast</button><button data-v="n">Not now</button></div>`, m.side)).v === 'y';
+  if (!yes) return;
+  spendWill(m, 1); t.st.called = 1; G.ver++; log(`${nm(m)} calls ‘the Beast’: the Snow Troll must Charge if it can, is Fearless and re-rolls failed To Wound rolls this turn.`, m.side);
+}
+/* what Shank and Wrot gain when they slay an enemy in Combat: Loot the Bodies (a trinket on a 6, scored in prisonerVP) and Tasty Fingers (Wrot, 4+: a Wound or a Fate Point back) */
+async function scavenge(m, t, groups) {
+  if (!m || !m.alive || m.side === t.side || G.phase !== 'fight') return;
+  if (flag(m, 'loot')) {
+    const r = d6(), sd = G.sides[m.side]; groups.push({ label: `Loot the Bodies: ${nm(m)}`, side: m.side, dice: [r], ok: r === 6, res: r === 6 ? 'a trinket!' : 'nothing' });
+    if (r === 6) { sd.trinkets = (sd.trinkets || 0) + 1; log(`Loot the Bodies: ${nm(m)} finds a trinket (${sd.trinkets} so far).`, m.side); }
+  }
+  const hurtW = m.w < m.wMax, hurtF = m.F < (U(m).mwf || [0, 0, 0])[2];
+  if (flag(m, 'tastyFingers') && (hurtW || hurtF)) {
+    await rollGate(groups, m.side, 'Tasty Fingers', { text: nm(m), need: 4 });
+    const r = d6(); groups.push({ label: `Tasty Fingers: ${nm(m)} (4+)`, side: m.side, dice: [r], ok: r >= 4, res: r >= 4 ? 'delicious' : 'no gain' });
+    if (r < 4) return;
+    const k = !hurtF || (hurtW && isAI(m.side)) ? 'w' : !hurtW ? 'f'
+      : (await ask(`<h3>Tasty Fingers</h3><p>What does ${esc(nm(m))} regain?</p><div class="btnrow"><button class="seal" data-v="w">A Wound</button><button data-v="f">A Fate Point</button></div>`, m.side)).v;
+    if (k === 'w') m.w++; else m.F++;
+    G.ver++; log(`Tasty Fingers: ${nm(m)} regains a ${k === 'w' ? 'Wound' : 'Fate Point'}.`, m.side);
+  }
+}

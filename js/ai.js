@@ -1017,6 +1017,8 @@ async function movePhase(side) {
   for (const m of x.alive(side).filter(m => x.flag(m, 'warBeast'))) { if (!x.canActivate(m, true)) { await activate(m, side, true); await pause(); } }
   // Beorn and Grimbeorn first: they change into Bears before they charge or move (Skin-changer)
   for (const m of x.alive(side).filter(m => x.flag(m, 'skinChanger') && wantForm(m))) { if (!x.canActivate(m, true)) { await activate(m, side, true); await pause(); } }
+  // Shank before his Snow Troll, when it has somebody to charge: he calls the Beast at the start of his Activation
+  for (const m of x.alive(side).filter(m => x.flag(m, 'callBeast') && x.will(m) > 0)) { const t = x.calledBeast(m); if (t && !x.canActivate(m, true) && x.chargeable(t).length && await x.beginActivation(m)) { await pause(); await activate(m, side, true); await pause(); } }
   // then the most valuable charges, one by one
   for (let k = 0; k < 40; k++) {
     let pickM = null, pickC = null;
@@ -1777,6 +1779,8 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
         continue;
       }
       const score = (h, v) => { if (opts.includes(h) && (!pick || v > pick.v)) pick = { h, v }; };
+      // Wulf's Revenge: the free Challenge of the enemy General, once he is strong enough for him
+      if (phase === 'fight' && opts.includes('Heroic Challenge')) { const r = x.revengeFoe(m); if (r && x.S(m).f + m.w >= x.S(r).f + r.w - 1) { dec[m.id] = 'Heroic Challenge'; continue; } }
       if (wise && phase === 'fight') {
         const f = G.fights.find(f => f[side].includes(m.id)), ct = x.challengeTargets(m), free = h => x.heroicCost(m, h) === 0;
         const b = f && fightHeroic(m, side, opts, f, taken);
@@ -1954,10 +1958,12 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   },
   deceit(foes) { const x = E(); return foes.slice().sort((a, b) => (b.general ? 10 : 0) + x.will(b) - ((a.general ? 10 : 0) + x.will(a)))[0].id; },
   choosePriority(side) {
-    const x = E(), mine = x.alive(side), theirs = x.foesOf(side);
+    const x = E(), mine = x.alive(side), theirs = x.foesOf(side), targg = mine.find(m => x.flag(m, 'dunCommander'));
+    // Dunlending Commander: giving Priority away pays when General Targg has his men around him and the enemy is close
+    const led = targg ? mine.filter(m => !x.isHero(m) && x.kwHas(m, 'Dunland') && x.edge(m, targg) <= 6 && theirs.some(e => x.edge(m, e) <= 8)).length : 0;
     const reachOf = (a, b) => a.filter(m => !x.engaged(m) && b.some(e => x.edge(m, e) <= x.moveBudget(m))).length;
     const shooters = arr => arr.filter(m => m.gear.missile).length;
-    const s = W(side, 'priority') + .15 * (reachOf(mine, theirs) - reachOf(theirs, mine)) + (shooters(mine) > shooters(theirs) ? .15 : 0) + noise(side) * .3;
+    const s = W(side, 'priority') + .15 * (reachOf(mine, theirs) - reachOf(theirs, mine)) + (shooters(mine) > shooters(theirs) ? .15 : 0) - Math.min(.4, led * .05) + noise(side) * .3;
     return s > 0 ? side : x.other(side);
   },
 
