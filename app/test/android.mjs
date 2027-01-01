@@ -10,6 +10,7 @@ const until = async (what, f) => { for (let i = 0; i < 90; i++) { try { const r 
 const SITE = 'https://markusnieuwenhuijsen-cmd.github.io/mesbg-v2/';
 
 adb('shell', 'svc', 'wifi', 'disable'); adb('shell', 'svc', 'data', 'disable');
+adb('shell', 'settings', 'put', 'secure', 'font_weight_adjustment', '0');
 adb('shell', 'am', 'start', '-n', 'app.wartable/.MainActivity');
 let code = 1;
 try {
@@ -45,10 +46,13 @@ try {
   await wait(4000);
   r.kept = (await run('window.sameTable === 1 && !!ENGINE.G && document.visibilityState')).result.value;
   r.remade = / relaunch.*app\.wartable/.test(adb('logcat', '-d'));
-  adb('shell', 'settings', 'put', 'secure', 'font_weight_adjustment', '0');
-  await wait(2000);
+  // and drawn: a picture of one even colour is only a few KB
+  const drawn = () => execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }).length;
+  r.drawn = [];
+  for (let i = 0; i < 10 && !(r.drawn.at(-1) > 50000); i++) { r.drawn.push(drawn()); await wait(2000); }
+  r.frames = (await run('new Promise(r => { let n = 0; const f = () => { n++; requestAnimationFrame(f); }; f(); setTimeout(() => r(n), 2000); })')).result.value;
   console.log(JSON.stringify(r));
-  const good = r.kept === 'visible' && r.remade && r.stays && r.fonts && r.libs && r.battle && r.model > 1000 && r.back === 'wartable://auth/?code=abc' && r.shell === 'wartable://auth';
+  const good = r.drawn.at(-1) > 50000 && r.kept === 'visible' && r.remade && r.stays && r.fonts && r.libs && r.battle && r.model > 1000 && r.back === 'wartable://auth/?code=abc' && r.shell === 'wartable://auth';
   console.log(good ? 'OK' : 'FAILED'); code = good ? 0 : 1;
   ws.close();
 } catch (e) { console.log('FAILED: ' + e.message); }
