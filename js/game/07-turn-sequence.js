@@ -271,7 +271,7 @@ function peekBack() {
 $('box').addEventListener('click', e => { const b = e.target.closest('[data-peek]'); if (b) peekHero(+b.dataset.peek); });
 async function declareHeroics(phase) {
   const cols = {}, dec = {}, at = {};   // at: the order in which they declared (coolHeaded)
-  if (phase === 'fight') await royalBonds(dec);
+  if (phase === 'fight') { await huntRingbearer(dec); await royalBonds(dec); }
   for (const id in dec) at[id] = 0;   // before all others
   if (phase === 'move') for (const s of ['good', 'evil']) if (isAI(s)) await swiftHunter(s, dec, at);
   const able = s => alive(s).filter(m => !dec[m.id] && HEROIC[phase].some(h => canDeclare(m, h, phase)));
@@ -279,7 +279,7 @@ async function declareHeroics(phase) {
   const frodoOK = phase === 'fight' && G.sides.good.key === 'MOTW' && !G.sides.good.forFrodo && alive('good').some(m => m.uid === 'aragorn');
   let frodo = false;
   // the NPC declares first, so the player can respond
-  const aiNotes = Object.entries(dec).filter(([id]) => G.models[id].st.swiftHunter).map(([id, h]) => `${nm(G.models[id])}: ${h}`);
+  const aiNotes = Object.entries(dec).filter(([id]) => G.models[id].st.swiftHunter || G.models[id].st.hunt && isAI(G.models[id].side)).map(([id, h]) => `${nm(G.models[id])}: ${h}`);
   for (const s of ['good', 'evil']) if (isAI(s) && window.AI) {
     const d = AI.heroics(phase, s, cols[s].map(m => ({ m, opts: HEROIC[phase].filter(h => canDeclare(m, h, phase)) })));
     for (const [id, h] of Object.entries(d)) { dec[id] = h; at[id] = 0; aiNotes.push(`${nm(G.models[id])}: ${h}`); }
@@ -594,7 +594,7 @@ async function crownFire() {
 function willOfEvilEnd() {
   for (const m of alive().filter(o => flag(o, 'willOfEvil'))) {
     const fs = (G.fights || []).filter(f => f[m.side].includes(m.id) || f.sup[m.side].includes(m.id));
-    if (!fs.length) continue;
+    if (!fs.length || (armyOf(m) === 'BR' && kwHas(m, 'Ringwraith'))) continue;   // The Will of Sauron (The Black Riders)
     if (fs.some(f => f[other(m.side)].some(i => G.models[i].ringOn))) { log(`Will of Evil: ${nm(m)} fought an Invisible foe and keeps its Will.`, m.side); continue; }
     if (flag(m, 'sundered') && !fs.some(f => f.lost === m.side)) { log(`Armour of the Sundered Land: ${nm(m)}'s side lost no Combat, so he keeps his Will.`, m.side); continue; }
     m.W = Math.max(0, m.W - 1); log(`Will of Evil: ${nm(m)} gives up a Will point for fighting (${m.W} left).`, m.side);

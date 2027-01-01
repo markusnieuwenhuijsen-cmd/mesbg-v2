@@ -45,6 +45,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-easterlings.js` | Adds The Easterlings (`EAS`) with the Dragon Cult Acolyte (`dragon_acolyte`) and the War Drake (`war_drake`). |
 | `js/data-azogs-hunters.js` | Adds Azog's Hunters (`AH`): the White Warg (a Mount and `white_warg`), Yazneg, Narzug, Fimbul and the Hunter Orcs (`hunter_orc_*`). |
 | `js/data-goblin-town.js` | Adds Goblin-town (`GT`): the Goblin King, Grinnah, the Goblin Scribe, Gollum and the Goblins of Goblin-town (`goblin_captain`, `goblin_warrior`; the Goblins of Moria are other units). |
+| `js/data-nazgul.js` | Adds The Black Riders (`BR`) and Wraiths on Wings (`WOW`): only lists. The Witch-king is in `js/data-barad-dur.js`, the Ringwraiths are in `js/data-mordor.js`. |
 | `js/data-wolves-of-isengard.js` | Adds the Wolves of Isengard (`WI`) with Sharkû. Warg Scouts, who move before the first turn, are in `js/game/04b-arrivals.js`. |
 | `js/data-dol-guldur.js` | Adds Pits of Dol Guldur (`PDG`) and Rise of the Necromancer (`RN`): Thráin the Broken, the Keeper of the Dungeons, the Castellan, the Necromancer and the Nazgûl of Dol Guldur (`dg_*`). |
 | `js/data-hill-tribes.js` | Adds Usurpers of Edoras (`UE`) and Besiegers of the Hornburg (`BH`): Freca, Wulf, General Targg, Lord Thorne, Shank & Wrot with their Snow Troll, the Hill Tribes (`hill_*`) and the Rohirrim Traitor. Their rules are mostly at the end of `js/game/04-army-specials.js`. |

@@ -285,6 +285,16 @@ const PRESETS = {
   BD: [
     { hero: 'dark_lord_sauron', opts: [], f: [['mordor_orc', 'sh', 9], ['mordor_orc', 'sp', 7]] }
   ],
+  // The Black Riders: the Witch-king and three Ringwraiths, each with a Morgul Blade
+  BR: [
+    { hero: 'witchking_b', opts: ['horse', 'mblade'], f: [] },
+    ...[1, 2, 3].map(() => ({ hero: 'wraith_b', opts: ['horse15', 'mblade'], f: [] }))
+  ],
+  // Wraiths on Wings: the Witch-king with his Crown and a Ringwraith, both on Armoured Fell Beasts
+  WOW: [
+    { hero: 'witchking_b', opts: ['afb', 'crown', 'mblade'], f: [] },
+    { hero: 'wraith_c', opts: ['afb', 'mblade'], f: [] }
+  ],
   // Legions of Mordor: a War Mûmak with eight Haradrim in its Howdah, Suladân and his spearmen, a Taskmaster to whip the Heroes on
   LOM: [
     { hero: 'war_mumak', opts: [], f: [['harad_warrior', 'bow', 4], ['harad_warrior', 'sp', 4]] },
@@ -516,7 +526,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let pts = 0, models = 0, warriors = 0, bows = 0, throws = 0, cav = 0, eagles = 0;
   const seen = {};
   // lists whose General is fixed: Minas Morgul (the Witch-king), The Black Gate (a Mordor Troll Chieftain, a Hero of Valour)
-  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king', GD: 'girion', AOD: 'brand', DUN: 'thrydan', SL: 'bard', AOG: 'gothmog', CU: 'shagrat', MI: 'saruman', AUH: 'uruk_captain', ASL: 'muzgur', BD: 'dark_lord_sauron', EAS: 'amdur', GT: 'goblin_king', WI: 'sharku', SH: 'suladan', BH: 'wulf', UE: 'freca', PDG: 'azog' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
+  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king', GD: 'girion', AOD: 'brand', DUN: 'thrydan', SL: 'bard', AOG: 'gothmog', CU: 'shagrat', MI: 'saruman', AUH: 'uruk_captain', ASL: 'muzgur', BD: 'dark_lord_sauron', EAS: 'amdur', GT: 'goblin_king', WI: 'sharku', BR: 'witchking_b', SH: 'suladan', BH: 'wulf', UE: 'freca', PDG: 'azog' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
   wbs.forEach(w => {
     const u = UNITS[w.hero], tier = (A.genTier && w === fixedGen && A.genTier[w.hero]) || A.heroes[w.hero];
     pts += heroPts(w); models += 1 + entryModels(w);
@@ -607,7 +617,8 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   if (key === 'UMB' && !wbs.some(w => w.hero === 'hasharin')) err.push('Umbar must include at least one Hasharin.');
   // Usurpers of Edoras: Freca is the General if he is there, and then no War Mûmak comes
   if (key === 'UE' && fixedGen && wbs.some(w => w.hero === 'war_mumak')) err.push('Usurpers of Edoras cannot include both Freca and a War Mûmak of Harad.');
-  if (['BD', 'EAS', 'GT', 'WI', 'BH', 'SH', 'PDG'].includes(key) && !fixedGen) err.push(`${A.naam} must include ${UNITS[FIXED_GEN[key]].name}, who is always the General.`);
+  if (['BD', 'EAS', 'GT', 'WI', 'BH', 'SH', 'PDG', 'BR'].includes(key) && !fixedGen) err.push(`${A.naam} must include ${UNITS[FIXED_GEN[key]].name}, who is always the General.`);
+  if (key === 'BR' || key === 'WOW') { const n = wbs.filter(w => w.hero !== 'witchking_b').length; if (n > 8) err.push(`${A.naam} may include at most 8 Ringwraiths beside the Witch-king, now ${n}.`); }
   if (key === 'GD' && !wbs.some(w => w.hero === 'girion')) err.push('Garrison of Dale must include Girion, Lord of Dale, who is always the General.');
   if (key === 'AUH' && !fixedGen) err.push('Assault Upon Helm’s Deep must include an Uruk-hai Captain, who is always the General.');
   if (key === 'ED') {
@@ -671,7 +682,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (!fixedGen) err.push('The Black Gate must include a Mordor Troll Chieftain, who is always the General.');
     if (!wbs.some(w => w.hero === 'mouth')) err.push('The Black Gate must include the Mouth of Sauron.');
   }
-  for (const w of wbs) for (const id of (UNITS[w.hero].mustMount && UNITS[w.hero].mustMount[key]) || []) if (!w.opts.includes(id)) err.push(`${UNITS[w.hero].name.split(',')[0]} must take the ${optOf(w.hero, id).naam} in ${A.naam}.`);
+  for (const w of wbs) for (const id of (UNITS[w.hero].mustMount && UNITS[w.hero].mustMount[key]) || []) if (!id.split('|').some(k => w.opts.includes(k))) err.push(`${UNITS[w.hero].name.split(',')[0]} must take the ${id.split('|').map(k => optOf(w.hero, k).naam).join(' or the ')} in ${A.naam}.`);
   if (key === 'WH' && wbs.some(w => w.hero === 'grima') && !wbs.some(w => w.hero === 'saruman')) warn.push('Without Saruman, Gríma deploys among the enemy (A Traitor Within).');
   let gen = null;
   if (key === 'MOTW') gen = wbs.find(w => w.hero === 'aragorn');
@@ -844,7 +855,7 @@ $('scrBuild').addEventListener('click', e => {
   if (online() && WTNET.ready) return;
   const side = b.dataset.side, wbs = side && R.sides[side], i = +b.dataset.i, j = +b.dataset.j;
   switch (b.dataset.act) {
-    case 'addwb': { const h = $('addHero_' + side).value; if (!h) return; wbs.push({ hero: h, opts: ((UNITS[h].mustMount || {})[R.lists[side]] || []).slice(), f: [] }); openWb[side].add(wbs.length - 1); break; }
+    case 'addwb': { const h = $('addHero_' + side).value; if (!h) return; wbs.push({ hero: h, opts: ((UNITS[h].mustMount || {})[R.lists[side]] || []).map(id => id.split('|')[0]), f: [] }); openWb[side].add(wbs.length - 1); break; }
     case 'delwb': wbs.splice(i, 1); openWb[side] = new Set([...openWb[side]].filter(k => k !== i).map(k => k > i ? k - 1 : k)); break;
     case 'preset': R.sides[side] = preset(R.lists[side]); openWb[side].clear(); break;
     case 'pickarmy': {

@@ -28,7 +28,7 @@
     guritz: { hero: f('guritz') }, muzgur: { hero: f('muzgur') }, mordor_shaman: { hero: f('mordor_shaman') },
     mordor_drummer: { hero: f('mordor_drummer') }, bg_drummer: { hero: f('bg_drummer'), own: ['drum'] },
     enforcer: { hero: f('enforcer') }, bn_marshal: { hero: f('bn_marshal') },
-    wraith_c: { hero: f('wraith_c') }, gothmog: { hero: f('gothmog') },
+    wraith_c: { hero: f('wraith_c'), beast: { far: 'models/mm_ringwraith_afb.glb', close: 'models/mm_ringwraith_afb.glb' } }, gothmog: { hero: f('gothmog') },
     // the Great Beast of Gorgoroth with its Howdah and Orc crew, and the siege engines with theirs
     gb_beast: { archer: f('great_beast') },
     mw_catapult: { sword: f('war_catapult') }, mw_siegebow: { sword: f('siege_bow') }, siege_crew: { sword: f('siege_crew') },

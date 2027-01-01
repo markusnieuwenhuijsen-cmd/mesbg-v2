@@ -7,7 +7,7 @@
     // the warriors are the Minas Morgul files; the Mouth of Sauron, Captains, Taskmaster, Mordor Troll and Troll Chieftain are in great-eye.js
     mordor_orc: warrior('mm_orc_warrior'),
     morannon_orc: warrior('mm_morannon_warrior')
-    // wraith_c (Ringwraith, Fell Beast) and mordor_shaman (no model) are not registered yet
+    // the Ringwraith on his Fell Beast (wraith_c) is in great-eye.js
   };
   FigFiles.add(BG);
 })();
