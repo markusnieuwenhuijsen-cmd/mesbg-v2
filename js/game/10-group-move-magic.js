@@ -183,7 +183,7 @@ async function nextMove() {
 const voiceLeft = () => G.sides.evil.key === 'WH' && ['lightning', 'gale', 'thunder'].some(k => !G.sides.evil.voice[k]);
 function castable(m, forAI) {
   if (!U(m).powers || G.phase !== 'move' || m.side !== G.active) return '';
-  if (m.st.cast) return 'has already used a power';
+  if (castDone(m)) return 'has already used a power';
   if (m.prone) return 'is Prone';
   // Rules Manual p.114: a Flying model must land to Cast, so it cannot Cast while it is above other models
   if (flag(m, 'fly') && alive().some(o => o !== m && !o.engine && Math.hypot(o.x - m.x, o.z - m.z) < m.r + o.r - .01)) return 'is above other models: it must land before it Casts';
@@ -194,9 +194,9 @@ function castable(m, forAI) {
 }
 async function castMenu(m) {
   if (castable(m) !== 'ok') return flash(castable(m));
-  const items = U(m).powers.filter(([k]) => k !== 'staffbroken' || alive(other(m.side)).some(o => o.staff));
+  const items = U(m).powers.filter(([k]) => !castAgain(m, k)).filter(([k]) => k !== 'staffbroken' || alive(other(m.side)).some(o => o.staff));
   const voice = m.uid === 'saruman' && G.sides.evil.key === 'WH' ? [['lightning', 'Conjure Lightning'], ['gale', 'Summon Gale'], ['thunder', 'Call Thunder']].filter(([k]) => !G.sides.evil.voice[k]) : [];
-  const r = await ask(`<h3>Cast – ${esc(nm(m))}</h3><p>Will: ${m.W}${m.freeW ? ` + ${m.freeW} free` : ''}${m.fx.hchannel ? ' · Heroic Channelling: the roll counts as a 6' : ''}</p>
+  const r = await ask(`<h3>Cast – ${esc(nm(m))}</h3><p>Will: ${m.W}${m.freeW ? ` + ${m.freeW} free` : ''}${m.fx.hchannel ? ' · Heroic Channelling: the roll counts as a 6' : ''}${potency(m) ? ' · one free dice on top of the Will you spend' : ''}${maxCasts(m) > 1 ? ` · power ${(m.st.cast || 0) + 1} of ${maxCasts(m)} this turn` : ''}</p>
     <div class="choice">${items.map(([k, rng, cv]) => `<label><input type="radio" name="pw" value="${k}"> <span><b>${POWERS[k].naam}</b> · ${rng ? rng + '″' : 'self'} · ${cv}+<br><small>${esc(POWERS[k].tekst)}</small></span></label>`).join('')}
     ${voice.map(([k, n]) => `<label><input type="radio" name="pw" value="voice_${k}"> <span><b>${n}</b> · Voice of Saruman (once per game, no Will)</span></label>`).join('')}</div>
     <label class="ch">Will dice <select name="nd">${Array.from({ length: Math.max(1, castWill(m)) }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></label>
@@ -218,7 +218,9 @@ const warded = (t, side) => t.side !== side && G.powers.some(p => p.key === 'pro
 function canTarget(c, key, t) {
   const P = POWERS[key], pw = U(c).powers.find(p => p[0] === key); if (!pw) return 'unknown power';
   if (P.self) return t === c ? '' : 'self only';
-  if (t.ringOn && t.side !== c.side && !flag(c, 'willOfEvil')) return 'invisible';
+  if (t.ringOn && t.side !== c.side && !seesRing(c)) return 'invisible';
+  { const why = castAgain(c, key, t); if (why) return why; }
+  if (outOfReach(t)) return 'his mind is not his own this turn (Shattered Spirit)';
   if (warded(t, c.side)) return 'protected by the Valar';
   if (P.friend ? t.side !== c.side : t.side === c.side) return P.friend ? 'choose a friend' : 'choose an enemy';
   if (ownFriend(c.side, t) && DAMAGE_POWERS.includes(key)) return 'still a friend (Broken Mind)';
@@ -240,20 +242,20 @@ async function castResolve(m, key, cv, nd, tgt) {
   busy = true; G.pick = null;
   const groups = [], P = POWERS[key];
   let dice, ok;
-  nd = Math.max(1, Math.min(nd, castWill(m)));
-  if (!m.fx.hchannel) await rollGate(groups, m.side, `Casting Test: ${P.naam}`, { text: tgt && tgt !== m ? `${nm(m)} → ${nm(tgt)}` : nm(m), need: cv, n: nd });
+  nd = Math.max(1, Math.min(nd, castWill(m))); const roll = nd + potency(m);
+  if (!m.fx.hchannel) await rollGate(groups, m.side, `Casting Test: ${P.naam}`, { text: tgt && tgt !== m ? `${nm(m)} → ${nm(tgt)}` : nm(m), need: cv, n: roll });
   spendWill(m, nd);
   if (m.fx.hchannel) { m.fx.hchannel = 0; dice = [6]; ok = true; groups.push({ label: `${P.naam} – Heroic Channelling`, side: m.side, dice, ok: true, res: 'counts as 6' }); }
   else {
-    dice = Array.from({ length: nd }, d6);
+    dice = Array.from({ length: roll }, d6);
     if (Math.max(...dice) < cv && flag(m, 'whiteWizard') && armyOf(m) === 'MOTW') { const i = dice.indexOf(Math.min(...dice)); dice[i] = d6(); groups.push({ label: 'The White Wizard: one dice re-rolled', side: m.side, dice: [dice[i]] }); }
     let best = Math.max(...dice);
     if (best === 6 && flag(m, 'powersOfNature')) m.st.nature = nd;
     if (best < cv) { const nb = await askMight(m, best, cv, 'Casting Test'); if (nb !== best) { dice[dice.indexOf(best)] = nb; best = nb; } }
     ok = best >= cv;
-    groups.push({ label: `${P.naam} (${cv}+)`, side: m.side, dice, ok, res: ok ? 'cast' : 'failed' });
+    groups.push({ label: `${P.naam} (${cv}+${roll > nd ? ', one dice free' : ''})`, side: m.side, dice, ok, res: ok ? 'cast' : 'failed' });
   }
-  m.st.cast = 1;
+  m.st.cast = (m.st.cast || 0) + 1; m.st.spell = { key, t: tgt ? tgt.id : null };
   if (ok) for (const u of alive().filter(u => u !== m && u.fx.arcana && edge(u, m) <= 6 && u.W < (U(u).mwf || [0, 0])[1])) { u.W++; log(`Arcana Leech: ${nm(u)} feeds on the magic and regains a Will point.`, u.side); }
   if (!ok) { m.st.nature = 0; log(`${nm(m)} tries ${P.naam}, but fails.`, m.side); tray('Magic', groups); busy = false; return afterCast(m); }
   if (P.enemy && tgt !== m) {
@@ -273,7 +275,7 @@ async function castResolve(m, key, cv, nd, tgt) {
   if (G.compel && isAI(m.side) && window.AI) { const d = AI.compelTarget(G.models[G.compel.target]); if (d) await doCompel(d.x, d.z); else G.compel = null; }
   afterCast(m);
 }
-function afterCast(m) { if (m.st.moved) finishActivation(m); afterAction(); }
+function afterCast(m) { if (m.st.moved && (castDone(m) || castable(m, true) !== 'ok')) finishActivation(m); afterAction(); }
 /* The Will of a Mount that is a Hero (Shadowfax, Asfaloth): Rules Manual p.75, its rider may spend it to Resist, but never to Cast */
 const mountWill = m => isCav(m) && m.mount.W > 0 ? m.mount.W : 0;
 /* Resist Test (Rules Manual p.114): the player says how many Will Points he spends before any dice is rolled. Free dice (Resistant to Magic,
