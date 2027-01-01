@@ -260,6 +260,6 @@ function drawList() {
   $('learnList').innerHTML = LESSONS.map((l, i) => `<button class="lesson-card ${l === first ? 'now' : ''}" data-lesson="${l.id}"><span class="ln">${got.includes(l.id) ? '✓' : i + 1}</span><span><b>${l.name}</b><small>${l.about}</small></span>${l === first ? `<em>${i ? 'Next' : 'Start here'}</em>` : ''}</button>`).join('');
 }
 $('learnList').addEventListener('click', e => { const b = e.target.closest('[data-lesson]'); if (b) start(b.dataset.lesson); });
-window.WTLEARN = { draw: drawList, start, lessons: LESSONS.map(l => l.id), get at() { return L && { id: L.id, step: at, steps: L.steps.length, over }; },
+window.WTLEARN = { draw: drawList, start, leave: () => leave('scrLearn'), lessons: LESSONS.map(l => l.id), get at() { return L && { id: L.id, step: at, steps: L.steps.length, over }; },
   async enemy(ph) { const l = LESSONS.find(x => x.id === (G() && G().lesson)); if (l && l.enemy) await l.enemy(ph); } };
 })();

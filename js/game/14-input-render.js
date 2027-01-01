@@ -307,7 +307,8 @@ applyView();
 /* the starting view from one side's edge: as on a wide screen, but moved back until the whole width of the table fits
    (on a phone held upright the table was cut off at both sides) */
 function homeCam(side) {
-  const sg = edgeSg(side || 'good'), tgt = new V(0, 0, 2 * sg), dir = new V(0, 38, 35 * sg).normalize();
+  const sg = edgeSg(side || 'good'), upright = innerWidth < innerHeight * .8, tgt = new V(0, 0, 2 * sg),
+    dir = new V(0, 38, (upright ? 15 : 35) * sg).normalize();   // on an upright screen more from above: the width sets the distance, so a slanting view leaves half of the screen empty
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   const corners = [[-HALF, -HALF], [HALF, -HALF], [-HALF, HALF], [HALF, HALF]].map(([x, z]) => new V(x, 0, z));
   let d = Math.hypot(38, 35);

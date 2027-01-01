@@ -52,8 +52,12 @@ try {
   r.drawn = [];
   for (let i = 0; i < 10 && !(r.drawn.at(-1) > 50000); i++) { r.drawn.push(drawn()); await wait(2000); }
   r.frames = (await run('new Promise(r => { let n = 0; const f = () => { n++; requestAnimationFrame(f); }; f(); setTimeout(() => r(n), 2000); })')).result.value;
+  // the phone's own Back button goes one screen back in the game
+  await run('showScreen("scrMenu"); showScreen("scrHow"); 0');
+  await wait(1000); adb('shell', 'input', 'keyevent', '4'); await wait(2000);
+  r.backButton = (await run('!document.getElementById("scrMenu").hidden && document.visibilityState === "visible"')).result.value;
   console.log(JSON.stringify(r));
-  const good = r.drawn.at(-1) > 50000 && r.kept === 'visible' && r.remade && r.stays && r.fonts && r.libs && r.battle && r.model > 1000 && r.back === 'wartable://auth/?code=abc' && r.shell === 'wartable://auth';
+  const good = r.backButton && r.drawn.at(-1) > 50000 && r.kept === 'visible' && r.remade && r.stays && r.fonts && r.libs && r.battle && r.model > 1000 && r.back === 'wartable://auth/?code=abc' && r.shell === 'wartable://auth';
   console.log(good ? 'OK' : 'FAILED'); code = good ? 0 : 1;
   ws.close();
 } catch (e) { console.log('FAILED: ' + e.message); }

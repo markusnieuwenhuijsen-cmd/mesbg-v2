@@ -79,6 +79,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/game/01-…` to `16-…` | The rules engine and the table, in twenty parts that share their names (see below). |
 | `js/ai.js` | The NPC. `window.AI`: scores moves, shots, charges, priority and heroics with the real rule odds, weighted by a "temperament" (`GENES`) that it learns (see below). |
 | `js/builder.js` | Menus and the army builder: `PRESETS` (a starting army per list), army and option choice, the NPC journal, training games. Exposes `window.WTB`. |
+| `js/back.js` | The Back button of the browser and of the Android app: one screen back instead of out of the game. `showScreen` tells `window.WTBACK` which screen is open; the Android app calls `WTBACK.press()`. |
 | `js/tutorial.js` | Learn to play: `LESSONS`, five guided lessons on the real table. Each step has a text, what to light up and a `done()` that looks at `G`; a check every 150 ms moves the lesson on. Adds `MAPS.lesson` (the practice field, not in `MAP_ORDER`). Finished lessons are kept in `localStorage` (`wartable-lessons`). |
 | `js/net.js` | Online play (PeerJS). `window.WTNET`: lobby, seats, sending and receiving messages. |
 | `js/armies.js` | The armies a player saved under a name, kept in `localStorage` (`window.WTARMIES`). The bar and the cards for them are in `js/builder.js`. |
@@ -134,6 +135,7 @@ They were one file, `js/game.js`. Where a comment or the text below says game.js
 | `window.WTB` | builder.js | tests and the menu |
 | `window.WTLEARN` | tutorial.js | builder.js (the list of lessons), game.js (`enemy(phase)` plays the enemy in a lesson), tests |
 | `window.WTREC`, `window.WTUSE` | record.js, usage.js | game.js, builder.js, account.js |
+| `window.WTBACK` | back.js | builder.js (`showScreen`), the Android app |
 | `window.WTARMIES` | armies.js | builder.js, account.js |
 | `window.WTACC` | account.js | game.js, builder.js, record.js (always asked for with `window.WTACC &&`, because it loads last) |
 | `window.WT_SHELL` | the installed app, before the page loads: `{ redirect, open(url) }` | account.js (signs in through the real browser; the app calls `WTACC.finish(url)`) |

@@ -507,7 +507,7 @@ async function doLightning(pt) {
   for (const o of struck) {
     o.st.hexed = 1;
     await woundRoll({ by: 'magic', src: m, str: 6, tgt: o, groups, label: `Lightning → ${nm(o)}`, noMight: 1 });
-    if (isCav(o) && o.alive) await woundRoll({ str: 6, tgt: o, part: 'mount', groups, label: `Lightning → ${MOUNTS[o.mount.key].naam}` });
+    if (isCav(o) && o.alive) await woundRoll({ by: 'magic', src: m, str: 6, tgt: o, part: 'mount', groups, noMight: 1, label: `Lightning → ${MOUNTS[o.mount.key].naam}` });
   }
   if (struck.length) { const dead = struck.filter(o => !o.alive); log(`Lightning: ${dead.length ? dead.length + ' slain (' + dead.map(nm).join(', ') + ')' : 'nobody slain'}${struck.length - dead.length ? ', ' + (struck.length - dead.length) + ' survive' : ''}.`, 'evil'); }
   tray('Conjure Lightning', groups); busy = false; afterCast(m);
