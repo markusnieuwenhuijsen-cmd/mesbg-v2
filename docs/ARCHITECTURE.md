@@ -79,8 +79,9 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/builder.js` | Menus and the army builder: `PRESETS` (a starting army per list), army and option choice, the NPC journal, training games. Exposes `window.WTB`. |
 | `js/tutorial.js` | Learn to play: `LESSONS`, five guided lessons on the real table. Each step has a text, what to light up and a `done()` that looks at `G`; a check every 150 ms moves the lesson on. Adds `MAPS.lesson` (the practice field, not in `MAP_ORDER`). Finished lessons are kept in `localStorage` (`wartable-lessons`). |
 | `js/net.js` | Online play (PeerJS). `window.WTNET`: lobby, seats, sending and receiving messages. |
+| `js/armies.js` | The armies a player saved under a name, kept in `localStorage` (`window.WTARMIES`). The bar and the cards for them are in `js/builder.js`. |
 | `js/record.js` | The Book of Battles: finished battles kept in `localStorage` (`window.WTREC`). |
-| `js/account.js` | Accounts (`window.WTACC`): signing in with Google or Discord through Supabase, and keeping the saved battle, the Book of Battles, the army setup, the lessons and the NPC brain the same on every device (see "Accounts" below). |
+| `js/account.js` | Accounts (`window.WTACC`): signing in with Google or Discord through Supabase, and keeping the saved battle, the Book of Battles, the saved armies, the army setup, the lessons and the NPC brain the same on every device (see "Accounts" below). |
 | `docs/supabase.sql` | The table of the accounts and its access rules. Run by hand in the SQL Editor of the Supabase project. |
 | `privacy.html` | What an account keeps; linked from the account screen. |
 | `js/usage.js` | Anonymous usage counts. Sent only from the public `github.io` site. `window.WTUSE`. |
@@ -131,6 +132,7 @@ They were one file, `js/game.js`. Where a comment or the text below says game.js
 | `window.WTB` | builder.js | tests and the menu |
 | `window.WTLEARN` | tutorial.js | builder.js (the list of lessons), game.js (`enemy(phase)` plays the enemy in a lesson), tests |
 | `window.WTREC`, `window.WTUSE` | record.js, usage.js | game.js, builder.js, account.js |
+| `window.WTARMIES` | armies.js | builder.js, account.js |
 | `window.WTACC` | account.js | game.js, builder.js, record.js (always asked for with `window.WTACC &&`, because it loads last) |
 | `window.WT_SHELL` | the installed app, before the page loads: `{ redirect, open(url) }` | account.js (signs in through the real browser; the app calls `WTACC.finish(url)`) |
 | `window.MAPS`, `window.MAP_ORDER` | maps.js | builder.js |
@@ -191,6 +193,7 @@ Two module-level variables sit outside `G`: `busy` (an action is running; input 
 - The Supabase library is loaded only when a player signs in or is signed in. When the service cannot be reached the game goes on in `localStorage`, and the next `sync` takes along what happened.
 - `localStorage` stays the place the game works from. `sync` compares both sides with what they were when they were last the same (`wartable-sync`), not by the clock. A row is written only if nobody else wrote it first (`put`). When both sides changed, the player chooses between two battles (`choose`); the Book of Battles is joined.
 - A battle from the account replaces the one in the browser only in the menu, or after the player chose it (`WTSAVE.take`).
+- Saved armies are joined one by one (`WTARMIES.join`): of an army that is on both sides the one saved or deleted last stays. This is the one place where the clock decides.
 - A new thing to keep with the account is one line in `DOCS`.
 
 ## The NPC (`js/ai.js`)

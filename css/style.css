@@ -249,6 +249,10 @@ h3.good{color:var(--good)}h3.evil{color:var(--evil)}
 .addunit select,.addunit input{min-height:40px;font-size:15px;padding:4px 8px}
 .addunit button{min-height:40px}
 .wb .empty{margin:8px 0;font-style:italic}
+.mybar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding:8px;border:1px solid var(--line);border-radius:var(--rs);background:rgba(0,0,0,.12)}
+.mybar select,.mybar input{flex:1 1 170px;min-width:0;min-height:42px;font-size:15px;padding:4px 8px}
+.mybar select{flex-basis:100%}
+.mybar button{min-height:42px}.mybar p{flex:1 1 100%;margin:0}
 .addrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .addrow select{flex:1 1 200px;font-size:15px;min-height:42px}
 .addrow button{min-height:42px}

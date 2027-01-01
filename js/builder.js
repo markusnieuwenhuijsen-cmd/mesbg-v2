@@ -390,14 +390,62 @@ function loadRoster() {
   R.mode = R.mode || 'npc'; R.you = R.you || 'good'; if (!R.map || (R.map !== 'random' && !MAPS[R.map])) R.map = 'classic'; if (R.legacy == null) R.legacy = true;
   // The Fellowship once listed King Elessar in place of Aragorn (Strider): put a saved army right
   for (const side of ['good', 'evil']) if (R.lists[side] === 'FP') for (const w of R.sides[side] || []) if (w.hero === 'aragorn') w.hero = 'aragorn_strider';
-  // drop options that are no longer in the lists (e.g. after a rules correction)
-  for (const side of ['good', 'evil']) R.sides[side] = (R.sides[side] || []).filter(w => UNITS[w.hero]).map(w => {
-    w.opts = (w.opts || []).filter(id => UNITS[w.hero].opts.some(o => o.id === id && optHere(o, R.lists[side])));
-    w.f = (w.f || []).filter(f => UNITS[f.uid]).map(f => { const ch = gearChoices(f.uid, R.lists[side], w.hero); if (!ch.some(o => o.id === (f.opt || ''))) f.opt = ch[0].id; return f; });
+  for (const side of ['good', 'evil']) R.sides[side] = tidy(R.lists[side], R.sides[side]);
+  R.from = R.from || {};   // the saved army (js/armies.js) that each side was opened from
+}
+/* drop units and options that are no longer in the lists (e.g. after a rules correction) */
+function tidy(key, wbs) {
+  return (wbs || []).filter(w => UNITS[w.hero]).map(w => {
+    w.opts = (w.opts || []).filter(id => UNITS[w.hero].opts.some(o => o.id === id && optHere(o, key)));
+    w.f = (w.f || []).filter(f => UNITS[f.uid]).map(f => { const ch = gearChoices(f.uid, key, w.hero); if (!ch.some(o => o.id === (f.opt || ''))) f.opt = ch[0].id; return f; });
     return w;
   });
 }
 loadRoster();
+
+/* ------- the player's own saved armies (js/armies.js) ------- */
+const savedWbs = a => tidy(a.key, WTARMIES.plain(a.wbs).filter(w => ARMY[a.key].heroes[w.hero]));
+const savedOf = side => WTARMIES.all().filter(a => a.side === side && ARMY[a.key]).sort((a, b) => a.name.localeCompare(b.name));
+/* the saved army this side was opened from */
+const fromOf = side => { const a = R.from[side] && WTARMIES.get(R.from[side]); return a && a.key === R.lists[side] ? a : null; };
+/* what the player typed as a name, and what went wrong with the last save: both only until the army changes */
+const draft = {}, saveNote = {};
+function openSaved(side, id) {
+  const a = WTARMIES.get(id); if (!a || !ARMY[a.key]) return;
+  R.lists[side] = a.key; R.sides[side] = savedWbs(a); R.from[side] = id; openWb[side].clear(); delete draft[side]; delete saveNote[side];
+  if (a.key === 'DS' && R.limit < 700) R.limit = 700;
+}
+/* an army of the rules, with its sample list */
+function openList(side, k) {
+  if (R.lists[side] === k && !fromOf(side)) return;
+  R.lists[side] = k; R.sides[side] = preset(k); delete R.from[side]; openWb[side].clear(); delete draft[side]; delete saveNote[side];
+  if (k === 'DS' && R.limit < 700) R.limit = 700;
+}
+function storeArmy(side, asNew) {
+  const from = asNew ? null : fromOf(side), key = R.lists[side];
+  const a = WTARMIES.save({ id: from && from.id, name: nameIn(side), key, side, wbs: R.sides[side] });
+  if (a) { R.from[side] = a.id; delete draft[side]; delete saveNote[side]; } else saveNote[side] = 'This army could not be saved: there is no room left in this browser.';
+}
+const nameIn = side => (draft[side] == null ? '' : draft[side]).trim().slice(0, 40) || (fromOf(side) || {}).name || ARMY[R.lists[side]].naam;
+const isSaved = (side, a) => !!a && nameIn(side) === a.name && JSON.stringify(WTARMIES.plain(R.sides[side])) === JSON.stringify(WTARMIES.plain(savedWbs(a)));
+/* the bar in the builder: open a saved army, or save this one */
+function savedBar(side) {
+  const a = fromOf(side), mine = savedOf(side), same = isSaved(side, a), at = `data-side="${side}"`;
+  return `<div class="mybar">${mine.length ? `<select data-act="openmine" ${at} aria-label="Open a saved army"><option value="">Open a saved army…</option>${mine.map(x => `<option value="${esc(x.id)}" ${a && a.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
+    <input type="text" data-name="${side}" maxlength="40" value="${esc(draft[side] != null ? draft[side] : a ? a.name : '')}" placeholder="Name this army" aria-label="Name of this army" autocomplete="off" spellcheck="false">
+    <button data-act="savemine" ${at} ${same ? 'disabled' : ''}>${same ? 'Saved' : a ? 'Save changes' : 'Save army'}</button>
+    ${a ? `<button data-act="savenew" ${at}>Save as new</button><button class="ghost" data-act="dropmine" ${at}>Delete</button>` : ''}
+    ${saveNote[side] ? `<p class="over" role="alert">${esc(saveNote[side])}</p>` : ''}</div>`;
+}
+/* the saved armies as cards, above the armies of the rules */
+function savedCards(side) {
+  const mine = savedOf(side), from = fromOf(side); if (!mine.length) return '';
+  return `<section class="theme mine"><h4>Your saved armies</h4><div class="armies">${mine.map(a => {
+    const look = armyLook(a.key), wbs = savedWbs(a), pts = check(side, { [side]: wbs }, { [side]: a.key }, R.limit).pts, pk = !!from && from.id === a.id, heroes = wbs.map(w => hName(w.hero)), A = ARMY[a.key];
+    return `<button class="tile open army ${pk ? 'pick' : ''}" data-act="openmine" data-saved="${esc(a.id)}" data-side="${side}" data-find="${esc(plain([a.name, A.naam, look.group, ...heroes].join(' ')))}" aria-pressed="${pk}" title="${esc(heroes.join(', '))}" style="--ac:${look.color}">
+      <span class="crest">${look.svg}</span><span class="ai"><b>${esc(a.name)}</b><span class="heroes">${esc(A.naam)}</span><span class="nm ${pts > R.limit ? 'over' : ''}">${pts} points</span></span><span class="check" aria-hidden="true">✓</span></button>`; }).join('')}</div></section>`;
+}
+
 const save = () => { try { localStorage.setItem('wartable-roster', JSON.stringify(R)); } catch (e) { } };
 
 function show(id) {
@@ -456,7 +504,7 @@ function drawLists() {
   $('armiesTitle').textContent = R.mode === 'npc' ? 'Choose the armies – against the NPC' : 'Choose the armies – two players';
   for (const side of ['good', 'evil']) {
     const open = LISTS.filter(l => l.side === side && OPEN_LISTS[l.id]);
-    $(side === 'good' ? 'listsGood' : 'listsEvil').innerHTML = armyThemes(side, open);
+    $(side === 'good' ? 'listsGood' : 'listsEvil').innerHTML = savedCards(side) + armyThemes(side, open);
     $(side === 'good' ? 'futureGood' : 'futureEvil').innerHTML = Object.entries(BOOKS).map(([bk, bn]) => {
       const ls = LISTS.filter(l => l.side === side && l.book === bk && !OPEN_LISTS[l.id]);
       return ls.length ? `<p class="book">${esc(bn)}</p><div class="tiles">${ls.map(l => `<span class="tile locked" title="Not yet worked out"><span>${esc(l.name)}${l.book === 'legacy' ? ' <em class="lg">Legacy</em>' : ''}</span>${LOCK}</span>`).join('')}</div>` : '';
@@ -466,7 +514,7 @@ function drawLists() {
   $('futureLists').hidden = !showFuture;
   $('futureTog').setAttribute('aria-expanded', String(showFuture));
   $('futureTog').textContent = showFuture ? 'Hide future armies' : `Show future armies (${nFuture})`;
-  document.querySelectorAll('.tile.open').forEach(b => b.onclick = () => { const sd = b.dataset.side; if (R.lists[sd] !== b.dataset.list) { R.lists[sd] = b.dataset.list; R.sides[sd] = preset(b.dataset.list); if (b.dataset.list === 'DS' && R.limit < 700) R.limit = 700; } save(); drawLists(); });
+  document.querySelectorAll('.tile.open').forEach(b => b.onclick = () => { const sd = b.dataset.side; if (b.dataset.saved) openSaved(sd, b.dataset.saved); else openList(sd, b.dataset.list); save(); drawLists(); });
 const pick = side => { const look = armyLook(R.lists[side]); return `<span class="apick" style="--ac:${look.color}"><span class="crest">${look.svg}</span>${esc(ARMY[R.lists[side]].naam)}</span>`; };
   $('armyPick').innerHTML = `${pick('good')}<span class="muted">against</span>${pick('evil')}<span class="muted">${R.limit} points${R.mode === 'npc' ? ` · you play ${R.you === 'good' ? 'Good' : 'Evil'}` : ''}</span>`;
   document.querySelectorAll('.armybar [data-aside]').forEach(b => { b.lastElementChild.textContent = ARMY[R.lists[b.dataset.aside]].naam; });
@@ -480,7 +528,7 @@ function armyThemes(side, lists) {
 /* a card for an army that can be played: emblem, name and its best-known Heroes */
 const plain = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/’/g, "'");
 function armyCard(side, l) {
-  const k = OPEN_LISTS[l.id], A = ARMY[k], pk = R.lists[side] === k, look = armyLook(k);
+  const k = OPEN_LISTS[l.id], A = ARMY[k], pk = R.lists[side] === k && !fromOf(side), look = armyLook(k);
   const heroes = Object.entries(A.heroes).filter(([h]) => !UNITS[h].companionOnly).sort((a, b) => TIERS[b[1]].rank - TIERS[a[1]].rank).map(([h]) => hName(h));
   const names = heroes.slice(0, 3).map(n => n.split(',')[0]);
   return `<button class="tile open army ${pk ? 'pick' : ''}" data-act="pickarmy" data-list="${k}" data-side="${side}" data-find="${esc(plain([A.naam, look.group, ...heroes].join(' ')))}" aria-pressed="${pk}" title="${esc(heroes.join(', '))}" style="--ac:${look.color}">
@@ -763,7 +811,7 @@ function drawSide(side) {
     .map(([h, t]) => `<option value="${h}">${esc(hName(h))}${UNITS[h].companion ? ' & ' + esc(UNITS[UNITS[h].companion].name) : ''} – ${UNITS[h].pts} pts (${TIERS[t].naam})${UNITS[h].legacy ? ' · Legacy' : ''}</option>`).join('');
   const who = online() ? 'You' : R.mode === 'npc' ? (R.you === side ? 'You' : 'The NPC') : side === 'good' ? 'Player 1' : 'Player 2';
   const look = armyLook(key);
-  const chooser = online() && !WTNET.ready ? `<section class="onarmies"><h3 class="${side}">Choose your army</h3>${armyThemes(side, LISTS.filter(l => l.side === side && OPEN_LISTS[l.id]))}</section>` : '';
+  const chooser = online() && !WTNET.ready ? `<section class="onarmies"><h3 class="${side}">Choose your army</h3>${savedCards(side)}${armyThemes(side, LISTS.filter(l => l.side === side && OPEN_LISTS[l.id]))}</section>` : '';
   box.innerHTML = chooser + `
     <div class="colhead" style="--ac:${look.color}"><span class="crest">${look.svg}</span>
       <div class="cht"><h3 class="${side}">${esc(A.naam)} <small>· ${who}</small></h3>
@@ -771,6 +819,7 @@ function drawSide(side) {
     <div class="sumrow"><span><b>${c.models}</b> models</span>
       <span>Break Point <b>${c.bp}</b></span><span>bows <b>${c.bows}</b>/${c.bowLimit}</span><span>throwing <b>${c.throws}</b>/${c.thrLimit}</span><span>General: ${esc(c.gen)}</span></div>
     <ul class="issues">${c.err.map(e => `<li>${esc(e)}</li>`).join('')}${c.warn.map(e => `<li>${esc(e)}</li>`).join('')}${!c.err.length ? '<li class="ok">This army follows the rules.</li>' : ''}</ul>
+    ${savedBar(side)}
     ${wbs.map((w, i) => wbHTML(side, w, i)).join('')}
     <div class="addrow"><select id="addHero_${side}"><option value="">New warband: choose a Hero…</option>${heroOpts}</select>
       <button data-act="addwb" data-side="${side}">Add</button>
@@ -876,11 +925,13 @@ $('scrBuild').addEventListener('click', e => {
     case 'addwb': { const h = $('addHero_' + side).value; if (!h) return; wbs.push({ hero: h, opts: ((UNITS[h].mustMount || {})[R.lists[side]] || []).map(id => id.split('|')[0]), f: [] }); openWb[side].add(wbs.length - 1); break; }
     case 'delwb': wbs.splice(i, 1); openWb[side] = new Set([...openWb[side]].filter(k => k !== i).map(k => k > i ? k - 1 : k)); break;
     case 'preset': R.sides[side] = preset(R.lists[side]); openWb[side].clear(); break;
-    case 'pickarmy': {
-      const k = b.dataset.list;
-      if (R.lists[side] !== k) { R.lists[side] = k; R.sides[side] = preset(k); openWb[side].clear(); if (k === 'DS' && R.limit < 700) R.limit = 700; }
-      break;
-    }
+    case 'pickarmy': openList(side, b.dataset.list); break;
+    case 'openmine': if (!b.dataset.saved) return; openSaved(side, b.dataset.saved); break;
+    case 'savemine': storeArmy(side); break;
+    case 'savenew': storeArmy(side, true); break;
+    case 'dropmine':   // the army stays on the screen, only the saved one goes
+      if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sure? Click again'; return; }
+      WTARMIES.drop(R.from[side]); delete R.from[side]; delete draft[side]; break;
     case 'clear': R.sides[side] = []; openWb[side].clear(); break;
     case 'addf': {
       const box = b.closest('.addunit'), uid = box.querySelector('[data-act=pickunit]').value, opt = $(`addG_${side}_${i}`).value;
@@ -897,6 +948,7 @@ $('scrBuild').addEventListener('click', e => {
 $('scrBuild').addEventListener('change', e => {
   const b = e.target;
   if (online() && WTNET.ready && b.id !== 'legacyTog') { drawBuild(); return; }
+  if (b.dataset.act === 'openmine') { if (b.value) openSaved(b.dataset.side, b.value); save(); return drawBuild(); }
   if (b.dataset.act === 'pickunit') { R.sides[b.dataset.side][+b.dataset.i].pick = b.value; save(); return drawBuild(); }
   if (b.dataset.act === 'rowgear') {
     const fl = R.sides[b.dataset.side][+b.dataset.i].f, row = fl[+b.dataset.j]; row.opt = b.value;
@@ -909,6 +961,12 @@ $('scrBuild').addEventListener('change', e => {
   else w.opts = w.opts.filter(id => id !== o.id && optOf(w.hero, id).needs !== o.id);
   save(); drawBuild();
 });
+$('scrBuild').addEventListener('input', e => {   // only the button changes: drawing the column again would take the text field away
+  const side = e.target.dataset.name; if (!side) return;
+  draft[side] = e.target.value; const a = fromOf(side), same = isSaved(side, a), btn = e.target.parentNode.querySelector('[data-act=savemine]');
+  btn.disabled = same; btn.textContent = same ? 'Saved' : a ? 'Save changes' : 'Save army';
+});
+$('scrBuild').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.name) e.target.parentNode.querySelector('[data-act=savemine]').click(); });
 $('legacyTog').onchange = e => { R.legacy = e.target.checked; save(); drawBuild(); };
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)); document.querySelector('.build').dataset.tab = b.dataset.tab; });
 document.querySelector('.build').dataset.tab = 'good';
@@ -1095,6 +1153,6 @@ function drawRules() {
     <p>All other army lists are already listed, with a lock.</p>`;
 }
 $('buildBack').onclick = () => show(online() ? 'scrOnline' : 'scrArmies');
-window.WTB = { get R() { return R; }, reload: loadRoster, mapOptions, check, show, save, drawBuild, preset, PRESETS };
+window.WTB = { get R() { return R; }, reload: loadRoster, savedChanged: () => { if (!$('scrArmies').hidden) drawLists(); }, mapOptions, check, show, save, drawBuild, preset, PRESETS };
 show('scrMenu');
 }

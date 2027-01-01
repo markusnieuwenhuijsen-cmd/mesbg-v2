@@ -1,5 +1,5 @@
 /* War Table – accounts. Signing in (Google or Discord, through Supabase) is a choice: without it, and whenever the service cannot be reached,
-   the game keeps everything in this browser as before. Signed in, the saved battle, the Book of Battles, the army setup, the finished lessons
+   the game keeps everything in this browser as before. Signed in, the saved battle, the Book of Battles, the saved armies, the army setup, the finished lessons
    and what the NPC learned are also kept with the account. The database and its access rules are in docs/supabase.sql.
    The key below is the public one: it only opens what the access rules allow, which is a player's own rows. Never put a secret key here. */
 {
@@ -84,6 +84,7 @@ async function removeAccount() {
    MARK remembers, for the account signed in here, what both sides looked like when they were last the same: l is this device, r the account.
    A side that differs from that has changed. Nothing is compared by the clock: the clocks of two devices differ. */
 const DOCS = {
+  armies: { key: 'wartable-armies', join: WTARMIES.join, marks: WTARMIES.marks, without: WTARMIES.without, apply: () => window.WTB && WTB.savedChanged() },
   roster: { key: 'wartable-roster', apply: () => window.WTB && WTB.reload() },
   npc: { key: 'wartable-npc-v1', apply: d => window.AI && AI.take(d) },
   lessons: { key: 'wartable-lessons', join: (a, b) => [...new Set([].concat(a || [], b || []))] }
@@ -135,16 +136,19 @@ function leaveOther(m) {
   const b = WTSAVE.stored(), ids = new Set(m.book);
   if (b && m.docs.battle && m.docs.battle.l === b.at && inMenu()) WTSAVE.take(null);
   WTREC.keepOnly(x => !ids.has(x.id));
+  for (const id in DOCS) { const D = DOCS[id], safe = (m.docs[id] || {}).has; if (D.without && safe) { const rest = D.without(parse(get(D.key)), safe); set(D.key, rest.length ? JSON.stringify(rest) : null); } }
   set(MARK, JSON.stringify({ uid: user.id, docs: {}, book: [] }));
 }
 async function syncDoc(id, r) {
   const D = DOCS[id], raw = get(D.key), l = raw ? sum(raw) : '', b = mark().docs[id] || { l: '', r: 0 }, here = l !== b.l, there = r !== b.r;
-  const same = at => keep(m => { m.docs[id] = { l: get(D.key) ? sum(get(D.key)) : '', r: at }; });
+  /* has: which parts of it are safe in the account, for leaveOther */
+  const is = (now, at) => keep(m => { m.docs[id] = { l: now ? sum(now) : '', r: at }; if (D.marks) m.docs[id].has = D.marks(parse(now)); }), same = at => is(get(D.key), at);
   if (there && r) {
     if (D.join) {
       const o = await read(id); if (!o) return;
-      const all = D.join(o.data, parse(raw)); set(D.key, JSON.stringify(all));
-      if (all.length === (o.data || []).length) return same(o.at);
+      const all = D.join(o.data, parse(raw)), txt = JSON.stringify(all); if (!set(D.key, txt)) return;
+      if (D.apply && txt !== raw) D.apply(all);
+      if (txt === JSON.stringify(o.data)) return same(o.at);
       r = o.at;
     } else if (!here || !b.r) {   // on a device that is new to this account, the account goes first
       if (!inMenu()) return;      // not while the player is working on it
@@ -156,7 +160,7 @@ async function syncDoc(id, r) {
   } else if (!here && !there) return;
   const now = get(D.key); if (!now) return;
   const at = Math.max(Date.now(), r + 1);
-  if (await put(id, r, at, parse(now))) keep(m => { m.docs[id] = { l: sum(now), r: at }; }); else again = true;
+  if (await put(id, r, at, parse(now))) is(now, at); else again = true;
 }
 async function syncBattle(r) {
   const S = WTSAVE.stored(); if (S && !WTSAVE.fits(S)) return;   // from a version of the game that no longer fits: leave it alone
@@ -220,7 +224,7 @@ function draw() {
   if (!user) {
     box.innerHTML = `<p class="lead">Sign in, and your battles follow you to every device.</p>${line}
       <div class="accin">${ways ? '' : '<p class="muted">One moment…</p>'}${has('google') ? `<button id="accGoogle" class="google" ${wait}>${G_LOGO}Sign in with Google</button>` : ''}${has('discord') ? `<button id="accDiscord" class="discord" ${wait}>${D_LOGO}Sign in with Discord</button>` : ''}${ways && !ways.length ? '<p class="accnote" role="status">Signing in does not work right now. The game itself works as always; try again later.</p>' : ''}</div>
-      <h3>What is kept with your account</h3><ul><li>The battle you are in, so that you can go on with it elsewhere</li><li>Your Book of Battles</li><li>Your army setup, your finished lessons and what the NPC has learned</li></ul>
+      <h3>What is kept with your account</h3><ul><li>The battle you are in, so that you can go on with it elsewhere</li><li>Your Book of Battles</li><li>The armies you have saved</li><li>Your army setup, your finished lessons and what the NPC has learned</li></ul>
       <p>An account is not needed. Without one everything works the same, and is kept in this browser only.</p>${privacy()}`;
     if (has('google')) $('accGoogle').onclick = () => signIn('google'); if (has('discord')) $('accDiscord').onclick = () => signIn('discord');
     return;
