@@ -2,10 +2,12 @@ package app.wartable;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.MutableContextWrapper;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.*;
 import android.widget.Toast;
@@ -41,20 +43,29 @@ public class MainActivity extends Activity {
       store = new Store(own::open, new File(getFilesDir(), "game"), "https://api.github.com", "https://raw.githubusercontent.com");
       new Thread(store::update).start();
     } catch (Exception e) { throw new IllegalStateException("The game's files are missing", e); }
-    openPage();
+    /* Android makes the screen again when, for example, the system's colours or letters change, and just after installing.
+       The page then moves to the new screen as it is: a battle goes on, also one that is played online. */
+    Object[] kept = (Object[]) getLastNonConfigurationInstance();
+    if (kept != null) { web = (WebView) kept[0]; ready = (boolean) kept[1]; back = (String) kept[2]; ((MutableContextWrapper) web.getContext()).setBaseContext(this); show(); }
+    else openPage();
     signedIn(getIntent());
   }
 
   private void openPage() {
     ready = false;
-    web = new WebView(this);
+    web = new WebView(new MutableContextWrapper(this));
     web.setBackgroundColor(0xFF141517);
-    setContentView(web);
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
     s.setAllowFileAccess(false); s.setAllowContentAccess(false);
     s.setMediaPlaybackRequiresUserGesture(false);
     s.setTextZoom(100);
+    show();
+    web.loadUrl(SITE + "__start");
+  }
+  /** Puts the page on this screen and lets it talk to this screen. */
+  private void show() {
+    setContentView(web);
     web.setWebChromeClient(new WebChromeClient());   // shows the page's own questions (prompt)
     web.setWebViewClient(new WebViewClient() {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return answer(r.getUrl()); }
@@ -68,8 +79,8 @@ public class MainActivity extends Activity {
       // Android may stop the page when memory is short. The battle is saved: Continue brings it back.
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { v.destroy(); if (v == web) openPage(); return true; }
     });
-    web.loadUrl(SITE + "__start");
   }
+  @Override public Object onRetainNonConfigurationInstance() { ((ViewGroup) web.getParent()).removeView(web); return new Object[] { web, ready, back }; }
 
   /** The app's own answer to a request of the page, or null to let it go to the internet. */
   private WebResourceResponse answer(Uri uri) {
@@ -138,5 +149,5 @@ public class MainActivity extends Activity {
   private void say(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
   @Override protected void onPause() { super.onPause(); web.onPause(); }
   @Override protected void onResume() { super.onResume(); web.onResume(); }
-  @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+  @Override protected void onDestroy() { if (!isChangingConfigurations()) web.destroy(); super.onDestroy(); }
 }

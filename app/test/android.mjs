@@ -39,8 +39,16 @@ try {
   await run(`const a = document.createElement('a'); a.href = 'privacy.html'; a.target = '_blank'; document.body.append(a); a.click(); 0`);
   await wait(3000);
   r.stays = (await run('location.href')).result.value === SITE;
+  // Android makes the screen again when the system's letters change: the battle must still be there
+  await run('window.sameTable = 1; 0');
+  adb('shell', 'settings', 'put', 'secure', 'font_weight_adjustment', '300');
+  await wait(4000);
+  r.kept = (await run('window.sameTable === 1 && !!ENGINE.G && document.visibilityState')).result.value;
+  r.remade = / relaunch.*app\.wartable/.test(adb('logcat', '-d'));
+  adb('shell', 'settings', 'put', 'secure', 'font_weight_adjustment', '0');
+  await wait(2000);
   console.log(JSON.stringify(r));
-  const good = r.stays && r.fonts && r.libs && r.battle && r.model > 1000 && r.back === 'wartable://auth/?code=abc' && r.shell === 'wartable://auth';
+  const good = r.kept === 'visible' && r.remade && r.stays && r.fonts && r.libs && r.battle && r.model > 1000 && r.back === 'wartable://auth/?code=abc' && r.shell === 'wartable://auth';
   console.log(good ? 'OK' : 'FAILED'); code = good ? 0 : 1;
   ws.close();
 } catch (e) { console.log('FAILED: ' + e.message); }
