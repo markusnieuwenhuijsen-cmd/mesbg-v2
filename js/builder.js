@@ -258,6 +258,17 @@ const PRESETS = {
     { hero: 'orc_shaman', opts: ['warg'], f: [] },
     { hero: 'orc_cap', opts: ['warg'], f: [['warg_rider', 'shts', 4], ['warg_rider', 'bow', 4], ['warg_rider', 'sh', 2], ['isengard_warg', '', 1]] }
   ],
+  // Pits of Dol Guldur: Azog on the White Warg, the Keeper with his prisoner, and spears behind shields
+  PDG: [
+    { hero: 'azog', opts: ['whitewarg'], f: [['gundabad_orc_warrior', 'sh', 8], ['gundabad_orc_warrior', 'sp', 4], ['giant_spider', '', 1]] },
+    { hero: 'dungeon_keeper', opts: [], f: [['hunter_orc_warrior', 'bow', 3], ['hunter_orc_warrior', '', 2], ['thrain_broken', '', 1]] }
+  ],
+  // Rise of the Necromancer: Sauron with two of the Nine, and the Hunter Orcs and Spiders of Mirkwood
+  RN: [
+    { hero: 'necromancer', opts: [], f: [['hunter_orc_warrior', '', 4], ['hunter_orc_warrior', 'bow', 3]] },
+    { hero: 'dg_khamul', opts: [], f: [['hunting_spider', '', 2]] },
+    { hero: 'dg_witchking', opts: [], f: [['giant_spider', '', 2]] }
+  ],
   // Barad-dûr: the Dark Lord himself at the head of a horde of Orcs
   BD: [
     { hero: 'dark_lord_sauron', opts: [], f: [['mordor_orc', 'sh', 9], ['mordor_orc', 'sp', 7]] }
@@ -493,7 +504,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   let pts = 0, models = 0, warriors = 0, bows = 0, throws = 0, cav = 0, eagles = 0;
   const seen = {};
   // lists whose General is fixed: Minas Morgul (the Witch-king), The Black Gate (a Mordor Troll Chieftain, a Hero of Valour)
-  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king', GD: 'girion', AOD: 'brand', DUN: 'thrydan', SL: 'bard', AOG: 'gothmog', CU: 'shagrat', MI: 'saruman', AUH: 'uruk_captain', ASL: 'muzgur', BD: 'dark_lord_sauron', EAS: 'amdur', GT: 'goblin_king', WI: 'sharku', SH: 'suladan' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
+  const FIXED_GEN = { MM: 'witchking', BG: 'troll_chief', BF: 'aragorn_strider', RA: 'radagast', FC: 'eorl', GE: 'eomer', TC: 'thorin', IH: 'dain', RM: 'balin_moria', AR: 'thorin_king', GD: 'girion', AOD: 'brand', DUN: 'thrydan', SL: 'bard', AOG: 'gothmog', CU: 'shagrat', MI: 'saruman', AUH: 'uruk_captain', ASL: 'muzgur', BD: 'dark_lord_sauron', EAS: 'amdur', GT: 'goblin_king', WI: 'sharku', SH: 'suladan', PDG: 'azog' }, fixedGen = FIXED_GEN[key] ? wbs.find(w => w.hero === FIXED_GEN[key]) : null;
   wbs.forEach(w => {
     const u = UNITS[w.hero], tier = (A.genTier && w === fixedGen && A.genTier[w.hero]) || A.heroes[w.hero];
     pts += heroPts(w); models += 1 + entryModels(w);
@@ -556,6 +567,9 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
       if (key === 'KD' && f.uid === 'khazad_guard' && w.hero !== 'durin' && w !== kdKing(wbs)) err.push('Khazad Guard may only join the warband of Durin, or of a Dwarf King who is your General.');
     }
   });
+  // a unit that is not unique but limited: two Abyssal Knights, two Slayers of Men
+  for (const uid of Object.keys(A.heroes)) if (UNITS[uid].limit && countOf(wbs, uid) > UNITS[uid].limit) err.push(`${UNITS[uid].name} may be taken at most ${UNITS[uid].limit} times.`);
+  if (key === 'RN' && wbs.some(w => w.f.some(f => UNITS[f.uid].hero && !rnFollower(f.uid, wbs)))) err.push('Heroes may only join another Warband if the army holds nothing but Heroes, and no Hunter Orc Captain (the Castellan may always join one).');
   // Harad and The Serpent Horde: up to half of the warriors may carry bows (Tabletop Admiral adjustLimits, bow 50%)
   // Erebor & Dale: up to half of the Dale Warriors may have a bow, and up to half of the Erebor Warriors throwing weapons
   const folk = kw => wbs.reduce((s, w) => s + w.f.reduce((a, f) => a + (!UNITS[f.uid].hero && UNITS[f.uid].kw.includes(kw) ? f.n : 0), 0), 0);
@@ -578,7 +592,7 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
     if (n('Goblin') > n('Orc')) err.push(`Assault on Lothlórien may not include more Goblin models (${n('Goblin')}) than Orc models (${n('Orc')}).`);
   }
   if (key === 'UMB' && !wbs.some(w => w.hero === 'hasharin')) err.push('Umbar must include at least one Hasharin.');
-  if (['BD', 'EAS', 'GT', 'WI', 'SH'].includes(key) && !fixedGen) err.push(`${A.naam} must include ${UNITS[FIXED_GEN[key]].name}, who is always the General.`);
+  if (['BD', 'EAS', 'GT', 'WI', 'SH', 'PDG'].includes(key) && !fixedGen) err.push(`${A.naam} must include ${UNITS[FIXED_GEN[key]].name}, who is always the General.`);
   if (key === 'GD' && !wbs.some(w => w.hero === 'girion')) err.push('Garrison of Dale must include Girion, Lord of Dale, who is always the General.');
   if (key === 'AUH' && !fixedGen) err.push('Assault Upon Helm’s Deep must include an Uruk-hai Captain, who is always the General.');
   if (key === 'ED') {
@@ -665,6 +679,10 @@ function check(side, sides = R.sides, lists = R.lists, limit = R.limit) {
   return { pts, models, warriors, bows, bowLimit, throws, thrLimit, err, warn, gen: gen ? UNITS[gen.hero].name : '–', bp: A.breakAt ? Math.floor(models * A.breakAt) : models / 2 };
 }
 
+/* how many of this unit the army has, as leaders and as followers */
+const countOf = (wbs, uid) => wbs.reduce((s, w) => s + (w.hero === uid ? 1 : 0) + w.f.reduce((a, f) => a + (f.uid === uid ? f.n : 0), 0), 0);
+/* Rise of the Necromancer: an army of only Heroes without Hunter Orc Captains may be one Warband, so its Heroes may follow another Hero */
+const rnFollower = (uid, wbs) => uid === 'castellan' || wbs.every(w => w.hero !== 'hunter_orc_captain' && w.f.every(f => UNITS[f.uid].hero));
 /* ------- builder ------- */
 const online = () => R.mode === 'online' && window.WTNET && WTNET.active;
 function drawBuild() {
@@ -697,7 +715,7 @@ function drawSide(side) {
   const key = R.lists[side], A = ARMY[key], wbs = R.sides[side], c = check(side);
   const box = $(side === 'good' ? 'buildGood' : 'buildEvil');
   const taken = new Set(wbs.flatMap(w => [w.hero, UNITS[w.hero].companion, ...w.f.map(f => f.uid)]));
-  const heroOpts = Object.entries(A.heroes).filter(([h]) => !UNITS[h].companionOnly && !(UNITS[h].unique && taken.has(h)) && (!UNITS[h].with || taken.has(UNITS[h].with)) && (R.legacy || !UNITS[h].legacy))
+  const heroOpts = Object.entries(A.heroes).filter(([h]) => !UNITS[h].companionOnly && !(UNITS[h].unique && taken.has(h)) && !(UNITS[h].limit && countOf(wbs, h) >= UNITS[h].limit) && (!UNITS[h].with || taken.has(UNITS[h].with)) && (R.legacy || !UNITS[h].legacy))
     .map(([h, t]) => `<option value="${h}">${esc(hName(h))}${UNITS[h].companion ? ' & ' + esc(UNITS[UNITS[h].companion].name) : ''} – ${UNITS[h].pts} pts (${TIERS[t].naam})${UNITS[h].legacy ? ' · Legacy' : ''}</option>`).join('');
   const who = online() ? 'You' : R.mode === 'npc' ? (R.you === side ? 'You' : 'The NPC') : side === 'good' ? 'Player 1' : 'Player 2';
   const look = armyLook(key);
@@ -763,7 +781,7 @@ function wbHTML(side, w, i) {
   const n = w.f.reduce((s, f) => s + f.n * crewN(f.uid), 0), max = maxFol(w.hero, tier, key);
   const pts = heroPts(w) + w.f.reduce((s, f) => s + folPts(f), 0), models = 1 + (u.companion ? 1 : 0) + entryModels(w) + n, open = openWb[side].has(i);
   const options = u.opts.filter(o => optHere(o, key)).map(o => `<label><input type="checkbox" data-act="hopt" data-side="${side}" data-i="${i}" data-o="${o.id}" ${w.opts.includes(o.id) ? 'checked' : ''}> ${esc(o.naam)} (${o.pts})</label>`).join('');
-  const units = A.warriors.filter(uid => unitLegal(key, w.hero, uid) && (R.legacy || !UNITS[uid].legacy));
+  const here = R.sides[side], units = A.warriors.filter(uid => unitLegal(key, w.hero, uid) && (R.legacy || !UNITS[uid].legacy) && !(key === 'RN' && UNITS[uid].hero && (!rnFollower(uid, here) || countOf(here, uid) >= (UNITS[uid].unique ? 1 : UNITS[uid].limit || 99))));
   const pick = (w.pick && units.includes(w.pick)) ? w.pick : units[0];
   const rows = w.f.map((f, j) => { const fu = UNITS[f.uid];
     return `<li><span class="un">${esc(fu.name)}${fu.legacy ? ' <em class="lg">Legacy</em>' : ''} <small>${fu.pts} pts each</small></span>
