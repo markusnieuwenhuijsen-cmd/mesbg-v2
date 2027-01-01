@@ -66,7 +66,7 @@ test('Ambush: the first Priority is won, scouts come on before turn 1, and arriv
   const { page, errors } = app;
   await page.evaluate(([good, evil]) => { startGame({ limit: 900, scenario: 'hold_ground', map: 'classic', sides: { good, evil }, ctrl: { good: 'human', evil: 'human' } }, { fast: true }); }, [MEN, EVIL]);
   const r = await page.evaluate(async () => {
-    const G = ENGINE.G, x = ENGINE, o = {}; G.phase = 'deploy'; for (const m of G.models) { m.alive = 0; m.reserve = 1; m.wait = 1; m.undeployed = 0; } G.dep = { stage: 'done' }; G.ctrl.evil = 'ai'; window.WT_TEST_DICE = [3]; G.turn = 0; const go = await x.wargScouts(); await new Promise(q => setTimeout(q, 50));
+    const G = ENGINE.G, x = ENGINE, o = {}; G.phase = 'deploy'; for (const m of G.models) { m.alive = 0; m.reserve = 1; m.wait = 1; m.undeployed = 0; } G.dep = { stage: 'done' }; G.ctrl.evil = 'ai'; window.WT_TEST_DICE = [3]; G.turn = 0; const go = await x.wargScouts();   // look at once: a moment later the NPC brings on its first Warbands of turn 1
     const up = G.models.filter(m => m.side === 'evil' && m.alive); o.scouts = [go, up.length, up.every(m => m.wb === 0 && !m.arrived && !m.wait)]; o.turn = G.turn; o.log = G.log.concat([]).some(l => /Ambush: Wolves/.test(l.t || l)) || !!G.ambushWin;
     const m = up[0]; m.arrived = G.turn; o.wolf = x.justCame(m); const h = g0('w_mt'); h.arrived = G.turn; o.man = x.justCame(h); return o; function g0(u) { return G.models.find(q => q.uid === u); }
   });
