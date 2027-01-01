@@ -106,16 +106,15 @@ function saveBattle() {
   const put = o => { try { localStorage.setItem(SAVE, JSON.stringify(o, (k, v) => k === 'onOver' || k === 'pick' ? undefined : v)); return true; } catch (e) { return false; } };
   // a full browser store: keep the battle without the long list of rolls
   if (!put(rec)) put(Object.assign(rec, { rolls: [], log: [] }));
+  if (window.WTACC) WTACC.soon();
   try { sessionStorage.setItem('wartable-tab', 'battle'); } catch (e) { }
   return true;
 }
-function dropSave() { saveDue = false; try { localStorage.removeItem(SAVE); } catch (e) { } }
-function readSave() {
-  let r = null; try { r = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { }
-  // a battle from a version of the game that no longer fits is left alone
-  if (!r || !r.g || r.g.v !== 3 || !Array.isArray(r.g.models) || !r.g.models.every(m => UNITS[m.uid]) || !['good', 'evil'].every(s => r.g.sides[s] && ARMY[r.g.sides[s].key])) return null;
-  return r;
-}
+function dropSave() { saveDue = false; try { localStorage.removeItem(SAVE); } catch (e) { } if (window.WTACC) WTACC.soon(); }
+const rawSave = () => { try { return JSON.parse(localStorage.getItem(SAVE)); } catch (e) { return null; } };
+function readSave() { const r = rawSave(); return fitsSave(r) ? r : null; }
+/* a battle from a version of the game that no longer fits is left alone */
+const fitsSave = r => !(!r || !r.g || r.g.v !== 3 || !Array.isArray(r.g.models) || !r.g.models.every(m => UNITS[m.uid]) || !['good', 'evil'].every(s => r.g.sides[s] && ARMY[r.g.sides[s].key]));
 function takeBattle(g, r = {}) {
   dropWaiting(); FAST = false; NET = null; actor = null; sel = null; rsel = null; undo = []; group.clear(); rgroup.clear(); focusF = null; markHover = null; busy = false; pending = null; netOverShown = false;
   spotCache.clear(); holdCache = null; objSig = '';
@@ -137,7 +136,16 @@ function restoreBattle() {
 window.WTSAVE = {
   get live() { return live(); },
   info() { const r = live() ? { g: G, at: Date.now() } : readSave(); return r && { at: r.at, turn: r.g.turn, good: r.g.sides.good.naam, evil: r.g.sides.evil.naam, online: !!r.net }; },
-  now: saveBattle, get quiet() { return quiet(); }
+  now: saveBattle, get quiet() { return quiet(); },
+  /* for the account (js/account.js) */
+  stored: rawSave, fits: fitsSave, get online() { return !!NET; }, get playing() { return live() && !$('hud').hidden; },
+  /* the battle of the account takes the place of the one in this browser (null: there is none any more). When the old one is still on the table the page starts afresh */
+  take(r) {
+    const old = localStorage.getItem(SAVE);
+    try { r ? localStorage.setItem(SAVE, JSON.stringify(r)) : localStorage.removeItem(SAVE); } catch (e) { try { if (old) localStorage.setItem(SAVE, old); } catch (e2) { } return false; }
+    if (live()) { saveDue = false; G.left = 1; setTimeout(() => location.reload(), 0); } else window.refreshResume && window.refreshResume();
+    return true;
+  }
 };
 addEventListener('pagehide', () => { if (saveDue) saveBattle(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && saveDue) saveBattle(); });

@@ -379,21 +379,25 @@ const PRESETS = {
 let R;
 const preset = k => JSON.parse(JSON.stringify(PRESETS[k])).map(w => ({ hero: w.hero, opts: w.opts, f: w.f.map(([uid, opt, n]) => ({ uid, opt, n })) }));
 const fresh = () => ({ legacy: true, limit: 500, scenario: 'to_the_death', mode: 'npc', you: 'good', lists: { good: 'MOTW', evil: 'WH' }, sides: { good: preset('MOTW'), evil: preset('WH') } });
-try { R = JSON.parse(localStorage.getItem('wartable-roster')); } catch (e) { }
-if (!R || !R.sides) R = fresh();
-R.mode = R.mode || 'npc'; R.you = R.you || 'good'; if (!R.map || (R.map !== 'random' && !MAPS[R.map])) R.map = 'classic'; if (R.legacy == null) R.legacy = true;
 const optHere = (o, key) => (!o.onlyIn || o.onlyIn.includes(key)) && !(o.notIn || []).includes(key); // some options only exist in some army lists
 /* the equipment a follower may choose here: some only exist in some lists (onlyIn) or in the warband of one Hero (withHero), and some lists make a choice
    compulsory (mustIn) */
 const gearChoices = (uid, key, hero) => { const fu = UNITS[uid], must = fu.must || (fu.mustIn || []).includes(key), opts = fu.opts.filter(o => optHere(o, key) && (!o.withHero || o.withHero === hero)); return (must ? [] : [{ id: '', naam: opts.length ? 'No extra gear' : 'Standard', pts: 0 }]).concat(opts); };
-// The Fellowship once listed King Elessar in place of Aragorn (Strider): put a saved army right
-for (const side of ['good', 'evil']) if (R.lists[side] === 'FP') for (const w of R.sides[side] || []) if (w.hero === 'aragorn') w.hero = 'aragorn_strider';
-// drop options that are no longer in the lists (e.g. after a rules correction)
-for (const side of ['good', 'evil']) R.sides[side] = (R.sides[side] || []).filter(w => UNITS[w.hero]).map(w => {
-  w.opts = (w.opts || []).filter(id => UNITS[w.hero].opts.some(o => o.id === id && optHere(o, R.lists[side])));
-  w.f = (w.f || []).filter(f => UNITS[f.uid]).map(f => { const ch = gearChoices(f.uid, R.lists[side], w.hero); if (!ch.some(o => o.id === (f.opt || ''))) f.opt = ch[0].id; return f; });
-  return w;
-});
+/* the army setup as this browser keeps it; read again when the account brings a newer one (js/account.js) */
+function loadRoster() {
+  R = null; try { R = JSON.parse(localStorage.getItem('wartable-roster')); } catch (e) { }
+  if (!R || !R.sides) R = fresh();
+  R.mode = R.mode || 'npc'; R.you = R.you || 'good'; if (!R.map || (R.map !== 'random' && !MAPS[R.map])) R.map = 'classic'; if (R.legacy == null) R.legacy = true;
+  // The Fellowship once listed King Elessar in place of Aragorn (Strider): put a saved army right
+  for (const side of ['good', 'evil']) if (R.lists[side] === 'FP') for (const w of R.sides[side] || []) if (w.hero === 'aragorn') w.hero = 'aragorn_strider';
+  // drop options that are no longer in the lists (e.g. after a rules correction)
+  for (const side of ['good', 'evil']) R.sides[side] = (R.sides[side] || []).filter(w => UNITS[w.hero]).map(w => {
+    w.opts = (w.opts || []).filter(id => UNITS[w.hero].opts.some(o => o.id === id && optHere(o, R.lists[side])));
+    w.f = (w.f || []).filter(f => UNITS[f.uid]).map(f => { const ch = gearChoices(f.uid, R.lists[side], w.hero); if (!ch.some(o => o.id === (f.opt || ''))) f.opt = ch[0].id; return f; });
+    return w;
+  });
+}
+loadRoster();
 const save = () => { try { localStorage.setItem('wartable-roster', JSON.stringify(R)); } catch (e) { } };
 
 function show(id) {
@@ -413,7 +417,7 @@ $('mTrain').onclick = () => show('scrNpc');
 $('mJournal').onclick = () => show('scrNpc');
 $('mRules').onclick = () => show('scrRules');
 $('mRecord').onclick = () => show('scrRecord');
-window.addEventListener('wt-record', () => { if (!$('scrRecord').hidden) drawRecord(); });
+for (const ev of ['wt-record', 'wt-record-state']) window.addEventListener(ev, () => { if (!$('scrRecord').hidden && recTab === 'mine') drawRecord(); });
 $('mResume').onclick = () => {
   if (resumeKind() === 'seat') { show('scrOnline'); return WTNET.rejoin(); }
   if (window.WTSAVE && WTSAVE.info()) { show(null); resumeGame(); }
@@ -432,7 +436,7 @@ window.refreshResume = () => {
   $('mResumeNote').textContent = b ? `${b.turn ? 'Turn ' + b.turn : 'Deployment'} · ${b.good} against ${b.evil}${b.online ? ' · online' : ''}` : k === 'seat' ? `Rejoin online game ${WTNET.seat().code}` : 'No battle in progress';
 };
 function drawMenu() {
-  window.refreshResume();
+  window.refreshResume(); if (window.WTACC) WTACC.sync();
   const b = window.AI && AI.brain;
   $('menuNpc').textContent = b ? `The NPC: generation ${b.gen} · ${b.vsHuman.w}–${b.vsHuman.l}–${b.vsHuman.d} against you · ${b.selfGames} training battles` : '';
 }
@@ -1040,7 +1044,7 @@ function drawAllPlayers() {
 }
 function syncLine() {
   const st = window.WTREC ? WTREC.state : 'local';
-  return `<p class="fine sync">${st === 'synced' ? 'Kept with your account, so it follows you to other devices.' : st === 'connecting' ? 'Connecting to your account…' : 'Kept in this browser on this device.'}</p>`;
+  return `<p class="fine sync">${st === 'synced' ? 'Kept with your account, so it follows you to other devices.' : st === 'connecting' ? 'Connecting to your account…' : window.WTACC && WTACC.available && !WTACC.user ? 'Kept in this browser on this device. Sign in under Account in the menu to take it with you.' : 'Kept in this browser on this device.'}</p>`;
 }
 function drawNpc() {
   const b = window.AI ? AI.brain : null; if (!b) return;
@@ -1088,6 +1092,6 @@ function drawRules() {
     <p>All other army lists are already listed, with a lock.</p>`;
 }
 $('buildBack').onclick = () => show(online() ? 'scrOnline' : 'scrArmies');
-window.WTB = { get R() { return R; }, mapOptions, check, show, save, drawBuild, preset, PRESETS };
+window.WTB = { get R() { return R; }, reload: loadRoster, mapOptions, check, show, save, drawBuild, preset, PRESETS };
 show('scrMenu');
 }

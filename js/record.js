@@ -31,6 +31,10 @@
   window.WTREC = {
     all: () => list.slice(),
     get state() { return state; },
+    set state(s) { if (s !== state) { state = s; window.dispatchEvent(new Event('wt-record-state')); } },
+    /* for the account (js/account.js): battles from another device, and leaving some out */
+    merge(more) { const have = new Set(list.map(b => b.id)), add = more.filter(b => b && b.id && b.good && b.evil && !have.has(b.id)); if (!add.length) return; list.push(...add); sort(); saveLocal(); emit(); },
+    keepOnly(f) { const n = list.length; list = list.filter(f); if (list.length !== n) { saveLocal(); emit(); } },
     add(b) {
       if (!b || !b.id || list.some(x => x.id === b.id)) return;
       list.push(b); sort(); saveLocal(); emit();
@@ -38,6 +42,7 @@
     },
     async clear() {
       const ids = list.map(b => b.id); list = []; saveLocal(); emit();
+      if (window.WTACC) WTACC.cleared();
       if (db) for (const id of ids) { try { await db.doc(col + '/' + id).delete(); } catch (e) { } }
     }
   };
