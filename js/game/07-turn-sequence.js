@@ -98,6 +98,7 @@ async function newTurn() {
     G.priority = r.v;
   }
   if (G.priority !== winner && alive(winner).some(m => m.uid === 'faramir')) G.pupil = { side: winner, turn: G.turn };   // Wizard's Pupil (Faramir)
+  if (!auto && G.priority !== winner && alive(winner).some(m => flag(m, 'dunCommander'))) { G.gaveWay = { side: winner, turn: G.turn }; log('Dunlending Commander: Dunland Warriors within 6″ of General Targg re-roll To Wound rolls of 1 in Strikes this turn.', winner); }
   log(`Turn ${G.turn}: ${SIDE[G.priority].naam} has Priority.`, G.priority);
   await brokenMind();
   await hornOfGorgoroth();
@@ -193,7 +194,7 @@ const rampageFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'HAR' && !m
 const ereborFree = (m, h) => h === 'Heroic Combat' && armyOf(m) === 'AE' && !m.ereborUsed;
 /* A Chance for Faramir … to show his Quality (Minas Tirith): once his army is Broken, a Heroic Resolve is free for him each turn */
 const qualityFree = (m, h) => h === 'Heroic Resolve' && m.uid === 'faramir' && !!G.sides[m.side].broken;
-function heroicCost(m, h) { if (qualityFree(m, h) || (h === 'Heroic March' && unleashed(m)) || (h === 'Heroic Combat' && m.st.bond != null) || (h === 'Heroic Defence' && lastStandDefence(m))) return 0; if (h === 'Heroic March' && raisedBanner(m.side, 'gundabad') && kwHas(m, 'Gundabad')) return 0;   // Raise the Banners: the Banner of Gundabad
+function heroicCost(m, h) { if (qualityFree(m, h) || (h === 'Heroic March' && unleashed(m)) || (h === 'Heroic Combat' && m.st.bond != null) || (h === 'Heroic Defence' && lastStandDefence(m)) || (h === 'Heroic Challenge' && revengeFoe(m))) return 0; if (h === 'Heroic March' && raisedBanner(m.side, 'gundabad') && kwHas(m, 'Gundabad')) return 0;   // Raise the Banners: the Banner of Gundabad
   if (m.st.death && (h === 'Heroic Combat' || h === 'Heroic Strike')) return 0;   // “Death!” (Riders of Théoden)
   if (h === 'Heroic Move' && (m.st.freeMove || m.st.swiftHunter)) return 0;   // Embedded Axe (Bifur), Swift Hunter (Shelob in Cirith Ungol)
   if (h === 'Heroic Move' && m.fury != null && m.fury === G.turn - 1) return 0;   // Beorn's Fury (Radagast's Alliance)
@@ -210,7 +211,7 @@ function canDeclare(m, h, phase, free) {
   if (phase === 'move' && ['Heroic Move', 'Heroic March'].includes(h) && engaged(m)) return false;
   if (h === 'Heroic Shoot') return phase === 'shoot' && !engaged(m) && (!shootBar(m) || (!m.ringOn && looseList(m).length > 0));   // only offered when it lets somebody shoot
   if (phase === 'shoot' && engaged(m)) return false;   // Heroic Accuracy: never while Engaged (Rules Manual, Heroic Accuracy section); Deadly Shot only lets him shoot
-  if (h === 'Heroic Challenge') return phase === 'fight' && challengeTargets(m).length > 0;
+  if (h === 'Heroic Challenge') return phase === 'fight' && (!!revengeFoe(m) || challengeTargets(m).length > 0);
   if (phase === 'fight' && rampageFree(m, h)) { const b = G.models[m.on]; return b.alive && !b.stampede && engaged(b); }   // Monstrous Rampage: he fights through his Mûmak
   if (phase === 'fight' && !engaged(m)) return false;   // a Supporting Hero would only lose his Support by it (Rules Manual p.104)
   if (h === 'Heroic Channelling' && !U(m).powers) return false;
@@ -285,7 +286,7 @@ async function declareHeroics(phase) {
   let docked = null;
   if (humanCols.length) {
     docked = $('modal').classList.contains('dock'); $('modal').classList.add('dock');   // the choice sits beside the table, as the fight panels do
-    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><button type="button" class="who heroName" data-peek="${m.id}" title="Show where he stands on the table">${esc(nm(m).split(',')[0])} <span aria-hidden="true">◎</span></button> <small title="${esc(mightTxt(m))}">${might(m)} Might${heroicCost(m) > 1 ? ' · costs 2 (Wormtongue)' : ''}${phase === 'fight' && kingsProtector(m) ? ' · Combat is free (The King’s Protector: if it succeeds he must go to Thorin)' : freeCombat(m) ? ' · Combat is free' : phase === 'fight' && ereborFree(m, 'Heroic Combat') ? ' · one free Combat' : ''}${phase === 'fight' && lastStandDefence(m) ? ' · Defence is free (Balin’s Last Stand)' : ''}${flag(m, 'coolHeaded') ? ' · free on a 5+' : ''}</small></p>
+    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><button type="button" class="who heroName" data-peek="${m.id}" title="Show where he stands on the table">${esc(nm(m).split(',')[0])} <span aria-hidden="true">◎</span></button> <small title="${esc(mightTxt(m))}">${might(m)} Might${heroicCost(m) > 1 ? ' · costs 2 (Wormtongue)' : ''}${phase === 'fight' && kingsProtector(m) ? ' · Combat is free (The King’s Protector: if it succeeds he must go to Thorin)' : freeCombat(m) ? ' · Combat is free' : phase === 'fight' && ereborFree(m, 'Heroic Combat') ? ' · one free Combat' : ''}${phase === 'fight' && lastStandDefence(m) ? ' · Defence is free (Balin’s Last Stand)' : ''}${phase === 'fight' && revengeFoe(m) ? ' · Challenge of the enemy General is free (once)' : ''}${flag(m, 'coolHeaded') ? ' · free on a 5+' : ''}</small></p>
         <div class="pills" role="radiogroup" aria-label="Heroic Action for ${esc(nm(m))}"><label><input type="radio" name="h${m.id}" value="" checked><span>No</span></label>${HEROIC[phase].filter(h => canDeclare(m, h, phase)).map(h => `<label title="${esc(HEROIC_TXT[h] || '')}"><input type="radio" name="h${m.id}" value="${h}"><span>${h.replace('Heroic ', '')}</span></label>`).join('')}</div><p class="hdesc"></p></div>`).join('') : '<p class="muted">No Heroes able to act now.</p>'}
         ${s === 'good' && frodoOK ? `<label class="ch frodo"><input type="checkbox" name="forFrodo"> “For Frodo!” – Aragorn rallies his men (once per game)</label>` : ''}</div>`;
     const phaseTxt = `${phase[0].toUpperCase() + phase.slice(1)} phase · 1 Might each`;
@@ -321,6 +322,7 @@ async function declareHeroics(phase) {
     if (whipsNear(m, h)) await rollGate(whips, m.side, 'Whips of the Master', { text: 'The Heroic Action is free', need: 4 });
     if (whipsFree(m, h, whips)) { log(`${nm(m)} declares ${h}; the Taskmaster's whip makes it free.`, m.side); continue; }
     if (rampageFree(m, h)) { m.rampageUsed = 1; m.st.rampage = 1; log(`${nm(m)} declares ${h} from atop the Mûmak: Monstrous Rampage makes it free (once per game).`, m.side); continue; }
+    if (h === 'Heroic Challenge' && await wulfsRevenge(m)) continue;
     if (ereborFree(m, h)) { m.ereborUsed = 1; log(`${nm(m)} declares ${h}: “For Erebor!” makes it free (once per game).`, m.side); continue; }
     if (flag(m, 'coolHeaded') && heroicCost(m, h) > 0) {
       const need = flag(m, 'coolHeaded'); await rollGate(null, m.side, 'Cool-headed', { text: `${nm(m)}: his ${h} is free`, need });
@@ -330,9 +332,10 @@ async function declareHeroics(phase) {
     if (await rightHand(m, h)) continue;
     if (await payMarch(m, h)) continue;
     // Family Ties: two relatives may have counted on the same Might Point
-    if (might(m) < heroicCost(m, h)) { delete dec[id]; log(`${nm(m)} has no Might left for his ${h}: his family has spent it.`, m.side); continue; }
+    const price = h === 'Heroic Challenge' && revengeFoe(m) ? heroicCost(m, 'Heroic Strike') : heroicCost(m, h);   // Wulf keeps his free Challenge and pays for this one
+    if (might(m) < price) { delete dec[id]; log(`${nm(m)} has no Might left for his ${h}: his family has spent it.`, m.side); continue; }
     const last = h === 'Heroic Defence' && lastStandDefence(m);
-    spendMight(m, heroicCost(m, h)); log(`${nm(m)} declares ${h}${last ? ' for free: Balin’s Last Stand' : h === 'Heroic March' && unleashed(m) ? ' for free: Isengard Unleashed' : ''}.`, m.side);
+    spendMight(m, price); log(`${nm(m)} declares ${h}${last ? ' for free: Balin’s Last Stand' : h === 'Heroic March' && unleashed(m) ? ' for free: Isengard Unleashed' : ''}.`, m.side);
   }
   if (whips.length) tray('Whips of the Master', whips);
   await sapFortitude(dec);

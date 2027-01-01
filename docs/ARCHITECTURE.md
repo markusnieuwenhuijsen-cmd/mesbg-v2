@@ -46,6 +46,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-azogs-hunters.js` | Adds Azog's Hunters (`AH`): the White Warg (a Mount and `white_warg`), Yazneg, Narzug, Fimbul and the Hunter Orcs (`hunter_orc_*`). |
 | `js/data-goblin-town.js` | Adds Goblin-town (`GT`): the Goblin King, Grinnah, the Goblin Scribe, Gollum and the Goblins of Goblin-town (`goblin_captain`, `goblin_warrior`; the Goblins of Moria are other units). |
 | `js/data-wolves-of-isengard.js` | Adds the Wolves of Isengard (`WI`) with Sharkû. Warg Scouts, who move before the first turn, are in `js/game/04b-arrivals.js`. |
+| `js/data-hill-tribes.js` | Adds Usurpers of Edoras (`UE`) and Besiegers of the Hornburg (`BH`): Freca, Wulf, General Targg, Lord Thorne, Shank & Wrot with their Snow Troll, the Hill Tribes (`hill_*`) and the Rohirrim Traitor. Their rules are mostly at the end of `js/game/04-army-specials.js`. |
 | `js/data-cirith-ungol.js` | Adds Cirith Ungol (`CU`): only a list. Its units are in `js/data-mordor.js`. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
 | `js/data-army-of-gothmog.js` | Adds the Army of Gothmog (`AOG`): only a list. Its units are in `js/data-mordor.js`. |
@@ -61,6 +62,7 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/figs/survivors-of-lake-town.js` | The sculpted files of the Militia, their Captain, Percy, Hilda-Bianca, and Bard and Gandalf the Grey on horseback (`models/lake-town/`). |
 | `js/figs/assault-on-lothlorien.js` | The sculpted files of the Wild Warg Chieftain, the Bat Swarm and the Mirkwood Spiders (`models/assault-on-lothlorien/`). |
 | `js/figs/evil-hordes.js` | The sculpted files of Barad-dûr, The Easterlings, Azog's Hunters, Goblin-town and the Wolves of Isengard (`models/evil-hordes/`). |
+| `js/figs/hill-tribes.js` | The sculpted files of Usurpers of Edoras and Besiegers of the Hornburg (`models/hill-tribes/`). |
 | `js/figs/lothlorien.js`, `js/figs/rivendell.js` | Declare which sculpted files belong to the Lothlórien/Galadhrim and Rivendell/Lindon units (`SETS`, `BLUE_SETS`). |
 | `js/models-mordor.js`, `js/models-eye.js`, `js/models-harad.js` | Figure builders for the Mordor, Great Eye and Harad units. They share helpers through `window.MORDOR3D`. |
 | `js/game/01-…` to `16-…` | The rules engine and the table, in eighteen parts that share their names (see below). |

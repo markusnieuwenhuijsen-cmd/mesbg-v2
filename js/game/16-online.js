@@ -157,6 +157,7 @@ window.WTGAME = {
 
 /* Engine interface for the NPC */
 window.ENGINE = {
+  hillFight, hillMod, targgNear, revengeFoe, wulfsRevenge, calledBeast, callBeast, scavenge, chargeable,
   rivalBehind, swiftHunter,
   night, tooDark, nightMod, darkEyes, litUp, NIGHT_SIGHT, isSwarm, ruthlessSavagery, webHit,
   inCamp, setCamp, campLate, campFull, guardCamps, inCampOf, headCount, quarterAt, quarterMen, takeObjectives, ownedObjs, fortify, fortOf, leadsObjs, atEnemyEdge, artsHeld, clashPoints, hurt, tallyOf, artsOf, artMoved, artTurn, buried, uncover, artPickup, artMates, passArt, artDeath, artPoints, scenOf, depDone, deployMove, tooFarBack, nearFoe, zoneWords,

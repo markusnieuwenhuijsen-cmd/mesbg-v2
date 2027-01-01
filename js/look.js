@@ -74,6 +74,8 @@ const ARMY_LOOK = {
   WI: { c: '#8f7f5a', e: 'paw', g: 'Isengard' },
   DUN: { c: '#a5532f', e: 'axe', g: 'Isengard' },
   AUH: { c: '#a8583a', e: 'flame', g: 'Isengard' },
+  UE: { c: '#b0613a', e: 'horse', g: 'Isengard' },
+  BH: { c: '#9a6a52', e: 'tower', g: 'Isengard' },
   DM: { c: '#c0583a', e: 'flame', g: 'Moria and the North' },
   MO: { c: '#a8644a', e: 'claw', g: 'Moria and the North' },
   ASL: { c: '#6f7fb8', e: 'moon', g: 'Moria and the North' },

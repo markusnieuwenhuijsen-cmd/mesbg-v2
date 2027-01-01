@@ -44,7 +44,7 @@ async function startFightPhase() {
   for (const id of Object.keys(dec)) if (dec[id] === 'Heroic Combat' && G.models[id].st.bond != null) { const f = G.fights.find(f => !f.done && f.hc && f.hc.includes(+id)); if (f) joinAfter(f, G.models[id], G.models[id].st.bond, G.models[id].st.bondRule); }
   for (const id of Object.keys(dec)) if (dec[id] === 'Heroic Combat') { const m = G.models[id], t = kingsProtector(m), f = t && G.fights.find(f => !f.done && f.hc && f.hc.includes(+id)); if (f) joinAfter(f, m, t.id, 'The King’s Protector'); }
   await letHimGoDeclare(dec);
-  for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Challenge') await issueChallenge(G.models[id]);
+  for (const [id, h] of Object.entries(dec)) if (h === 'Heroic Challenge') await issueChallenge(G.models[id], G.models[id].st.revenge != null ? G.models[G.models[id].st.revenge] : null);
   for (const m of alive()) { const bk = bondKiller(m); if (bk) await issueChallenge(m, bk); }   // Unbreakable Bond: a free Challenge against the slayer of the brother
   for (const m of alive()) if (flag(m, 'ironskin') && !m.fx.hdefence && G.fights.some(f => f[m.side].includes(m.id) && f[other(m.side)].some(i => isHero(G.models[i])))) { m.fx.hdefence = 1; log(`${nm(m)}: Ironskin – a free Heroic Defence.`, m.side); }
   await demolitions();
@@ -135,6 +135,8 @@ function bannerFor(f, side) {
   for (const o of liveProps().filter(o => o.kind === 'greatEye' && o.owner === side)) for (const i of ids) { const q = G.models[i]; if (Math.hypot(q.x - o.x, q.z - o.z) - q.r - o.r <= 3 + 1e-6) out.add(i); }
   // Herald of Victory: friendly Easterlings treat Amdûr as a banner (6" once he has slain the enemy General)
   for (const h of alive(side).filter(b => flag(b, 'herald') && !b.prone)) for (const i of ids) { const o = G.models[i]; if (kwHas(o, 'Easterling') && edge(h, o) <= (h.heraldWon ? 6 : 3) && (o === h || canSee(o, h))) out.add(i); }
+  // Claim the Throne: once the enemy General fell near him, friendly Dunland models treat Freca as a banner (6″)
+  for (const h of alive(side).filter(b => b.throne && !b.prone)) for (const i of ids) { const o = G.models[i]; if (kwHas(o, 'Dunland') && edge(h, o) <= 6 && (o === h || canSee(o, h))) out.add(i); }
   // Commanding Bellow (Corsair Fleets): friendly Corsairs treat a Corsair Bo'sun as a banner (3"). A Hero bearer passes nothing on (Rules Manual p.80)
   for (const i of ids) { const o = G.models[i]; if (kwHas(o, 'Corsair') && alive(side).some(b => flag(b, 'commandingBellow') && !b.prone && edge(b, o) <= 3 && (b === o || canSee(o, b)))) out.add(i); }
   // “Batter and beat” (the Goblin King): other friendly Goblins treat him as a banner (6″, Line of Sight)
@@ -407,6 +409,14 @@ function openCombat(f) {
       const nat = d6();
       low.nat = nat; low.v = Math.max(1, nat - low.pen); low.rr = 1;
       D.notes.push(`She is always hungry: ${nm(h)} re-rolls a ${old} → ${low.v}.`); log(`She is always hungry: ${nm(h)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
+    }
+    // The Usurper King (Wulf): Engaged with an enemy Hero he may re-roll one of his Duel dice
+    for (const side of ['good', 'evil']) for (const k of ms(side).filter(m => flag(m, 'usurperKing') && !m.fx.transfix && ms(other(side)).some(isHero))) {
+      const ld = leader(D); if (horn || !ld || ld === side) break;
+      const own = D.dice[side].filter(d => d.mid === k.id && !d.rr && !doomStop(d)); if (!own.length) continue;
+      const low = own.reduce((a, b) => a.v <= b.v ? a : b), old = low.v, nat = d6();
+      low.nat = nat; low.v = nat === 6 && D.use2h[low.mid] ? 6 : Math.max(1, nat - low.pen); low.rr = 1;
+      D.notes.push(`The Usurper King: ${nm(k)} re-rolls a ${old} → ${low.v}.`); log(`The Usurper King: ${nm(k)} re-rolls a Duel dice (${old} → ${low.v}).`, side);
     }
     // Rivals for Power (Cirith Ungol): the one of Gorbag and Shagrat with fewer kills re-rolls a single one of his Duel dice (the lowest that was not re-rolled yet)
     for (const side of ['good', 'evil']) for (const k of ms(side).filter(m => rivalBehind(m))) {
@@ -1595,6 +1605,8 @@ function lineOfCommand(side) {
 }
 function prisonerVP(vp, rows) {
   for (const s of ['good', 'evil']) { const n = Math.min(20 - vp[s], alive(s).filter(m => m.prisoner != null).length); if (n > 0) { vp[s] += n; rows[s].push([`${n} prisoner${n > 1 ? 's' : ''} taken`, n]); } }
+  // Loot the Bodies (Shank & Wrot): at least one of them has to be alive
+  for (const s of ['good', 'evil']) { const n = Math.min(20 - vp[s], 5, alive(s).some(m => flag(m, 'loot')) ? G.sides[s].trinkets || 0 : 0); if (n > 0) { vp[s] += n; rows[s].push([`${n} trinket${n > 1 ? 's' : ''} looted from the bodies`, n]); } }
 }
 function scoreVP() {
   const vp = { good: 0, evil: 0 }, rows = { good: [], evil: [] };
