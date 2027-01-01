@@ -44,7 +44,7 @@ async function aiStep() {
 function whoActs() {
   if (!G) return null;
   if (G.compel && G.compel.done) return G.models[G.compel.caster].side;   // the enemy player moves this model, whoever is active
-  if (G.placeW && G.placeW.arrive) return G.placeW.who;   // the opponent may be the one who picks where a Warband arrives
+  if (G.placeW && (G.placeW.arrive || G.placeW.spot)) return G.placeW.who;   // the opponent may be the one who picks where a Warband arrives
   if (G.phase === 'deploy') return G.dep && G.dep.stage !== 'done' ? (G.dep.cur ? G.dep.cur.side : G.dep.who) : isAI('good') && isAI('evil') ? 'good' : null;
   if (G.phase === 'move' || G.phase === 'shoot') return G.active;
   if (G.phase === 'fight') { if (G.hcMove) return G.models[G.hcMove.ids[0]].side; return G.fights.some(f => !f.done) ? G.priority : G.priority; }
@@ -60,6 +60,7 @@ function renderHint() {
   const side = SIDE[G.active] && SIDE[G.active].naam; let t = '';
   if (G.backPick) t = `${G.backPick.name || 'The model'} loses: tap on the gold band where it backs away (1″ in a straight line).`;
   else if (G.placeW && G.placeW.arrive && mine(G.placeW.who)) t = arriveHint();
+  else if (G.placeW && G.placeW.spot && mine(G.placeW.who)) t = G.placeW.text;
   else if (tool === 'measure') t = 'Measuring tape: click a start point and an end point. Esc stops.';
   else if (tool === 'eye') t = 'Model’s eye view: drag to look around. Esc or the button returns.';
   else if (focusF) { const F = fightMembers(focusF); t = `Fight: ${F.good.map(nm).join(', ')} against ${F.evil.map(nm).join(', ')}${F.sg.length + F.se.length ? ' (with spear support)' : ''}. Hover a name in the panel to find the model.`; }
@@ -88,7 +89,7 @@ function renderTop() {
   const br = ['good', 'evil'].filter(s => G.sides[s].broken).map(s => SIDE[s].naam);
   $('turn').innerHTML = G.phase === 'deploy' ? 'Before the battle' : G.phase === 'over' ? 'Battle over' : G.scouts ? 'Warg Scouts' : `Turn ${G.turn} · <span class="chip ${G.active}">${SIDE[G.active].naam}${isAI(G.active) ? ' · NPC' : NET ? (G.active === NET.side ? ' · you' : ' · opponent') : ''}</span>${br.length ? ' · Broken: ' + br.join(', ') : ''}`;
   { if (night()) $('turn').innerHTML += '<span class="tsep"> · </span><span title="Fighting at Night: models see 12″ far, and shots gain +1 To Wound against models in the dark">Night</span>'; const os = objStatus(); if (os || G.phase !== 'deploy') $('turn').innerHTML += `<span class="tsep"> · </span><a id="objBar" title="Show the Victory Points right now">${os || 'Score'}</a>`; }
-  const n = $('next'); let lab = 'Done', dis = busy || blocked() || !!(G.placeW && G.placeW.arrive);
+  const n = $('next'); let lab = 'Done', dis = busy || blocked() || !!(G.placeW && (G.placeW.arrive || G.placeW.spot));
   if (G.phase === 'over') { lab = 'To the menu'; dis = false; }
   else if (aiTurn()) lab = 'NPC is playing…';
   else if (NET && G.phase === 'deploy' && G.depReady && G.depReady[NET.side]) lab = 'Waiting for opponent…';
@@ -133,7 +134,7 @@ function statusText(m) {
   if (m.st.knocked) bits.push('cannot act this turn');
   if (m.st.stunned) bits.push(m.st.stunned === 2 ? 'fled: cannot Move again this turn' : 'stunned: cannot Move this turn');
   if (m.shardsHeld) bits.push('wields the shards of Narsil: +1 To Wound');
-  if (m.mad) bits.push(`Broken Mind: ${SIDE[m.mad].naam} controls him this turn; nobody can use his Might, Will or Fate`);
+  if (m.mad) bits.push(`${madName(m)}: ${SIDE[m.mad].naam} controls him this turn${flag(m, 'shattered') ? '' : '; nobody can use his Might, Will or Fate'}`);
   if (m.traitor) bits.push('A Traitor Within: the enemy takes him for a friend, until he charges, burns supplies or Saruman is wounded');
   if (m.ringOn) bits.push('wears the One Ring: Invisible');
   if (m.axeFree) bits.push(m.st.freeMove && G.phase === 'move' ? 'the axe is free: a free Heroic Move this turn' : 'the axe is free from his skull');
@@ -178,7 +179,7 @@ function renderCard() {
   const W = m.gear.missile ? MISSILES[m.gear.missile] : null;
   const gearBits = [u.gear, m.gear.shield ? 'shield' : '', m.gear.lightShield ? 'light shield' : '', m.gear.spear ? 'spear' : '', m.gear.twoH || (m.gear.hahGear && !m.gear.flail && !m.gear.hadhafang) ? 'two-handed weapon' : '', m.gear.burly ? 'Hearthguard (Burly)' : '', m.gear.banner ? 'banner' : '', m.gear.horn ? 'war horn' : '', m.gear.brand ? 'Flaming Brand' : '', m.gear.cloak ? 'Elven cloak' : '', m.gear.armour ? (m.gear.armour === 2 ? 'heavy armour' : 'extra armour') : '', m.gear.woodSpear ? 'Wood Elf spear' : '', m.gear.pike ? 'pike' : '', m.gear.lorienGuard ? 'Lórien Guard' : '', m.gear.mirror ? 'Mirror of Galadriel' : '', W ? `${W.naam} (${W.r}″, S${W.s})` : '', isCav(m) ? MOUNTS[m.mount.key].naam : ''].filter(Boolean).join(', ');
   const acts = [];
-  if (canTake(m) && mine(m.mad) && !blocked()) acts.push(`<button data-act="madden" class="seal" title="Broken Mind: you control him this turn. He may Move or Charge, also his own men.">Activate him</button>`);
+  if (canTake(m) && mine(m.mad) && !blocked()) acts.push(`<button data-act="madden" class="seal" title="${madName(m)}: you control him this turn. He may Move or Charge, also his own men.">Activate him</button>`);
   if (G.phase === 'move' && m.side === G.active && m.alive && mine(m.side) && !blocked()) {
     if (castable(m) === 'ok') acts.push(`<button data-act="cast">Cast a power</button>`);
     if (canSing(m)) acts.push(`<button data-act="sing">Sing a song</button>`);

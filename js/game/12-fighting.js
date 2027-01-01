@@ -515,7 +515,7 @@ function topF(D, side) {
   const ghost = foes.find(g => g.ringOn && (flag(g, 'slipAway') || (foes.length === 1 && !D.f.sup[other(side)].length)));
   const fv = m => S(m).f + (D.cno && D.cno.has(m.id) ? 1 : 0) + (D.f.sup[side].includes(m.id) ? warChiefFavour(m) : 0);
   const bats = foes.filter(b => flag(b, 'blindingSwarm')), halved = m => bats.some(b => touching(m, b));   // Blinding Swarm (Bat Swarm): the enemies Engaged with it, not those who only Support
-  return Math.max(0, ...ids.map(i => G.models[i]).filter(m => m.alive && !m.paralysed).map(m => halved(m) || ghost && touching(m, ghost) && !flag(m, 'willOfEvil') ? Math.ceil(fv(m) / 2) : fv(m)));
+  return Math.max(0, ...ids.map(i => G.models[i]).filter(m => m.alive && !m.paralysed).map(m => halved(m) || ghost && touching(m, ghost) && !seesRing(m) ? Math.ceil(fv(m) / 2) : fv(m)));
 }
 function leader(D) { if (D.auto) return D.auto; const g = best(D, 'good'), e = best(D, 'evil'); if (g !== e) return g > e ? 'good' : 'evil'; const fg = topF(D, 'good'), fe = topF(D, 'evil'); if (fg !== fe) return fg > fe ? 'good' : 'evil'; return null; }
 function renderDuel(result) {
@@ -740,7 +740,7 @@ async function resolveDuel() {
     spendWill(l, 1); lured.add(l.id); notes.push(`The Lure of Wealth: no Strikes may be made against ${nm(l)}.`); log(`The Lure of Wealth: ${nm(l)} spends a Will point; no one strikes him in this fight.`, l.side);
   }
   // Broken Mind (Denethor): his own army makes no Strikes against him
-  for (const l of losers) if (ownFriend(win, l)) { lured.add(l.id); notes.push(`Broken Mind: ${nm(l)} is still a friend, so nobody strikes him.`); }
+  for (const l of losers) if (sparedBy(win, l)) { lured.add(l.id); notes.push(`Broken Mind: ${nm(l)} is still a friend, so nobody strikes him.`); }
   if (lured.size) for (const [k, v] of contacts) contacts.set(k, v.filter(l => !lured.has(l.id)));
   const sl = losers.filter(l => !lured.has(l.id));   // the losers that may be struck
   // Frying Pan (Sam): instead of his Strikes he may hit one enemy Infantry model in the Combat (not a Monster); on a 4+ it cannot Move next turn
@@ -934,7 +934,7 @@ async function resolveDuel() {
         if (seb) return woundRoll({ src: w, str: 1, tgt: t, part: isCav(t) ? easier(1, t) : 'rider', noMight: 1, strike: 1, groups, label: `Sebastian → ${nm(t)}` });
         const part = isCav(t) ? easier(str, t) : 'rider';
         let m2 = mod;
-        m2 += hatredOf(w, t) + warCry(w);
+        m2 += hatredOf(w, t) + warCry(w) + dolGuldurMod(w, t);
         if (flag(w, 'countGimli') && alive('good').some(o => o.uid === 'legolas') && w.kills < (G.models.find(o => o.uid === 'legolas') || { kills: 0 }).kills) m2++;
         m2 += lorienMod(w) + allianceMod(w, t) + (chalFoe(w, t) ? 1 : 0) + (w.fx.callous ? 1 : 0) + scoutsMod(w, f);
         if (flag(w, 'backstab') && trapped.has(t.id)) m2++;
@@ -946,8 +946,8 @@ async function resolveDuel() {
         if (w.uid === 'citadel_guard' && alive(w.side).some(o => o.uid === 'irolas' && edge(o, w) <= 3 + 1e-6)) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Captain of the Citadel Guard'))) groups.push({ label: `Captain of the Citadel Guard: Irolas is near, +1 To Wound`, side: w.side, dice: [] }); }
         // Son of Gondor (Boromir, Minas Tirith): +1 To Wound in a turn in which he Charges
         if (flag(w, 'sonOfGondor') && w.st.charged) { m2++; if (!groups.some(g => g.label && g.label.startsWith('Son of Gondor'))) groups.push({ label: `Son of Gondor: ${nm(w)} charged, +1 To Wound`, side: w.side, dice: [] }); }
-        await woundRoll({ src: w, str, tgt: t, part, iAmTheMaster: await chooseMaster(w, t), mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || ruthlessAssault(w, t, trapped) || yanad(w) || hurinGuarded(w) || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || (trapped.has(t.id) && trollHas(w, 'cunning')) || (w.uid === 'tauriel' && armyOf(w) === 'AR') || (w.uid === 'faramir' && (!!G.sides[w.side].broken || brokenNow(w.side))) || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || !!w.st.mindless || orcTime(w), strike: 1,
-          cleave: !!flag(w, 'cleave'), grasper: !!w.gear.grasper && !D.use2h[w.id], bane: baneVs(w, t, D.use2h[w.id]), anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, mighty: !!(w.gear.club || ((w.gear.flail || flag(w, 'whiteSword')) && D.use2h[w.id])), morgul: !!mb, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
+        await woundRoll({ src: w, str, tgt: t, part, iAmTheMaster: await chooseMaster(w, t), mod: m2, once: lordWest(D, w) || hoardOnce(D, w), natReroll: ancient || natReroll || dolGuldurNat(w) || ruthlessAssault(w, t, trapped) || yanad(w) || hurinGuarded(w) || !!w.gear.lorienGuard || stanceRe(w) || (vsMount && flag(w, 'slayHorses') && isCav(w)) || allianceRe(w, f), failReroll: friendRe || (trapped.has(t.id) && trollHas(w, 'cunning')) || (w.uid === 'tauriel' && armyOf(w) === 'AR') || (w.uid === 'faramir' && (!!G.sides[w.side].broken || brokenNow(w.side))) || !!w.fx.enchant || (vsMount && horseRe) || !!(D.unh && D.unh[w.id]) || flag(w, 'venom') || flag(w, 'baneKings') || !!w.st.mindless || orcTime(w) || dolGuldurRe(w, t), strike: 1,
+          cleave: !!flag(w, 'cleave'), grasper: !!w.gear.grasper && !D.use2h[w.id], bane: baneVs(w, t, D.use2h[w.id]), anduril: ud.anduril, guthwine: ud.guthwine, trollSpear: !!w.gear.trollSpear, mighty: !!(w.gear.club || ((w.gear.flail || flag(w, 'whiteSword')) && D.use2h[w.id])) || executioner(D, w, win), morgul: mb ? 1 : flag(w, 'drainSoul') ? 'soul' : 0, groups, label: `${nm(w)}${mb ? ' (Morgul Blade)' : ''} → ${vsMount ? MOUNTS[t.mount.key].naam : nm(t)}${free ? ' (free Strike)' : ''}` });
         // Crushing Club and Stone Flail: remember whom they struck, for the end of the Combat (afterStrikes)
         if (t.alive && (w.gear.club || (w.gear.flail && D.use2h[w.id]))) (w.st.struck = w.st.struck || []).push(t.id);
     };
@@ -975,7 +975,7 @@ async function resolveDuel() {
     const t = (aim[id] != null && G.models[aim[id]].alive ? G.models[aim[id]] : null) || strikable(sl).sort((a, b) => a.w - b.w)[0]; if (!t) break;
     if (!await pastBarrier(s, t)) continue;
     const nT = trapped.has(t.id) ? 2 : 1;   // Rules Manual p.51: a Trapped model takes two To Wound rolls per Strike, the Supporting spear's single Strike included
-    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + warCry(s) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + (ruthlessSavagery(s, f, win) ? 1 : 0) + foeSpearMod(s, t, f) + wallOfSteel(s), natReroll: ancientFoe(s, t) || !!s.gear.lorienGuard || ruthlessAssault(s, t, trapped) || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s), cleave: !!flag(s, 'cleave'), bane: baneVs(s, t), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
+    for (let k = 0; k < nT && t.alive; k++) await woundRoll({ src: s, str: s.fx.bladewrath ? 6 : S(s).s, tgt: t, part: isCav(t) ? easier(S(s).s, t) : 'rider', mod: hatredOf(s, t) + warCry(s) + dolGuldurMod(s, t) + lorienMod(s) + allianceMod(s, t) + (s.fx.callous ? 1 : 0) + scoutsMod(s, f) + (ruthlessSavagery(s, f, win) ? 1 : 0) + foeSpearMod(s, t, f) + wallOfSteel(s), natReroll: ancientFoe(s, t) || !!s.gear.lorienGuard || ruthlessAssault(s, t, trapped) || yanad(s) || allianceRe(s, f) || stanceRe(s), failReroll: !!s.fx.enchant || flag(s, 'venom') || flag(s, 'baneKings') || orcTime(s) || dolGuldurRe(s, t), cleave: !!flag(s, 'cleave'), bane: baneVs(s, t), strike: 1, groups, label: `${nm(s)} (support) → ${nm(t)}` });
   }
   // pushed over the edge of a drop (Rules Manual p.33-34): the Strikes came first, now the model falls (p.17)
   for (const { l, sp } of falls) {
@@ -1617,7 +1617,8 @@ function lineOfCommand(side) {
 function prisonerVP(vp, rows) {
   for (const s of ['good', 'evil']) { const n = Math.min(20 - vp[s], alive(s).filter(m => m.prisoner != null).length); if (n > 0) { vp[s] += n; rows[s].push([`${n} prisoner${n > 1 ? 's' : ''} taken`, n]); } }
 }
-function scoreVP() {
+function scoreVP() { return asIfOver(scoreNow); }   // the Markers of slain Nazgûl count as casualties when the battle ends
+function scoreNow() {
   const vp = { good: 0, evil: 0 }, rows = { good: [], evil: [] };
   const broken = s => G.sides[s].broken || brokenNow(s);
   const bn = x => alive(x).filter(m => m.gear.banner).length + thorinBanner(x) + fireVP(x) + liveProps().filter(o => o.kind === 'drum' && o.owner === x && drumPlaying(o)).length;
@@ -1688,6 +1689,7 @@ function recordBattle() {
 }
 function finishGame() {
   emptyBags();
+  unholyEnd();
   const { vp, rows } = scoreVP();
   let win = vp.good === vp.evil ? null : vp.good > vp.evil ? 'good' : 'evil';
   if (wipedOut('good')) win = 'evil'; if (wipedOut('evil')) win = 'good';

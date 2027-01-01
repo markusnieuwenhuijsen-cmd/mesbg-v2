@@ -189,6 +189,7 @@ function courageAuto(m, why, vs) {
   if (crownBlocks(m, vs)) return G.passed[m.id + why] ? 'already passed this turn' : '';
   if (why === 'broken' && flag(m, 'chariot')) return 'Chariot';   // Rules Manual p.98
   if (flag(m, 'fearless') || m.fx.enrage) return 'Fearless';
+  if (flag(m, 'boundShadow') && alive(side).some(o => o !== m && (kwHas(o, 'Ringwraith') || o.uid === 'necromancer') && !hiddenM(o) && edge(o, m) <= 6 + 1e-6)) return 'Bound in Shadow';   // the Castellan
   if (m.st.campGuard) return 'Defends the camp';   // Storm the Camp
   if (why === 'broken' && onwards(m)) return 'Onwards Men of Esgaroth';
   if (kwHas(m, 'Iron Hills') && alive(side).some(o => flag(o, 'lordIronHills') && !hiddenM(o) && edge(o, m) <= flag(o, 'lordIronHills') + 1e-6)) return 'Lord of the Iron Hills';
@@ -514,11 +515,12 @@ async function wound(t, part, src, groups, opt = {}) {
     groups.push({ label: `Fate ${nm(t)}${need === 3 ? ' (the Arkenstone, 3+)' : ''}`, side: t.side, dice: [f], ok, res: ok ? free ? 'saved, the Fate point is free' : 'saved' : 'failed' });
     if (ok) { log(`${nm(t)} escapes a Wound thanks to Fate.`, t.side); return; }
   }
-  // Eternal Willpower (the Undying): his Will points can be spent as Fate points (never the last one: Will of Evil)
-  while (flag(t, 'eternalWill') && t.W > 1 && t.w <= 1 && (isAI(t.side) || window.WT_TEST_FATE === 'auto' || (await ask(`<h3>Eternal Willpower</h3><p>${esc(nm(t))} is about to suffer a Wound. Spend a Will point as a Fate point (${t.W} Will left)?</p><div class="btnrow"><button class="seal" data-v="y">Spend Will (4+ saves)</button><button data-v="n">No</button></div>`, t.side)).v === 'y')) {
-    t.W--; const f = d6(), ok = f >= 4;
-    groups.push({ label: `Eternal Willpower ${nm(t)} (Will as Fate)`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' });
-    if (ok) { log(`${nm(t)} spends Will as Fate and escapes a Wound (Eternal Willpower).`, t.side); return; }
+  // Eternal Willpower (the Undying): his Will points can be spent as Fate points (never the last one: Will of Evil). The flag may hold another name (the Necromancer, the Castellan)
+  const willFate = typeof flag(t, 'eternalWill') === 'string' ? flag(t, 'eternalWill') : 'Eternal Willpower';
+  while (flag(t, 'eternalWill') && t.W > 1 && t.w <= 1 && (isAI(t.side) || window.WT_TEST_FATE === 'auto' || (await ask(`<h3>${willFate}</h3><p>${esc(nm(t))} is about to suffer a Wound. Spend a Will point as a Fate point (${t.W} Will left)?</p><div class="btnrow"><button class="seal" data-v="y">Spend Will (4+ saves)</button><button data-v="n">No</button></div>`, t.side)).v === 'y')) {
+    t.W--; let f = d6(); if (f < 4) f = await askMight(t, f, 4, 'Fate roll'); const ok = f >= 4;
+    groups.push({ label: `${willFate}: ${nm(t)} (Will as Fate)`, side: t.side, dice: [f], ok, res: ok ? 'saved' : 'failed' });
+    if (ok) { log(`${nm(t)} spends Will as Fate and escapes a Wound (${willFate}).`, t.side); return; }
   }
   // Sigils of Defiance: the Mûmak and the models in its Howdah prevent a Wound on a natural 6
   if (sigilsOn(t) || (t.on != null && sigilsOn(G.models[t.on]))) { await rollGate(groups, t.side, 'Sigils of Defiance', { text: nm(t), need: 6 }); const r = d6(); groups.push({ label: `Sigils of Defiance ${nm(t)}`, side: t.side, dice: [r], ok: r === 6, res: r === 6 ? 'prevented' : 'wounded' }); if (r === 6) { log(`Sigils of Defiance: the Wound on ${nm(t)} is prevented.`, t.side); return; } }
@@ -540,9 +542,10 @@ async function wound(t, part, src, groups, opt = {}) {
   if (t.uid === 'saruman') for (const o of alive(t.side)) unmask(o, 'is betrayed by the Wound Saruman suffers');
   if (t.gob && t.w > 0) await marauderLoss(t);
   if (opt.slay && t.w > 0) { log(`${nm(t)} cannot survive the Wound and is slain outright.`, t.side); t.lost += t.w; hurt(t, t.w); t.w = 0; }
-  if (opt.morgul && t.w > 0) { log(`The Morgul Blade: ${nm(t)} loses all remaining Wounds.`, t.side); t.lost += t.w; hurt(t, t.w); t.w = 0; }
+  if (opt.morgul && t.w > 0) { log(`${opt.morgul === 'soul' ? 'Drain Soul' : 'The Morgul Blade'}: ${nm(t)} loses all remaining Wounds.`, t.side); t.lost += t.w; hurt(t, t.w); t.w = 0; }
   if (t.w <= 0 && t.foot) return chariotWrecked(t, groups);   // the Hero who rides a Chariot goes on on foot
   if (t.w <= 0) {
+    if (flag(t, 'unholy')) t.weak = ['magic', 'elven', 'elfshot'].includes(opt.by) ? 1 : 0;   // Unholy Resurrection: -1
     if (src) src.kills++;
     if (src && src.alive && chalFoe(src, t) && src.M < (U(src).mwf || [0])[0]) { src.M++; log(`${nm(src)} wins the Heroic Challenge and regains a Might point.`, src.side); }
     if (src && src.alive && t.general && G.phase === 'fight' && flag(src, 'generalHunter') && src.M < (U(src).mwf || [0])[0]) { src.M++; log(`General Hunter: ${nm(src)} slays the enemy General and regains a Might point.`, src.side); }
@@ -555,7 +558,7 @@ async function wound(t, part, src, groups, opt = {}) {
     livingLore(t, src);
     await timeOfHeroes(t, src);
     if (src) t.slayer = src.id;   // Unbreakable Bond: the model that slew him is noted
-    if (src && src.uid === 'bolg' && src.side !== t.side && G.phase === 'fight') src.deathN = (src.deathN || 0) + 1;   // The Bringer of Death: Bolg counts the enemies he kills in Combat
+    if (src && (src.uid === 'bolg' || flag(src, 'torturer')) && src.side !== t.side && G.phase === 'fight') src.deathN = (src.deathN || 0) + 1;   // The Bringer of Death: Bolg counts the enemies he kills in Combat, and so does the Keeper of the Dungeons (Torturer)
     takePrisoner(src, t);
     if (src && flag(src, 'precious') && t.gear.ring && G.phase === 'fight') { src.gear.ring = 1; log(`The Precious: ${nm(src)} has the One Ring again.`, src.side); }
     kill(t);
@@ -670,7 +673,7 @@ function kill(m, how) {
   m.alive = 0; G.ver++;
   // The Price of Grief (Éomer): if Théoden or Éowyn is removed as a casualty, a friendly Éomer in the army re-rolls failed To Wound rolls in Strikes for the rest of the game
   if (m.uid === 'theoden' || m.uid === 'eowyn') G.models.forEach(o => { if (o.alive && o.side === m.side && o.uid === 'eomer') o.priceGrief = 1; });
-  if (!/flees/.test(how || '')) m.slain = 1;
+  if (!/flees/.test(how || '')) { m.slain = 1; if (flag(m, 'unholy')) leaveMarker(m); }
   if (isHero(m)) for (const o of alive(other(m.side))) if (flag(o, 'moneybags') && edge(o, m) <= 3 + 1e-6) saveTheGold(o, `${nm(m)} is gone`);
   if (sel === m.id) sel = null;
   log(`${nm(m)} ${how || 'is slain'}.`, m.side);

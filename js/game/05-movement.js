@@ -314,7 +314,13 @@ function objMesh(o) {
   const top = new THREE.Group(), g = new THREE.Group(), y = heightAt(o.x, o.z);
   g.position.set(o.x, y, o.z); top.add(g);
   const stone = M(0x8d877c, { roughness: .95, flatShading: true }), dark = M(0x4f4a43, { roughness: 1, flatShading: true });
-  if (o.kind === 'shards') { // the broken blade of Narsil lying in the grass
+  if (o.kind === 'unholy') { // where a Nazgûl of Dol Guldur fell: a torn black shroud and a cold light
+    if (o.gone) return top;
+    const cloth = M(0x14161a, { roughness: 1, side: THREE.DoubleSide }), cold = M(0x9fd8c8, { emissive: 0x3f8f7c, roughness: .4 });
+    g.add(part(new THREE.CylinderGeometry(o.r * .9, o.r, .05, 20), cloth, 0, .03, 0));
+    for (let i = 0; i < 5; i++) { const a = i * 1.26, c = part(new THREE.ConeGeometry(.16, .22 + (i % 3) * .08, 5, 1, true), cloth, Math.sin(a) * .24, .13, Math.cos(a) * .24); c.rotation.z = Math.sin(a) * .5; c.rotation.x = Math.cos(a) * .5; g.add(c); }
+    g.add(part(new THREE.SphereGeometry(.07, 10, 8), cold, 0, .3, 0));
+  } else if (o.kind === 'shards') { // the broken blade of Narsil lying in the grass
     if (o.gone) return top;
     const steel = M(0xd9dde2, { metalness: .9, roughness: .25 }), gold = M(0xd6ad52, { metalness: .9, roughness: .3 }), grip = M(0x3a281a, { roughness: .8 });
     g.add(part(new THREE.BoxGeometry(.07, .025, .5), steel, 0, .03, .1, 0, .2, 0));
@@ -439,13 +445,13 @@ function updateObjVis() {
   for (const o of (G && G.props || []).filter(o => o.carried && !o.gone)) syncDrum(o);
   for (const o of (G && G.props || []).filter(o => o.kind === 'gold' && o.carrier != null && !o.gone)) { const c = G.models[o.carrier]; o.x = c.x; o.z = c.z; }
   for (const o of (G && G.obj || []).filter(o => o.carrier != null)) { const c = G.models[o.carrier]; o.x = c.x; o.z = c.z; }
-  const sig = all.map(o => o.id + ':' + (o.gone ? 1 : 0) + (o.art && o.found ? `a${o.carrier}:${o.x.toFixed(2)}${o.z.toFixed(2)}` : '') + (o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' || o.kind === 'greatEye' || o.kind === 'dwarfMirror' || o.kind === 'campfire' ? ':' + o.x.toFixed(2) + o.z.toFixed(2) + (o.carrier != null ? 'c' : '') : '')).join(',') + '|' + (G && G.scen) + '|' + (G && G.powers || []).filter(p => p.key === 'vines').map(p => p.x.toFixed(1) + p.z.toFixed(1)).join(',');
+  const sig = all.map(o => o.id + ':' + (o.gone ? 1 : 0) + (o.art && o.found ? `a${o.carrier}:${o.x.toFixed(2)}${o.z.toFixed(2)}` : '') + (o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' || o.kind === 'greatEye' || o.kind === 'dwarfMirror' || o.kind === 'campfire' || o.kind === 'unholy' ? ':' + o.x.toFixed(2) + o.z.toFixed(2) + (o.carrier != null ? 'c' : '') : '')).join(',') + '|' + (G && G.scen) + '|' + (G && G.powers || []).filter(p => p.key === 'vines').map(p => p.x.toFixed(1) + p.z.toFixed(1)).join(',');
   if (sig !== objSig) { objSig = sig; while (objG.children.length) objG.remove(objG.children[0]); for (const o of all) { const m = objMesh(o); m.userData.o = o.id; objG.add(m); } for (const p of G.powers.filter(p => p.key === 'vines')) { const v = vineMesh(p); objG.add(v); } }
   for (const g of objG.children) {
     const o = all.find(q => q.id === g.userData.o);
     if (o) g.visible = !((G.props || []).includes(o) && propHidden(o));
     if (!o || !g.userData.ring) continue;
-    const r = g.userData.ring.material, h = o.kind === 'obj' ? objHolder(o) : o.kind === 'mirror' || o.kind === 'dwarfMirror' || ['campfire', 'livestock', 'stash'].includes(o.kind) || o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' ? o.owner : o.gone ? null : o.side;
+    const r = g.userData.ring.material, h = o.kind === 'obj' ? objHolder(o) : o.kind === 'mirror' || o.kind === 'dwarfMirror' || ['campfire', 'livestock', 'stash'].includes(o.kind) || o.kind === 'drum' || o.kind === 'nest' || o.kind === 'gold' || o.kind === 'unholy' ? o.owner : o.gone ? null : o.side;
     r.color.set(G.propSel === o.id ? 0xffffff : h ? SIDE[h].hex : 0xf3e3b5); r.opacity = o.gone ? 0 : G.propSel === o.id ? 1 : h ? .75 : .35;
   }
 }
@@ -467,8 +473,8 @@ function setProne(m) { if (isSwarm(m)) m.prone = 0; const g = objs[m.id]; if (!g
 
 /* ================= Blocking, line of sight ================= */
 /* Invisible (the One Ring): models of either side may move through him, and he moves through anyone and ignores enemy Control Zones,
-   as long as nobody ends on top of somebody else. Ringwraiths and Sauron (Will of Evil) are not fooled. */
-const unseen = (m, o) => !!(m.ringOn && !flag(o, 'willOfEvil')) || kin(m, o);
+   as long as nobody ends on top of somebody else. Ringwraiths and Sauron (Will of Evil, One of Nine: seesRing) are not fooled. */
+const unseen = (m, o) => !!(m.ringOn && !seesRing(o)) || kin(m, o);
 let relent = null;   // Relentless Advance: { id, land } while a charge through friends is worked out (chargeSpot)
 const relentFriend = (m, o) => o.side === m.side && o !== m && o.on == null && (flag(m, 'relentless') || []).some(k => kwHas(o, k));
 const passes = (m, o) => unseen(m, o) || unseen(o, m) || !!(relent && relent.id === m.id && relentFriend(m, o));
@@ -521,7 +527,7 @@ const tooDark = (a, b) => night() && a !== b && edge(a, b) > NIGHT_SIGHT + 1e-6 
 const nightMod = (t, part) => night() && !litUp(t) && (part === 'mount' || !darkEyes(t)) ? 1 : 0;
 const canSee = (a, b) => !tooDark(a, b) && clearView(a, b);
 /* a clear line of sight, whatever the light: a Siege Engine may shoot into the dark */
-const clearView = (a, b) => !(b.ringOn && a.side !== b.side && b.alive && !flag(a, 'willOfEvil')) && (!!U(a).flags.masterOfBirds || los(a, b).vis > 0);   // Master of Birds (Radagast): Line of Sight to any point
+const clearView = (a, b) => !(b.ringOn && a.side !== b.side && b.alive && !seesRing(a)) && (!!U(a).flags.masterOfBirds || los(a, b).vis > 0);   // Master of Birds (Radagast): Line of Sight to any point
 /* Expert Rider (Rules Manual p.125): a model with it does not need Line of Sight to Charge */
 const seesToCharge = (a, b) => canSee(a, b) || !!flag(a, 'expertRider') || !!flag(a, 'fellSight');   // Will of Evil: Ringwraiths ignore Invisible
 

@@ -424,6 +424,7 @@ function objTip(o) {
   if (o.kind === 'campfire') return `The Campfire · Trolls within ${hoardHas(o.owner, 'warmfire') ? 18 : 6}″ treat it as a banner, are Resistant to Magic and have +1 on Courage Tests`;
   if (o.kind === 'livestock') return 'Tasty Livestock · in his Activation a Troll within 3″ may eat it and regain a Wound';
   if (o.kind === 'stash') return 'Stash Marker · counts as one friendly Warrior for an objective in range · an enemy that only moves up to it takes it away';
+  if (o.kind === 'unholy') return o.gone ? '' : `Marker of ${nm(G.models[o.mid])} · Unholy Resurrection: on a 3+ in the next Priority Phase he returns within 3″ of it · no model may stand here`;
   if (o.kind === 'shards') return o.gone ? 'Isildur carries the shards of Narsil' : 'The shards of Narsil · Isildur takes them up by moving into contact: +1 To Wound with Strikes';
   if (o.kind === 'obj' && G.scen === 'lead_from_the_front') { const who = s => leadHeroes(o, s).map(m => `${nm(m)} (${TIERS[m.tier || 'minor'].naam})`).join(', ') || 'no Hero'; return `Objective · Heroes within 3″: Good ${who('good')}; Evil ${who('evil')}`; }
   const g = objCount(o, 'good', objRange()), e = objCount(o, 'evil', objRange());

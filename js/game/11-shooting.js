@@ -90,7 +90,7 @@ function shootBar(m) {
 function shotInfo(m, e) {
   if (m.engine || carriesCatapult(m)) return siegeInfo(m, e);
   const W = MISSILES[m.gear.missile], l = los(m, e), r = edge(m, e);
-  let err = kin(m, e) ? `${nm(e.traitor ? e : m)} is taken for a friend (A Traitor Within)` : ownFriend(m.side, e) ? `${nm(e)} is still a friend (Broken Mind)` : '';
+  let err = outOfReach(e) ? `${nm(e)} cannot be shot at while the enemy controls him (Shattered Spirit)` : kin(m, e) ? `${nm(e.traitor ? e : m)} is taken for a friend (A Traitor Within)` : ownFriend(m.side, e) ? `${nm(e)} is still a friend (Broken Mind)` : '';
   const eng = engaged(e) && (!touching(m, e) || (W.rapidBolt && alive(m.side).some(o => o !== m && touching(o, e))));   // the Chariot may shoot at what it fights, but not when a friend fights it too
   if (err) ;
   else if (r > W.r) err = `out of range (${W.r}″)`;
