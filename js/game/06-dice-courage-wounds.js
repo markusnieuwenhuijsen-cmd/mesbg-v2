@@ -250,6 +250,8 @@ function courageBonus(m, why) {
     || eyeNear(m);   // The Great Eye (Army of the Great Eye)
   if ((flag(m, 'caveDweller') || kwHas(m, 'Orc') || kwHas(m, 'Goblin')) && byDwarfMirror(m, other(side))) bonus--;   // Dwarven Mirrors (Khazad-dûm)
   if (gundabadHorn(other(side))) bonus -= 2;   // The Horn of Gorgoroth: -2, not cumulative with the penalties of 1 above
+  // Terror in the Night (The Black Riders): in range of the Harbinger of Evil of more than one Ringwraith it is -2 instead of -1
+  else if (!flag(m, 'harbinger') && G.sides[other(side)] && G.sides[other(side)].key === 'BR' && alive(other(side)).filter(h => kwHas(h, 'Ringwraith') && flag(h, 'harbinger') && edge(h, m) <= flag(h, 'harbinger')).length > 1) bonus -= 2;
   else if (pen) bonus--;
   return bonus;
 }

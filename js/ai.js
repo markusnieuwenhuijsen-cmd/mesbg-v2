@@ -237,6 +237,8 @@ function chargeWorth(m, e, side, spot) {
 }
 /* the best Fight of `men` against `foes`; a Bat Swarm among those halves it (Blinding Swarm). Good enough for a choice: the Duel itself uses topF */
 const fightOf = (men, foes) => { const x = E(), f = Math.max(0, ...men.map(o => x.S(o).f)); return foes.some(b => x.flag(b, 'blindingSwarm')) ? Math.ceil(f / 2) : f; };
+/* Strafing Attack (Wraiths on Wings): what one hit on e is worth */
+const strafeValue = (e, side) => { const x = E(); return pW(5, x.partD(e, 'rider')) * value(e, side) / Math.max(1, e.w + e.F * .5) + (e.prone ? 0 : .5); };
 function chargeValue(m, e, side, spot) {
   const x = E(), G = x.G;
   const ours = [m, ...x.alive(side).filter(o => o !== m && x.touching(o, e))];
@@ -276,6 +278,7 @@ function chargeValue(m, e, side, spot) {
   if (x.U(m).powers && !battleMage(m)) v -= 1.2 * W(side, 'magic');
   if (spot && !x.skipsTests(m) && x.crossings(m, spot.pts).length) v *= .45;   // a Jump or Climb Test: most rolls leave him short of the enemy
   if (spot && spot.tread) v -= spot.tread.reduce((t, o) => t + pW(3, x.S(o).d) * value(o, side) / Math.max(1, o.w), 0);   // Relentless Advance: friends it would hurt
+  if (x.fullForce(m) && G.phase === 'move') v += pW(5, x.partD(e, 'rider')) * value(e, side) / Math.max(1, e.w + e.F * .5) * .6;   // Full Force Charge
   if (x.terrorOf(e, m)) v *= courageOdds(m);
   if (G.fx.thunder === side || x.flag(m, 'fearful')) v *= courageOdds(m);
   if (x.flag(m, 'holdBack')) v -= 1.5;   // no fighters: the Master of Lake-town, Alfrid, Sigrid and Tilda
@@ -718,6 +721,7 @@ function posValue(m, x0, z0, side, cost) {
   v -= lightningRisk(m, x0, z0, side, dN);
   v += objValue(m, x0, z0, side) * (task ? .5 : skill('plan') ? W(side, 'goal') : 1) + spoilsValue(m, x0, z0, side);
   v += lorienValue(m, x0, z0, side);
+  if (x.strafer(m) && !x.engaged(m)) v += Math.max(0, ...x.strafeTargets(m, m.st.from || [m.x, m.z], x0, z0).map(o => strafeValue(o, side)));   // Strafing Attack
   return v;
 }
 /* Saruman's Conjure Lightning (once per game) hits every model within 2″ of one point, so while it is
@@ -751,6 +755,7 @@ function candidates(m, side) {
     if (Math.hypot(px - m.x, pz - m.z) <= budget) out.push([px, pz, 'supply']);
   }
   for (const o of en) if (x.isCharge(o) && x.edge(m, o) <= budget) for (let a = 0; a < 8; a++) out.push([o.x + Math.sin(a * Math.PI / 4) * (o.r + m.r + .03), o.z + Math.cos(a * Math.PI / 4) * (o.r + m.r + .03)]);   // against it, to disable it
+  if (x.strafer(m)) for (const e of en) { const d = x.cdist(m, e), a = Math.atan2(e.x - m.x, e.z - m.z); if (d > .5) for (const k of [e.r + m.r + 1.05, 3.6, budget - d - .05]) if (k > e.r + m.r && d + k <= budget) for (const o of [0, .15, -.15]) out.push([m.x + Math.sin(a + o) * (d + k), m.z + Math.cos(a + o) * (d + k)]); }   // Strafing Attack: land behind an enemy
   const goal = spoilsTargets(side)[m.id];   // the nearest spots against the terrain he is to search
   if (goal != null) { const near = x.spoilsSpots(x.spoilsPieces()[goal], m.r).map(([a, b]) => [a, b, Math.hypot(a - m.x, b - m.z)]).sort((a, b) => a[2] - b[2]); if (near.length) targets.push([near[0][0], near[0][1]]); for (const [a, b, d] of near.slice(0, 10)) if (d <= budget) out.push([a, b, 'spoils']); }
   const lv = level(), dense = training ? .6 : lv.cands;
@@ -928,9 +933,12 @@ function spellOptions(m, side) {
 }
 async function castFor(m, side, noVoice) {
   const x = E();
-  if (x.castable(m, true) !== 'ok') return;
+  if (x.castable(m, true) !== 'ok' && !x.canScreech(m)) return;
   if (onEnemySupply(m, side)) return;
   const opts = spellOptions(m, side).filter(o => !(noVoice && o.voice)); if (!opts.length) return;
+  // Screech of the Nazgûl: a Transfix on a 6 that costs no Will, for a target that is worth it
+  if (x.canScreech(m)) { const t = opts.filter(o => o.key === 'transfix').sort((a, b) => b.v - a.v)[0]; if (t && t.v > .5) return void await x.screech(m, t.t); }
+  if (x.castable(m, true) !== 'ok') return;
   const willNow = x.castWill(m);   // a Ringwraith never spends its last Will point
   const dear = .25 * Math.min(1, 5 / Math.max(1, willNow)), most = willNow >= 12 ? 3 : willNow >= 8 ? 2 : 0;   // with Will to spare a dice costs little
   let best = null;
@@ -1192,7 +1200,7 @@ function rank(m) { const x = E(); if (x.flag(m, 'dubiousCounsel')) return -1; if
 async function followUp(m, side) {
   const x = E(); if (!m.alive || !(m.st.threw || m.st.rode) || m.st.moved || x.G.cur !== m.id || x.engaged(m)) return;
   const c = bestCharge(m, side); if (c && c.v > W(side, 'chargeMin')) { const left = x.moveBudget(m); await x.doCharge(m, c.e, true); if (m.st.rode && !m.st.moved && x.moveBudget(m) < left - .01) return followUp(m, side); }   // Majestic Steed: the Great Elk may ride on again
-  else { const mv = bestMove(m, side); if (!mv.stay) await x.doMove(m, mv.x, mv.z, true); }
+  else { const mv = bestMove(m, side); if (!mv.stay) await x.doMove(m, mv.x, mv.z, true); else await x.stopAndStrafe(m); }
   x.finishActivation(m);
 }
 /* Gríma among the enemy: he shadows their Hero with the most Might, within 6" (Heroic Actions then cost twice as much), and never gives himself away */

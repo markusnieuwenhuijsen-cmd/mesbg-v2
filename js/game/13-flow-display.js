@@ -33,7 +33,7 @@ async function aiStep() {
     else if (G.phase === 'fight') {
       if (G.hcMove) { await AI.hcMove(G.hcMove.ids.slice()); if (G.hcMove) await endHcMove(); }
       else {
-        const open = G.fights.filter(f => !f.done), hc = open.find(f => f.hc), next = hc || (open.length > 1 && AI.nextFight && AI.nextFight(open, G.priority)) || open[0];
+        const open = G.fights.filter(f => !f.done), hc = open.find(f => f.hunt) || open.find(f => f.hc), next = hc || (open.length > 1 && AI.nextFight && AI.nextFight(open, G.priority)) || open[0];
         if (next) await openCombat(next); else await advance();
       }
     }
@@ -70,7 +70,7 @@ function renderHint() {
   else if (G.phase === 'deploy') t = `Deployment: move your models ${zoneWords()} and within 6″ of their Captain. Click a model, then a spot; the Group button places several at once.`;
   else if (G.lightning) t = 'Conjure Lightning: click a point at least 12″ from your own models.';
   else if (G.compel) t = `${['Compel', 'Eldamar Madrigal', 'Temptation of Sauron', 'Sauron’s Will'][G.compel.full || 0]}: click where ${nm(G.models[G.compel.target])} must go.`;
-  else if (G.pick) t = `${G.pick.key === 'lore' ? 'Loremaster' : G.pick.key.startsWith('song_') ? SONGS[G.pick.key.slice(5)][0] : POWERS[G.pick.key].naam}: click the target within ${G.pick.rng}″.`;
+  else if (G.pick) t = `${G.pick.key === 'lore' ? 'Loremaster' : G.pick.key === 'screech' ? 'Screech of the Nazgûl' : G.pick.key.startsWith('song_') ? SONGS[G.pick.key.slice(5)][0] : POWERS[G.pick.key].naam}: click the target within ${G.pick.rng}″.`;
   else if (G.hcMove) t = G.hcMove.what === 'Barge' ? `Barge: ${nm(G.models[G.hcMove.ids[0]])} may move ${G.hcMove.mv}″ – click a spot, or an enemy to charge.` : 'Heroic Combat: click where the Hero goes, or an enemy to charge.';
   else if (G.scouts) t = `Warg Scouts: ${G.phase === 'move' ? `up to ${G.scouts.left} Warriors may Move now (${G.scouts.left - G.scouts.used.length} still to choose), without charging. Then press the button.` : 'the scouts may shoot now. Then press the button.'}`;
   else if (G.phase === 'move') t = G.mv && G.mv.sub === 'heroic' ? `${nm(G.models[G.mv.hero])} acts first (Heroic Move), then his With Me group.` : (group.size > 1 ? (matchMedia('(pointer: coarse)').matches ? `Group of ${groupList().length}: tap the board to move them together. The Group button clears it.` : `Group of ${groupList().length}: click the board to move them together (Esc clears).`) : `${G.active === G.priority ? side + ' has Priority and activates first.' : side + ' activates.'} ${matchMedia('(pointer: coarse)').matches ? 'Tap a model, then the board to move or an enemy to charge.' : 'Pick a model, then click the board to move or an enemy to charge.'}`);
@@ -180,6 +180,8 @@ function renderCard() {
   if (canTake(m) && mine(m.mad) && !blocked()) acts.push(`<button data-act="madden" class="seal" title="Broken Mind: you control him this turn. He may Move or Charge, also his own men.">Activate him</button>`);
   if (G.phase === 'move' && m.side === G.active && m.alive && mine(m.side) && !blocked()) {
     if (castable(m) === 'ok') acts.push(`<button data-act="cast">Cast a power</button>`);
+    if (canScreech(m)) acts.push(`<button data-act="screech" title="Once per game, at the start of his Activation: an enemy within 12″ and Line of Sight is Transfixed as if Cast on a 6. It may Resist. He then Casts no power this turn.">Screech of the Nazgûl</button>`);
+    if (canStopStrafe(m)) acts.push(`<button data-act="strafe" title="End its Move here, with a Strafing Attack on an enemy it flew over.">Stop here and strafe</button>`);
     if (canSing(m)) acts.push(`<button data-act="sing">Sing a song</button>`);
     if (canLore(m)) acts.push(`<button data-act="lore" title="Spend a Will point and choose an enemy within 12″ that he can see: friendly models within 6″ of him have +1 To Wound against it this turn.">Loremaster</button>`);
     if (m.prone && !canActivate(m)) acts.push(`<button data-act="stand" class="seal">Stand up</button>`);
@@ -257,6 +259,8 @@ async function cardAct(act, m) {
   if (act === 'coin') return masterCoin(m);
   if (act === 'cast') await castMenu(m);
   if (act === 'lore') await aimLore(m);
+  if (act === 'screech') aimScreech(m);
+  if (act === 'strafe') await stopAndStrafe(m);
   if (act === 'sing') await songMenu(m);
   if (act === 'stand') await standUp(m);
   if (act === 'smother') await smother(m);

@@ -878,6 +878,75 @@ async function elkCharge(m, foe, also) {
   await flushThrown(groups); tray('Majestic Steed', groups); G.ver++;
   return m.alive && !engaged(m);
 }
+/* ---------- The Nazgûl: The Black Riders (BR) and Wraiths on Wings (WOW) ---------- */
+/* Screech of the Nazgûl: at the start of his Activation, so before he Moves or Casts. Once per game for each Ringwraith, one of them each turn */
+const canScreech = m => !!(G && m.alive && armyOf(m) === 'BR' && kwHas(m, 'Ringwraith') && !m.screeched && G.phase === 'move' && m.side === G.active && G.sides[m.side].screech !== G.turn
+  && !m.st.cast && !m.st.moved && !m.st.walked && !m.st.stood && (G.cur === m.id ? m.st.act === 1 : !canActivate(m, true)) && screechTargets(m).length);
+const screechTargets = m => alive(other(m.side)).filter(t => !canTarget(m, 'transfix', t));
+function aimScreech(m) {
+  if (!canScreech(m)) return flash(`${nm(m)} cannot screech now.`);
+  G.pick = { caster: m.id, key: 'screech', rng: 12 }; refresh();
+}
+async function screech(m, t) {
+  if (!canScreech(m) || canTarget(m, 'transfix', t) || !await beginActivation(m)) return false;
+  busy = true; G.pick = null; undo.length = 0; m.screeched = 1; G.sides[m.side].screech = G.turn; m.st.cast = 1; G.ver++;
+  const groups = [{ label: `Screech of the Nazgûl: ${nm(m)} → ${nm(t)}`, side: m.side, dice: [6], ok: true, res: 'Transfix, counts as Cast on a 6' }];
+  log(`${nm(m)} lets out the Screech of the Nazgûl at ${nm(t)}.`, m.side);
+  if (await resist(m, t, 6, groups, 'transfix')) log(`${nm(t)} resists the Screech.`, t.side);
+  else if (!await steadfast(t, 'Screech of the Nazgûl', groups)) { t.st.powered = 1; t.fx.transfix = 1; if (G.cur === t.id) G.cur = null; log(`${nm(t)} is Transfixed.`, m.side); }
+  tray('Screech of the Nazgûl', groups); busy = false; afterCast(m);
+  return true;
+}
+/* one Strength 5 hit, on rider and Mount alike */
+async function wingHit(m, t, what, groups) {
+  const horse = isCav(t) ? t.mount : null;
+  await woundRoll({ src: m, str: 5, tgt: t, part: 'rider', noMight: 1, groups, label: `${what} S5 → ${nm(t)}` });
+  if (horse && t.alive && t.mount === horse && horse.alive) await woundRoll({ src: m, str: 5, tgt: t, part: 'mount', noMight: 1, groups, label: `${what} S5 → ${MOUNTS[horse.key].naam}` });
+  await flushThrown(groups);
+}
+/* Full Force Charge: the first Charge of a Monster in its Activation. Returns true when it is no longer Engaged, so that it may go on */
+const fullForce = m => armyOf(m) === 'WOW' && isMonster(m) && !m.st.fullForce;
+async function fullForceCharge(m) {
+  if (!fullForce(m)) return false;
+  m.st.fullForce = 1;
+  const hit = alive(other(m.side)).filter(o => touching(m, o)); if (!hit.length) return false;
+  if (!isAI(m.side) && (await ask(`<h3>Full Force Charge</h3><p>${esc(nm(m))} may inflict one Strength 5 hit on each model it Charged (${esc(hit.map(nm).join(', '))}). If nobody is left standing against it, it may go on with its Activation and even Charge again.</p><div class="btnrow"><button class="seal" data-v="y">Full force</button><button data-v="n">No</button></div>`, m.side)).v !== 'y') return false;
+  undo.length = 0; const groups = [];
+  for (const t of hit) if (t.alive) await wingHit(m, t, 'Full Force Charge', groups);
+  tray('Full Force Charge', groups); G.ver++;
+  return m.alive && !engaged(m);
+}
+/* Strafing Attack: one enemy, not Engaged, in the straight line between where the Monster began its Move (from) and where it stands or is to stand (x, z) */
+const strafer = m => armyOf(m) === 'WOW' && isMonster(m) && m.alive;
+function strafeTargets(m, from, x = m.x, z = m.z) {
+  if (!from) return [];
+  const dx = x - from[0], dz = z - from[1], L2 = dx * dx + dz * dz; if (L2 < 1e-4) return [];
+  return alive(other(m.side)).filter(o => {
+    if (hiddenM(o) || o.on != null || engaged(o) || warded(o, m.side)) return false;
+    const t = ((o.x - from[0]) * dx + (o.z - from[1]) * dz) / L2;
+    return t > 0 && t < 1 && Math.hypot(o.x - from[0] - dx * t, o.z - from[1] - dz * t) < m.r + o.r - .02;
+  });
+}
+/* what a Strafing Attack is worth against t: the chance to slay it, in points */
+const strafeOdds = t => { const n = woundNeed(5, partD(t, 'rider')); return ((n ? n.reduce((p, k) => p * (7 - k) / 6, 1) / Math.max(1, t.w) : 0) + (t.prone ? 0 : .15)) * (U(t).pts || 5); };
+async function strafe(m, from) {
+  if (!strafer(m) || engaged(m)) return false;
+  const foes = strafeTargets(m, from).sort((a, b) => strafeOdds(b) - strafeOdds(a)); if (!foes.length) return false;
+  let t = foes[0];
+  if (!isAI(m.side)) {
+    const v = (await ask(`<h3>Strafing Attack</h3><p>${esc(nm(m))} flew over ${foes.length === 1 ? 'an enemy' : 'these enemies'}. One of them suffers a Strength 5 hit (Cavalry: rider and Mount) and is knocked Prone if it survives. Which one?</p><div class="btnrow col">${foes.map(o => `<button data-v="${o.id}">${esc(nm(o))}${o.prone ? ' (Prone)' : ''}</button>`).join('')}<button data-v="n">No one</button></div>`, m.side)).v;
+    if (v === 'n') return false; t = G.models[+v] || t;
+  }
+  undo.length = 0; const groups = [];
+  log(`Strafing Attack: ${nm(m)} swoops over ${nm(t)}.`, m.side);
+  await wingHit(m, t, 'Strafing Attack', groups);
+  if (t.alive && !t.prone) await knockOver(t, groups, m);
+  tray('Strafing Attack', groups); G.ver++;
+  return true;
+}
+/* after a Full Force Charge that left nobody standing, it may end its Move on the spot, with a Strafing Attack along the way it came */
+const canStopStrafe = m => !!(G && G.phase === 'move' && G.cur === m.id && m.st.act === 1 && strafer(m) && m.st.rode && !m.st.moved && !engaged(m) && strafeTargets(m, m.st.from).length);
+async function stopAndStrafe(m) { if (!canStopStrafe(m)) return false; m.st.moved = m.st.walked || .001; await strafe(m, m.st.from); if (!U(m).powers || m.st.cast) finishActivation(m); afterAction(); return true; }
 /* Do not talk to me of Dragon fire (Thranduil): at the start of his Activation, before he Moves, for a Will Point */
 function canDragonFire(m) {
   if (!flag(m, 'dragonFire') || !m.alive || !G || G.phase !== 'move' || m.side !== G.active || m.st.dragonFire || will(m) < 1) return false;

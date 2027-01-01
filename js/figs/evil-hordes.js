@@ -3,9 +3,9 @@
 (function () {
   const at = p => ({ far: p, close: p }), one = f => at('models/evil-hordes/' + f + '.glb');
   FigFiles.add({
-    // Barad-dûr. The Witch-king has the sculpts of Minas Morgul
+    // Barad-dûr. The Witch-king has the sculpts of Minas Morgul, also on his Fell Beast (Wraiths on Wings)
     dark_lord_sauron: { hero: one('dark_lord_sauron') },
-    witchking_b: { hero: at('models/mm_witchking_foot.glb'), mounted: at('models/mm_witchking_horse.glb') },
+    witchking_b: { hero: at('models/mm_witchking_foot.glb'), mounted: at('models/mm_witchking_horse.glb'), beast: at('models/mm_witchking_afb.glb') },
     // The Easterlings
     dragon_acolyte: { sword: one('dragon_acolyte') },
     war_drake: { sword: one('war_drake') },
