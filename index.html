@@ -48,6 +48,7 @@ function freshFile(f) {
       <button id="mRecord"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>Book of Battles</button>
       <button id="mAccount" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/></svg><span id="mAccountTxt">Account</span></button>
       <button id="mRules"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>What the table knows</button>
+      <button id="mApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg>Download the app</button>
     </nav>
     <p class="npcline" id="menuNpc"></p>
     <p class="fine">For personal use · rules after the 2024 edition and the designers’ commentary of July 2026</p>
@@ -143,6 +144,23 @@ function freshFile(f) {
   <div class="page">
     <header class="pagehead"><button class="back" data-go="scrMenu">Back</button><h2>Your account</h2><span></span></header>
     <div id="accBody" class="prose acc"></div>
+  </div>
+</section>
+
+<!-- The Windows and Android apps (made in app/); inside the apps the button is hidden -->
+<section id="scrApp" class="screen" hidden>
+  <div class="page">
+    <header class="pagehead"><button class="back" data-go="scrMenu">Back</button><h2>Download the app</h2><span></span></header>
+    <p class="learnintro">The same War Table as an app of its own. All models come along, so it also plays without internet. It fetches the newest version of the game by itself.</p>
+    <div class="apps">
+      <article id="appWin"><h3>Windows</h3><p>Windows 10 or 11, about 450 MB</p>
+        <a class="getapp" href="https://github.com/markusnieuwenhuijsen-cmd/mesbg-v2/releases/latest/download/WarTable-Windows.exe">Download for Windows</a>
+        <ol><li>Open the downloaded file.</li><li>Windows may say that it does not know the maker. Choose <b>More info</b>, then <b>Run anyway</b>.</li><li>War Table starts, and stands in your Start menu from now on.</li></ol></article>
+      <article id="appAnd"><h3>Android</h3><p>Android 8 or newer, about 450 MB; best over wifi</p>
+        <a class="getapp" href="https://github.com/markusnieuwenhuijsen-cmd/mesbg-v2/releases/latest/download/WarTable-Android.apk">Download for Android</a>
+        <ol><li>Open the downloaded file on your phone or tablet.</li><li>Android asks whether your browser may install apps. Allow it.</li><li>Choose <b>Install</b>. Android may warn that it does not know the maker.</li></ol></article>
+    </div>
+    <p class="muted learnintro">Sign in under Account, here and in the app, to go on with your saved battle there. Online you can play against friends on the website and in the app.</p>
   </div>
 </section>
 
