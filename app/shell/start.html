@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>War Table</title>
+<style>
+  html,body{height:100%;margin:0;background:#141517;color:#ece6d8;font-family:'Segoe UI',Roboto,system-ui,sans-serif}
+  body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+  h1{font:600 34px Georgia,serif;letter-spacing:.06em;color:#e2c37f;margin:0}
+  p{margin:0;color:#c9c2b2;min-height:1.4em;padding:0 20px}
+  .bar{width:min(320px,70vw);height:6px;border-radius:3px;background:#2e2f34;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:#c9a45c;transition:width .2s}
+  button{font:inherit;color:#ece6d8;background:#26272b;border:1px solid #8a6d34;border-radius:8px;padding:10px 22px;min-height:44px;cursor:pointer}
+  button[hidden]{display:block;visibility:hidden}
+</style>
+</head>
+<body>
+<h1>War Table</h1>
+<p id="say" role="status">Looking for a newer version…</p>
+<div class="bar"><i id="fill"></i></div>
+<button id="skip" hidden>Play without updating</button>
+<script>
+/* The app's opening screen, the same on Windows and Android. The app answers __status and __skip itself. */
+const $ = id => document.getElementById(id);
+const ask = what => fetch(what + '?' + Date.now(), { cache: 'no-store' });
+setTimeout(() => { $('skip').hidden = false; }, 1500);
+$('skip').onclick = () => { $('skip').disabled = true; ask('__skip').catch(() => { }); };
+async function look() {
+  try {
+    const s = await (await ask('__status')).json();
+    if (s.done) return location.replace('./');
+    if (s.total) {
+      $('say').textContent = `Downloading the new version: ${s.got} of ${s.total} files`;
+      $('fill').style.width = Math.round(100 * s.got / s.total) + '%';
+    }
+  } catch (e) { }
+  setTimeout(look, 200);
+}
+look();
+</script>
+</body>
+</html>

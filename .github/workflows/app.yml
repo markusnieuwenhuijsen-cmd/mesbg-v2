@@ -1,0 +1,109 @@
+name: Apps
+# Builds the Windows and Android apps (see app/README.md) and tries them out.
+# On a pull request it only checks. Started by hand ("Run workflow") it also puts both files on the Releases page.
+on:
+  pull_request:
+    paths: ['app/**', '.github/workflows/app.yml']
+  workflow_dispatch:
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --test app/test/updater.test.js
+      - run: node app/tools/prepare.mjs
+      - run: npm ci
+        working-directory: app/windows
+      - run: npm run build
+        working-directory: app/windows
+      - name: Install it and start a battle without internet
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          Start-Process app/out/windows/WarTable-Windows.exe -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'War Table.exe' | Select-Object -First 1
+          $p = Start-Process $exe.FullName -ArgumentList '--self-test','--enable-unsafe-swiftshader' -Wait -PassThru -RedirectStandardOutput out.txt
+          Get-Content out.txt
+          Get-Item app/out/windows/WarTable-Windows.exe | Format-List Name, Length
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: app/out/windows/WarTable-Windows.exe, compression-level: 0, retention-days: 3 }
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      KEY: ${{ secrets.ANDROID_KEYSTORE }}
+    steps:
+      - if: github.event_name == 'workflow_dispatch' && env.KEY == ''
+        run: echo "::error::The secret ANDROID_KEYSTORE is missing, see app/README.md"; exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.10.2' }
+      - run: node app/tools/prepare.mjs
+      - name: Build
+        working-directory: app/android
+        run: |
+          if [ -n "$KEY" ]; then echo "$KEY" | base64 -di > "$RUNNER_TEMP/key.p12"; export WARTABLE_KEYSTORE="$RUNNER_TEMP/key.p12"; fi
+          gradle --no-daemon assembleDebug assembleRelease
+          rm -f "$RUNNER_TEMP/key.p12"
+          cp app/build/outputs/apk/release/app-release.apk ../out/WarTable-Android.apk
+          ls -l ../out/*.apk
+      - name: The updater, as Android runs it
+        run: |
+          mkdir -p /tmp/cls && curl -sSfo /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          javac -cp /tmp/json.jar -d /tmp/cls app/android/app/src/main/java/app/wartable/Store.java
+          WT_JAVA_CP=/tmp/cls:/tmp/json.jar node --test app/test/updater.test.js
+      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Start a battle on an emulator without internet
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6000M
+          script: |
+            adb install app/android/app/build/outputs/apk/debug/app-debug.apk
+            node app/test/android.mjs
+            adb shell am force-stop app.wartable
+            node app/test/android.mjs
+            adb shell am force-stop app.wartable
+            node app/test/android.mjs
+            adb shell am force-stop app.wartable
+            node app/test/android.mjs
+      # the screen as the app left it, in the log: a small picture, to look at without downloading anything
+      - if: always()
+        run: if [ -s app/out/android.png ]; then echo "PICTURE $(base64 -w0 app/out/android.png)"; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: app/out/WarTable-Android.apk, compression-level: 0, retention-days: 3 }
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: got, merge-multiple: true }
+      - run: |
+          v=v$(node -p "require('./app/windows/package.json').version")
+          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --target "$GITHUB_SHA" --title "War Table $v" --notes-file app/RELEASE.md
+          gh release upload "$v" got/WarTable-Windows.exe got/WarTable-Android.apk --clobber
