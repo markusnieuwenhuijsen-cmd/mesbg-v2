@@ -49,12 +49,15 @@ How War Table is put together, file by file. Everything here was checked against
 | `js/data-dol-guldur.js` | Adds Pits of Dol Guldur (`PDG`) and Rise of the Necromancer (`RN`): Thráin the Broken, the Keeper of the Dungeons, the Castellan, the Necromancer and the Nazgûl of Dol Guldur (`dg_*`). |
 | `js/data-cirith-ungol.js` | Adds Cirith Ungol (`CU`): only a list. Its units are in `js/data-mordor.js`. |
 | `js/data-harad.js` | Adds Legions of Mordor (`LOM`) and the Harad units. |
+| `js/data-serpent-horde.js` | Adds The Serpent Horde (`SH`) with the Serpent Guard (`serpent_guard`) and the Serpent Rider (`serpent_rider`). |
+| `js/data-umbar.js` | Adds Umbar (`UMB`): only a list. Its units are in `js/data-corsair.js`, `js/data-harad.js` and `js/data-mordor.js`. |
 | `js/data-army-of-gothmog.js` | Adds the Army of Gothmog (`AOG`): only a list. Its units are in `js/data-mordor.js`. |
 | `js/maps.js` | The five battlefields: `MAPS`, `MAP_ORDER` (`classic`, `forest`, `ruins`, `pass`, `marsh`). Plain data: `name`, `theme`, `hills`, `walls`, `lowWalls`, `areas` (woods, water, marsh, rubble), `trees`, `rocks`, `doors`. |
 | `js/scenery.js` | How the scenery looks: leaves, stones, logs, rocks, grass, water, and the sky and hills round the table (`LANDS`, picked by `theme.cover`). Only dressing: sight and movement use the plain shapes in `js/game/01-terrain-scene.js`, which are in the scene but not drawn. `window.SCENERY`. |
 | `js/look.js` | Emblem, colour and heading for each army card in the menus (`ARMY_LOOK`); the emblem is also on the 6 of the army's dice. |
 | `js/models.js` | Builds the code-made 3D figures: bodies, helmets, shields, banners, horses, and `STYLES` per unit look. `buildFigure(m)` draws one model. Also sets `MATS`/textures. |
 | `js/figmodel.js` | Loads the sculpted GLB figures from `models/`. `FigFiles` lists which files a unit set uses. The files are packed; the meshopt decoder that `index.html` loads next to three.js unpacks them. `FigModel.load(ids)` loads only the units in the battle. Until a file has loaded, the code-made figure from `models.js` is used. |
+| `js/figs/serpent-horde.js` | The sculpted files of the Serpent Guard and the Serpent Rider (`models/serpent-horde/`). |
 | `js/figs/lake-town.js` | The sculpted files of the people of Lake-town (`models/lake-town/`). |
 | `js/figs/khazad-dum.js` | The sculpted files of the Kingdom of Khazad-dûm (`models/kd/`). |
 | `js/figs/champions.js` | The sculpted files of the Champions of Erebor (`models/champions/`). |

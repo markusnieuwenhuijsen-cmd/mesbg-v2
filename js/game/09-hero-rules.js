@@ -179,6 +179,38 @@ async function dunlendingWarCry() {
     sd.warCryUsed = 1; sd.warCry = G.turn; log('Dunlending War Cry: Dunland models near Thrydan have +1 To Wound in their Strikes this turn.', t.side); G.ver++;
   }
 }
+/* Lethal Toxins (The Serpent Horde): once per game, at the start of a Fight Phase, an Active ability of Suladân. Friendly Harad models have Bane of Kings
+   until the End Phase (02, flag 'baneKings') */
+async function lethalToxins() {
+  for (const t of alive().filter(o => o.uid === 'suladan' && armyOf(o) === 'SH' && !hiddenM(o))) {
+    const sd = G.sides[t.side]; if (sd.toxins || t.fx.transfix || t.paralysed) continue;
+    const men = alive(t.side).filter(o => kwHas(o, 'Harad') && !flag(o, 'baneKings') && G.fights.some(f => f[t.side].includes(o.id) || f.sup[t.side].includes(o.id)));
+    if (!men.length) continue;
+    const go = isAI(t.side) ? !!(window.AI && AI.lethalToxins && AI.lethalToxins(t, men))
+      : (await ask(`<h3>Lethal Toxins</h3><p>Once per game: until the End Phase, all friendly Harad models have Bane of Kings and re-roll failed To Wound rolls. ${men.length} of them ${men.length > 1 ? 'are' : 'is'} fighting now.</p><div class="btnrow"><button class="seal" data-v="y">Use the toxins</button><button data-v="n">Not yet</button></div>`, t.side)).v === 'y';
+    if (!go) continue;
+    sd.toxins = G.turn; log('Lethal Toxins: Harad models re-roll failed To Wound rolls until the End Phase.', t.side); G.ver++;
+  }
+}
+/* Seize Command (Umbar), in the End Phase: a General with a single Wound remaining, within 3" and in sight of a friendly Hasharin (not himself), may be
+   removed as a casualty. Another Hero of the highest Heroic Tier left is then the General, and only he counts for Victory Points.
+   seizeHeirs: the Heroes to choose from, empty when the rule cannot be used */
+function seizeHeirs(side) {
+  const gen = G.models[G.sides[side].general];
+  if (G.sides[side].key !== 'UMB' || !gen || !gen.alive || gen.w !== 1 || !alive(side).some(h => h !== gen && h.uid === 'hasharin' && edge(h, gen) <= 3 + 1e-6 && canSee(h, gen))) return [];
+  const hs = mustered(side).filter(o => o !== gen && isHero(o)), rank = o => TIERS[o.tier || 'minor'].rank, top = Math.max(...hs.map(rank));
+  return hs.filter(o => rank(o) === top);
+}
+async function seizeCommand() {
+  for (const side of ['good', 'evil']) for (let hs = seizeHeirs(side); hs.length; hs = seizeHeirs(side)) {
+    const gen = G.models[G.sides[side].general];
+    const ch = isAI(side) ? (window.AI && AI.seizeCommand ? AI.seizeCommand(gen, hs) : null)
+      : (await ask(`<h3>Seize Command</h3><p>${esc(nm(gen))}, your General, has a single Wound remaining and a Hasharin is at his side. Remove him as a casualty and make another Hero the General? The old General no longer counts for Victory Points.</p><div class="btnrow col">${hs.map(o => `<button data-v="${o.id}">${esc(nm(o))} · ${o.w} Wound${o.w > 1 ? 's' : ''}</button>`).join('')}<button class="seal" data-v="n">Keep ${esc(nm(gen).split(',')[0])} as the General</button></div>`, side)).v;
+    const next = ch == null || ch === 'n' ? null : hs.find(o => o.id === +ch); if (!next) break;
+    gen.general = 0; next.general = 1; G.sides[side].general = next.id;
+    kill(gen, 'falls to the blade of a Hasharin'); log(`Seize Command: ${nm(next)} is the new General.`, side); G.ver++; refresh();
+  }
+}
 /* She is always hungry (Shelob): at the start of her Activation, not Engaged, she may eat a friend within 1" to re-roll one Duel dice this turn */
 async function shelobHungry(m) {
   if (engaged(m) || m.fx.hungry) return;
