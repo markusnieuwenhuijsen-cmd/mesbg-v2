@@ -746,3 +746,17 @@ body.lesson :is(#hint,#log){display:none}
   #coach h4{font-size:15px}
   #coach .btnrow{margin:8px 0 0}#coach .btnrow button{min-height:40px;padding:6px 14px}
 }
+
+/* ---------- the account ---------- */
+.minor button.in{border-color:var(--goldLo);color:var(--goldHi)}
+.acc .lead{font-size:20px;color:var(--text)}
+.accin{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 8px}
+.accin button{flex:1 1 220px;min-height:50px;font-size:17px}
+.accin .google{background:#fff;border-color:#d5d5d5;color:#1f1f1f}.accin .google:hover{background:#f1f1f1}
+.accin .discord{background:#5865f2;border-color:#4752c4;color:#fff}.accin .discord:hover{background:#4752c4}
+.accnote{padding:10px 14px;border:1px solid var(--goldLo);border-radius:var(--rs);background:var(--goldWash);color:var(--text)}
+.accstate.synced{color:var(--ok)}
+#accAsk{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:14px;background:rgba(8,8,9,.72)}
+.accbattles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px}
+.accbattles>div{display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid var(--line2);border-radius:var(--r);background:var(--panel2)}
+.accbattles p{flex:1;margin:0}
