@@ -176,9 +176,10 @@ function unbrokenWhy(s) {
 function casualties(s) { return G.models.filter(m => m.side === s && !m.alive && !m.reserve && !m.engine).length + (G.sides[s].passLost || 0); }
 
 /* ---------- heroic actions ---------- */
-const HEROIC = { move: ['Heroic Move', 'Heroic March', 'Heroic Resolve', 'Heroic Channelling'], shoot: ['Heroic Shoot', 'Heroic Accuracy'], fight: ['Heroic Combat', 'Heroic Strike', 'Heroic Strength', 'Heroic Defence', 'Heroic Challenge'] };
+const HEROIC = { move: ['War Drum', 'Heroic Move', 'Heroic March', 'Heroic Resolve', 'Heroic Channelling'], shoot: ['Heroic Shoot', 'Heroic Accuracy'], fight: ['Heroic Combat', 'Heroic Strike', 'Heroic Strength', 'Heroic Defence', 'Heroic Challenge'] };
 const UNIVERSAL = ['Heroic Move', 'Heroic Shoot', 'Heroic Combat'];
 const HEROIC_TXT = {
+  'War Drum': 'A free Heroic March. Activate the drummer first: friends within 12″ that his drum is for then move 3″ further (5″ when mounted or flying), end within 12″ of him and may not charge.',
   'Heroic Move': 'Acts first in the Move phase; friends within 6″ may move with him (With Me!).',
   'Heroic March': 'He and friends within 6″ move 3″ further (5″ when mounted or flying); he may not charge.',
   'Heroic Resolve': 'Friends within 6″ get a free Resist dice; he passes Courage tests for a Broken army.',
@@ -204,8 +205,12 @@ function heroicCost(m, h) { if (qualityFree(m, h) || (h === 'Heroic March' && un
   if (h === 'Heroic Move' && m.fury != null && m.fury === G.turn - 1) return 0;   // Beorn's Fury (Radagast's Alliance)
   if (h === 'Heroic Combat' && m.elvenking != null && m.elvenking === G.turn - 1) return 0;   // Fury of the Elvenking (Thranduil)
   if (h === 'Heroic Combat' && (freeCombat(m) || rampageFree(m, h) || ereborFree(m, h))) return 0; return alive(other(m.side)).some(o => flag(o, 'wormtongue') && edge(o, m) <= 6) ? 2 : 1; }
+/* War drum: in the Declare Heroic Actions step its bearer, Hero or not, may declare a Heroic March for free. It always calls At the Double!,
+   12" far, for the friends with the keyword of the drum only. `m.st.drum` marks a Heroic March declared this way. */
+const marchesToDrum = (m, o) => o !== m && o.side === m.side && o.alive && edge(o, m) <= 12 && !engaged(o) && !miasma(o) && !flag(o, 'loneHunter') && kwHas(o, flag(m, 'drumKw') || 'Isengard');
 /* free: another rule lets him declare it without paying for it, also when it is not on his profile (Hearing Trumpet) */
 function canDeclare(m, h, phase, free) {
+  if (h === 'War Drum') return phase === 'move' && !!m.gear.drum && m.alive && !m.fx.transfix && !m.st.knocked && !m.paralysed && !corrupted(m) && !engaged(m);   // also for a model that is no Hero
   if (!m.alive || !isHero(m) || m.fx.transfix || m.st.knocked || corrupted(m)) return false;
   if (h === 'Heroic Combat' && flag(m, 'chariot')) return false;   // a Hero who rides a Chariot cannot declare it (Rules Manual p.101)
   if (h === 'Heroic Move' && flag(m, 'lumbering')) return false;   // Lumbering (Bombur)
@@ -291,7 +296,7 @@ async function declareHeroics(phase) {
   let docked = null;
   if (humanCols.length) {
     docked = $('modal').classList.contains('dock'); $('modal').classList.add('dock');   // the choice sits beside the table, as the fight panels do
-    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><button type="button" class="who heroName" data-peek="${m.id}" title="Show where he stands on the table">${esc(nm(m).split(',')[0])} <span aria-hidden="true">◎</span></button> <small title="${esc(mightTxt(m))}">${might(m)} Might${heroicCost(m) > 1 ? ' · costs 2 (Wormtongue)' : ''}${phase === 'fight' && kingsProtector(m) ? ' · Combat is free (The King’s Protector: if it succeeds he must go to Thorin)' : freeCombat(m) ? ' · Combat is free' : phase === 'fight' && ereborFree(m, 'Heroic Combat') ? ' · one free Combat' : ''}${phase === 'fight' && lastStandDefence(m) ? ' · Defence is free (Balin’s Last Stand)' : ''}${phase === 'fight' && revengeFoe(m) ? ' · Challenge of the enemy General is free (once)' : ''}${flag(m, 'coolHeaded') ? ' · free on a 5+' : ''}</small></p>
+    const colHTML = (s, one) => `<div>${one ? '' : `<h4 style="color:${SIDE[s].kleur}">${SIDE[s].naam}</h4>`}${cols[s].length ? cols[s].map(m => `<div class="hrow"><p class="hn"><button type="button" class="who heroName" data-peek="${m.id}" title="Show where he stands on the table">${esc(nm(m).split(',')[0])} <span aria-hidden="true">◎</span></button> <small title="${esc(mightTxt(m))}">${might(m)} Might${phase === 'move' && m.gear.drum ? ' · War Drum is free' : ''}${heroicCost(m) > 1 ? ' · costs 2 (Wormtongue)' : ''}${phase === 'fight' && kingsProtector(m) ? ' · Combat is free (The King’s Protector: if it succeeds he must go to Thorin)' : freeCombat(m) ? ' · Combat is free' : phase === 'fight' && ereborFree(m, 'Heroic Combat') ? ' · one free Combat' : ''}${phase === 'fight' && lastStandDefence(m) ? ' · Defence is free (Balin’s Last Stand)' : ''}${phase === 'fight' && revengeFoe(m) ? ' · Challenge of the enemy General is free (once)' : ''}${flag(m, 'coolHeaded') ? ' · free on a 5+' : ''}</small></p>
         <div class="pills" role="radiogroup" aria-label="Heroic Action for ${esc(nm(m))}"><label><input type="radio" name="h${m.id}" value="" checked><span>No</span></label>${HEROIC[phase].filter(h => canDeclare(m, h, phase)).map(h => `<label title="${esc(HEROIC_TXT[h] || '')}"><input type="radio" name="h${m.id}" value="${h}"><span>${h.replace('Heroic ', '')}</span></label>`).join('')}</div><p class="hdesc"></p></div>`).join('') : '<p class="muted">No Heroes able to act now.</p>'}
         ${s === 'good' && frodoOK ? `<label class="ch frodo"><input type="checkbox" name="forFrodo"> “For Frodo!” – Aragorn rallies his men (once per game)</label>` : ''}</div>`;
     const phaseTxt = `${phase[0].toUpperCase() + phase.slice(1)} phase · 1 Might each`;
@@ -317,6 +322,7 @@ async function declareHeroics(phase) {
   }
   if (docked === false) $('modal').classList.remove('dock');
   clearPeekRing();
+  for (const id in dec) if (dec[id] === 'War Drum') { dec[id] = 'Heroic March'; G.models[id].st.drum = 1; }
   const whips = [], mob = [], free = await masterOfBattle(dec, phase, mob);
   if (mob.length) tray('Master of Battle', mob);
   const heard = []; await hearingTrumpet(dec, phase, heard, free); if (heard.length) tray('Hearing Trumpet', heard);
@@ -324,6 +330,7 @@ async function declareHeroics(phase) {
   for (const [id, h] of Object.entries(dec)) {
     const m = G.models[id];
     if (free.has(+id)) continue;
+    if (m.st.drum) { log(`${nm(m)} takes up the war drum: a Heroic March for free. He must Activate before the models that march with him.`, m.side); if (!isAI(m.side)) flash(`War Drum: activate ${nm(m)} first, then the friends within 12″ of him.`); continue; }
     if (whipsNear(m, h)) await rollGate(whips, m.side, 'Whips of the Master', { text: 'The Heroic Action is free', need: 4 });
     if (whipsFree(m, h, whips)) { log(`${nm(m)} declares ${h}; the Taskmaster's whip makes it free.`, m.side); continue; }
     if (rampageFree(m, h)) { m.rampageUsed = 1; m.st.rampage = 1; log(`${nm(m)} declares ${h} from atop the Mûmak: Monstrous Rampage makes it free (once per game).`, m.side); continue; }

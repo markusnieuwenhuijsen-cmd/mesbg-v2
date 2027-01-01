@@ -1040,7 +1040,8 @@ async function movePhase(side) {
   // then everyone else: heroes, fighters, spears last, archers last
   // A model boxed in by its own side (say the Balrog with Goblins all round it) waits until they have
   // moved out of the way, then gets a second go, instead of standing still all turn.
-  const order = x.alive(side).filter(m => !x.canActivate(m, true) || G.cur === m.id).sort((a, b) => rank(a) - rank(b));
+  const beats = m => +!!(m.st.drum && m.fx.hmarch);   // the drummer before those who march to his drum
+  const order = x.alive(side).filter(m => !x.canActivate(m, true) || G.cur === m.id).sort((a, b) => beats(b) - beats(a) || rank(a) - rank(b));
   const later = [];
   for (const m of order) {
     if (x.canActivate(m, true) && G.cur !== m.id) continue;
@@ -1806,6 +1807,11 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
     const x = E(), G = x.G, dec = {}, wise = !!skill('might'), taken = new Set(); let first = null;
     for (const { m, opts: may } of list) {
       const opts = phase === 'move' && x.stoicStand(m) ? may.filter(h => h !== 'Heroic Move' && h !== 'Heroic March') : may;   // Stoic Defence: nobody Moves, so neither is any use
+      // a war drum is free: beat it when more of its friends would march than could charge now (those charge before the drummer Activates)
+      if (opts.includes('War Drum')) {
+        const kin = x.alive(side).filter(o => x.marchesToDrum(m, o)), foes = x.foesOf(side), ready = kin.filter(o => foes.some(e => x.edge(o, e) <= x.S(o).mv)).length;
+        if (kin.length > ready * 2) { dec[m.id] = 'War Drum'; continue; }
+      }
       let pick = null;
       // Monstrous Rampage: the free Heroic Combat of a Mûmak's rider, when the Mûmak is likely to slay everyone it fights
       if (phase === 'fight' && m.on != null) {

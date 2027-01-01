@@ -636,7 +636,7 @@ const doorTaken = (D, e, x, z) => !!(G.links && G.links.some(L => L.door && L.d 
 function overSpot(m, e) {
   if (!LOWWALLS.length && !LEDGES.length) return null;
   if ((G.links || []).some(L => !L.door && L.d === e.id && linkOn(L))) return null;   // only a single model may charge over it
-  const budget = moveBudget(m) - (drumBonus(m) ? 3 : 0), gap = .01, spots = [];
+  const budget = moveBudget(m), gap = .01, spots = [];
   const sides = (w, out) => {   // the point on the other side of the wall, or below the edge he stands on
     if (e.x > w[0] - .2 && e.x < w[2] + .2) spots.push(...[[w[1], -1], [w[3], 1]].filter(([z, sg]) => out ? Math.abs(e.z - z) <= e.r + .12 : Math.sign((w[1] + w[3]) / 2 - e.z) === sg).map(([z, sg]) => ({ z: z + sg * (m.r + gap), x: e.x, ax: 'x', lo: w[0], hi: w[2] })));
     if (e.z > w[1] - .2 && e.z < w[3] + .2) spots.push(...[[w[0], -1], [w[2], 1]].filter(([x, sg]) => out ? Math.abs(e.x - x) <= e.r + .12 : Math.sign((w[0] + w[2]) / 2 - e.x) === sg).map(([x, sg]) => ({ x: x + sg * (m.r + gap), z: e.z, ax: 'z', lo: w[1], hi: w[3] })));
