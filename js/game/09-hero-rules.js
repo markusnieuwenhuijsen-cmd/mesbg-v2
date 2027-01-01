@@ -22,7 +22,7 @@ async function masterOfBattle(dec, phase, groups) {
   for (const g of alive().filter(o => flag(o, 'masterBattle') && !o.fx.transfix && !o.st.knocked && !o.paralysed)) {
     for (const [id, h] of Object.entries(dec)) {
       if (dec[g.id]) break;
-      const e = G.models[id]; if (e.side === g.side || edge(e, g) > 6) continue;
+      const e = G.models[id]; if (e.side === g.side || !isHero(e) || edge(e, g) > 6) continue;
       if (phase !== 'fight' && engaged(g) && (h === 'Heroic Move' || h === 'Heroic March')) continue;
       if (phase === 'fight' && !G.fights.some(f => f[g.side].includes(g.id))) continue;
       await rollGate(groups, g.side, 'Master of Battle', { text: `${nm(g)} answers the ${h} of ${nm(e)}`, need: flag(g, 'masterBattle') });
@@ -84,7 +84,7 @@ function lordOfBlades(dec, phase) {
 async function sapFortitude(dec) {
   const groups = [];
   for (const [id, h] of Object.entries(dec)) {
-    const m = G.models[id], dw = alive(other(m.side)).find(d => d.fx.sap && edge(d, m) <= 6); if (!dw) continue;
+    const m = G.models[id], dw = alive(other(m.side)).find(d => d.fx.sap && edge(d, m) <= 6); if (!dw || !isHero(m)) continue;
     await intGate(m, groups);
     if (!intTest(m, groups)) { delete dec[id]; log(`Sap Fortitude: ${nm(m)}'s ${h} is cancelled by ${nm(dw)}, and the Might is lost.`, dw.side); }
   }
@@ -514,12 +514,12 @@ async function beginActivation(m, charging) {
       log(`${nm(m)} calls: With Me!`, m.side);
     } else log(`${nm(m)} keeps quiet: no With Me!`, m.side);
   }
-  if ((m.fx.hmarch || (m.gear.drum && !charging && G.mv.sub !== 'heroic')) && !m.st.marched) {
-    const drum = !m.fx.hmarch && m.gear.drum, rng = drum ? 12 : 6;
+  if (m.fx.hmarch && !m.st.marched) {
+    const drum = !!m.st.drum;
     // “At the Double!” is optional for a Heroic March (Rules Manual, Heroic March section); a war drum always works. The Hero himself never charges this phase either way.
     const shout = drum || await shoutOK(m, 'At the Double!', 'Move');
     m.st.marched = 1; m.st.atDouble = m.id;
-    if (shout) for (const o of alive(m.side)) if (!m.ringOn && o !== m && (drum ? edge(o, m) : heroReach(m, o)) <= rng && !engaged(o) && !o.st.act && (drum ? !miasma(o) && !flag(o, 'loneHunter') : heroicFor(m, o)) && (!drum || kwHas(o, flag(m, 'drumKw') || 'Isengard'))) o.st.atDouble = m.id;
+    if (shout) for (const o of alive(m.side)) if (!m.ringOn && o !== m && !o.st.act && (drum ? o.st.withMe == null && marchesToDrum(m, o) : heroReach(m, o) <= 6 && !engaged(o) && heroicFor(m, o))) o.st.atDouble = m.id;
     log(drum ? `${nm(m)} beats the war drum: At the Double!` : shout ? `${nm(m)} calls: At the Double!` : `${nm(m)} keeps quiet: no At the Double!`, m.side);
   }
   if (flag(m, 'cunningMind') && ((m.st.atDouble != null && m.st.atDouble !== m.id) || (G.mv.sub === 'heroic' && m.st.withMe != null && G.mv.hero !== m.id))) await cunningMind(m, 'moves with a friend’s Heroic Action');
@@ -616,14 +616,13 @@ function canActivate(m, forAI) {
   if (G.mv && G.mv.sub === 'heroic') { const h = G.mv.hero; if (m.id !== h && m.st.withMe !== h) return 'only the Hero and his With Me group'; if (m.id !== h && G.models[h].on == null && G.models[h].st.act !== 2 && G.cur !== h && !G.models[h].st.moved) return 'the Hero goes first'; }
   return '';
 }
-const drumBonus = m => !!(m.gear.drum && !m.st.marched && !m.fx.hmarch && m.st.atDouble == null && G.mv && G.mv.sub !== 'heroic');
 function moveBudget(m) {
   if (flag(m, 'immobile')) return 0;   // the Goblin Scribe
   if (stoicStand(m)) return 0;   // Stoic Defence (Army of Dale)
   if (m.st.stunned) return 0;   // Sam's Frying Pan, Oin's Hearing Trumpet: no Move this turn
   if (G.phase === 'fight' && G.hcMove && G.hcMove.ids.includes(m.id)) return hcMv(m) - (m.st.hcWalked || 0);   // a Heroic Combat or Barge move
   let mv = S(m).mv;
-  if (m.st.atDouble != null || m.fx.hmarch || drumBonus(m)) mv += isCav(m) || flag(m, 'fly') ? 5 : 3;
+  if (m.st.atDouble != null || m.fx.hmarch) mv += isCav(m) || flag(m, 'fly') ? 5 : 3;
   if (m.st.stood) mv -= Math.ceil(S(m).mv / 2);
   if (carrying(m) && !flag(m, 'burly')) mv = Math.floor(mv / 2);
   return Math.max(0, mv - (m.st.walked || 0));   // what he has already walked: up to a throw, or while still mounted
@@ -633,7 +632,7 @@ function endTether(m, x, z) {
   const hid = m.st.withMe != null && G.mv.sub === 'heroic' ? m.st.withMe : m.st.atDouble != null && m.st.atDouble !== m.id ? m.st.atDouble : null;
   if (hid == null || (m.st.farMe && hid === m.st.withMe)) return '';
   const h = G.models[hid]; if (!h.alive) return '';
-  const rr = h.gear.drum && !h.fx.hmarch ? 12 : 6, en = rr === 6 ? enforcerOf(h) : null;
+  const rr = h.st.drum ? 12 : 6, en = rr === 6 ? enforcerOf(h) : null;
   const far = p => Math.hypot(x - p.x, z - p.z) - p.r - m.r > rr;
   return far(h) && (!en || far(en)) ? `must end within ${rr}″ of ${nm(h)}${en ? ' or his Enforcer' : ''}` : '';
 }
@@ -1239,7 +1238,7 @@ const RING = Array.from({ length: 36 }, (_, i) => i / 36 * Math.PI * 2);
 const spotCache = new Map();
 /* Spots in base contact with e. With pref: the reachable spot nearest that point; otherwise the cheapest. */
 function contactSpots(m, e, gap, pref, mode, ok) {
-  const budget = moveBudget(m) - (mode === 'charge' && drumBonus(m) ? 3 : 0), key = [m.id, e.id, gap, mode, G.ver, budget, pref ? Math.round(pref.x * 4) + ',' + Math.round(pref.z * 4) : '', relent ? 'r' + (relent.land || 0) : ''].join('|');
+  const budget = moveBudget(m), key = [m.id, e.id, gap, mode, G.ver, budget, pref ? Math.round(pref.x * 4) + ',' + Math.round(pref.z * 4) : '', relent ? 'r' + (relent.land || 0) : ''].join('|');
   if (spotCache.has(key)) return spotCache.get(key);
   const door = mode === 'charge' ? doorOf(e, m) : null;
   const ring = RING.map(a => ({ x: e.x + Math.sin(a) * (e.r + m.r + gap), z: e.z + Math.cos(a) * (e.r + m.r + gap) }));

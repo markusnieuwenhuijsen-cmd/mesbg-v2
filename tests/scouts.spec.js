@@ -196,7 +196,7 @@ test.describe('Lurtz’s Scouts', () => {
   test('the Uruk-hai war drum: At the Double for Uruk-hai within 12", without Might', async ({ app }) => {
     const { page } = app;
     await place(page, [[DRUMMER, 0, -10], [SCOUT, 8, -10], [MAUHUR, -10, -10]]);
-    const r = await page.evaluate(async ({ d, s, m }) => { const G = ENGINE.G; G.active = 'evil'; await ENGINE.beginActivation(G.models[d]); return [G.models[s].st.atDouble, G.models[m].st.atDouble, ENGINE.moveBudget(G.models[s])]; }, { d: DRUMMER, s: SCOUT, m: MAUHUR });
+    const r = await page.evaluate(async ({ d, s, m }) => { const G = ENGINE.G; G.active = 'evil'; G.models[d].st.drum = G.models[d].fx.hmarch = 1; await ENGINE.beginActivation(G.models[d]); return [G.models[s].st.atDouble, G.models[m].st.atDouble, ENGINE.moveBudget(G.models[s])]; }, { d: DRUMMER, s: SCOUT, m: MAUHUR });
     expect(r).toEqual([DRUMMER, DRUMMER, 11]);
   });
 });

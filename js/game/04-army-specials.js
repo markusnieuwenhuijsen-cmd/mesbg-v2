@@ -756,7 +756,7 @@ async function freedAxe() {
 async function hearingTrumpet(dec, phase, groups, free) {
   for (const o of alive().filter(m => flag(m, 'hearingTrumpet') && !hiddenM(m) && !m.fx.transfix && !m.st.knocked && !m.paralysed)) for (const [id, h] of Object.entries(dec)) {
     if (dec[o.id]) break;
-    const e = G.models[id]; if (e.side === o.side || edge(e, o) > 6 || !canDeclare(o, h, phase, 1)) continue;
+    const e = G.models[id]; if (e.side === o.side || !isHero(e) || edge(e, o) > 6 || !canDeclare(o, h, phase, 1)) continue;
     const go = isAI(o.side) ? h !== 'Heroic Accuracy' && h !== 'Heroic Channelling' && will(o) > 0 && (phase === 'fight' || will(o) > 1)
       : (await ask(`<h3>Hearing Trumpet</h3><p>${esc(nm(e))} declares a ${h} within 6″ of ${esc(nm(o))}. Roll a D6? On a <b>5+</b> he declares a ${h} too, for free. On a natural 1 he ${o.W > 0 ? 'loses a Will Point' : 'cannot Move this turn'}.</p><div class="btnrow"><button class="seal" data-v="y">Listen</button><button data-v="n">No</button></div>`, o.side)).v === 'y';
     if (!go) continue;
