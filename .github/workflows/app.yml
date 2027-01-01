@@ -79,8 +79,9 @@ jobs:
           script: |
             adb install app/android/app/build/outputs/apk/debug/app-debug.apk
             node app/test/android.mjs
+      # the screen as the app left it, in the log: a small picture, to look at without downloading anything
       - if: always()
-        run: convert app/out/android.png -resize 50% -quality 60 /tmp/a.jpg && echo "PICTURE $(base64 -w0 /tmp/a.jpg)"
+        run: if [ -s app/out/android.png ]; then echo "PICTURE $(base64 -w0 app/out/android.png)"; fi
       - uses: actions/upload-artifact@v4
         with: { name: android, path: app/out/WarTable-Android.apk, compression-level: 0, retention-days: 3 }
 
