@@ -51,6 +51,7 @@ These come from the project owner. They override anything else in this file.
 - **GitHub runners have no GPU.** Drawing the 3D table is slow there. Only the "3D table drawn" smoke tests draw it; the others stub `WT_RENDERER.render`.
 - **Saved battles.** A battle is kept in `localStorage` under `wartable-battle`. If you change the shape of `G`, the save format changes too (see `saveBattle` and `readSave` in js/game/15-session.js).
 - **The lessons lean on the interface.** `js/tutorial.js` names buttons and dialogs by their selectors and says in words what the player must press. If you rename a button or change the order of a phase, check the steps there and `tests/lessons.spec.js`. A lesson is a real battle with `G.lesson` set: it is never saved, recorded or learned from.
+- **The apps follow `main`.** The Windows and Android apps (`app/`) fetch the files of `main` themselves, only `index.html`, `css/`, `js/`, `img/` and `models/`. A new top-level folder must be added in `app/tools/prepare.mjs`, `updater.js` and `Store.java`. Write a library address in full, or the apps cannot take it along.
 
 ## Conventions
 - This repository is public. Do not write the owner's name, private words or PC paths in files; write "the project owner".

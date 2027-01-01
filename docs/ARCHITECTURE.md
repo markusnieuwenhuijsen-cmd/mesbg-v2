@@ -208,3 +208,6 @@ Two module-level variables sit outside `G`: `busy` (an action is running; input 
 - The grid is cached for one entry only (`gridCache`, keyed by model id, mode and `G.ver`). A small multi-entry cache was tried and gave no clear gain, so it was reverted.
 - The NPC test caps are 240 s per game (smoke, beornings, maps, mordor, save). Runners are about 5× slower than a local run, so the caps are per game and still hard bounds. Failure messages show phase, turn and whether a prompt is open.
 - **Open point:** `contactSpots` is the heaviest part of the NPC's charge choice. Changing how it picks spots changes which charges the NPC makes, so it needs a rules-owner decision before any change. Until then it stays as it is.
+
+## The Windows and Android apps
+`app/` wraps this same website in an app for Windows (Electron) and Android (WebView), see [app/README.md](../app/README.md). The site does not load anything from it.

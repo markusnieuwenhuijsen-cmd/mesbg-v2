@@ -1,0 +1,27 @@
+{
+  "name": "war-table-app",
+  "productName": "War Table",
+  "version": "1.0.0",
+  "private": true,
+  "description": "War Table, a 3D table for the Middle-earth Strategy Battle Game",
+  "author": "War Table",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.wartable",
+    "directories": { "output": "../out/windows" },
+    "files": ["main.js", "updater.js", "self-test.js"],
+    "extraResources": [{ "from": "../out/bundle", "to": "bundle" }],
+    "protocols": [{ "name": "War Table", "schemes": ["wartable"] }],
+    "electronLanguages": ["en-US"],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "../icon.png" },
+    "nsis": { "artifactName": "WarTable-Windows.exe", "oneClick": true, "perMachine": false, "differentialPackage": false }
+  }
+}
