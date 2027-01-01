@@ -15,7 +15,9 @@ let code = 1;
 try {
   await until('the page', () => {
     const sock = /@(webview_devtools_remote_\d+)/.exec(adb('shell', 'cat', '/proc/net/unix'));
-    return sock && adb('forward', 'tcp:9333', 'localabstract:' + sock[1]);
+    if (!sock) return false;
+    adb('forward', 'tcp:9333', 'localabstract:' + sock[1]);   // says nothing when the port was forwarded before
+    return true;
   });
   const page = await until('the menu', async () => (await (await fetch('http://127.0.0.1:9333/json')).json()).find(p => p.url === SITE));
   const ws = new WebSocket(page.webSocketDebuggerUrl);
@@ -39,5 +41,5 @@ try {
   ws.close();
 } catch (e) { console.log('FAILED: ' + e.message); }
 fs.writeFileSync('app/out/android.png', execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
-if (code) console.log(adb('logcat', '-d').split('\n').filter(l => /wartable|AndroidRuntime|chromium|lowmemorykiller|lmkd|DEBUG|libc |webview|am_kill|has died/i.test(l)).slice(-150).join('\n'));
+if (code) console.log(adb('logcat', '-d').split('\n').filter(l => !/AppsFilter|ziparchive/.test(l) && /wartable|AndroidRuntime|chromium|lowmemorykiller|lmkd|DEBUG|libc |webview|am_kill|has died/i.test(l)).slice(-150).join('\n'));
 process.exit(code);
