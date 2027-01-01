@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+
+// one version number for both apps
+def version = new groovy.json.JsonSlurper().parse(file('../../windows/package.json')).version
+def (big, mid, small) = version.tokenize('.')*.toInteger()
+def store = System.getenv('WARTABLE_KEYSTORE')   // the signing key is a secret of the repository, never a file in it
+
+android {
+  namespace 'app.wartable'
+  compileSdk 35
+  defaultConfig {
+    applicationId 'app.wartable'
+    minSdk 26
+    targetSdk 34
+    versionCode big * 10000 + mid * 100 + small
+    versionName version
+  }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  sourceSets.main.assets.srcDirs = ['../../out/bundle']   // made by app/tools/prepare.mjs
+  androidResources { noCompress 'glb', 'woff2', 'png'; ignoreAssetsPattern '!.git' }
+  if (store) signingConfigs {
+    release { storeFile file(store); storePassword 'wartable'; keyAlias 'wartable'; keyPassword 'wartable' }
+  }
+  buildTypes { release { signingConfig store ? signingConfigs.release : signingConfigs.debug } }
+  lint { checkReleaseBuilds false }
+}

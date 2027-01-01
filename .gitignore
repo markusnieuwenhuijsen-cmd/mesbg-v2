@@ -7,3 +7,10 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+
+# what the apps are built from and into (app/)
+app/out/
+app/android/.gradle/
+app/android/**/build/
+*.keystore
+*.pem
