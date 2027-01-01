@@ -25,6 +25,7 @@ async function startFightPhase() {
   await wraithWills('fight');
   await timeOfTheOrc();
   await dunlendingWarCry();
+  await lethalToxins();
   await deathCry();
   await combatSynergy('fight');
   await throwOrcrist();
@@ -1594,6 +1595,7 @@ async function endPhase() {
   for (const m of alive().filter(m => m.fx.enrage)) { const groups = []; log(`The rage leaves ${nm(m)}.`, m.side); await wound(m, 'rider', null, groups); tray('Enrage Beast', groups); }
   for (const m of alive()) Object.assign(m.fx, { transfix: 0, hstrike: 0, hstrikeDue: 0, hstrength: 0, hdefence: 0, hresolve: 0, forFrodo: 0, haccuracy: 0, hmarch: 0, hchannel: 0, bladewrath: 0, enrage: 0, enchant: 0, hymn: 0, lay: 0, callous: 0, callousRisk: 0, meat: 0 });
   await paralyseRecover();
+  await seizeCommand();
   if (await battleEnds() || (G.maxTurns && G.turn >= G.maxTurns)) return finishGame();
   await newTurn();
 }

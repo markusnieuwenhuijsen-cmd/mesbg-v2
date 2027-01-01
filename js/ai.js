@@ -1714,6 +1714,16 @@ const AI = { dbg: { bestCharge: (m, s) => bestCharge(m, s), bestMove: (m, s) => 
   orcTime(g, orcs) { return orcs.length >= 3; },
   /* Dunlending War Cry: a big clash, or late in the battle with anyone fighting */
   warCry(t, men) { return men.length >= 4 || E().G.turn >= 8; },
+  /* Lethal Toxins: a big clash, or late in the battle with anyone fighting */
+  lethalToxins(t, men) { return men.length >= 4 || E().G.turn >= 8; },
+  /* Seize Command: only for a wounded General without Fate whom an enemy can reach next turn, when a healthier Hero out of that reach can take over and the
+     loss does not Break the army or bring it down to a quarter */
+  seizeCommand(gen, heirs) {
+    const x = E(), side = gen.side, sd = x.G.sides[side], foes = x.foesOf(side), reach = m => foes.some(o => x.edge(o, m) <= x.S(o).mv + 1);
+    if (!gen.lost || gen.F > 0 || !reach(gen) || (!sd.broken && x.casualties(side) + 1 > sd.start * .5) || x.standing(side) - 1 <= sd.start * .25) return null;
+    const best = heirs.filter(o => o.w > 1 && !o.lost && !(o.alive && reach(o))).sort((a, b) => b.w + (b.F || 0) - a.w - (a.F || 0))[0];
+    return best ? best.id : null;
+  },
   /* She is always hungry: a cheap friend is eaten only when an enemy is within her reach this turn, and never when that Breaks her own army */
   shelobFeed(m, food) {
     const x = E(), sd = x.G.sides[m.side]; if (!x.foesOf(m.side).some(e => x.edge(e, m) <= x.S(m).mv)) return null;
